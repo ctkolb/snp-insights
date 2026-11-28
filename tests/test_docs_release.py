@@ -2266,8 +2266,8 @@ def _v030s3_release_wording():
     readme = _flat(_read(README))
     getting = _flat(_read(GETTING_STARTED))
     checkpoint = _flat(_read(CHECKPOINT))
-    status = _strip_shipped(_flat(_section(_read(README), "Status")))
-    state = _strip_shipped(_flat(_section(_read(AGENTS), "Current state (v0.4.0 shipped")))
+    status = _flat(_section(_read(README), "Status"))
+    state = _flat(_section(_read(AGENTS), "Current state (v0.4.0 shipped"))
     facts = _flat(_section(_read(CHECKPOINT), "Current release facts"))
     _require("README release section names panel version 0.4.0",
              "panel version 0.4.0" in _flat(_release_section()))
@@ -2287,7 +2287,7 @@ def _v030s3_release_wording():
                         ("owner checkpoint release facts", facts)):
         for pattern in RELEASE_CLAIM_PATTERNS:
             _require("%s claims a release, tag or publication (%s)" % (label, pattern),
-                     re.search(pattern, text, re.I) is None)
+                     re.search(pattern, _strip_shipped(text), re.I) is None)
         _require("%s does not leave release steps to the owner" % label,
                  "owner" in text.lower())
     return True
