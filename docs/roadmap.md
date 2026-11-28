@@ -43,7 +43,7 @@ Baseline estimate is **11–16 builder and reviewer tickets**, with **3–5 for 
 
 ## v0.4.0 — Disease associations
 
-**Status: prepared for the owner's release decision.** The disease-association contract and its checkers were added. No disease association met the contract (all four candidates were excluded, with the reasons recorded in docs/panel-curation.md), so the release panel is the unchanged nine-entry panel (seven health entries, two trait entries) at panel version 0.4.0, package version 0.4.0. The report template is unchanged and renders no disease section. The real-data checkpoint, merge, tag, publication and branch protection are owner-only.
+**Status: shipped.** Released as v0.4.0 (merged to main in pull request #21, commit 44963f5, tagged v0.4.0). It added the disease-association contract and its checkers. No disease association met the contract (all four candidates were excluded, with the reasons recorded in docs/panel-curation.md), so the release panel is the unchanged nine-entry panel (seven health entries, two trait entries) at panel version 0.4.0, package version 0.4.0. The report template is unchanged and renders no disease section.
 
 Approved direction. Define and independently review a disease-association evidence and reporting contract before curating markers. The contract must cover protective and susceptibility findings, cohort and ancestry limitations, and wording that stays at the association level. Marker inclusion depends on the approved contract and source verification.
 
@@ -58,48 +58,33 @@ For ABCG8, apply the existing default exclusion for the palindromic rs11887534 p
 
 Estimate **9–13 builder and reviewer tickets**, including contract review and release verification. APOE, pharmacogenomics, and HLA-dependent findings remain separate potential projects.
 
-## Candidate — Pharmacogenomics
+## v0.5.0 — Doctor-discussion prompts and pharmacogenomics
 
-**Status: proposed, not approved.** No version is assigned and no work is scheduled. This entry records the scope an owner decision would start from. It is outside the beta definition and does not displace the v0.4.0 release steps.
+Approved direction. Add result kinds that help a user decide what to ask a doctor or pharmacist,
+backed by a reviewed contract: prompts to ask about a specific test, prompts to mention a result
+before starting a named drug (pharmacogenomics), and prompts to ask about more detailed testing.
+Prompts never give a dose, a treatment change, a diagnosis or supplement advice. First, add the
+issue #9 candidate finder so curation effort goes to variants arrays can measure.
 
-Proposed direction. Work contract-first, as in v0.4.0: define and independently review a pharmacogenomic evidence and reporting contract before curating any marker. Marker inclusion depends on the approved contract and source verification. A documented all-excluded outcome is valid.
+Re-evaluate earlier exclusions whose reason was a default rule or a capture gap rather than the
+evidence, after the matching rule change is approved:
 
-### What the contract must settle
-
-- **Gene-level result.** Findings are per rsID today, and a star-allele call combines several markers in one gene. Define the gene-level finding, its result type and the schema version change.
-- **No default to the reference allele.** `not_covered` is not evidence of absence (DESIGN.md D2). A gene result states which defining markers were measured and what was detected. It never infers normal function from markers the array did not measure, and the contract fixes the wording for the all-reference case.
-- **No phasing.** Two heterozygous markers in one gene cannot be assigned to chromosomes. Define an unphased state or exclude the gene.
-- **Copy number.** Gene deletions, duplications and hybrid alleles are `not_assayable`. A gene whose function depends on them gets no gene-level result.
-- **Orientation.** The effect allele is read from the captured GRCh37 forward-strand placement. The reference allele is not assumed to be the normal-function allele.
-- **Sources and licenses.** DESIGN.md D5 defers the pharmacogenomic sources. Name the allele-definition and allele-function sources, confirm that their licenses allow a redistributed derived panel, and add them to the pinned evidence pack.
-- **Array assayability.** Establish array presence from a public source. Per-marker coverage from a private file is never used.
-- **Wording.** The report stops at the measured alleles and, where the contract allows, the source's phenotype term. It gives no drug list, dosing or treatment advice, and the rare-call confirmation caveat applies.
-- **Coverage limits by population.** State that the tested alleles do not cover every population equally.
-- **Narration.** Decide whether the model narrator may receive these findings, as C-6 did for disease findings.
-
-The palindromic default exclusion in the [panel curation rules](panel-curation.md) is unchanged.
-
-### Starting candidates
-
-| Tranche | Gene | Starting candidate | Note |
+| Gene or locus | Candidate | Earlier reason | Prompt kind |
 |---|---|---|---|
-| First | CYP2C19 | rs4244285, rs4986893, rs12248560 | - |
-| First | CYP2C9 | rs1799853, rs1057910 | - |
-| First | SLCO1B1 | rs4149056 | - |
-| First | VKORC1 | rs9923231 | - |
-| First | CYP3A5 | rs776746 | - |
-| Deferred | CYP2B6 | rs3745274, rs2279343 | The pair is reported to define one allele only when both sit on the same chromosome; needs the unphased state |
-| Deferred | CYP3A4 | rs35599367 | - |
-| Deferred | UGT1A4 | rs2011425 | - |
-| Deferred | CYP2D6 | - | Copy number and hybrid alleles; at most per-marker findings, never a gene-level result |
+| LPA | rs10455872, rs3798220 | p-value underflow (AL-048) | Ask about a one-time Lp(a) test |
+| HFE | rs1799945 (H63D) | palindromic default | Ask about iron studies (with C282Y) |
+| SERPINA1 | rs28929474 (PiZ), rs17580 (PiS) | inheritance sources disagree | Ask about an alpha-1 antitrypsin level |
+| G6PD | rs1050828 | chromosome X out of scope | Mention before named drugs |
+| HBB | rs334 | palindromic default | Carrier status |
+| CFTR | rs113993960 (F508del) | indel not normalized | Carrier status |
 
-Candidate rsIDs are starting points for evidence capture. The rsID-to-gene bindings were checked against dbSNP on 2026-11-28. Star-allele assignments, effect alleles, allele function and array presence are unverified.
+Pharmacogenomics starting set (CPIC gene-drug pairs; levels verified at capture): CYP2C19,
+SLCO1B1, ABCG2, CYP2C9 with VKORC1, DPYD, TPMT with NUDT15, CYP3A5, UGT1A1, CYP2B6, G6PD.
+CYP2D6 (copy number) and HLA-dependent pairs stay out.
 
-Set aside as starting scope: drug-response markers in HTR2A, ADRA2A, COMT, UGT2B15 and CES1, pending the contract's evidence rule; the SLC6A4 promoter repeat-length variant, which a SNP array does not measure; and HLA tag markers, because HLA-dependent findings remain a separate potential project.
+Estimate **25–35 builder and reviewer tickets**. APOE remains a separate potential project.
 
-### Verification
+## Later
 
-- Synthetic fixtures built from public allele definitions cover each supported gene result and each missing state.
-- No real genotype or clinical report enters a coding or review session. A comparison against a private clinical result is an owner-only step of the [owner checkpoint](owner-checkpoint.md), reported with the same one-line outcome.
-
-Estimate the ticket count after the contract review.
+Not scheduled; may not happen. Full reference-file builds (dbSNP, gnomAD and RsMergeArch full
+dumps), issue #8 (choose which full reference sets to download, and the partial-download fix).
