@@ -896,3 +896,13 @@ Evidence pack: the v0.4.0 pack (outside the repository), frozen manifest `MANIFE
 - **S4-O8** (owner, O-8): the version policy is applied: panel_version and package version are 0.4.0, and the nine panel entries are byte-identical to v0.3.0 apart from the panel_version field.
 - **S4-C52** (owner, S-07): the C-52 all-excluded outcome is recorded: no disease association met the contract, no production code, schema or template change ships, and S3 is not run.
 - **S4-R162-A2** (owner, r162 adjacent finding A2): the S3 production tests named in C-5, C-6, C-34 and DA.mixed_result_type_report_validates are not built in this outcome; they are deferred to the release that includes a disease row.
+
+## v0.5.0 run: Part P prep (decisions log)
+
+- **D-P1 (owner, 2026-11-25).** No version change in the post-v0.4.0 prep: the package version, `PIPELINE_VERSION` and `panel_version` stay 0.4.0.
+- **D-P2 (owner, 2026-11-25).** The prep branch is `codex/post-v0.4.0-prep`, cut from local main at 44963f5 (the v0.4.0 merge).
+- **D-P3 (owner, 2026-11-25).** Part P gets no independent code review; the owner reviews the pull request.
+- **D-P4 (owner, 2026-11-25).** The roadmap and status texts are the owner-approved paragraphs: the roadmap v0.4.0 status, the README Status first paragraph and the AGENTS.md current-state first paragraph state that v0.4.0 is released (pull request #21, tag v0.4.0) and that v0.5.0 is planned, and the roadmap gains the v0.5.0 and Later sections.
+- **D-P5 (owner, 2026-11-25).** The v0.4.0 pre-release checks become shipped-state checks: `V040S4.roadmap_status_exact` and the README and AGENTS.md status pins move to the new exact texts, and `V040S4.no_release_claim` is retired and replaced by exact whole-paragraph pins of the three shipped-status texts, each with a no-continuation rule.
+- **D-P6 (owner, 2026-11-25).** AGENTS.md roadmap-to-beta item 6 (full-dump ETL paths) is marked moved to Later.
+- **D-P7 (owner, 2026-11-28).** The roadmap section "Candidate — Pharmacogenomics" added by commit e2d88cd is superseded by the approved v0.5.0 section and is removed from docs/roadmap.md in a new commit; e2d88cd stays in history.
