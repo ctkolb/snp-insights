@@ -120,17 +120,18 @@ tests/    test_pipeline.py + test_evidence.py, test_category.py, test_cli.py,
   validator) and the guard all pass; `data/panel.sample.json` reproduces exactly
   from the ETL.
 
-## Current state (v0.4.0 release run)
+## Current state (v0.4.0 shipped; v0.5.0 planned)
 
-v0.4.0 is prepared for the owner's release decision. It adds the
+v0.4.0 is released (merged in pull request #21, tagged v0.4.0). It adds the
 disease-association contract (docs/disease-associations.md) and its checkers.
 No disease association met the contract: all four candidates were excluded, with
 the reasons recorded in docs/panel-curation.md. It carries a curated nine-entry
 panel (seven health entries, two trait entries), unchanged from v0.3.0,
 panel_version 0.4.0, the template report (unchanged, with no disease section),
 the owner-checkpoint procedure (docs/owner-checkpoint.md) and the accepted-limits
-register (docs/accepted-limits.md). The package version is 0.4.0. The remaining steps are owner-only: the private real-data checkpoint,
-the merge, tag and publication decisions, and repository branch protection.
+register (docs/accepted-limits.md). The package version is 0.4.0. The next
+release, v0.5.0 (doctor-discussion prompts and pharmacogenomics), is planned in
+docs/roadmap.md.
 
 The real-data checkpoint is owner-only, in a separate local environment. Keep
 real DNA, findings, reports, private logs, and hashes outside all agent-accessible
@@ -162,8 +163,9 @@ Priority order (rough):
 5. **Trait matching precision — DONE.** GWAS is counted per rsID+trait and
    ClinVar selection is matched-first (phenotype to the curated condition, via
    the alias file), in the shared `tools/evidence.py`.
-6. **Full-dump ETL paths.** The small-set/API paths are validated; exercise the
-   real full files (dbSNP VCF, gnomAD VCF, RsMergeArch) at least once.
+6. **Full-dump ETL paths — moved to Later.** The small-set/API paths are validated; exercise the
+   real full files (dbSNP VCF, gnomAD VCF, RsMergeArch) at least once. See docs/roadmap.md
+   "Later" (with issue #8).
 7. **Stage 3 model choice.** Benchmark local models (qwen2.5:14b, others) on
    skeleton mode with a golden set; pick and document the default. Consider
    stronger models via `--endpoint openrouter` for those who opt in.

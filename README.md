@@ -389,18 +389,18 @@ inventory, and [SECURITY.md](SECURITY.md) to report an issue.
 
 ## Status
 
-Version 0.4.0 is prepared for the owner's release decision: panel version 0.4.0
-and package version 0.4.0. v0.4.0 added the disease-association contract
-(docs/disease-associations.md) and its checkers. No disease association met the
-contract, so the release panel is the unchanged nine-entry panel (seven health
-entries, two trait entries), and the report template is unchanged and renders no
-disease section. The pipeline runs end to end on synthetic fixtures: parse,
-annotate, a curated nine-entry release panel, and a deterministic template
-report. The first real-file run is the owner's local checkpoint
-(docs/owner-checkpoint.md); the merge, tag, publication and branch protection
-are owner-only. Model narration (skeleton and full modes) and the online path
-exist but are not part of the verified scope. Known gaps and accepted limits are
-listed in docs/accepted-limits.md and DESIGN.md.
+Version 0.4.0 is released (tag v0.4.0): panel version 0.4.0 and package version
+0.4.0. v0.4.0 added the disease-association contract (docs/disease-associations.md)
+and its checkers. No disease association met the contract, so the release panel is
+the unchanged nine-entry panel (seven health entries, two trait entries), and the
+report template is unchanged and renders no disease section. The pipeline runs end
+to end on synthetic fixtures: parse, annotate, a curated nine-entry release panel,
+and a deterministic template report. Each release's real-file run is the owner's
+local checkpoint (docs/owner-checkpoint.md). Model narration (skeleton and full
+modes) and the online path exist but are not part of the verified scope. Known gaps
+and accepted limits are listed in docs/accepted-limits.md and DESIGN.md. The next
+release, v0.5.0 (doctor-discussion prompts and pharmacogenomics), is planned in
+docs/roadmap.md.
 
 ## Contributing
 

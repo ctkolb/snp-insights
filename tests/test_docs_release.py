@@ -88,17 +88,18 @@ NEW_ROW_SHA256 = {
     "AL-027": "febfaee03490fa6dcdcf28a9771bf4805110a29b287af7a40cd51bac3305e20f",
 }
 
-AGENTS_CURRENT_STATE = """## Current state (v0.4.0 release run)
-
-v0.4.0 is prepared for the owner's release decision. It adds the
+AGENTS_STATE_HEADING = "## Current state (v0.4.0 shipped; v0.5.0 planned)"
+AGENTS_STATE_PARAGRAPH = """v0.4.0 is released (merged in pull request #21, tagged v0.4.0). It adds the
 disease-association contract (docs/disease-associations.md) and its checkers.
 No disease association met the contract: all four candidates were excluded, with
 the reasons recorded in docs/panel-curation.md. It carries a curated nine-entry
 panel (seven health entries, two trait entries), unchanged from v0.3.0,
 panel_version 0.4.0, the template report (unchanged, with no disease section),
 the owner-checkpoint procedure (docs/owner-checkpoint.md) and the accepted-limits
-register (docs/accepted-limits.md). The package version is 0.4.0. The remaining steps are owner-only: the private real-data checkpoint,
-the merge, tag and publication decisions, and repository branch protection.
+register (docs/accepted-limits.md). The package version is 0.4.0. The next
+release, v0.5.0 (doctor-discussion prompts and pharmacogenomics), is planned in
+docs/roadmap.md."""
+AGENTS_CURRENT_STATE = AGENTS_STATE_HEADING + "\n\n" + AGENTS_STATE_PARAGRAPH + """
 
 The real-data checkpoint is owner-only, in a separate local environment. Keep
 real DNA, findings, reports, private logs, and hashes outside all agent-accessible
@@ -108,7 +109,13 @@ sessions; reproduce failures synthetically before sharing them. Fetch public
 references only from curated public targets, never personal coverage or genotypes.
 Do not request private outputs for analysis."""
 
+AGENTS_ROADMAP_ITEM6 = (
+    "6. **Full-dump ETL paths — moved to Later.** The small-set/API paths are "
+    "validated; exercise the real full files (dbSNP VCF, gnomAD VCF, "
+    "RsMergeArch) at least once. See docs/roadmap.md \"Later\" (with issue #8)."
+)
 AGENTS_ROADMAP_ITEMS = (
+    AGENTS_ROADMAP_ITEM6,
     "2. **Curate a usable panel — DONE for v0.3.0** (seven health entries, two "
     "trait entries; see docs/panel-curation.md).",
     "9. **Docs polish — DONE for v0.1.0** (README release section, owner "
@@ -179,19 +186,20 @@ CURATION_RESERVES_PARAGRAPH = (
 EXPECTED_VERSION = "0.4.0"
 
 README_STATUS = (
-    "Version 0.4.0 is prepared for the owner's release decision: panel "
-    "version 0.4.0 and package version 0.4.0. v0.4.0 added the "
-    "disease-association contract (docs/disease-associations.md) and its "
-    "checkers. No disease association met the contract, so the release panel "
-    "is the unchanged nine-entry panel (seven health entries, two trait "
-    "entries), and the report template is unchanged and renders no disease "
-    "section. The pipeline runs end to end on synthetic fixtures: parse, "
-    "annotate, a curated nine-entry release panel, and a deterministic "
-    "template report. The first real-file run is the owner's local checkpoint "
-    "(docs/owner-checkpoint.md); the merge, tag, publication and branch "
-    "protection are owner-only. Model narration (skeleton and full modes) and "
-    "the online path exist but are not part of the verified scope. Known gaps "
-    "and accepted limits are listed in docs/accepted-limits.md and DESIGN.md."
+    "Version 0.4.0 is released (tag v0.4.0): panel version 0.4.0 and package "
+    "version 0.4.0. v0.4.0 added the disease-association contract "
+    "(docs/disease-associations.md) and its checkers. No disease association "
+    "met the contract, so the release panel is the unchanged nine-entry panel "
+    "(seven health entries, two trait entries), and the report template is "
+    "unchanged and renders no disease section. The pipeline runs end to end on "
+    "synthetic fixtures: parse, annotate, a curated nine-entry release panel, "
+    "and a deterministic template report. Each release's real-file run is the "
+    "owner's local checkpoint (docs/owner-checkpoint.md). Model narration "
+    "(skeleton and full modes) and the online path exist but are not part of "
+    "the verified scope. Known gaps and accepted limits are listed in "
+    "docs/accepted-limits.md and DESIGN.md. The next release, v0.5.0 "
+    "(doctor-discussion prompts and pharmacogenomics), is planned in "
+    "docs/roadmap.md."
 )
 
 REQUIREMENTS_PHRASE = ("Python 3.12 or 3.14 (the CI matrix); other 3.12+ "
@@ -501,8 +509,11 @@ def _agents_md_current_state():
              "Complete independent review of the initial CI/support stage"
              not in text)
     _require("Current state heading present",
-             re.search(r"^## Current state \(v0\.4\.0 release run\)$", text, re.M))
+             re.search(r"^## Current state \(v0\.4\.0 shipped; v0\.5\.0 planned\)$", text, re.M))
+    _require("old Current state heading gone", "(v0.4.0 release run)" not in text)
     _require("current state block is exact", AGENTS_CURRENT_STATE in text)
+    _require("current state block has no continuation",
+             text.split(AGENTS_CURRENT_STATE)[1].startswith("\n\n## Roadmap to beta"))
     _require("current state precedes the roadmap",
              text.index("## Current state") < text.index("## Roadmap to beta"))
     roadmap = _section(text, "Roadmap to beta")
@@ -511,6 +522,9 @@ def _agents_md_current_state():
     _require("item 1 kept", "1. **Real-data validation** (after reviewed CI/local "
              "integration and release" in roadmap)
     _require("item 8 kept", "8. **Tests & CI — PRESENT.**" in roadmap)
+    _require("item 6 has no old title", "**Full-dump ETL paths.**" not in roadmap)
+    _require("item 6 has no continuation",
+             _flat(AGENTS_ROADMAP_ITEM6) + " 7. **Stage 3 model choice.**" in _flat(roadmap))
     _require("old item 2 gone", "**Curate a usable panel.**" not in roadmap)
     _require("old item 9 gone", "**Docs polish.**" not in roadmap)
     return True
@@ -2238,21 +2252,31 @@ RELEASE_CLAIM_PATTERNS = (
 )
 
 
+def _strip_shipped(flat_text):
+    """Remove the two owner-approved v0.4.0 shipped-status paragraphs (they state, truthfully, that v0.4.0 is
+    released) before the v0.3.0-era denylist scan; each is pinned whole by its own exact check
+    (R4B.readme_status_exact, R4B.agents_md_current_state, V050P.shipped_status_texts_exact), and the denylist
+    still applies to every other sentence."""
+    for paragraph in (README_STATUS, AGENTS_STATE_PARAGRAPH):
+        flat_text = flat_text.replace(_flat(paragraph), " ")
+    return flat_text
+
+
 def _v030s3_release_wording():
     readme = _flat(_read(README))
     getting = _flat(_read(GETTING_STARTED))
     checkpoint = _flat(_read(CHECKPOINT))
     status = _flat(_section(_read(README), "Status"))
-    state = _flat(_section(_read(AGENTS), "Current state (v0.4.0 release run)"))
+    state = _flat(_section(_read(AGENTS), "Current state (v0.4.0 shipped"))
     facts = _flat(_section(_read(CHECKPOINT), "Current release facts"))
     _require("README release section names panel version 0.4.0",
              "panel version 0.4.0" in _flat(_release_section()))
     _require("getting-started names panel version 0.4.0", "panel version 0.4.0" in getting)
     _require("owner checkpoint names panel version 0.4.0", "panel version 0.4.0" in facts)
     _require("README states package version 0.4.0",
-             "panel version 0.4.0 and package version 0.4.0" in status)
+             "panel version 0.4.0 and package version 0.4.0" in _flat(_section(_read(README), "Status")))
     _require("AGENTS states package version 0.4.0",
-             "The package version is 0.4.0." in state)
+             "The package version is 0.4.0." in _flat(_section(_read(AGENTS), "Current state (v0.4.0 shipped")))
     _require("the old v0.2.0 panel statement is gone from the owner checkpoint",
              "The v0.2.0 release panel" not in checkpoint)
     _require("the old v0.2.0 panel statement is gone from getting-started",
@@ -2263,7 +2287,7 @@ def _v030s3_release_wording():
                         ("owner checkpoint release facts", facts)):
         for pattern in RELEASE_CLAIM_PATTERNS:
             _require("%s claims a release, tag or publication (%s)" % (label, pattern),
-                     re.search(pattern, text, re.I) is None)
+                     re.search(pattern, _strip_shipped(text), re.I) is None)
         _require("%s does not leave release steps to the owner" % label,
                  "owner" in text.lower())
     return True
@@ -2273,7 +2297,7 @@ def _v030s3g_no_release_claim_in_release_docs():
     """Sol mutant r151-12: no release, tag or publication claim anywhere in the release
     docs, not only in their Status sections."""
     for path in (README, GETTING_STARTED, CHECKPOINT, AGENTS):
-        text = _flat(_read(path))
+        text = _strip_shipped(_flat(_read(path)))
         for pattern in RELEASE_CLAIM_PATTERNS:
             hit = re.search(pattern, text, re.I)
             _require("%s claims a release, tag or publication: %r" % (
@@ -2286,21 +2310,67 @@ def _v030s3g_no_release_claim_in_release_docs():
 
 ROADMAP = os.path.join(DOCS, "roadmap.md")
 ROADMAP_V040_STATUS = (
-    "**Status: prepared for the owner's release decision.** The "
-    "disease-association contract and its checkers were added. No disease "
-    "association met the contract (all four candidates were excluded, with the "
-    "reasons recorded in docs/panel-curation.md), so the release panel is the "
-    "unchanged nine-entry panel (seven health entries, two trait entries) at "
-    "panel version 0.4.0, package version 0.4.0. The report template is "
-    "unchanged and renders no disease section. The real-data checkpoint, "
-    "merge, tag, publication and branch protection are owner-only."
+    '**Status: shipped.** Released as v0.4.0 (merged to main in pull '
+    'request #21, commit 44963f5, tagged v0.4.0). It added the '
+    'disease-association contract and its checkers. No disease association '
+    'met the contract (all four candidates were excluded, with the reasons '
+    'recorded in docs/panel-curation.md), so the release panel is the '
+    'unchanged nine-entry panel (seven health entries, two trait entries) '
+    'at panel version 0.4.0, package version 0.4.0. The report template is '
+    'unchanged and renders no disease section.'
 )
+ROADMAP_V050_HEADING = '## v0.5.0 — Doctor-discussion prompts and pharmacogenomics'
+ROADMAP_V050_P1 = (
+    'Approved direction. Add result kinds that help a user decide what to '
+    'ask a doctor or pharmacist, backed by a reviewed contract: prompts to '
+    'ask about a specific test, prompts to mention a result before starting '
+    'a named drug (pharmacogenomics), and prompts to ask about more '
+    'detailed testing. Prompts never give a dose, a treatment change, a '
+    'diagnosis or supplement advice. First, add the issue #9 candidate '
+    'finder so curation effort goes to variants arrays can measure.'
+)
+ROADMAP_V050_P2 = (
+    'Re-evaluate earlier exclusions whose reason was a default rule or a '
+    'capture gap rather than the evidence, after the matching rule change '
+    'is approved:'
+)
+ROADMAP_V050_TABLE = (
+    '| Gene or locus | Candidate | Earlier reason | Prompt kind |',
+    '|---|---|---|---|',
+    '| LPA | rs10455872, rs3798220 | p-value underflow (AL-048) | Ask about a one-time Lp(a) test |',
+    '| HFE | rs1799945 (H63D) | palindromic default | Ask about iron studies (with C282Y) |',
+    '| SERPINA1 | rs28929474 (PiZ), rs17580 (PiS) | inheritance sources disagree | Ask about an alpha-1 antitrypsin level |',
+    '| G6PD | rs1050828 | chromosome X out of scope | Mention before named drugs |',
+    '| HBB | rs334 | palindromic default | Carrier status |',
+    '| CFTR | rs113993960 (F508del) | indel not normalized | Carrier status |',
+)
+ROADMAP_V050_P3 = (
+    'Pharmacogenomics starting set (CPIC gene-drug pairs; levels verified '
+    'at capture): CYP2C19, SLCO1B1, ABCG2, CYP2C9 with VKORC1, DPYD, TPMT '
+    'with NUDT15, CYP3A5, UGT1A1, CYP2B6, G6PD. CYP2D6 (copy number) and '
+    'HLA-dependent pairs stay out.'
+)
+ROADMAP_V050_P4 = (
+    'Estimate **25–35 builder and reviewer tickets**. APOE remains a '
+    'separate potential project.'
+)
+ROADMAP_LATER_P = (
+    'Not scheduled; may not happen. Full reference-file builds (dbSNP, '
+    'gnomAD and RsMergeArch full dumps), issue #8 (choose which full '
+    'reference sets to download, and the partial-download fix).'
+)
+ROADMAP_HEADINGS = (
+    "## v0.3.0 — Test cleanup and biomarker panel expansion",
+    "## v0.4.0 — Disease associations",
+    ROADMAP_V050_HEADING,
+    "## Later",
+)
+ROADMAP_PREFIX_BYTES = 5199
+ROADMAP_PREFIX_SHA256 = '6876a7807e1f2833467217da7910228066feb53f5cd077279ae799a4b0e9335f'
 V040_VERSION = "0.4.0"
 V040_DATA_FILES = ("data/targets.release.json", "data/targets.release-evidence.json",
                    "data/targets.release-panel.json")
-# Words that claim the v0.4.0 release happened (owner decision O-8: the owner decides whether to release).
-V040_CLAIM_PATTERNS = (r"\bReleased as v0\.4\.0\b", r"\bv0\.4\.0 (?:is|was|has been) "
-                       r"(?:released|published|tagged|merged)\b", r"\bmerged to main\b")
+
 
 
 def _v040_s4_version_literals_agree():
@@ -2333,31 +2403,121 @@ def _v040_s4_roadmap_status_exact():
     lines = [ln for ln in sec.split("\n") if ln.startswith("**Status")]
     _require("v0.4.0 roadmap section must hold exactly one status line: %r" % lines, len(lines) == 1)
     _require("v0.4.0 roadmap status line changed: %r" % lines[0], lines[0] == ROADMAP_V040_STATUS)
+    body = sec.split("\n")
+    at = body.index(lines[0])
+    _require("v0.4.0 roadmap status has a continuation line: %r" % body[at + 1:at + 2],
+             body[at + 1] == "" and body[at + 2].startswith("Approved direction. Define and independently review"))
     return True
 
 
-def _v040_s4_no_release_claim():
-    """No v0.4.0 sentence claims a release, a merge, a tag or a publication. The word "shipped" is checked
-    where status is stated (README Status, roadmap v0.4.0 section); README Path B uses it for the file in the
-    repository."""
-    texts = {"README": _flat(_read(README)), "AGENTS": _flat(_read(AGENTS)),
-             "getting-started": _flat(_read(GETTING_STARTED)), "owner checkpoint": _flat(_read(CHECKPOINT)),
-             "roadmap v0.4.0 section": _flat(_section(_read(ROADMAP), "v0.4.0"))}
-    status = {"README Status": _flat(_section(_read(README), "Status")),
-              "AGENTS current state": texts["AGENTS"][texts["AGENTS"].index("## Current state"):
-                                                      texts["AGENTS"].index("## Roadmap to beta")],
-              "roadmap v0.4.0 section": texts["roadmap v0.4.0 section"]}
-    for label, text in texts.items():
-        for pattern in V040_CLAIM_PATTERNS:
-            hit = re.search(pattern, text)
-            _require("%s claims the v0.4.0 release: %r" % (label, hit.group(0) if hit else ""), hit is None)
-    for label, text in status.items():
-        hit = re.search(r"\bshipped\b", text, re.I)
-        _require("%s says shipped: %r" % (label, hit.group(0) if hit else ""), hit is None)
-    bad = {k: v + " Released as v0.4.0." for k, v in texts.items()}
-    _require("the control claim is not detected",
-             all(any(re.search(p, v) for p in V040_CLAIM_PATTERNS) for v in bad.values()))
-    _require("the shipped control is not detected", re.search(r"\bshipped\b", "Status: shipped.", re.I))
+LOOP_SPEC_PARTP_BASE_BYTES = 60989
+LOOP_SPEC_PARTP_BASE_SHA256 = 'bbb4d4601f7b516f51edf7197c056f42bba6a69c5963b4bbc116b146ed8175d4'
+LOOP_SPEC_PARTP_HEADING = "## v0.5.0 run: Part P prep (decisions log)"
+LOOP_SPEC_PARTP_LINES = (
+    '- **D-P1 (owner, 2026-11-25).** No version change in the post-v0.4.0 prep: the package version, `PIPELINE_VERSION` and `panel_version` stay 0.4.0.',
+    '- **D-P2 (owner, 2026-11-25).** The prep branch is `codex/post-v0.4.0-prep`, cut from local main at 44963f5 (the v0.4.0 merge).',
+    '- **D-P3 (owner, 2026-11-25).** Part P gets no independent code review; the owner reviews the pull request.',
+    '- **D-P4 (owner, 2026-11-25).** The roadmap and status texts are the owner-approved paragraphs: the roadmap v0.4.0 status, the README Status first paragraph and the AGENTS.md current-state first paragraph state that v0.4.0 is released (pull request #21, tag v0.4.0) and that v0.5.0 is planned, and the roadmap gains the v0.5.0 and Later sections.',
+    '- **D-P5 (owner, 2026-11-25).** The v0.4.0 pre-release checks become shipped-state checks: `V040S4.roadmap_status_exact` and the README and AGENTS.md status pins move to the new exact texts, and `V040S4.no_release_claim` is retired and replaced by exact whole-paragraph pins of the three shipped-status texts, each with a no-continuation rule.',
+    '- **D-P6 (owner, 2026-11-25).** AGENTS.md roadmap-to-beta item 6 (full-dump ETL paths) is marked moved to Later.',
+    '- **D-P7 (owner, 2026-11-28).** The roadmap section "Candidate — Pharmacogenomics" added by commit e2d88cd is superseded by the approved v0.5.0 section and is removed from docs/roadmap.md in a new commit; e2d88cd stays in history.',
+)
+
+
+def _v050p_shipped_status_texts_exact():
+    """D-P5: replaces V040S4.no_release_claim. The three shipped-status texts are pinned whole, each with a
+    no-continuation rule, and a mutated copy of each is refused."""
+    road = _section(_read(ROADMAP), "v0.4.0").split("\n")
+    readme = _flat(_section(_read(README), "Status"))
+    agents = _read(AGENTS)
+
+    def roadmap_ok(lines):
+        marked = [i for i, ln in enumerate(lines) if ln.startswith("**Status")]
+        return (len(marked) == 1 and lines[marked[0]] == ROADMAP_V040_STATUS and lines[marked[0] + 1] == ""
+                and lines[marked[0] + 2].startswith("Approved direction. Define and independently review"))
+
+    def readme_ok(text):
+        return text == README_STATUS
+
+    def agents_ok(text):
+        parts = text.split(AGENTS_CURRENT_STATE)
+        return len(parts) == 2 and parts[1].startswith("\n\n## Roadmap to beta")
+
+    _require("roadmap v0.4.0 shipped status is not exact", roadmap_ok(road))
+    _require("README Status shipped paragraph is not exact", readme_ok(readme))
+    _require("AGENTS current-state shipped block is not exact", agents_ok(agents))
+    at = [i for i, ln in enumerate(road) if ln.startswith("**Status")][0]
+    _require("roadmap control: an appended sentence is not refused",
+             not roadmap_ok(road[:at] + [road[at] + " Not yet released."] + road[at + 1:]))
+    _require("roadmap control: an inserted continuation line is not refused",
+             not roadmap_ok(road[:at + 1] + ["It is also not yet released."] + road[at + 1:]))
+    _require("README control: an appended sentence is not refused",
+             not readme_ok(readme + " Not yet released."))
+    _require("AGENTS control: an appended sentence is not refused",
+             not agents_ok(agents.replace(AGENTS_STATE_PARAGRAPH, AGENTS_STATE_PARAGRAPH + " Not yet released.")))
+    _require("AGENTS control: a prepared-state paragraph is not refused",
+             not agents_ok(agents.replace("v0.4.0 is released", "v0.4.0 is prepared for the owner's release decision")))
+    return True
+
+
+def _v050p_roadmap_sections():
+    """D-P7: the roadmap holds exactly the pinned sections; the Candidate section is gone."""
+    text = _read(ROADMAP)
+    got = tuple(line for _, line in _headings(text))
+    _require("roadmap headings are %r" % (got,), got == ROADMAP_HEADINGS)
+    _require("the Candidate - Pharmacogenomics section is back", "Candidate — Pharmacogenomics" not in text
+             and "proposed, not approved" not in text)
+    cut = text.index(ROADMAP_V050_HEADING)
+    _require("roadmap text before the v0.5.0 heading changed (v0.3.0 and v0.4.0 sections)",
+             len(text[:cut].encode("utf-8")) == ROADMAP_PREFIX_BYTES
+             and _sha(text[:cut]) == ROADMAP_PREFIX_SHA256)
+    return True
+
+
+def _v050p_roadmap_v050_section():
+    """The v0.5.0 section is pinned whole: four paragraphs and the six-row table, in order, nothing else."""
+    sec = _section(_read(ROADMAP), "v0.5.0")
+    blocks = sec.strip("\n").split("\n\n")
+    _require("v0.5.0 section holds %d blocks, expected 5" % len(blocks), len(blocks) == 5)
+    p1, p2, table, p3, p4 = blocks
+    for label, got, want in (("approved direction", _flat(p1), ROADMAP_V050_P1),
+                             ("re-evaluation lead-in", _flat(p2), ROADMAP_V050_P2),
+                             ("pharmacogenomics starting set", _flat(p3), ROADMAP_V050_P3),
+                             ("estimate", _flat(p4), ROADMAP_V050_P4)):
+        _require("v0.5.0 %s paragraph is not the pinned text: %r" % (label, got), got == want)
+    _require("v0.5.0 table is not the pinned header, separator and six rows in order: %r" % table.split("\n"),
+             tuple(table.split("\n")) == ROADMAP_V050_TABLE)
+    _require("the pinned v0.5.0 table does not hold six rows", len(ROADMAP_V050_TABLE) == 8)
+    return True
+
+
+def _v050p_roadmap_later_section():
+    """The Later section is pinned whole and is the last section of the file."""
+    text = _read(ROADMAP)
+    sec = _section(text, "Later")
+    blocks = sec.strip("\n").split("\n\n")
+    _require("Later section holds %d blocks, expected 1" % len(blocks), len(blocks) == 1)
+    _require("Later paragraph is not the pinned text: %r" % _flat(blocks[0]), _flat(blocks[0]) == ROADMAP_LATER_P)
+    _require("the Later section is not the last section", [ln for _, ln in _headings(text)][-1] == "## Later")
+    _require("the roadmap does not end with the Later paragraph and one newline",
+             text.endswith("\n") and not text.endswith("\n\n"))
+    _require("the full-dump text is not in Later only",
+             "issue #8" in sec and "issue #8" not in _section(text, "v0.5.0")
+             and "Full reference-file builds" not in _section(text, "v0.5.0"))
+    return True
+
+
+def _v050p_loop_spec_part_p():
+    """D-P1..D-P7 are appended to docs/loop-spec.md as one section; the earlier bytes are unchanged and nothing
+    follows the last line."""
+    raw = open(LOOP_SPEC, "rb").read()
+    _require("existing loop-spec bytes changed (prefix)",
+             hashlib.sha256(raw[:LOOP_SPEC_PARTP_BASE_BYTES]).hexdigest() == LOOP_SPEC_PARTP_BASE_SHA256)
+    tail = raw[LOOP_SPEC_PARTP_BASE_BYTES:].decode("utf-8")
+    want = "\n" + LOOP_SPEC_PARTP_HEADING + "\n\n" + "\n".join(LOOP_SPEC_PARTP_LINES) + "\n"
+    _require("the appended Part P record is not exactly the pinned section (a line was removed, changed, "
+             "added or continued): %r" % tail[:200], tail == want)
+    _require("one Part P heading", raw.decode("utf-8").count(LOOP_SPEC_PARTP_HEADING) == 1)
     return True
 
 
@@ -3090,7 +3250,11 @@ def run(check):
     attempt("V030S3.release_wording", _v030s3_release_wording)
     attempt("V040S4.version_literals_agree", _v040_s4_version_literals_agree)
     attempt("V040S4.roadmap_status_exact", _v040_s4_roadmap_status_exact)
-    attempt("V040S4.no_release_claim", _v040_s4_no_release_claim)
+    attempt("V050P.shipped_status_texts_exact", _v050p_shipped_status_texts_exact)
+    attempt("V050P.roadmap_sections", _v050p_roadmap_sections)
+    attempt("V050P.roadmap_v050_section", _v050p_roadmap_v050_section)
+    attempt("V050P.roadmap_later_section", _v050p_roadmap_later_section)
+    attempt("V050P.loop_spec_part_p", _v050p_loop_spec_part_p)
     attempt("V030S3.accepted_limits_rows", _v030s3_accepted_limits_rows)
     attempt("V030S3F.docs_excerpt_reflects_equal_reference_sentence",
             _v030s3f_excerpt_reflects_equal_reference_sentence)

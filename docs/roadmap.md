@@ -43,7 +43,7 @@ Baseline estimate is **11–16 builder and reviewer tickets**, with **3–5 for 
 
 ## v0.4.0 — Disease associations
 
-**Status: prepared for the owner's release decision.** The disease-association contract and its checkers were added. No disease association met the contract (all four candidates were excluded, with the reasons recorded in docs/panel-curation.md), so the release panel is the unchanged nine-entry panel (seven health entries, two trait entries) at panel version 0.4.0, package version 0.4.0. The report template is unchanged and renders no disease section. The real-data checkpoint, merge, tag, publication and branch protection are owner-only.
+**Status: shipped.** Released as v0.4.0 (merged to main in pull request #21, commit 44963f5, tagged v0.4.0). It added the disease-association contract and its checkers. No disease association met the contract (all four candidates were excluded, with the reasons recorded in docs/panel-curation.md), so the release panel is the unchanged nine-entry panel (seven health entries, two trait entries) at panel version 0.4.0, package version 0.4.0. The report template is unchanged and renders no disease section.
 
 Approved direction. Define and independently review a disease-association evidence and reporting contract before curating markers. The contract must cover protective and susceptibility findings, cohort and ancestry limitations, and wording that stays at the association level. Marker inclusion depends on the approved contract and source verification.
 
@@ -57,3 +57,34 @@ Approved direction. Define and independently review a disease-association eviden
 For ABCG8, apply the existing default exclusion for the palindromic rs11887534 pair. The v0.3.0 LDL finding and v0.4.0 gallstone candidate require their own phenotype-specific evidence.
 
 Estimate **9–13 builder and reviewer tickets**, including contract review and release verification. APOE, pharmacogenomics, and HLA-dependent findings remain separate potential projects.
+
+## v0.5.0 — Doctor-discussion prompts and pharmacogenomics
+
+Approved direction. Add result kinds that help a user decide what to ask a doctor or pharmacist,
+backed by a reviewed contract: prompts to ask about a specific test, prompts to mention a result
+before starting a named drug (pharmacogenomics), and prompts to ask about more detailed testing.
+Prompts never give a dose, a treatment change, a diagnosis or supplement advice. First, add the
+issue #9 candidate finder so curation effort goes to variants arrays can measure.
+
+Re-evaluate earlier exclusions whose reason was a default rule or a capture gap rather than the
+evidence, after the matching rule change is approved:
+
+| Gene or locus | Candidate | Earlier reason | Prompt kind |
+|---|---|---|---|
+| LPA | rs10455872, rs3798220 | p-value underflow (AL-048) | Ask about a one-time Lp(a) test |
+| HFE | rs1799945 (H63D) | palindromic default | Ask about iron studies (with C282Y) |
+| SERPINA1 | rs28929474 (PiZ), rs17580 (PiS) | inheritance sources disagree | Ask about an alpha-1 antitrypsin level |
+| G6PD | rs1050828 | chromosome X out of scope | Mention before named drugs |
+| HBB | rs334 | palindromic default | Carrier status |
+| CFTR | rs113993960 (F508del) | indel not normalized | Carrier status |
+
+Pharmacogenomics starting set (CPIC gene-drug pairs; levels verified at capture): CYP2C19,
+SLCO1B1, ABCG2, CYP2C9 with VKORC1, DPYD, TPMT with NUDT15, CYP3A5, UGT1A1, CYP2B6, G6PD.
+CYP2D6 (copy number) and HLA-dependent pairs stay out.
+
+Estimate **25–35 builder and reviewer tickets**. APOE remains a separate potential project.
+
+## Later
+
+Not scheduled; may not happen. Full reference-file builds (dbSNP, gnomAD and RsMergeArch full
+dumps), issue #8 (choose which full reference sets to download, and the partial-download fix).
