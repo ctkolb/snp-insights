@@ -1196,7 +1196,12 @@ def _c1_r12_rejects_non_ascii_letters():
             _require("%r is rejected for %s" % (odd, rt), R12_NON_ASCII in r12_hits(odd, rt, "claim"))
             hits = r12_hits(plain, rt, "claim")
             _require("the ASCII original %r behaves as before: %r" % (plain, hits), pid in hits and R12_NON_ASCII not in hits)
-    _require("a combining mark is rejected", R12_NON_ASCII in r12_hits("This is cléar.", "pgx_gene", "caveat"))
+    # U+0336 has no precomposed form, so NFKC leaves it a combining mark (an acute on e would compose to a letter)
+    marked = "This is cle\u0336ar."
+    _require("the test text keeps a combining mark after NFKC",
+             any(unicodedata.category(ch) == "Mn" for ch in _norm(marked)) and not any(
+                 unicodedata.category(ch)[0] == "L" and ord(ch) > 127 for ch in _norm(marked)))
+    _require("a combining mark is rejected", R12_NON_ASCII in r12_hits(marked, "pgx_gene", "caveat"))
     wide = "This result is ｃｏｎｆｉｒｍｅｄ."
     _require("a compatibility form is folded by NFKC (step 0) and scanned", r12_hits(wide, "pgx_gene", "claim") == ["DPF-N-14"])
     _require("non-letter punctuation is not a letter", r12_hits("Ask about the named test — later.", "discussion_prompt", "claim") == [])
