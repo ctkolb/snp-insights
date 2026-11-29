@@ -299,7 +299,7 @@ content, as described below.
 | --- | --- |
 | `--cache` | The cache directory from `fetch` (default `~/.cache/snp-insights`). Only `variant_summary.txt.gz` or `variant_summary.txt` is read; `clinvar.tsv` is the small subset and is not used. |
 | `--min-stars` | The lowest ClinVar review stars to keep, 0 to 4 (default 3). |
-| `--condition-contains` | Keep only candidates whose one condition contains this text, ignoring case. |
+| `--condition-contains` | Keep only candidates whose one condition contains this text, ignoring case. The text is never written to the output (see below). |
 | `--array-manifest` | A public array rsID list (see below). Optional. |
 | `-o` | The output file. Without it the draft goes to the screen. |
 | `--force` | Overwrite an existing output file, or write inside the repository checkout. |
@@ -350,12 +350,42 @@ no assayability claim: it does not say that any array measures a candidate.
 
 With `--array-manifest FILE`, only rsIDs the file names are kept, and the output says
 `array_content: manifest` with `array_manifest_sha256`, the sha256 of the file. A path
-is never written. The file must be public array content, not your own data. It is
-one rsID per line (blank lines and lines that start with `#` are ignored), or a CSV or
-TSV file whose header has an rsID column named `rsid`, `rs_id`, `rs#`, `snp`,
-`snp_id`, `marker`, `name` or `id`; values that are not rsIDs are ignored. The finder
-refuses a file that looks like a raw DNA file (it has genotype columns, or says it is
-a raw data download), a file with no rsID column, and a file with no rsID.
+or file name is never written. The file must be public array content, never your own
+data. A raw DNA file's coverage must never shape the candidates, so the finder
+refuses anything that looks like one.
+
+**The manifest contract.** A manifest is either
+
+- an rsID-only list: one rsID per line, with blank lines and lines that start with `#`
+  ignored, and optionally one header line that names the column (`rsid`, `snp` and
+  so on); or
+- a CSV or TSV table with a header row, in which the only column used is an rsID
+  column, named `rsid`, `rs_id`, `rs#`, `snp`, `snp_id`, `marker`, `name` or `id`.
+  Values in that column that are not rsIDs (for example probe names) are ignored.
+
+If you have a richer vendor file, extract its rsID column into one of these shapes
+first.
+
+**What is refused, and why.** The finder cannot prove from its contents that a file is
+public, so it refuses on three independent signals, any one of which is enough:
+
+1. a `#` comment line that names a consumer genetics vendor or a raw data file
+   (for example a raw data download banner);
+2. a header column whose name is a genotype or allele-call name (`genotype`,
+   `allele1`, `a1`, `call`, `result`, `zygosity` and similar spellings);
+3. a genotype-looking value in any cell that is not an rsID, on any row: an allele
+   pair or call such as `AG`, `A/G`, `[A/G]`, `--`, `00`, `DI`, or a single allele
+   letter. This catches a raw file whose columns have innocent names.
+
+A table whose first row already holds an rsID has no header row and is refused as
+well, as is a file with no rsID column or no rsID. The reasoning is that a raw file
+always has one of these shapes, while a public rsID list never has genotype values.
+The cost is that a public vendor table with a genotype-looking column (for example
+probe alleles in `[A/G]` form) is refused too; extract its rsID column.
+
+The checks run row by row and stop at the first hit, so a raw file is refused from its
+header or first rows, before it reads the rest of the file, and the file is hashed
+only after it has passed. Error messages never carry an rsID.
 
 A manifest names probes, not call quality. See AL-053 in
 [accepted-limits.md](accepted-limits.md).
@@ -366,8 +396,11 @@ The output is in the older targets format, so a person can edit it by hand into 
 curated file:
 
 - a top-level `_note` (not curated, not clinical, not findings) and `"draft": true`;
-- `genome_build`, `array_content`, the source file name (not a path), the settings in
-  `filters`, and `counts`;
+- `genome_build`, `array_content`, the source file name (not a path), `filters`, and
+  `counts`. `filters` holds `min_stars` and `condition_filter` (true or false, whether a
+  condition filter was used); the filter text itself is never written, so nothing you
+  type on the command line can land in the output, and the rows it removed are counted
+  under `condition_text`;
 - per variant: `rsid`, `gene`, `condition`, `assayability`, `cls`, `category` and an
   empty `effect_allele`, plus a `reason` and a `provenance` block with the ClinVar
   review status, stars, chromosome, position and alleles as ClinVar prints them.
