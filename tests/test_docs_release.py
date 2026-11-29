@@ -2574,6 +2574,43 @@ LOOP_SPEC_S0R_LINES = (
 )
 
 
+LOOP_SPEC_S1C_HEADING = "## v0.5.0 run: S1 contracts (decisions log)"
+LOOP_SPEC_S1C_LINES = (
+    '- **Q-1 (owner, 2026-11-29).** Two new (category, result_type) pairs and one finding per marker; SERPINA1 is a `discussion_prompt`, not a carrier entry.',
+    '- **Q-2 (owner, 2026-11-29).** Schema version 1.3.0 only for a findings document that carries a finding of a new type.',
+    '- **Q-3 (owner, 2026-11-29).** Sections `s_discussion_prompts` "Discussion prompts" and `s_pgx` "Pharmacogenomics", after the associations section.',
+    '- **Q-4 (owner, 2026-11-29).** No model narration of the new types.',
+    '- **Q-5 (owner, 2026-11-29).** A source phenotype term only for the four haplotype genes, with a complete and unambiguous result and at least one allele detected; never for a single-marker gene or an all-reference result.',
+    '- **Q-6 (owner, 2026-11-29).** The gene state table (PGX-6) and the all-reference wording (PGX-12) as written; no separate `partial` state.',
+    '- **Q-7 (owner, 2026-11-29).** UGT1A1 is excluded; CYP2B6 is deferred; G6PD is a conditional single-marker include.',
+    '- **Q-8 (owner, 2026-11-29).** Palindromic resolution requires a public data-side forward-strand statement; without one at capture there is no palindromic entry in v0.5.0 (the owner confirms at the S3 capture).',
+    '- **Q-9 (owner, 2026-11-29).** The CPIC bar is the exact level strings `A` and `B` at the capture date.',
+    '- **Q-10 (owner, 2026-11-29).** D3 ("each rule its own review") is one BUILD per rule group and a per-rule verdict inside the paired reviews (three pairs in S2); the tag budget is soft.',
+    '- **Q-11 (owner, 2026-11-29).** The non-GWAS route admits traits with the stricter bar: two independent groups, including one study.',
+    '- **Q-12 (owner, 2026-11-29).** A prompt is shown for a detected allele only, always with the sentence that the report cannot say whether it applies to the reader.',
+    '- **Q-13 (owner, 2026-11-29).** A claim may name up to four registry drugs per gene; this supersedes the candidate text "no drug list".',
+    '- **Q-14 (owner, 2026-11-29).** New accepted-limits rows only when a rule lands (S2); the RC rules do not alter disease clauses C-33 and C-16; BCHE is unchanged in v0.5.0.',
+    '- **Q-15 (owner, 2026-11-29).** D2 is a topic phrase for a level test; "your level", "supplement" and "take" never appear.',
+    '- **Q-16 (owner, 2026-11-29).** The files are docs/discussion-prompts.md, docs/pharmacogenomics.md and docs/rule-changes.md; `tests/test_contracts.py` is wired into the pipeline; the registries live in `tools/prompts.py`.',
+    '- **Q-17 (owner, 2026-11-29).** The owner answered these points before the specification review.',
+    '- **Q-18 (owner, 2026-11-29).** The RC-1 thresholds and the RC-5 bound are proposals for the specification review to challenge.',
+    '- **D1 to D6 (owner, 2026-11-25).** The approved v0.5.0 project decisions (D1 prompt kinds and evidence bar, D2 supplements, D3 the six rule changes, D4 pharmacogenomics depth, D5 HLA and APOE out, D6 build-loop routing) are cited by id in docs/discussion-prompts.md and docs/pharmacogenomics.md; they are not restated here.',
+    "- **S1-SPEC-1 (owner, 2026-11-29; review r185, HIGH).** ACCEPTED: the RC-4 limits and no-change text is replaced by the reviewer's text and the five expected T4 row changes are pinned; it lands in the rule-changes build of S1, not in this one.",
+    '- **S1-SPEC-2 (owner, 2026-11-29; review r185, HIGH).** ACCEPTED: R12 exempts a fixed frame skeleton, a registered phenotype term or a complete fixed caveat or notice string only by whole-sentence exact equality, with no substring or partial exemption; the G6PD scope line is the registered caveat `g6pd_scope`; lands in this build (DP-21, DP-22, DP-23, PGX-14, PGX-20, PGX-21).',
+    '- **S1-SPEC-3 (owner, 2026-11-29; review r185, MEDIUM).** ACCEPTED: PGF-05 is split into PGF-05a (`not_covered`, completeness none) and PGF-05b (`not_covered`, partial); lands in this build (PGX-20).',
+    '- **S1-SPEC-4 (owner, 2026-11-29; review r185, LOW).** ACCEPTED: DPF-N-09 and DPF-N-10 are broadened and DPF-N-19 (negative start) is added, so "Your absolute risk is elevated.", "Call your doctor immediately." and "Do not start warfarin." are rejected; lands in this build (DP-21).',
+    '- **Review notes (owner, 2026-11-29; review r185).** The DP-8 test enumerates result types from the schema enum and the valid-pair table, not from the section tuple (DP-8); the RC-5 edge-truncated reference window is treated as missing, not as a mismatch (rule-changes build).',
+    '- **B-1 (owner, 2026-11-29; build r186).** README.md gains one sentence in its Testing section, after the candidate-finder sentence: "`tests/test_contracts.py` checks the discussion-prompt and pharmacogenomics contracts."; no other README change.',
+    '- **B-2 (owner, 2026-11-29; build r186).** The hygiene bound `PEAK_LIVE_BYTES` in tests/test_tmp_hygiene.py rises from 25 * 1000 * 1000 to 30 * 1000 * 1000 bytes (a hygiene bound, not a privacy guard); measured peak 23,880,929 bytes at the base and 26,082,838 bytes with the new docs and tests; nothing else in that file changes.',
+    '- **B-3 (owner, 2026-11-29; build r186).** PGF-05a reads "<gene>: none of the defining markers was measured by this array; the tested alleles were not measured. That gives no information about whether the tested alleles are present."; rule R10 is unchanged; marked "(amended: r185-S3, r186-B3)".',
+    '- **B-4 (owner, 2026-11-29; build r186).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact.',
+    '- **B-5 (owner, 2026-11-29; build r186).** The fifteen S1-tagged checks not built in S1 (DP-2, DP-3, DP-4, DP-12, DP-13, DP-14, DP-28, DP-32, PGX-2, PGX-4, PGX-7, PGX-15, PGX-16, PGX-17, PGX-22) move to S2, marked "(amended: r186-scope)".',
+    '- **R12 (rule name and scope).** The new validator rule R12 scans every claim, caveat and notice of a `discussion_prompt` or `pgx_gene` section with DPF-N-01 to DPF-N-19 after normalization, the exact-equality exemptions and identifier removal; it never runs on any other result type; S4 builds it.',
+    '- **Q-4 narration filter (requirement for S4).** DP-33: `tools/prompt.py` `build_messages` deep-copies the whole findings document today; S4 replaces that copy on every route by one with every new-type finding removed, before any model client is called, tested on the exact payload.',
+    '- **Units of later work.** S2 starts with the foundation, the DP-8 unknown-result-type refusal and the every-known-type-has-a-section test, before any new type; then the rule groups and the haplotype caller; S3 is the owner-run capture and curation; S4 is the report sections, R12, the narration filter and the release verification.',
+)
+
+
 def _v050p_loop_spec_part_p():
     """D-P1..D-P7 are appended to docs/loop-spec.md as one section; the earlier bytes are unchanged and nothing
     follows the last line."""
@@ -2584,9 +2621,10 @@ def _v050p_loop_spec_part_p():
     want = "\n" + LOOP_SPEC_PARTP_HEADING + "\n\n" + "\n".join(LOOP_SPEC_PARTP_LINES) + "\n"
     want_s0 = "\n" + LOOP_SPEC_S0_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S0_LINES) + "\n"
     want_s0r = "\n" + LOOP_SPEC_S0R_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S0R_LINES) + "\n"
-    _require("the appended Part P record, then the S0 and S0 review records, is not exactly the pinned text "
-             "(a line was removed, changed, added or continued): %r" % tail[:200],
-             tail == want + want_s0 + want_s0r)
+    want_s1c = "\n" + LOOP_SPEC_S1C_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S1C_LINES) + "\n"
+    _require("the appended Part P record, then the S0, S0 review and S1 contracts records, is not exactly the "
+             "pinned text (a line was removed, changed, added or continued): %r" % tail[:200],
+             tail == want + want_s0 + want_s0r + want_s1c)
     _require("one Part P heading", raw.decode("utf-8").count(LOOP_SPEC_PARTP_HEADING) == 1)
     return True
 
@@ -3257,6 +3295,94 @@ def _da_fix_frame_bindings_independent():
     return True
 
 
+# v0.5.0 S1 (r187): the discussion-prompt and pharmacogenomics contracts and their loop-spec record.
+V050S1_DP_DOC = os.path.join(DOCS, "discussion-prompts.md")
+V050S1_PGX_DOC = os.path.join(DOCS, "pharmacogenomics.md")
+V050S1_DPF_BLOCK_SHA256 = "4c517eb5b87d40339ab7a9dc1cc79c449fe4c76f650bdd99dc86046d6b26d51d"
+V050S1_MARKERS = {("DP", 21): ("r185-S2", "r185-S4"), ("DP", 22): ("r185-S2",), ("DP", 23): ("r185-S2",),
+                  ("PGX", 14): ("r185-S2",), ("PGX", 20): ("r185-S2", "r185-S3"), ("PGX", 21): ("r185-S2",)}
+
+
+def _v050s1_text(path):
+    _require("%s exists" % os.path.basename(path), os.path.isfile(path))
+    return _read(path)
+
+
+def _v050s1_clause(text, prefix, n):
+    m = re.search(r"\*\*%s-%d " % (prefix, n), text)
+    _require("%s-%d present" % (prefix, n), m)
+    rest = text[m.start():]
+    end = re.search(r"\n(?:\*\*(?:DP|PGX)-\d+ |## )", rest[1:])
+    return rest if end is None else rest[:end.start() + 1]
+
+
+def _v050s1_contract_docs_and_clause_ids():
+    for path, prefix, last in ((V050S1_DP_DOC, "DP", 33), (V050S1_PGX_DOC, "PGX", 24)):
+        _require("%s exists" % os.path.basename(path), os.path.isfile(path))
+        ids = [int(n) for n in re.findall(r"\*\*%s-(\d+) " % prefix, _read(path))]
+        _require("%s clause ids %s-1..%s-%d once each, in order" % (os.path.basename(path), prefix, prefix, last),
+                 ids == list(range(1, last + 1)))
+    return True
+
+
+def _v050s1_r185_markers():
+    docs = {"DP": _v050s1_text(V050S1_DP_DOC), "PGX": _v050s1_text(V050S1_PGX_DOC)}
+    for (prefix, n), marks in V050S1_MARKERS.items():
+        body = _v050s1_clause(docs[prefix], prefix, n)
+        for mark in marks:
+            _require("%s-%d lacks (amended: %s)" % (prefix, n, mark), "(amended: %s)" % mark in body)
+    found = set(re.findall(r"\(amended: (r185-S\d)\)", docs["DP"] + docs["PGX"]))
+    _require("r185 markers are S2, S3 and S4 only", found == {"r185-S2", "r185-S3", "r185-S4"})
+    return True
+
+
+V050S1_PGF05A = ("<gene>: none of the defining markers was measured by this array; the tested alleles were not "
+                 "measured. That gives no information about whether the tested alleles are present.")
+V050S1_README_SENTENCE = "`tests/test_contracts.py` checks the discussion-prompt and pharmacogenomics contracts."
+
+
+def _v050s1_r186_rulings():
+    """B-1, B-3 and B-5 (owner, 2026-11-29): the README sentence, the PGF-05a text and its marker, and the
+    fifteen r186-scope retags; B-2 and B-4 are fixed by the exact loop-spec record."""
+    dp, pgx = _v050s1_text(V050S1_DP_DOC), _v050s1_text(V050S1_PGX_DOC)
+    pgx20 = " ".join(_v050s1_clause(pgx, "PGX", 20).split())
+    _require("PGF-05a is the r186-B3 text", "| PGF-05a | not_covered, completeness none | `%s` |" % V050S1_PGF05A in pgx20)
+    _require("PGX-20 carries (amended: r185-S3, r186-B3)", "(amended: r185-S3, r186-B3)" in pgx20)
+    _require("fifteen r186-scope markers", (dp + pgx).count("(amended: r186-scope)") == 15)
+    _require("README names the contract suite in one sentence",
+             " ".join(_read(README).split()).count(V050S1_README_SENTENCE) == 1)
+    for n in range(1, 6):
+        _require("B-%d recorded" % n, any(ln.startswith("- **B-%d (owner, 2026-11-29; build r186).** " % n)
+                                         for ln in LOOP_SPEC_S1C_LINES))
+    return True
+
+
+def _v050s1_dpf_block_hash():
+    m = re.search(r"<!-- dp-forbidden-patterns:begin -->\n(.*?)<!-- dp-forbidden-patterns:end -->",
+                  _v050s1_text(V050S1_DP_DOC), re.S)
+    _require("DPF-N block present", m)
+    _require("DPF-N block hash", hashlib.sha256(m.group(1).encode("utf-8")).hexdigest() == V050S1_DPF_BLOCK_SHA256)
+    return True
+
+
+def _v050s1_loop_spec_s1_section():
+    """Q-1..Q-18, the D1-D6 pointer, S1-SPEC-1..4, the review notes, R12, the Q-4 filter and the later units
+    are one section of docs/loop-spec.md, one line each (the Part P pin fixes the exact bytes)."""
+    text = _read(LOOP_SPEC)
+    _require("one S1 contracts heading", text.count(LOOP_SPEC_S1C_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S1C_HEADING):].splitlines()
+    for line in LOOP_SPEC_S1C_LINES:
+        _require("S1 contracts record lacks %r" % line[:60], line in section)
+    ids = [m.group(1) for m in (re.match(r"- \*\*(Q-\d+) \(owner, 2026-11-29\)\.\*\* ", ln)
+                                for ln in LOOP_SPEC_S1C_LINES) if m]
+    _require("Q-1..Q-18 one line each: %r" % ids, ids == ["Q-%d" % n for n in range(1, 19)])
+    for n in (1, 2, 3, 4):
+        _require("S1-SPEC-%d recorded" % n, any(ln.startswith("- **S1-SPEC-%d " % n) for ln in LOOP_SPEC_S1C_LINES))
+    _require("S1-SPEC-1 lands in the rule-changes build",
+             "lands in the rule-changes build" in next(ln for ln in LOOP_SPEC_S1C_LINES if "S1-SPEC-1 " in ln))
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
@@ -3375,6 +3501,11 @@ def run(check):
     attempt("DA.fix_lf1_r160_cases_rejected_as_report_text", _da_fix_r160_cases_rejected_as_report_text)
     attempt("DA.fix_s10_frame_bindings_independent", _da_fix_frame_bindings_independent)
     attempt("DA.fix_lf1_compatibility_forms_normalized", _da_fix_lf1_compatibility_forms)
+    attempt("V050S1.contract_docs_exist_with_clause_ids", _v050s1_contract_docs_and_clause_ids)
+    attempt("V050S1.r185_markers_present", _v050s1_r185_markers)
+    attempt("V050S1.dpf_pattern_block_hash", _v050s1_dpf_block_hash)
+    attempt("V050S1.r186_rulings_recorded", _v050s1_r186_rulings)
+    attempt("V050S1.loop_spec_s1_contracts_section", _v050s1_loop_spec_s1_section)
 
 
 def main():
