@@ -361,7 +361,8 @@ suites are `tests/test_release_panel.py` (the panel record and its data),
 `tests/test_docs_release.py` (this README, the two guides, AGENTS.md and the
 accepted-limits register). `tests/test_result_block.py` checks the build-loop
 result-block validator and runs separately, as does `tests/test_suggest_targets.py`
-(the candidate finder, on synthetic ClinVar-format files).
+(the candidate finder, on synthetic ClinVar-format files). `tests/test_contracts.py`
+checks the discussion-prompt and pharmacogenomics contracts.
 
 - `tests/test_tmp_hygiene.py`: temporary-directory hygiene (owned run root, leak audit, interruption, list-only sweep).
 
