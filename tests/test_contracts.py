@@ -1052,6 +1052,7 @@ CHAR_PLACEMENTS = [
     ({"chrom": "1", "pos": 100, "ref": "A", "alt": "G"}, None),
     ({"chrom": "1", "pos": "100", "ref": "A", "alt": "G"}, {"chrom": "1", "pos": 100, "ref": "A", "alt": "G"}),
     ({"chrom": "1", "pos": 100, "ref": "A", "alt": "N"}, {"chrom": "1", "pos": 100, "ref": "A", "alt": "G"}),
+    ({"chrom": "1", "pos": 100, "ref": "GTT", "alt": "G"}, {"chrom": "1", "pos": 100, "ref": "GTT", "alt": "GT"}),
 ]
 CHAR_PINS = {
     "_parse_p": "c560aa5e555df1831e3f510b218eb5f705606cd640b3e69360d44787fd0e5477",
@@ -1059,7 +1060,7 @@ CHAR_PINS = {
     "check_build": "a7c7f6aa14c552cab0ce032edafb5a712d7a38cd2e5f4cad7594806ab3c2baa7",
     "check_chromosomes": "899c92862290d791c9c33e48cd44e3d2bf9cdaf207aa4f33e4707d99bcf38186",
     "check_inheritance_table": "5a1bbe3baddc8c380e1cf584e0f3bf6589987898d8faed171355a22d96f292a7",
-    "map_placement": "ce819dc470a9c5adb9bb0289ac62d7370dca7fba814dec63b10e41ad6f054438",
+    "map_placement": "df5984cd41c6988c8584eadf8663a6a5256a9e20e4ffd9379f102aa53449ab5a",
 }
 
 
