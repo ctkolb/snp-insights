@@ -523,11 +523,11 @@ def bar_met(kind, sources, drugs=(), gene=None):
     if kind in ("test", "deeper"):
         return any(re.fullmatch(r"guideline:" + GUIDELINE_ID, s["id"]) for s in sources)
     if kind == "drug":
-        if not drugs:
+        if not drugs or not gene:
             return False
         ok = {s["id"] for s in sources
               if re.fullmatch(r"cpic:" + CPIC_ID, s["id"]) and s.get("level") in ("A", "B")}
-        return all(any(i.endswith("-" + d) for i in ok) for d in drugs)
+        return all("cpic:%s-%s" % (gene.lower(), d) in ok for d in drugs)
     return False
 
 
