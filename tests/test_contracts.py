@@ -351,14 +351,6 @@ def _norm(text):
 
 
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
-_IDS = re.compile(r"\brs\d+\b|\*\d+[A-Za-z0-9]*|GRCh3[78]")
-
-
-def _strip_ids(text):
-    validate_report = importlib.import_module("validate_report")
-    return validate_report.GENE_RE.sub(" ", _IDS.sub(" ", text))
-
-
 def _strip_cited(text, cited):
     """DP-21 step 3: remove only complete occurrences of the identifiers cited by this text."""
     for tok in sorted({_norm(c) for c in cited if c}, key=len, reverse=True):
@@ -387,7 +379,7 @@ def r12_hits(text, result_type, kind, cited=()):
         if t in exact_registry(result_type, kind):
             return []
         rest = t
-    rest = _strip_ids(rest)
+    rest = _strip_cited(rest, cited)
     return [pid for pid, _, rx in dpf_patterns() if re.search(rx, rest, re.I)]
 
 

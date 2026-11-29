@@ -4,7 +4,8 @@ Status: approved contract for v0.5.0. The owner decisions Q-1 to Q-18 are record
 (2026-11-29); the independent specification review r185 found four issues and its
 corrections are applied here, each changed clause marked "(amended: r185-S<n>)" with
 the finding number. The owner rulings on the first build attempt (r186) are marked
-"(amended: r186-<id>)": `r186-scope` moves a check from S1 to S2. Clause ids are stable: DP-1 to DP-32 keep the ids of the reviewed
+"(amended: r186-<id>)": `r186-scope` moves a check from S1 to S2. The code-review
+corrections are marked "(amended: r189-<id>)" or "(amended: r190-<id>)". Clause ids are stable: DP-1 to DP-32 keep the ids of the reviewed
 draft, and DP-33 is new. Every rsID, level, guideline name and drug named below is an
 example for shape, not a curation decision; every one is unverified until the
 owner-run evidence capture (S3).
@@ -312,8 +313,9 @@ closed-frame equality of DP-16 (C-43 step 1); step 2 the exact-equality exemptio
 the R12 registry below, compared on the normalized text before identifier removal (a
 caveat or notice is exempt only when its whole text equals a registered string for
 that result type; inside a claim only a whole sentence equal to a registered
-phenotype-term sentence, PGX-10, is exempt); step 3 removal of rsIDs, gene symbols,
-star-allele names and `GRCh37`/`GRCh38`; step 4 the scan of everything left. R12
+phenotype-term sentence, PGX-10, is exempt); step 3 identifier removal; step 4 the scan of everything left. Step 3: Remove only complete occurrences of identifiers inserted from the cited
+fields of this claim, caveat or notice. These are its rsIDs, gene symbols and
+star-allele names; any other digit-bearing word stays in the scan (amended: r190-F06). R12
 applies only to sections of result type `discussion_prompt` and `pgx_gene`; it never
 runs on legacy, carrier, association or trait text, and the existing patterns,
 STRONG_WORDS, PRESCRIPTIVE, GLOBAL_BANS, ABSOLUTE_PAT and the disease FP-01 to FP-33
