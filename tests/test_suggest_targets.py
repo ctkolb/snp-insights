@@ -535,6 +535,26 @@ def run(check):
         return all(_refused("comment%d.txt" % i, h + "\n" + good_body) for i, h in enumerate(heads))
     attempt("S0.F1_manifest_refuses_raw_file_comment_headers", manifest_refuses_raw_file_comment_headers)
 
+    def manifest_header_name_alone_refuses():
+        # No genotype-looking value anywhere: only the header names a call column.
+        for i, header in enumerate(["rsid\tchromosome\tposition\tgenotype", "rsid\tchr\tpos\tAllele1",
+                                    "rsid,chr,pos,Call", "rsid\tchr\tpos\tGT"]):
+            delim = "," if "," in header else "\t"
+            if not _refused("hdr%d.txt" % i, header + "\n" + delim.join(["rs900001", "7", "1000", "x1"]) + "\n"):
+                return False
+        return True
+    attempt("S0.F1_manifest_header_name_alone_refuses", manifest_header_name_alone_refuses)
+
+    def manifest_headerless_table_message_names_the_header_row():
+        d = _cache_with([row(900001)])
+        for i, text in enumerate(["rs900001\t7\t1000\n", "rs900001,7\n"]):
+            path = manifest_dir("hl%d.txt" % i, text)
+            code, out, err = _invoke(["--cache", d, "--array-manifest", path])
+            if code != 1 or out.strip() or "header row" not in err:
+                return False
+        return True
+    attempt("S0.F1_manifest_headerless_table_message", manifest_headerless_table_message_names_the_header_row)
+
     def manifest_refusal_does_not_read_the_whole_file():
         # A raw-like file is refused at its header or first rows: the finder reads a
         # small head of it, never the whole file.
