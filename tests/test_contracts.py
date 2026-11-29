@@ -380,7 +380,8 @@ def r12_hits(text, result_type, kind, cited=()):
             return []
         rest = t
     rest = _strip_cited(rest, cited)
-    return [pid for pid, _, rx in dpf_patterns() if re.search(rx, rest, re.I)]
+    hits = [R12_NON_ASCII] if _non_ascii_letters(rest) else []
+    return hits + [pid for pid, _, rx in dpf_patterns() if re.search(rx, rest, re.I)]
 
 
 def r12_applies(result_type):

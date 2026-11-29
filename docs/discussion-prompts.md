@@ -313,9 +313,15 @@ closed-frame equality of DP-16 (C-43 step 1); step 2 the exact-equality exemptio
 the R12 registry below, compared on the normalized text before identifier removal (a
 caveat or notice is exempt only when its whole text equals a registered string for
 that result type; inside a claim only a whole sentence equal to a registered
-phenotype-term sentence, PGX-10, is exempt); step 3 identifier removal; step 4 the scan of everything left. Step 3: Remove only complete occurrences of identifiers inserted from the cited
+phenotype-term sentence, PGX-10, is exempt); step 3 identifier removal; step 3a the ASCII check; step 4 the scan of everything
+left. Step 3: Remove only complete occurrences of identifiers inserted from the cited
 fields of this claim, caveat or notice. These are its rsIDs, gene symbols and
-star-allele names; any other digit-bearing word stays in the scan (amended: r190-F06). R12
+star-allele names; any other digit-bearing word stays in the scan (amended: r190-F06).
+Step 3a: any non-ASCII letter or combining mark (Unicode category L or M above U+007F)
+left in the scanned text after steps 0 to 3 is an R12 error, `R12-NON-ASCII`; NFKC does
+not fold lookalike letters such as Cyrillic o onto Latin o, so the check fails closed
+instead of mapping confusables, and the registered exact-equality texts are ASCII, so it
+never touches them (amended: r189-C1). R12
 applies only to sections of result type `discussion_prompt` and `pgx_gene`; it never
 runs on legacy, carrier, association or trait text, and the existing patterns,
 STRONG_WORDS, PRESCRIPTIVE, GLOBAL_BANS, ABSOLUTE_PAT and the disease FP-01 to FP-33
