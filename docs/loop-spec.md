@@ -922,3 +922,38 @@ Evidence pack: the v0.4.0 pack (outside the repository), frozen manifest `MANIFE
 - **F4 (owner, 2026-11-28; review r179, LOW).** REJECT: the copyright line in the new files matches the existing repository convention (the same line is in every existing source file); the guard passes; no change.
 - **Approval (owner, 2026-11-28).** The orchestrator dispositions F1 FIX, F2 FIX, F3 FIX and F4 REJECT are approved as proposed.
 - **F1 residual (owner, 2026-11-28; review r181, LOW).** ACCEPTED as AL-055: a manifest whose first line is extremely long is read in full before the raw-like refusal runs; nothing is hashed on a refused file; the manifest reader is not changed.
+
+## v0.5.0 run: S1 contracts (decisions log)
+
+- **Q-1 (owner, 2026-11-29).** Two new (category, result_type) pairs and one finding per marker; SERPINA1 is a `discussion_prompt`, not a carrier entry.
+- **Q-2 (owner, 2026-11-29).** Schema version 1.3.0 only for a findings document that carries a finding of a new type.
+- **Q-3 (owner, 2026-11-29).** Sections `s_discussion_prompts` "Discussion prompts" and `s_pgx` "Pharmacogenomics", after the associations section.
+- **Q-4 (owner, 2026-11-29).** No model narration of the new types.
+- **Q-5 (owner, 2026-11-29).** A source phenotype term only for the four haplotype genes, with a complete and unambiguous result and at least one allele detected; never for a single-marker gene or an all-reference result.
+- **Q-6 (owner, 2026-11-29).** The gene state table (PGX-6) and the all-reference wording (PGX-12) as written; no separate `partial` state.
+- **Q-7 (owner, 2026-11-29).** UGT1A1 is excluded; CYP2B6 is deferred; G6PD is a conditional single-marker include.
+- **Q-8 (owner, 2026-11-29).** Palindromic resolution requires a public data-side forward-strand statement; without one at capture there is no palindromic entry in v0.5.0 (the owner confirms at the S3 capture).
+- **Q-9 (owner, 2026-11-29).** The CPIC bar is the exact level strings `A` and `B` at the capture date.
+- **Q-10 (owner, 2026-11-29).** D3 ("each rule its own review") is one BUILD per rule group and a per-rule verdict inside the paired reviews (three pairs in S2); the tag budget is soft.
+- **Q-11 (owner, 2026-11-29).** The non-GWAS route admits traits with the stricter bar: two independent groups, including one study.
+- **Q-12 (owner, 2026-11-29).** A prompt is shown for a detected allele only, always with the sentence that the report cannot say whether it applies to the reader.
+- **Q-13 (owner, 2026-11-29).** A claim may name up to four registry drugs per gene; this supersedes the candidate text "no drug list".
+- **Q-14 (owner, 2026-11-29).** New accepted-limits rows only when a rule lands (S2); the RC rules do not alter disease clauses C-33 and C-16; BCHE is unchanged in v0.5.0.
+- **Q-15 (owner, 2026-11-29).** D2 is a topic phrase for a level test; "your level", "supplement" and "take" never appear.
+- **Q-16 (owner, 2026-11-29).** The files are docs/discussion-prompts.md, docs/pharmacogenomics.md and docs/rule-changes.md; `tests/test_contracts.py` is wired into the pipeline; the registries live in `tools/prompts.py`.
+- **Q-17 (owner, 2026-11-29).** The owner answered these points before the specification review.
+- **Q-18 (owner, 2026-11-29).** The RC-1 thresholds and the RC-5 bound are proposals for the specification review to challenge.
+- **D1 to D6 (owner, 2026-11-25).** The approved v0.5.0 project decisions (D1 prompt kinds and evidence bar, D2 supplements, D3 the six rule changes, D4 pharmacogenomics depth, D5 HLA and APOE out, D6 build-loop routing) are cited by id in docs/discussion-prompts.md and docs/pharmacogenomics.md; they are not restated here.
+- **S1-SPEC-1 (owner, 2026-11-29; review r185, HIGH).** ACCEPTED: the RC-4 limits and no-change text is replaced by the reviewer's text and the five expected T4 row changes are pinned; it lands in the rule-changes build of S1, not in this one.
+- **S1-SPEC-2 (owner, 2026-11-29; review r185, HIGH).** ACCEPTED: R12 exempts a fixed frame skeleton, a registered phenotype term or a complete fixed caveat or notice string only by whole-sentence exact equality, with no substring or partial exemption; the G6PD scope line is the registered caveat `g6pd_scope`; lands in this build (DP-21, DP-22, DP-23, PGX-14, PGX-20, PGX-21).
+- **S1-SPEC-3 (owner, 2026-11-29; review r185, MEDIUM).** ACCEPTED: PGF-05 is split into PGF-05a (`not_covered`, completeness none) and PGF-05b (`not_covered`, partial); lands in this build (PGX-20).
+- **S1-SPEC-4 (owner, 2026-11-29; review r185, LOW).** ACCEPTED: DPF-N-09 and DPF-N-10 are broadened and DPF-N-19 (negative start) is added, so "Your absolute risk is elevated.", "Call your doctor immediately." and "Do not start warfarin." are rejected; lands in this build (DP-21).
+- **Review notes (owner, 2026-11-29; review r185).** The DP-8 test enumerates result types from the schema enum and the valid-pair table, not from the section tuple (DP-8); the RC-5 edge-truncated reference window is treated as missing, not as a mismatch (rule-changes build).
+- **B-1 (owner, 2026-11-29; build r186).** README.md gains one sentence in its Testing section, after the candidate-finder sentence: "`tests/test_contracts.py` checks the discussion-prompt and pharmacogenomics contracts."; no other README change.
+- **B-2 (owner, 2026-11-29; build r186).** The hygiene bound `PEAK_LIVE_BYTES` in tests/test_tmp_hygiene.py rises from 25 * 1000 * 1000 to 30 * 1000 * 1000 bytes (a hygiene bound, not a privacy guard); measured peak 23,880,929 bytes at the base and 26,082,838 bytes with the new docs and tests; nothing else in that file changes.
+- **B-3 (owner, 2026-11-29; build r186).** PGF-05a reads "<gene>: none of the defining markers was measured by this array; the tested alleles were not measured. That gives no information about whether the tested alleles are present."; rule R10 is unchanged; marked "(amended: r185-S3, r186-B3)".
+- **B-4 (owner, 2026-11-29; build r186).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact.
+- **B-5 (owner, 2026-11-29; build r186).** The fifteen S1-tagged checks not built in S1 (DP-2, DP-3, DP-4, DP-12, DP-13, DP-14, DP-28, DP-32, PGX-2, PGX-4, PGX-7, PGX-15, PGX-16, PGX-17, PGX-22) move to S2, marked "(amended: r186-scope)".
+- **R12 (rule name and scope).** The new validator rule R12 scans every claim, caveat and notice of a `discussion_prompt` or `pgx_gene` section with DPF-N-01 to DPF-N-19 after normalization, the exact-equality exemptions and identifier removal; it never runs on any other result type; S4 builds it.
+- **Q-4 narration filter (requirement for S4).** DP-33: `tools/prompt.py` `build_messages` deep-copies the whole findings document today; S4 replaces that copy on every route by one with every new-type finding removed, before any model client is called, tested on the exact payload.
+- **Units of later work.** S2 starts with the foundation, the DP-8 unknown-result-type refusal and the every-known-type-has-a-section test, before any new type; then the rule groups and the haplotype caller; S3 is the owner-run capture and curation; S4 is the report sections, R12, the narration filter and the release verification.
