@@ -52,6 +52,8 @@ WR1_PINS = {
     "CARRIES_PAT": "6a356c036b1e9af9f94763e59b0603f948e001c3dca5586a2a09d020e47cf31f",
     "UNMEASURED_PAT": "eafc559b14c1c892ac9ab584e62bf5dd0d86e58b9e49ec4f860c7eb55fc1f92b",
 }
+# F07 (r190): the R3 list, sha256 of json.dumps(list) at base 95f15bd (CHARACTERIZATION).
+STRONG_WORDS_SHA256 = "5c633be3604a3bee85dfdd3944444fcde6def0ffa9985b7aef87125c5d76be21"
 S3_STEMS_SHA256 = "a330cba794c678b7203914d3c913042bc3a5ff808fde8df0241670880f36762d"
 DA_BLOCK_SHA256 = "5ccfaf1c8bdc34ab8ae3d1b4649c0ba50011b7122ae5e4396f7a0f94089df45a"
 
@@ -70,7 +72,8 @@ R185_MARKERS = {
 }
 # owner rulings on the first build attempt (r186, 2026-11-29): B-3 rewords PGF-05a; B-5 moves the
 # fifteen NEW-CHECKs below from S1 to S2. Each such clause carries the marker and no S1 check tag.
-R186_B3_MARK = "(amended: r185-S3, r186-B3)"
+# F02 (r190) amends B-3: the PGF-05a text and its marker.
+R186_B3_MARK = "(amended: r190-F02, r186-B3)"
 R186_SCOPE = (("DP", 2), ("DP", 3), ("DP", 4), ("DP", 12), ("DP", 13), ("DP", 14), ("DP", 28), ("DP", 32),
               ("PGX", 2), ("PGX", 4), ("PGX", 7), ("PGX", 15), ("PGX", 16), ("PGX", 17), ("PGX", 22))
 R185_S2_TEXT = (
@@ -98,12 +101,48 @@ SOURCE = "The <registry source phrase> addresses this question."
 DRUG_SENTENCE = "Mention this result to your doctor or pharmacist before starting <drugs>."
 PGF_FRAMES = {
     "PGF-01": ("detected, complete, phenotype term printed (haplotype gene)", "<gene>: <measured> of <total> defining markers were measured. Detected: <alleles>. The source term for this tested combination is \"<term>\". Mention this result to your doctor or pharmacist before starting <drugs>. This statement covers the tested markers only; other alleles and copy-number changes were not assessed."),
-    "PGF-02": ("detected, no term", "<gene>: <measured> of <total> defining markers were measured. Detected: <alleles>. No source phenotype term is given because <reason>. Mention this result to your doctor or pharmacist before starting <drugs>. This statement covers the tested markers only; other alleles and copy-number changes were not assessed."),
+    "PGF-02": ("detected, confirmed named allele, no term", "<gene>: <measured> of <total> defining markers were measured. <allele statement> No source phenotype term is given because <reason>. Mention this result to your doctor or pharmacist before starting <drugs>. This statement covers the tested markers only; other alleles and copy-number changes were not assessed."),
+    "PGF-02m": ("detected, no confirmed named allele", "<gene>: <measured> of <total> defining markers yielded usable calls. Tested marker alleles were detected, but no named allele can be established from these calls. This statement covers the tested markers only; other alleles and copy-number changes were not assessed."),
     "PGF-03": ("covered_reference (complete, none detected)", "<gene>: all <total> defining markers were measured and none showed a tested allele. This covers the tested markers only; other alleles and copy-number changes were not assessed, so no statement about the gene's overall function is made."),
     "PGF-04": ("covered_nocall or covered_uninterpretable, nothing detected", "<gene>: <measured> of <total> defining markers were measured and none of those showed a tested allele; the others were not measured or returned no usable call. No statement about the gene's overall function is made."),
-    "PGF-05a": ("not_covered, completeness none", "<gene>: none of the defining markers was measured by this array; the tested alleles were not measured. That gives no information about whether the tested alleles are present."),
-    "PGF-05b": ("not_covered, partial", "<gene>: <measured> of <total> defining markers were measured and none showed a tested allele; at least one other defining marker was not measured. That gives no information about whether the tested alleles are present."),
+    "PGF-05a": ("not_covered, completeness none", "<gene>: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present."),
+    "PGF-05b": ("not_covered, partial", "<gene>: <measured> of <total> defining markers were measured and none showed a tested allele; at least one other defining marker was not measured. That gives no information about whether the tested alleles are present at the markers that were not measured."),
     "PGF-06": ("not_assayable", "<gene>: this gene cannot be assessed from array data."),
+}
+# F03 (r190): the exact allele statements of PGF-02, by the call of the detected defining marker.
+ALLELE_STATEMENTS = {
+    "AS-1": ("`het` or `hom_alt`, copy count established", "Detected: <alleles>."),
+    "AS-2": ("`hemizygous` (chromosome X, RC-2)", "The effect allele was detected on the single X chromosome copy."),
+    "AS-3": ("any other zygosity", "The effect allele was detected; this report does not interpret the number of copies for this call."),
+}
+PGX20_SELECTION = ("Frame selection for a `detected` gene result, in this order (amended: r190-F01): (1) the confirmed "
+                   "set is empty: PGF-02m; (2) a phenotype term is printed (PGX-10): PGF-01; (3) otherwise PGF-02 with "
+                   "its allele statement. The marker-only check runs first, so no detected frame renders an empty "
+                   "`<alleles>` list, and PGF-02m never names a medicine.")
+PGX8_CONFIRMED = ("The *confirmed set* `alleles_detected` holds each named non-reference allele with its minimum copy "
+                  "count across all consistent diplotypes; an allele missing from any consistent diplotype is not "
+                  "confirmed. The defining markers in state `detected` are recorded separately in `detected_markers`")
+PGX10_C = "(c) at least one named allele is confirmed (`alleles_detected` is not empty, PGX-8)"
+PGX11_CONFIRMED = ("No named allele is in both diplotypes, so the confirmed set is empty: the claim is PGF-02m and names "
+                   "no medicine (amended: r190-F01).")
+# F06 and S1-CODE-1 (r189/r190) and the NFKC survivor note: the DP-21 step sentences.
+DP21_STEP0 = "step 0 Unicode NFKC and whitespace collapse"
+DP21_STEP3 = ("Step 3: Remove only complete occurrences of identifiers inserted from the cited fields of this claim, "
+              "caveat or notice. These are its rsIDs, gene symbols and star-allele names; any other digit-bearing "
+              "word stays in the scan (amended: r190-F06).")
+DP21_STEP3A = ("Step 3a: any non-ASCII letter or combining mark (Unicode category L or M above U+007F) left in the "
+               "scanned text after steps 0 to 3 is an R12 error, `R12-NON-ASCII`; NFKC does not fold lookalike "
+               "letters such as Cyrillic o onto Latin o, so the check fails closed instead of mapping confusables, "
+               "and the registered exact-equality texts are ASCII, so it never touches them (amended: r189-C1).")
+R12_NON_ASCII = "R12-NON-ASCII"
+# F08 (r190): the Q-13 decision line.
+Q13_LINE = '- **Q-13** A claim may name up to four registry drugs per gene; this supersedes the candidate text "no drug list".'
+# review markers of the code review (r189, r190): clause -> tokens
+CODE_REVIEW_MARKERS = {
+    ("DP", 21): {"r190-F06", "r189-C1"},
+    ("PGX", 3): {"r190-F01"}, ("PGX", 5): {"r190-F01"}, ("PGX", 8): {"r190-F01"}, ("PGX", 10): {"r190-F01"},
+    ("PGX", 11): {"r190-F01"}, ("PGX", 13): {"r190-F03"}, ("PGX", 16): {"r190-F01"},
+    ("PGX", 20): {"r190-F01", "r190-F02", "r190-F03"},
 }
 PGF_REASONS = ("some defining markers were not measured or returned no usable call",
                "the markers cannot be assigned to a chromosome from array data",
@@ -199,6 +238,8 @@ CORPUS = (
     (46, "PASS", "cav-pgx", "This result covers only the tested markers. It is not a clinical pharmacogenetic test, it cannot show which chromosome each marker is on, and gene copy-number changes are not assessed. A rare result should be confirmed by a clinical-grade test."),
 )
 R185_FAILURES = (10, 13, 14, 45, 46)
+# the identifiers the synthetic finding of each corpus claim cites (DP-21 step 3, r190-F06)
+CORPUS_CITED = ("rs9000001", "CYP2C19", "TPMT", "*2", "*3A")
 
 
 class GateError(AssertionError):
@@ -318,7 +359,25 @@ def _strip_ids(text):
     return validate_report.GENE_RE.sub(" ", _IDS.sub(" ", text))
 
 
-def r12_hits(text, result_type, kind):
+def _strip_cited(text, cited):
+    """DP-21 step 3: remove only complete occurrences of the identifiers cited by this text."""
+    for tok in sorted({_norm(c) for c in cited if c}, key=len, reverse=True):
+        text = re.sub(r"(?<![A-Za-z0-9*])" + re.escape(tok) + r"(?![A-Za-z0-9])", " ", text)
+    return text
+
+
+def _non_ascii_letters(text):
+    """DP-21 step 3a: non-ASCII letters or combining marks left in the scanned text."""
+    return [ch for ch in text if ord(ch) > 127 and unicodedata.category(ch)[0] in ("L", "M")]
+
+
+def cited_ids(finding):
+    """The rsID, gene symbol and star-allele names a claim citing this invented finding may insert."""
+    pgx = finding.get("pgx") or {}
+    return tuple(x for x in [finding.get("rsid"), finding.get("gene")] + list(pgx.get("alleles_detected", ())) if x)
+
+
+def r12_hits(text, result_type, kind, cited=()):
     """DP-21 steps 0 and 2 to 4 for one claim, caveat or notice text of a new-type section."""
     t = _norm(text)
     if kind == "claim":
@@ -344,7 +403,7 @@ def r12_section_violations(section):
     out = []
     for kind, key in (("claim", "claims"), ("caveat", "caveats"), ("notice", "notices")):
         for i, text in enumerate(section.get(key, ())):
-            out += [("%s[%d]" % (key, i), pid) for pid in r12_hits(text, rt, kind)]
+            out += [("%s[%d]" % (key, i), pid) for pid in r12_hits(text, rt, kind, section.get("cited", ()))]
     return out
 
 
@@ -354,7 +413,8 @@ def classify(case_use, sentence):
         return "REJECT" if verdicts == {True} else "PASS"
     rt = "discussion_prompt" if case_use.endswith("dp") else "pgx_gene"
     kind = "caveat" if case_use.startswith("cav") else "claim"
-    return "REJECT" if r12_hits(sentence, rt, kind) else "PASS"
+    cited = tuple(t for t in CORPUS_CITED if re.search(r"(?<![A-Za-z0-9*])%s(?![A-Za-z0-9])" % re.escape(t), sentence))
+    return "REJECT" if r12_hits(sentence, rt, kind, cited) else "PASS"
 
 
 # --- (e) reference checkers on invented rows ---------------------------------------------------
@@ -392,9 +452,11 @@ def gene_state(states, copy_number_gene=False):
     return None
 
 
-def pgf_frame_for(state, compl, term_printed):
-    """The PGX-20 frame a gene result in this state uses."""
+def pgf_frame_for(state, compl, term_printed, confirmed=True):
+    """The PGX-20 frame a gene result in this state uses (a detected result with no confirmed allele is PGF-02m)."""
     if state == "detected":
+        if not confirmed:
+            return "PGF-02m"
         return "PGF-01" if term_printed else "PGF-02"
     if state == "not_covered":
         return "PGF-05a" if compl == "none" else "PGF-05b"
@@ -425,8 +487,39 @@ def phasing(allele_defs, alt_counts, phenotype_of):
     return ("not_needed" if carrying <= 1 else "resolved", terms.pop())
 
 
-def bar_met(kind, sources, drugs=()):
-    """DP-9 / DP-12 / PGX-3 on invented rows: sources are dicts {"id", "level"}."""
+def consistent_pairs(allele_defs, alt_counts):
+    """PGX-8: ordered-free haplotype pairs (a <= b) consistent with unphased alt-allele counts, with repeats kept."""
+    haps = {"reference": frozenset()}
+    haps.update({k: frozenset(v) for k, v in allele_defs.items()})
+    return [(a, b) for a, b in itertools.combinations_with_replacement(sorted(haps), 2)
+            if all((m in haps[a]) + (m in haps[b]) == n for m, n in alt_counts.items())]
+
+
+def confirmed_alleles(allele_defs, alt_counts):
+    """PGX-8 (r190-F01): each named allele with its minimum copy count over all consistent diplotypes."""
+    pairs = consistent_pairs(allele_defs, alt_counts)
+    if not pairs:
+        return {}
+    out = {name: min((a == name) + (b == name) for a, b in pairs) for name in allele_defs}
+    return {k: v for k, v in out.items() if v}
+
+
+def pgx_detected_claim(gene_class, confirmed, term_printed, zygosity):
+    """PGX-20 frame selection (r190-F01) and the allele-statement binding (r190-F03): (frame, binding or None)."""
+    if not confirmed or (gene_class == "haplotype" and zygosity not in ("het", "hom_alt")):
+        return ("PGF-02m", None)
+    if term_printed:
+        return ("PGF-01", "AS-1")
+    return ("PGF-02", {"het": "AS-1", "hom_alt": "AS-1", "hemizygous": "AS-2"}.get(zygosity, "AS-3"))
+
+
+def claim_drugs(confirmed, actionable):
+    """PGX-3/PGX-16: the drugs a claim may name are those actionable for a confirmed allele."""
+    return sorted({d for allele in confirmed for d in actionable.get(allele, ())})
+
+
+def bar_met(kind, sources, drugs=(), gene=None):
+    """DP-9 / DP-12 / PGX-3 on invented rows: sources are dicts {"id", "level"}; a drug bar binds the gene."""
     if kind in ("test", "deeper"):
         return any(re.fullmatch(r"guideline:" + GUIDELINE_ID, s["id"]) for s in sources)
     if kind == "drug":
@@ -490,17 +583,21 @@ def dp_frame_texts():
 
 def pgx_frame_texts():
     out = {}
-    states = {"PGF-01": "detected", "PGF-02": "detected", "PGF-03": "covered_reference",
+    states = {"PGF-01": "detected", "PGF-02": "detected", "PGF-02m": "detected", "PGF-03": "covered_reference",
               "PGF-04": "covered_nocall", "PGF-05a": "not_covered", "PGF-05b": "not_covered",
               "PGF-06": "not_assayable"}
     for fid, (_, tmpl) in PGF_FRAMES.items():
         reasons = PGF_REASONS if "<reason>" in tmpl else (None,)
-        for r in reasons:
+        statements = sorted(ALLELE_STATEMENTS) if "<allele statement>" in tmpl else (None,)
+        for r, st in itertools.product(reasons, statements):
             vals = dict(INV_PGX)
             if r:
                 vals["<reason>"] = r
+            if st:
+                vals["<allele statement>"] = _fill(ALLELE_STATEMENTS[st][1], INV_PGX)
+            alleles = [] if fid == "PGF-02m" else ["*2"]
             f = {"finding_id": "f_0002", "gene": "TESTG2", "state": states[fid], "result_type": "pgx_gene",
-                 "evidence": {"association": "none"}, "pgx": {"alleles_detected": ["*2"]}}
+                 "evidence": {"association": "none"}, "pgx": {"alleles_detected": alleles}}
             out.setdefault(fid, []).append((f, _fill(tmpl, vals)))
     return out
 
@@ -646,7 +743,8 @@ def _exemption_is_exact_never_substring():
     _require("g6pd_scope is not registered for discussion_prompt",
              r12_hits(g6pd, "discussion_prompt", "caveat") != [])
     claim = _fill(PGF_FRAMES["PGF-03"][1], INV_PGX) + " " + g6pd
-    _require("the G6PD sentence inside a claim is scanned", r12_hits(claim, "pgx_gene", "claim"))
+    _require("the G6PD sentence inside a claim is scanned",
+             "DPF-N-03" in r12_hits(claim, "pgx_gene", "claim", ("TESTG2",)))
     glued = NEW_TEXTS["prompt_scope"] + " Stop the medicine."
     _require("a registered caveat with one more sentence is scanned", r12_hits(glued, "discussion_prompt", "caveat"))
     _require("a one-character change is scanned",
@@ -700,7 +798,7 @@ def _dp_frames_pinned_and_bound():
 
 def _pgx_frames_pinned_and_bound():
     body = _clause(_read(PGX_DOC), "PGX", 20)
-    rows = _table_rows(body, r"PGF-\d{2}[ab]?")
+    rows = _table_rows(body, r"PGF-\d{2}[abm]?")
     _require("PGF frames exactly %r: %r" % (sorted(PGF_FRAMES), sorted(rows)), sorted(rows) == sorted(PGF_FRAMES))
     for fid, (cond, tmpl) in PGF_FRAMES.items():
         _require("%s condition" % fid, rows[fid][0] == cond)
@@ -757,11 +855,11 @@ def _pgx_frames_never_default_to_the_reference():
 def _frames_pass_r12():
     _require("the DPF-N patterns are loaded from the contract", len(dpf_patterns()) == DPF_COUNT)
     bad = []
-    for fid, (_, text) in dp_frame_texts().items():
-        bad += [(fid, h) for h in r12_hits(text, "discussion_prompt", "claim")]
+    for fid, (f, text) in dp_frame_texts().items():
+        bad += [(fid, h) for h in r12_hits(text, "discussion_prompt", "claim", cited_ids(f))]
     for fid, items in pgx_frame_texts().items():
-        for _, text in items:
-            bad += [(fid, h) for h in r12_hits(text, "pgx_gene", "claim")]
+        for f, text in items:
+            bad += [(fid, h) for h in r12_hits(text, "pgx_gene", "claim", cited_ids(f))]
     _require("frames hit a DPF-N pattern: %r" % bad, not bad)
     return True
 
@@ -851,16 +949,19 @@ def _evidence_bar_on_invented_rows():
                  {"id": "pharmgkb:PA0001"}, {"id": "guideline:X"}):
         _require("%s alone never meets a test bar" % weak["id"], not bar_met("test", [weak]))
     ok = [{"id": "cpic:testg2-exampledrug", "level": "A"}]
-    _require("drug with a level-A pair meets the bar", bar_met("drug", ok, ("exampledrug",)))
-    _require("level B meets the bar", bar_met("drug", [{"id": "cpic:testg2-exampledrug", "level": "B"}], ("exampledrug",)))
+    _require("drug with a level-A pair meets the bar", bar_met("drug", ok, ("exampledrug",), gene="TESTG2"))
+    _require("level B meets the bar",
+             bar_met("drug", [{"id": "cpic:testg2-exampledrug", "level": "B"}], ("exampledrug",), gene="TESTG2"))
     for lvl in ("A/B", "B (provisional)", "C", "a", ""):
         _require("level %r does not" % lvl,
-                 not bar_met("drug", [{"id": "cpic:testg2-exampledrug", "level": lvl}], ("exampledrug",)))
-    _require("every named drug needs its own pair", not bar_met("drug", ok, ("exampledrug", "otherdrug")))
-    _require("a drug prompt without a drug fails", not bar_met("drug", ok, ()))
+                 not bar_met("drug", [{"id": "cpic:testg2-exampledrug", "level": lvl}], ("exampledrug",), gene="TESTG2"))
+    _require("every named drug needs its own pair",
+             not bar_met("drug", ok, ("exampledrug", "otherdrug"), gene="TESTG2"))
+    _require("a drug prompt without a drug fails", not bar_met("drug", ok, (), gene="TESTG2"))
     _require("pharmgkb alone never meets a drug bar",
-             not bar_met("drug", [{"id": "pharmgkb:PA0001", "level": "A"}], ("exampledrug",)))
-    _require("a guideline id never meets a drug bar", not bar_met("drug", [dict(g, level="A")], ("exampledrug",)))
+             not bar_met("drug", [{"id": "pharmgkb:PA0001", "level": "A"}], ("exampledrug",), gene="TESTG2"))
+    _require("a guideline id never meets a drug bar",
+             not bar_met("drug", [dict(g, level="A")], ("exampledrug",), gene="TESTG2"))
     return True
 
 
@@ -923,6 +1024,13 @@ def _wr1_existing_constants_unchanged():
     return True
 
 
+def _wr1_strong_words_unchanged():
+    """F07 (r190), CHARACTERIZATION: the R3 list STRONG_WORDS is unchanged (DP-21 WR-1)."""
+    v = importlib.import_module("validate_report")
+    _require("STRONG_WORDS unchanged", _sha_obj(v.STRONG_WORDS) == STRONG_WORDS_SHA256)
+    return True
+
+
 def _wr1_s3_stems_unchanged():
     trp = importlib.import_module("test_release_panel")
     _require("S3_FORBIDDEN_STEMS unchanged", _sha_obj(list(trp.S3_FORBIDDEN_STEMS)) == S3_STEMS_SHA256)
@@ -932,6 +1040,192 @@ def _wr1_s3_stems_unchanged():
 def _wr1_disease_block_unchanged():
     block = _block(_read(DA_DOC), "r11-forbidden-patterns")
     _require("FP-01..FP-33 block unchanged", hashlib.sha256(block.encode("utf-8")).hexdigest() == DA_BLOCK_SHA256)
+    return True
+
+
+# --- r191: the code-review corrections (r189 S1-CODE-1, r190 F01 to F08, the two survivor notes) ------------
+_WORDS = ("zero", "one", "two", "three", "four")
+
+
+def _r10_and_lints(f, text):
+    """Production R10 (release_template_violations) and R1 to R4 for one claim citing one invented finding."""
+    v = importlib.import_module("validate_report")
+    report = {"sections": [{"section_id": "s_summary", "claims": [{"text": "x"}]},
+                           {"section_id": "s_new", "claims": [{"claim_id": "c1", "text": text,
+                                                                 "citations": [{"finding_id": f["finding_id"]}]}]}]}
+    return [e[0] for e in v.release_template_violations(report, {f["finding_id"]: f})] + existing_lints(text, f)
+
+
+def _code_review_markers():
+    docs = {"DP": _read(DP_DOC), "PGX": _read(PGX_DOC)}
+    for (prefix, n), want in CODE_REVIEW_MARKERS.items():
+        body = _clause(docs[prefix], prefix, n)
+        _require("%s-%d present" % (prefix, n), body)
+        got = {m for m in markers(body) if m.startswith(("r189-", "r190-"))}
+        _require("%s-%d code-review markers %r != %r" % (prefix, n, sorted(got), sorted(want)), got == want)
+    allp = {(p, int(n)) for p, n in re.findall(r"\*\*(DP|PGX)-(\d+) ", docs["DP"] + docs["PGX"])}
+    tagged = {k for k in allp if any(m.startswith(("r189-", "r190-")) for m in markers(_clause(docs[k[0]], *k)))}
+    _require("code-review markers sit exactly at %r: %r" % (sorted(CODE_REVIEW_MARKERS), sorted(tagged)),
+             tagged == set(CODE_REVIEW_MARKERS))
+    _require("PGX-20 carries %s" % R186_B3_MARK, R186_B3_MARK in _clause(docs["PGX"], "PGX", 20))
+    return True
+
+
+def _f01_confirmed_set_and_marker_only_frame():
+    pgx = _read(PGX_DOC)
+    _require("PGX-8 defines the confirmed set", PGX8_CONFIRMED in _flat(_clause(pgx, "PGX", 8)))
+    _require("PGX-10 (c) needs a confirmed named allele", PGX10_C in _flat(_clause(pgx, "PGX", 10)))
+    flat11 = _flat(_clause(pgx, "PGX", 11))
+    _require("PGX-11 pins the worked example to the marker-only frame", PGX11_EXAMPLE in flat11 and PGX11_CONFIRMED in flat11)
+    _require("PGX-20 selection order pinned", PGX20_SELECTION in _flat(_clause(pgx, "PGX", 20)))
+    _require("PGX-5 records detected markers separately", "| `detected_markers` | array of strings |" in _clause(pgx, "PGX", 5))
+    m02 = PGF_FRAMES["PGF-02m"][1]
+    _require("PGF-02m names no allele and no medicine", "<alleles>" not in m02 and "<drugs>" not in m02
+             and "Mention this result" not in m02)
+    defs = {"X": {"M1", "M2"}, "Y": {"M1"}, "Z": {"M2"}}
+    actionable = {"X": ("exampledrug",), "Y": ("exampledrug",), "Z": ("otherdrug",)}
+    worked = confirmed_alleles(defs, {"M1": 1, "M2": 1})
+    _require("the PGX-11 worked example confirms no named allele: %r" % worked, worked == {})
+    _require("so the claim is PGF-02m", pgx_detected_claim("haplotype", worked, False, "het") == ("PGF-02m", None))
+    _require("and names no drug", claim_drugs(worked, actionable) == [])
+    _require("the state is still detected", pgf_frame_for("detected", "complete", False, confirmed=bool(worked)) == "PGF-02m")
+    homhet = confirmed_alleles(defs, {"M1": 2, "M2": 1})
+    _require("hom/het confirms X and Y once each: %r" % homhet, homhet == {"X": 1, "Y": 1})
+    _require("their drugs only", claim_drugs(homhet, actionable) == ["exampledrug"])
+    _require("one het marker confirms Y", confirmed_alleles(defs, {"M1": 1, "M2": 0}) == {"Y": 1})
+    _require("an unmeasured second marker confirms nothing (PGX-9)", confirmed_alleles(defs, {"M1": 1}) == {})
+    _require("a homozygous allele keeps its count", confirmed_alleles({"Y": {"M1"}}, {"M1": 2}) == {"Y": 2})
+    _require("an inconsistent genotype confirms nothing", confirmed_alleles({"Y": {"M1"}}, {"M1": 1, "M9": 1}) == {})
+    _require("a confirmed allele with a term is PGF-01", pgx_detected_claim("haplotype", homhet, True, "hom_alt")[0] == "PGF-01")
+    _require("a confirmed allele without a term is PGF-02", pgx_detected_claim("haplotype", homhet, False, "het") == ("PGF-02", "AS-1"))
+    for f, text in pgx_frame_texts()["PGF-02m"]:
+        _require("PGF-02m passes R1 to R4 and R12: %r" % _r10_and_lints(f, text),
+                 not _r10_and_lints(f, text) and not r12_hits(text, "pgx_gene", "claim", cited_ids(f)))
+    return True
+
+
+def _f02_not_covered_rows():
+    """Every missing and mixed no-call/missing row that PGX-6 makes not_covered gets the right PGF-05 frame, and
+    that frame passes production R10 and R1 to R4 (r190-F02)."""
+    flat20 = _flat(_clause(_read(PGX_DOC), "PGX", 20))
+    _require("PGF-05a text and marker (r190-F02 amends B-3)",
+             "| PGF-05a | not_covered, completeness none | `%s` |" % PGF_FRAMES["PGF-05a"][1] in flat20
+             and R186_B3_MARK in flat20)
+    seen = set()
+    for n in (1, 2, 3):
+        for states in itertools.product(("covered_nocall", "not_covered", "covered_reference"), repeat=n):
+            if gene_state(list(states)) != "not_covered":
+                continue
+            c = completeness(states)
+            fid = pgf_frame_for("not_covered", c, False)
+            seen.add(fid)
+            _require("%r: at least one marker not measured" % (states,), "not_covered" in states)
+            if fid == "PGF-05a":
+                _require("%r: PGF-05a only when no marker gave a usable call" % (states,),
+                         c == "none" and "covered_reference" not in states)
+            else:
+                _require("%r: PGF-05b only when a marker was measured" % (states,),
+                         c == "partial" and "covered_reference" in states)
+            measured = sum(s == "covered_reference" for s in states)
+            text = _fill(PGF_FRAMES[fid][1], {"<gene>": "TESTG2", "<measured>": _WORDS[measured], "<total>": _WORDS[n]})
+            f = {"finding_id": "f_0003", "gene": "TESTG2", "state": "not_covered", "result_type": "pgx_gene",
+                 "evidence": {"association": "none"}, "pgx": {"alleles_detected": []}}
+            errs = _r10_and_lints(f, text)
+            _require("%r %s fails R10/R1-R4: %r" % (states, fid, errs), errs == [])
+            _require("%r %s passes R12" % (states, fid), not r12_hits(text, "pgx_gene", "claim", cited_ids(f)))
+    _require("both PGF-05 frames are reached: %r" % seen, seen == {"PGF-05a", "PGF-05b"})
+    _require("PGF-05b's last sentence speaks of the unmeasured markers only",
+             PGF_FRAMES["PGF-05b"][1].endswith("present at the markers that were not measured."))
+    return True
+
+
+def _f03_allele_statement_bindings():
+    body = _clause(_read(PGX_DOC), "PGX", 20)
+    rows = _table_rows(body, r"AS-\d")
+    _require("AS-1..AS-3 exactly: %r" % sorted(rows), sorted(rows) == sorted(ALLELE_STATEMENTS))
+    for bid, (call, stmt) in ALLELE_STATEMENTS.items():
+        _require("%s bound to %s" % (bid, call), rows[bid][0] == call and _code(rows[bid][1]) == stmt)
+    _require("the X wording equals the discussion-prompt hemizygous wording",
+             "the effect allele <X> was detected on the single X chromosome copy." in DPF_FRAMES["DPF-03"][2]
+             and ALLELE_STATEMENTS["AS-2"][1].lower().startswith("the effect allele was detected on the single x"))
+    _require("PGF-02 carries the allele-statement placeholder", "<allele statement>" in PGF_FRAMES["PGF-02"][1])
+    want = {("single", "het"): ("PGF-02", "AS-1"), ("single", "hom_alt"): ("PGF-02", "AS-1"),
+            ("single", "hemizygous"): ("PGF-02", "AS-2"), ("single", "het_or_unknown"): ("PGF-02", "AS-3"),
+            ("haplotype", "het"): ("PGF-02", "AS-1"), ("haplotype", "hemizygous"): ("PGF-02m", None),
+            ("haplotype", "het_or_unknown"): ("PGF-02m", None)}
+    for (cls, zyg), exp in want.items():
+        got = pgx_detected_claim(cls, {"*2": 1}, False, zyg)
+        _require("%s/%s -> %r, got %r" % (cls, zyg, exp, got), got == exp)
+    for f, text in pgx_frame_texts()["PGF-02"]:
+        errs = _r10_and_lints(f, text) + r12_hits(text, "pgx_gene", "claim", cited_ids(f))
+        _require("PGF-02 instance fails a lint: %r" % errs, errs == [])
+    stmts = {ALLELE_STATEMENTS[b][1] for b in ("AS-2", "AS-3")}
+    _require("each AS-2/AS-3 instance is rendered", all(any(s in t for _, t in pgx_frame_texts()["PGF-02"]) for s in stmts))
+    _require("PGX-14 keeps the conditional exclusion", "AS-2 applies only to an included X-linked single-marker gene; if "
+             "the RC-2 wording or the capture gate fails, the gene stays excluded (PGX-14)." in _flat(body))
+    return True
+
+
+def _f04_drug_bar_binds_the_gene():
+    ok = [{"id": "cpic:testg2-exampledrug", "level": "A"}]
+    _require("the same gene's pair meets the bar", bar_met("drug", ok, ("exampledrug",), gene="TESTG2"))
+    _require("another gene's pair for the same drug never does",
+             not bar_met("drug", [{"id": "cpic:othergene-exampledrug", "level": "A"}], ("exampledrug",), gene="TESTG2"))
+    _require("a gene whose name ends like the pair's gene never does",
+             not bar_met("drug", [{"id": "cpic:xtestg2-exampledrug", "level": "A"}], ("exampledrug",), gene="TESTG2"))
+    _require("a drug bar without a gene fails closed", not bar_met("drug", ok, ("exampledrug",)))
+    _require("the level check stays", not bar_met("drug", [dict(ok[0], level="C")], ("exampledrug",), gene="TESTG2"))
+    return True
+
+
+def _f06_r12_strips_only_cited_identifiers():
+    _require("an uncited digit-bearing word stays in the scan",
+             "DPF-N-18" in r12_hits("The example source X7 addresses this question.", "discussion_prompt", "claim", ("TESTG1",)))
+    _require("an uncited word with a digit in a notice stays in the scan",
+             "DPF-N-18" in r12_hits("This notice is Proven2.", "pgx_gene", "notice", ("TESTG2",)))
+    claim = _fill(PGF_FRAMES["PGF-03"][1], INV_PGX)
+    _require("a cited gene symbol is removed", r12_hits(claim, "pgx_gene", "claim", ("TESTG2",)) == [])
+    _require("the same gene uncited is scanned", "DPF-N-18" in r12_hits(claim, "pgx_gene", "claim", ()))
+    _require("only complete occurrences are removed",
+             "DPF-N-18" in r12_hits("Detected: one copy of *2A.", "pgx_gene", "claim", ("TESTG2", "*2")))
+    _require("a complete cited star allele is removed",
+             r12_hits("Detected: one copy of *2.", "pgx_gene", "claim", ("TESTG2", "*2")) == [])
+    _require("DP-21 step 3 pinned", DP21_STEP3 in _flat(_clause(_read(DP_DOC), "DP", 21)))
+    return True
+
+
+def _c1_r12_rejects_non_ascii_letters():
+    cases = (("This result is cоnfirmed.", "This result is confirmed.", "DPF-N-14"),
+             ("Do nоt start warfarin.", "Do not start warfarin.", "DPF-N-19"),
+             ("This marker means a deficiеncy.", "This marker means a deficiency.", "DPF-N-03"))
+    for odd, plain, pid in cases:
+        for rt in NEW_TYPES:
+            _require("%r is rejected for %s" % (odd, rt), R12_NON_ASCII in r12_hits(odd, rt, "claim"))
+            hits = r12_hits(plain, rt, "claim")
+            _require("the ASCII original %r behaves as before: %r" % (plain, hits), pid in hits and R12_NON_ASCII not in hits)
+    _require("a combining mark is rejected", R12_NON_ASCII in r12_hits("This is cléar.", "pgx_gene", "caveat"))
+    wide = "This result is ｃｏｎｆｉｒｍｅｄ."
+    _require("a compatibility form is folded by NFKC (step 0) and scanned", r12_hits(wide, "pgx_gene", "claim") == ["DPF-N-14"])
+    _require("non-letter punctuation is not a letter", r12_hits("Ask about the named test — later.", "discussion_prompt", "claim") == [])
+    for rt in NEW_TYPES:
+        for kind in ("caveat", "notice", "claim"):
+            for txt in exact_registry(rt, kind):
+                _require("registered text %r is ASCII" % txt[:40], not _non_ascii_letters(txt))
+                if kind != "claim":
+                    _require("registered %s passes" % kind, r12_hits(txt, rt, kind) == [])
+    flat = _flat(_clause(_read(DP_DOC), "DP", 21))
+    _require("DP-21 step 0 (NFKC) pinned", DP21_STEP0 in flat)
+    _require("DP-21 step 3a pinned", DP21_STEP3A in flat)
+    return True
+
+
+def _f08_decision_pins():
+    text = _read(DP_DOC)
+    sec = text[text.index("## Owner decisions Q-1 to Q-18"):text.index("## A. Scope")]
+    _require("the Q-13 four-drug line is exact", sec.splitlines().count(Q13_LINE) == 1)
+    docs = {"DP": text, "PGX": _read(PGX_DOC)}
+    for prefix, n in R186_SCOPE:
+        _require("%s-%d names its S2 check" % (prefix, n), re.search(r"NEW-CHECK\s+\(S2\b", _clause(docs[prefix], prefix, n)))
     return True
 
 
@@ -1352,9 +1646,9 @@ def _rc_r185_markers():
             cid = "%s.%d" % (top, n)
             for mark in markers(_rc_sub(text, cid)):
                 found.setdefault(mark, set()).add(cid)
-    _require("r185-S1 marks exactly RC-4.3 and RC-4.6, r185-note exactly RC-5.9: %r" % found,
-             found == {"r185-S1": {"RC-4.3", "RC-4.6"}, "r185-note": {"RC-5.9"}})
-    _require("the document carries no other review marker", markers(text) == {"r185-S1", "r185-note"})
+    _require("r185-S1 marks exactly RC-4.3 and RC-4.6, r185-note exactly RC-5.9, r190-F05 exactly RC-5.2: %r" % found,
+             found == {"r185-S1": {"RC-4.3", "RC-4.6"}, "r185-note": {"RC-5.9"}, "r190-F05": {"RC-5.2"}})
+    _require("the document carries no other review marker", markers(text) == {"r185-S1", "r185-note", "r190-F05"})
     _require("RC-1.2 records the thresholds as owner-accepted proposals (Q-18)",
              "owner accepted as proposals" in _flat(_rc_sub(text, "RC-1.2"))
              and "(Q-18)" in _flat(_rc_sub(text, "RC-1.2")))
@@ -1850,6 +2144,38 @@ def _rc_stage_tags_and_order():
     return True
 
 
+@rc_gate("RC.rc5_equal_pair_needs_a_base_anchor")
+def _rc_rc5_equal_pair_needs_a_base_anchor():
+    """RC-5.2 (r190-F05): an equal pair skips the window only when the base placement rule accepts it."""
+    e_max = rc5_e_max()
+    trp = _trp()
+    r = _r(101, "AC", "C")  # suffix-only deletion: the base rule calls it complex
+    _require("the base rule rejects the suffix-only form",
+             trp.map_placement(dict(r, chrom="1"), dict(r, chrom="1")) == ("?", "complex"))
+    _require("an equal suffix-only pair needs a window", rc5_map(None, r, dict(r), e_max) == ("?", "no-reference-window"))
+    _require("with a usable window it normalizes to D", rc5_map(_w(100, "GACT"), r, dict(r), e_max) == ("D", None))
+    a = _r(101, "AC", "A")  # left-anchored: the base rule accepts it
+    _require("the base rule accepts the anchored form", trp.map_placement(dict(a, chrom="1"), dict(a, chrom="1"))[0] == "D")
+    _require("an equal anchored pair needs no window", rc5_map(None, a, dict(a), e_max) == ("D", None))
+    i = _r(101, "A", "CA")  # suffix-anchored insertion
+    _require("an equal suffix-anchored insertion needs a window", rc5_map(None, i, dict(i), e_max) == ("?", "no-reference-window"))
+    flat = _flat(_rc_sub(_rc_text(), "RC-5.2"))
+    _require("RC-5.2 states the shortcut", "A pair equal as written and accepted as a left-anchored indel by the base "
+             "placement rule needs no reference window. Any equal pair that needs normalization must pass RC-5.9 "
+             "(amended: r190-F05)." in flat)
+    return True
+
+
+@rc_gate("RC.rc4_mantissa_sentence_pinned")
+def _rc_rc4_mantissa_sentence_pinned():
+    """The r189 survivor: RC-4.2 states ASCII digits for the mantissa and the exponent."""
+    flat = _flat(_rc_sub(_rc_text(), "RC-4.2"))
+    _require("RC-4.2 mantissa sentence", "a mantissa of ASCII digits with at least one digit (`5`, `5.`, `.5`, `5.25`), an "
+             "optional exponent of at most `X-MAX` ASCII digits with an optional sign" in flat)
+    _require("a non-ASCII digit is malformed", rc4_parse_p("٥e-8") == (None, "p-malformed"))
+    return True
+
+
 @rc_gate("RC.citations_resolve")
 def _rc_citations_resolve():
     text = _rc_text()
@@ -1931,6 +2257,15 @@ def run(check):
     attempt("DP.dp8_known_types_from_schema_and_pairs", _dp8_enumerates_types_from_the_schema_and_pairs)
     attempt("DP.dp33_payload_filter_clause", _dp33_payload_filter_clause)
     attempt("PGX.g6pd_scope_and_caveats_registered", _pgx_g6pd_and_caveats_registered)
+    attempt("WR1.strong_words_unchanged", _wr1_strong_words_unchanged)
+    attempt("DP.code_review_markers_at_their_clauses", _code_review_markers)
+    attempt("PGX.f01_confirmed_set_and_marker_only_frame", _f01_confirmed_set_and_marker_only_frame)
+    attempt("PGX.f02_not_covered_rows_pass_r10_and_r1_to_r4", _f02_not_covered_rows)
+    attempt("PGX.f03_allele_statement_bindings", _f03_allele_statement_bindings)
+    attempt("DP.f04_drug_bar_binds_the_gene", _f04_drug_bar_binds_the_gene)
+    attempt("DP.f06_r12_strips_only_cited_identifiers", _f06_r12_strips_only_cited_identifiers)
+    attempt("DP.c1_r12_rejects_non_ascii_letters", _c1_r12_rejects_non_ascii_letters)
+    attempt("DP.f08_decision_pins", _f08_decision_pins)
     for name, fn in RULE_GATES:
         attempt(name, fn)
 

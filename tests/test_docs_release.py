@@ -2623,6 +2623,25 @@ LOOP_SPEC_S1R_LINES = (
 )
 
 
+LOOP_SPEC_S1D_HEADING = '## v0.5.0 run: S1 code review dispositions'
+LOOP_SPEC_S1D_LINES = (
+    '- **S1-R190-F01 (owner, 2026-11-29; review r190, HIGH).** FIXED: PGX-8 defines `alleles_detected` as the confirmed set (each named allele with its minimum copy count over all consistent diplotypes) and records `detected_markers` separately; PGX-10 (c) needs a confirmed named allele; PGX-20 adds the marker-only frame PGF-02m and selects it first; the PGX-11 worked example has an empty confirmed set and names no medicine.',
+    '- **S1-R190-F02 (owner, 2026-11-29; review r190, MEDIUM).** FIXED: PGF-05a separates markers with no usable call from markers not measured, and the last sentence of PGF-05b speaks only of the unmeasured markers; every missing and mixed no-call/missing row is tested against the production R10 and R1 to R4.',
+    '- **S1-R190-F03 (owner, 2026-11-29; review r190, MEDIUM).** FIXED: PGX-20 binds the exact allele statements AS-1 (one or two copies), AS-2 (hemizygous) and AS-3 (any other call) to PGF-02 for each call; the PGX-14 conditional exclusion stays.',
+    '- **S1-R190-F04 (owner, 2026-11-29; review r190, MEDIUM).** FIXED: the S1 drug evidence checker requires the exact `cpic:<gene>-<drug>` id of the finding gene and the named drug, with a wrong-gene negative; the A/B level check stays.',
+    '- **S1-R190-F05 (owner, 2026-11-29; review r190, MEDIUM).** FIXED: RC-5.2 lets only an equal pair that the base placement rule accepts as a left-anchored indel skip the reference window; any equal pair that needs normalization must pass RC-5.9.',
+    '- **S1-R190-F06 (owner, 2026-11-29; review r190, MEDIUM).** FIXED: DP-21 step 3 removes only complete occurrences of identifiers inserted from the cited fields of the text; any other digit-bearing word stays in the scan.',
+    '- **S1-R190-F07 (owner, 2026-11-29; review r190, LOW).** FIXED: the R3 list `STRONG_WORDS` is pinned by digest beside `PRESCRIPTIVE`.',
+    '- **S1-R190-F08 (owner, 2026-11-29; review r190, LOW).** FIXED: the Q-13 four-drug line is pinned, and each of the fifteen B-5 clauses must name its S2 check.',
+    '- **S1-R190-F09 (owner, 2026-11-29; review r190, LOW).** REJECTED: the copyright header of the new test module follows the existing repository convention used by every source file, and the guard passes; no header changes.',
+    '- **S1-CODE-1 (owner, 2026-11-29; review r189, MEDIUM).** FIXED: DP-21 step 3a fails closed on any non-ASCII letter or combining mark left after NFKC and identifier removal, so lookalike letters cannot pass the scan; the registered exact-equality texts are ASCII and unaffected.',
+    '- **Survivor notes (owner, 2026-11-29; review r189, LOW).** FIXED: the RC-4.2 sentence on ASCII mantissa and exponent digits and the DP-21 NFKC step are pinned, so a change to either fails a test.',
+    '- **B-3 amended (owner, 2026-11-29; review r190).** PGF-05a reads "<gene>: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present."; rule R10 is unchanged; marked "(amended: r190-F02, r186-B3)".',
+    '- **Approval (owner, 2026-11-29).** "Approve as proposed": fix F01 to F08, S1-CODE-1 and the two survivor notes; the new PGF-05a text; F09 rejected.',
+    '- **Exact-tail pin (build r191).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
+
 def _v050p_loop_spec_part_p():
     """D-P1..D-P7 are appended to docs/loop-spec.md as one section; the earlier bytes are unchanged and nothing
     follows the last line."""
@@ -2635,9 +2654,10 @@ def _v050p_loop_spec_part_p():
     want_s0r = "\n" + LOOP_SPEC_S0R_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S0R_LINES) + "\n"
     want_s1c = "\n" + LOOP_SPEC_S1C_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S1C_LINES) + "\n"
     want_s1r = "\n" + LOOP_SPEC_S1R_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S1R_LINES) + "\n"
-    _require("the appended Part P record, then the S0, S0 review, S1 contracts and S1 rule-changes records, is "
-             "not exactly the pinned text (a line was removed, changed, added or continued): %r" % tail[:200],
-             tail == want + want_s0 + want_s0r + want_s1c + want_s1r)
+    want_s1d = "\n" + LOOP_SPEC_S1D_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S1D_LINES) + "\n"
+    _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes and S1 code review "
+             "records, is not exactly the pinned text (a line was removed, changed, added or continued): %r" % tail[:200],
+             tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d)
     _require("one Part P heading", raw.decode("utf-8").count(LOOP_SPEC_PARTP_HEADING) == 1)
     return True
 
@@ -3349,8 +3369,9 @@ def _v050s1_r185_markers():
     return True
 
 
-V050S1_PGF05A = ("<gene>: none of the defining markers was measured by this array; the tested alleles were not "
-                 "measured. That gives no information about whether the tested alleles are present.")
+# r191: the PGF-05a text of B-3 as amended by r190-F02 (owner, 2026-11-29)
+V050S1_PGF05A = ("<gene>: none of the defining markers yielded a usable call; at least one defining marker was not "
+                 "measured by this array. That gives no information about whether the tested alleles are present.")
 V050S1_README_SENTENCE = "`tests/test_contracts.py` checks the discussion-prompt and pharmacogenomics contracts."
 
 
@@ -3359,8 +3380,9 @@ def _v050s1_r186_rulings():
     fifteen r186-scope retags; B-2 and B-4 are fixed by the exact loop-spec record."""
     dp, pgx = _v050s1_text(V050S1_DP_DOC), _v050s1_text(V050S1_PGX_DOC)
     pgx20 = " ".join(_v050s1_clause(pgx, "PGX", 20).split())
-    _require("PGF-05a is the r186-B3 text", "| PGF-05a | not_covered, completeness none | `%s` |" % V050S1_PGF05A in pgx20)
-    _require("PGX-20 carries (amended: r185-S3, r186-B3)", "(amended: r185-S3, r186-B3)" in pgx20)
+    _require("PGF-05a is the B-3 text as amended by r190-F02",
+             "| PGF-05a | not_covered, completeness none | `%s` |" % V050S1_PGF05A in pgx20)
+    _require("PGX-20 carries (amended: r190-F02, r186-B3)", "(amended: r190-F02, r186-B3)" in pgx20)
     _require("fifteen r186-scope markers", (dp + pgx).count("(amended: r186-scope)") == 15)
     _require("README names the contract suite in one sentence",
              " ".join(_read(README).split()).count(V050S1_README_SENTENCE) == 1)
@@ -3450,6 +3472,25 @@ def _v050s1r_rc4_text_hash():
              and flat.count(V050S1R_RC4_TEXT) == 1)
     for rid in ("a64204762", "a87278698", "a93377763", "a93518615", "a101329191"):
         _require("RC-4.3 names %s" % rid, rid in V050S1R_RC4_TEXT)
+    return True
+
+
+def _v050s1d_loop_spec_code_review_section():
+    """The S1 code-review dispositions are one section of docs/loop-spec.md, one line each (the Part P pin fixes the
+    exact bytes): F01 to F08, S1-CODE-1 and the survivor notes fixed, F09 rejected, the B-3 amendment, the approval."""
+    text = _read(LOOP_SPEC)
+    _require("one S1 code-review heading", text.count(LOOP_SPEC_S1D_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S1D_HEADING):].splitlines()
+    for line in LOOP_SPEC_S1D_LINES:
+        _require("S1 code-review record lacks %r" % line[:60], line in section)
+    for n in range(1, 10):
+        want = "REJECTED" if n == 9 else "FIXED"
+        _require("F%02d recorded %s" % (n, want), any(ln.startswith("- **S1-R190-F%02d " % n) and ("** %s:" % want) in ln
+                                                      for ln in LOOP_SPEC_S1D_LINES))
+    for key in ("S1-CODE-1 ", "Survivor notes ", "B-3 amended ", "Approval "):
+        _require("%s recorded" % key.strip(), any(ln.startswith("- **" + key) for ln in LOOP_SPEC_S1D_LINES))
+    _require("the B-3 amendment carries the new PGF-05a text",
+             any(V050S1_PGF05A in ln for ln in LOOP_SPEC_S1D_LINES if ln.startswith("- **B-3 amended ")))
     return True
 
 
@@ -3602,6 +3643,7 @@ def run(check):
     attempt("V050S1R.r185_markers_present", _v050s1r_markers)
     attempt("V050S1R.rc4_text_exact_and_hashed", _v050s1r_rc4_text_hash)
     attempt("V050S1R.loop_spec_s1_rule_changes_section", _v050s1r_loop_spec_section)
+    attempt("V050S1D.loop_spec_s1_code_review_section", _v050s1d_loop_spec_code_review_section)
 
 
 def main():
