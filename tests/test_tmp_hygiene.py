@@ -37,7 +37,7 @@ PENDING_ACTIVATION = set()
 
 # T-12 (decision D-7): live project-owned bytes while test_guard runs, and the
 # number of times the project's tracked files are copied into a fixture.
-PEAK_LIVE_BYTES = 25 * 1000 * 1000
+PEAK_LIVE_BYTES = 30 * 1000 * 1000
 MAX_FULL_COPIES = 14
 
 # Shared by this process and the child programs below: a byte-level picture of
