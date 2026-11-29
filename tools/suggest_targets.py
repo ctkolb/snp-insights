@@ -35,7 +35,6 @@ import argparse
 import csv
 import gzip
 import hashlib
-import io
 import json
 import os
 import re
@@ -52,7 +51,6 @@ AUTOSOMES = frozenset(str(n) for n in range(1, 23))
 PALINDROMIC = (frozenset("AT"), frozenset("CG"))
 MANIFEST_COLUMNS = ("rsid", "rs_id", "rs#", "rs id", "snp", "snp_id", "snpid", "marker",
                     "markername", "name", "id")
-RAW_FILE_COLUMNS = ("allele1", "allele2", "genotype")
 FILTER_ORDER = ("pathogenicity", "review_status", "placement", "autosomal", "palindromic",
                 "condition", "condition_text", "manifest")
 
@@ -163,52 +161,124 @@ def _conditions(cell):
 
 
 # -------------------------------------------------------------------- manifest
+#
+# Manifest contract. A public array manifest is either an rsID-only list (one rsID
+# per line, blank lines and '#' comments ignored; an optional single header line
+# naming the rsID column), or a CSV/TSV table with a header row in which the only
+# column the finder uses is an rsID column. The finder must never let a person's
+# own raw DNA file act as a manifest, so it refuses any input that looks like one,
+# by three independent signals (any one refuses):
+#   1. a '#' comment line that names a consumer-genetics vendor or a raw data file;
+#   2. a header column whose name is a genotype or allele-call name;
+#   3. a genotype-looking value (an allele pair or call such as AG, A/G, [A/G], --,
+#      00, DI) in any cell that is not an rsID, on any row.
+# A table with no header row (its first row already holds an rsID) is refused too.
+# The checks run row by row and stop at the first hit, so a raw file is refused from
+# its header or first rows, before the rest is read; the file is hashed only after
+# it has passed, in a second pass.
+
+RAW_COMMENT = re.compile(r"ancestry|23andme|myheritage|living\s*dna|family\s*tree|raw\s+data|"
+                         r"genotype|data\s+file\s+generated|genome\s+build|array\s+version", re.I)
+RAW_HEADER_PARTS = ("allele", "genotype", "zygosity", "diplotype", "call")
+RAW_HEADER_NAMES = frozenset({"gt", "a1", "a2", "result", "results", "base", "bases"})
+GENOTYPE_VALUE = re.compile(r"^\[?[ACGTDI0-]?[/|,;]?[ACGTDI0-]\]?$|^[ACGTDI]$", re.I)
+_RAW_LIKE = "the array manifest looks like a raw DNA file ({why}); give a public array content list instead"
+
+
+def _genotype_looking(value):
+    v = value.strip().strip('"').strip()
+    if len(v) < 1 or len(v) > 5:
+        return False
+    if v.upper() in ("0", "-"):
+        return False
+    return bool(GENOTYPE_VALUE.match(v)) and any(ch.upper() in "ACGTDI0-" for ch in v)
+
+
+def _raw_header(name):
+    key = re.sub(r"[^a-z0-9]", "", name.lower())
+    return key in RAW_HEADER_NAMES or any(part in key for part in RAW_HEADER_PARTS)
+
+
+def _manifest_lines(fh, counter):
+    """Decoded, non-blank lines of a binary file object; every '#' comment line is
+    checked for raw-file wording and dropped."""
+    first = True
+    for raw in fh:
+        counter[0] += len(raw)
+        line = raw.decode("utf-8-sig" if first else "utf-8", errors="replace").rstrip("\r\n")
+        first = False
+        if not line.strip():
+            continue
+        if line.lstrip().startswith("#"):
+            if RAW_COMMENT.search(line):
+                raise InputError(_RAW_LIKE.format(why="its comment header names a raw data file"))
+            continue
+        yield line
+
+
+def _scan_manifest(path):
+    found, size = set(), [0]
+    with open(path, "rb") as fh:
+        lines = _manifest_lines(fh, size)
+        first = next(lines, None)
+        if first is None:
+            raise InputError("the array manifest names no rsID")
+        delim = "\t" if "\t" in first else ("," if "," in first else None)
+        if delim is None:
+            head = first.strip().lower()
+            if _RSID.fullmatch(head):
+                found.add(head)
+            elif head not in MANIFEST_COLUMNS:
+                raise InputError("the array manifest has a line that is not an rsID (line 1 of "
+                                 "the non-comment lines)")
+            for n, line in enumerate(lines, 2):
+                value = line.strip().lower()
+                if not _RSID.fullmatch(value):
+                    raise InputError("the array manifest has a line that is not an rsID (line %d "
+                                     "of the non-comment lines)" % n)
+                found.add(value)
+        else:
+            header = next(csv.reader([first], delimiter=delim))
+            if any(_RSID.fullmatch(c.strip().lower()) for c in header):
+                raise InputError("the array manifest is a table without a header row; give an "
+                                 "rsID-only list, or a table with a header that names an rsID column")
+            if any(_raw_header(c) for c in header):
+                raise InputError(_RAW_LIKE.format(why="it has genotype or allele-call columns"))
+            names = [c.strip().lower() for c in header]
+            col = next((i for i, c in enumerate(names) if c in MANIFEST_COLUMNS), None)
+            if col is None:
+                raise InputError("the array manifest has no rsID column (expected a header such "
+                                 "as rsid, snp, or name)")
+            for rec in csv.reader(lines, delimiter=delim):
+                for i, cell in enumerate(rec):
+                    value = cell.strip().lower()
+                    if i == col and _RSID.fullmatch(value):
+                        found.add(value)
+                    elif not _RSID.fullmatch(value) and _genotype_looking(cell):
+                        raise InputError(_RAW_LIKE.format(why="it has genotype-looking values"))
+    if not found:
+        raise InputError("the array manifest names no rsID")
+    return found, size[0]
+
 
 def read_manifest(path):
     """Return ({'rs123', ...}, sha256 of the file bytes) for a public array rsID list.
 
-    Accepts one rsID per line (blank lines and '#' comments ignored), or a CSV or
-    TSV file whose header names an rsID column. A file that looks like a raw DNA
-    file, or that has no rsID column or no rsID, is refused.
-    """
+    See the contract above: raw-DNA-like input is refused row by row, and the file
+    is hashed only after it passed."""
     try:
+        found, size = _scan_manifest(path)
+        digest = hashlib.sha256()
+        total = 0
         with open(path, "rb") as fh:
-            data = fh.read()
+            for block in iter(lambda: fh.read(65536), b""):
+                total += len(block)
+                digest.update(block)
     except OSError as exc:
         raise InputError("cannot read the array manifest: %s" % exc.strerror)
-    digest = hashlib.sha256(data).hexdigest()
-    text = data.decode("utf-8", errors="replace")
-    lines = [ln for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
-    if re.search(r"ancestrydna|raw data download", text[:2000], re.I):
-        raise InputError("the array manifest looks like a raw DNA file; give a public array "
-                         "content list instead")
-    delimited = any("\t" in ln or "," in ln for ln in lines)
-    found = set()
-    if delimited:
-        dialect = "excel-tab" if "\t" in lines[0] else "excel"
-        reader = list(csv.reader(io.StringIO("\n".join(lines)), dialect=dialect))
-        header = [h.strip().lower() for h in reader[0]]
-        if any(h in RAW_FILE_COLUMNS for h in header):
-            raise InputError("the array manifest looks like a raw DNA file (it has genotype "
-                             "columns); give a public array content list instead")
-        col = next((i for i, h in enumerate(header) if h in MANIFEST_COLUMNS), None)
-        if col is None:
-            raise InputError("the array manifest has no rsID column (expected a header such as "
-                             "rsid, snp, or name)")
-        for rec in reader[1:]:
-            value = rec[col].strip().lower() if col < len(rec) else ""
-            if _RSID.fullmatch(value):
-                found.add(value)
-    else:
-        for n, ln in enumerate(lines, 1):
-            value = ln.strip().lower()
-            if not _RSID.fullmatch(value):
-                raise InputError("the array manifest has a line that is not an rsID (line %d "
-                                 "of the non-comment lines)" % n)
-            found.add(value)
-    if not found:
-        raise InputError("the array manifest names no rsID")
-    return found, digest
+    if total != size:
+        raise InputError("the array manifest changed while it was being read")
+    return found, digest.hexdigest()
 
 
 # -------------------------------------------------------------------- finding
@@ -319,7 +389,7 @@ def build_document(records, counts, min_stars, condition_contains, manifest_sha,
     if manifest_sha:
         doc["array_manifest_sha256"] = manifest_sha
     doc["source"] = {"name": "ClinVar variant_summary", "file": source_name}
-    doc["filters"] = {"min_stars": min_stars, "condition_contains": condition_contains}
+    doc["filters"] = {"min_stars": min_stars, "condition_filter": bool(condition_contains)}
     doc["counts"] = counts
     doc["variants"] = records
     return doc
