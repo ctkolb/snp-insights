@@ -921,3 +921,4 @@ Evidence pack: the v0.4.0 pack (outside the repository), frozen manifest `MANIFE
 - **F3 (owner, 2026-11-28; review r179, LOW).** FIX: `tests/test_pipeline.py` runs `tests/test_suggest_targets.py` so the CI run covers the candidate finder; a pipeline check fails if the wiring is removed; `.github/` is untouched.
 - **F4 (owner, 2026-11-28; review r179, LOW).** REJECT: the copyright line in the new files matches the existing repository convention (the same line is in every existing source file); the guard passes; no change.
 - **Approval (owner, 2026-11-28).** The orchestrator dispositions F1 FIX, F2 FIX, F3 FIX and F4 REJECT are approved as proposed.
+- **F1 residual (owner, 2026-11-28; review r181, LOW).** ACCEPTED as AL-055: a manifest whose first line is extremely long is read in full before the raw-like refusal runs; nothing is hashed on a refused file; the manifest reader is not changed.
