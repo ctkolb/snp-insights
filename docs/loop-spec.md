@@ -906,3 +906,10 @@ Evidence pack: the v0.4.0 pack (outside the repository), frozen manifest `MANIFE
 - **D-P5 (owner, 2026-11-25).** The v0.4.0 pre-release checks become shipped-state checks: `V040S4.roadmap_status_exact` and the README and AGENTS.md status pins move to the new exact texts, and `V040S4.no_release_claim` is retired and replaced by exact whole-paragraph pins of the three shipped-status texts, each with a no-continuation rule.
 - **D-P6 (owner, 2026-11-25).** AGENTS.md roadmap-to-beta item 6 (full-dump ETL paths) is marked moved to Later.
 - **D-P7 (owner, 2026-11-28).** The roadmap section "Candidate — Pharmacogenomics" added by commit e2d88cd is superseded by the approved v0.5.0 section and is removed from docs/roadmap.md in a new commit; e2d88cd stays in history.
+
+## v0.5.0 run: S0 (decisions log)
+
+- **D-S0-1 (owner, 2026-11-28).** The candidate finder has no raw-file option and never reads a raw file: issue #9's `--raw` option and its count of candidates the raw file does not cover are dropped, and docs/reference-data.md records the omission and why.
+- **D-S0-2 (owner, 2026-11-28).** Array relevance comes only from public content: an optional `--array-manifest` file keeps only the rsIDs it names and labels the output `array_content: manifest` with the manifest sha256 (never a path); without it the label is `array_content: unverified` and no assayability claim is made; the command never fetches anything.
+- **D-S0-3 (owner, 2026-11-28).** The command is the subcommand `suggest-targets`; the default `--min-stars` is 3 and configurable; the ClinVar review-status to stars mapping is stated in the docs and tested; the column names are the real `variant_summary` names.
+- **D-S0-4 (owner, 2026-11-28).** The output is a draft targets file in the older targets format with a top-level `_note`, `draft: true`, a blank `effect_allele` and a per-record reason and provenance; `build-panel` refuses a file that carries the `draft` key until a person removes it; the output is deterministic and is written with the output guard of `run` (no clobber, no symlink, refused inside the repository without `--force`, private mode).
