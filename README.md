@@ -222,8 +222,10 @@ LICENSE        GNU GPL v3.0-or-later
 
 ## Command reference
 
-`python -m snp_insights --help` lists the six subcommands: `fetch`, `build-panel`,
-`check-raw`, `annotate`, `narrate` and `run`. Each forwards the arguments after the
+`python -m snp_insights --help` lists the seven subcommands: `fetch`, `build-panel`,
+`check-raw`, `annotate`, `narrate`, `run` and `suggest-targets` (a candidate finder
+for curators; see [reference-data.md](docs/reference-data.md#candidate-finder-suggest-targets)).
+Each forwards the arguments after the
 subcommand to the matching tool verbatim; `snp-insights <sub> --help` prints that
 tool's own help (for `run`, its own usage).
 
@@ -358,7 +360,8 @@ suites are `tests/test_release_panel.py` (the panel record and its data),
 `tests/test_report_readability.py` (the template report) and
 `tests/test_docs_release.py` (this README, the two guides, AGENTS.md and the
 accepted-limits register). `tests/test_result_block.py` checks the build-loop
-result-block validator and runs separately.
+result-block validator and runs separately, as does `tests/test_suggest_targets.py`
+(the candidate finder, on synthetic ClinVar-format files).
 
 - `tests/test_tmp_hygiene.py`: temporary-directory hygiene (owned run root, leak audit, interruption, list-only sweep).
 

@@ -270,3 +270,110 @@ CC BY-NC-SA 3.0 (non-commercial); do not redistribute it.
 verify the rsID and condition pairings and trim them before building from them.
 Then `python -m snp_insights check-raw --panel <panel> <raw>` shows which targets
 your array actually covers.
+
+## Candidate finder (suggest-targets)
+
+`suggest-targets` helps a person who curates the panel decide where to look next.
+It reads the ClinVar `variant_summary` file that `fetch` already left in the cache
+and writes a **draft** list of high-confidence pathogenic variants. The list is
+**candidates for review, not findings**: it is not curated, it is not clinical, and
+it says nothing about any person. It is not a panel and not a targets file you can
+build from.
+
+```bash
+python -m snp_insights suggest-targets --cache <your-cache> \
+    --array-manifest <public-array-rsids.txt> -o <draft-candidates.json>
+```
+
+It uses no network and takes no raw DNA file. It **never fetches**; if the cache
+has no `variant_summary.txt.gz` (or the plain `.txt`), it stops and tells you to run
+`fetch` first. It **never reads a raw file**: there is no option that takes a raw
+file, because the list must not depend on what your own file covers or holds. The
+uncovered-candidate count that issue #9 asked for (how many candidates a raw file
+does not cover) is dropped for the same reason. Array relevance comes only from public
+content, as described below.
+
+### Flags
+
+| Flag | What it does |
+| --- | --- |
+| `--cache` | The cache directory from `fetch` (default `~/.cache/snp-insights`). Only `variant_summary.txt.gz` or `variant_summary.txt` is read; `clinvar.tsv` is the small subset and is not used. |
+| `--min-stars` | The lowest ClinVar review stars to keep, 0 to 4 (default 3). |
+| `--condition-contains` | Keep only candidates whose one condition contains this text, ignoring case. |
+| `--array-manifest` | A public array rsID list (see below). Optional. |
+| `-o` | The output file. Without it the draft goes to the screen. |
+| `--force` | Overwrite an existing output file, or write inside the repository checkout. |
+
+The output is written like the output of `run`: it refuses to overwrite an existing
+file or to write through a symlink, it refuses a path inside the repository checkout
+unless you pass `--force`, and a new file is private to you.
+
+### The filters
+
+Each variant_summary row is checked in this order and counted once, at the first
+filter that rejects it. The stderr summary prints these counts and never an rsID.
+The same counts are saved in the output under `counts`.
+
+| Reason code | A row is kept when |
+| --- | --- |
+| `pathogenicity` | Its ClinicalSignificance is exactly Pathogenic, Likely pathogenic, or Pathogenic/Likely pathogenic. Conflicting classifications (or conflicting interpretations), uncertain, risk-factor and mixed terms such as "Pathogenic, risk factor" are left out. |
+| `review_status` | Its review stars are at least `--min-stars`. A review status the mapping below does not know counts as unknown and is always left out. |
+| `placement` | It is a single-nucleotide variant with a valid rsID, a GRCh37 placement, a position, and one A, C, G or T for each of the reference and alternate alleles. GRCh38 rows are left out here. |
+| `autosomal` | Its chromosome is 1 to 22 (not X, Y or MT). |
+| `palindromic` | Its alleles are not A/T or C/G. Those sites read the same on both strands, so the strand cannot be told, and they are excluded rather than resolved. |
+| `condition` | It names exactly one condition. "not provided", "not specified" and "see cases" do not count as a name; a row with two or more distinct names is left out. |
+| `condition_text` | Only with `--condition-contains`: that text is in the condition. |
+| `manifest` | Only with `--array-manifest`: its rsID is in the manifest. |
+
+Two more counts are not filters. `merged_duplicate_rows` counts rows that repeat an
+rsID with the same alternate allele and condition (kept once). `ambiguous_rsids`
+counts rsIDs whose kept rows differ in the alternate allele or the condition; those
+are left out, because a person has to decide which record is meant.
+
+### ClinVar review status to stars
+
+The finder uses the same mapping as the rest of the project (`tools/evidence.py`):
+
+| ClinVar review status | Stars |
+| --- | --- |
+| `practice guideline` | 4 |
+| `reviewed by expert panel` | 3 |
+| `criteria provided, multiple submitters, no conflicts` | 2 |
+| `criteria provided, single submitter` | 1 |
+| `criteria provided, conflicting classifications` | 1 |
+| `no assertion criteria provided` | 0 |
+
+### The array manifest and the array_content label
+
+Without `--array-manifest`, the output says `array_content: unverified` and makes
+no assayability claim: it does not say that any array measures a candidate.
+
+With `--array-manifest FILE`, only rsIDs the file names are kept, and the output says
+`array_content: manifest` with `array_manifest_sha256`, the sha256 of the file. A path
+is never written. The file must be public array content, not your own data. It is
+one rsID per line (blank lines and lines that start with `#` are ignored), or a CSV or
+TSV file whose header has an rsID column named `rsid`, `rs_id`, `rs#`, `snp`,
+`snp_id`, `marker`, `name` or `id`; values that are not rsIDs are ignored. The finder
+refuses a file that looks like a raw DNA file (it has genotype columns, or says it is
+a raw data download), a file with no rsID column, and a file with no rsID.
+
+A manifest names probes, not call quality. See AL-053 in
+[accepted-limits.md](accepted-limits.md).
+
+### The draft file
+
+The output is in the older targets format, so a person can edit it by hand into a
+curated file:
+
+- a top-level `_note` (not curated, not clinical, not findings) and `"draft": true`;
+- `genome_build`, `array_content`, the source file name (not a path), the settings in
+  `filters`, and `counts`;
+- per variant: `rsid`, `gene`, `condition`, `assayability`, `cls`, `category` and an
+  empty `effect_allele`, plus a `reason` and a `provenance` block with the ClinVar
+  review status, stars, chromosome, position and alleles as ClinVar prints them.
+
+The `effect_allele` is **blank on purpose**: the finder does not choose it and does
+not resolve strand (AL-054). `build-panel` refuses a targets file that carries the
+`draft` key, whatever its value, until a person removes it. Remove it only after
+you have curated every record. The output is sorted by chromosome, position and
+rsID, so the same input gives the same bytes.

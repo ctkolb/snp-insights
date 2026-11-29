@@ -132,6 +132,7 @@ Names can mislead. Three kinds of file sit in `data/`:
 | `run` | Your raw file and a panel. | Four files in `--out-dir`: `findings.json`, `report.md`, `report.ir.json`, `report.run.json`. | Same as `narrate`. |
 | `build-panel` | Targets and reference files. | A panel. | No. |
 | `fetch` | Targets files. | A cache of reference files. | **Yes.** |
+| `suggest-targets` | The cached ClinVar `variant_summary` file, and optionally a public array rsID list. | A draft list of candidates for curators (`-o`, or the screen). | No. |
 
 `fetch` and `build-panel` are for building panels; see [reference-data.md](reference-data.md).
 For v0.4.0 you never need them. `annotate`, `check-raw` and `run` with
