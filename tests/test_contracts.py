@@ -653,6 +653,9 @@ def _exemption_is_exact_never_substring():
     term = PHENOTYPE_SENTENCE % "intermediate metabolizer"
     _require("the phenotype sentence is exempt only in a pgx_gene claim",
              r12_hits(term, "pgx_gene", "claim") == [] and r12_hits(term, "discussion_prompt", "claim"))
+    embedded = "Detected: one copy of *2; " + PHENOTYPE_SENTENCE % "poor metabolizer"
+    _require("a registered phenotype sentence inside a longer sentence is scanned (no substring exemption)",
+             "DPF-N-12" in r12_hits(embedded, "pgx_gene", "claim"))
     _require("an unregistered term is scanned", r12_hits(PHENOTYPE_SENTENCE % "normal metabolizer", "pgx_gene", "claim"))
     for rid in ("pgx_limits", "g6pd_scope", "prompt_scope"):
         raw = r12_hits(NEW_TEXTS[rid], "pgx_gene", "claim")
