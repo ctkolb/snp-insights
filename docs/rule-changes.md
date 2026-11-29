@@ -450,6 +450,7 @@ large that `Decimal` is slow, which the exponent bound prevents. Enforcement: NE
 |---|---|---|---|
 | RC-4.1 | NEW-CHECK | S1 | RC.citations_resolve |
 | RC-4.2 | NEW-CHECK | S1 | RC.rc4_exact_decimal_grammar_and_boundary |
+| RC-4.2 | NEW-CHECK | S1 | RC.rc4_mantissa_sentence_pinned |
 | RC-4.2 | NEW-CHECK | S2 | RC.s2_parse_p_exact_decimal |
 | RC-4.3 | NEW-CHECK | S1 | RC.rc4_limits_text_exact |
 | RC-4.3 | NEW-CHECK | S1 | RC.rc4_five_row_changes_on_the_shipped_t4 |
