@@ -2548,6 +2548,16 @@ LOOP_SPEC_S0_LINES = (
 )
 
 
+LOOP_SPEC_S0R_HEADING = "## v0.5.0 run: S0 review dispositions"
+LOOP_SPEC_S0R_LINES = (
+    '- **F1 (owner, 2026-11-28; review r179, MEDIUM).** FIX: `--array-manifest` refuses raw-genotype-style input (genotype or allele-call header names, genotype-looking values in any column, headerless tables, raw-file comment headers) at the header or first offending row, before the rest of the file is read or hashed; the manifest contract is an rsID-only list or a table whose only used column is an rsID column.',
+    '- **F2 (owner, 2026-11-28; review r179, LOW).** FIX: the `--condition-contains` text is never written to the output; the output records only `condition_filter` (true or false) and the count of rows it excluded.',
+    '- **F3 (owner, 2026-11-28; review r179, LOW).** FIX: `tests/test_pipeline.py` runs `tests/test_suggest_targets.py` so the CI run covers the candidate finder; a pipeline check fails if the wiring is removed; `.github/` is untouched.',
+    '- **F4 (owner, 2026-11-28; review r179, LOW).** REJECT: the copyright line in the new files matches the existing repository convention (the same line is in every existing source file); the guard passes; no change.',
+    '- **Approval (owner, 2026-11-28).** The orchestrator dispositions F1 FIX, F2 FIX, F3 FIX and F4 REJECT are approved as proposed.',
+)
+
+
 def _v050p_loop_spec_part_p():
     """D-P1..D-P7 are appended to docs/loop-spec.md as one section; the earlier bytes are unchanged and nothing
     follows the last line."""
@@ -2557,8 +2567,10 @@ def _v050p_loop_spec_part_p():
     tail = raw[LOOP_SPEC_PARTP_BASE_BYTES:].decode("utf-8")
     want = "\n" + LOOP_SPEC_PARTP_HEADING + "\n\n" + "\n".join(LOOP_SPEC_PARTP_LINES) + "\n"
     want_s0 = "\n" + LOOP_SPEC_S0_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S0_LINES) + "\n"
-    _require("the appended Part P record, then the S0 record, is not exactly the pinned text (a line was "
-             "removed, changed, added or continued): %r" % tail[:200], tail == want + want_s0)
+    want_s0r = "\n" + LOOP_SPEC_S0R_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S0R_LINES) + "\n"
+    _require("the appended Part P record, then the S0 and S0 review records, is not exactly the pinned text "
+             "(a line was removed, changed, added or continued): %r" % tail[:200],
+             tail == want + want_s0 + want_s0r)
     _require("one Part P heading", raw.decode("utf-8").count(LOOP_SPEC_PARTP_HEADING) == 1)
     return True
 
@@ -2983,6 +2995,16 @@ def _v050s0_loop_spec_s0_section():
     return True
 
 
+def _v050s0_loop_spec_review_dispositions():
+    """F1-F4 and the approval are one section of docs/loop-spec.md, one line each (bytes pinned above)."""
+    text = open(LOOP_SPEC, encoding="utf-8").read()
+    _require("one S0 review heading", text.count(LOOP_SPEC_S0R_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S0R_HEADING):]
+    for line in LOOP_SPEC_S0R_LINES:
+        _require("S0 review record lacks %r" % line[:40], line in section)
+    return True
+
+
 def _da_loop_spec_s1_record():
     text = open(LOOP_SPEC, encoding="utf-8").read()
     head = "## v0.4.0 run: S1 disease-association contract (decisions log)"
@@ -3308,6 +3330,7 @@ def run(check):
     attempt("V050P.roadmap_later_section", _v050p_roadmap_later_section)
     attempt("V050P.loop_spec_part_p", _v050p_loop_spec_part_p)
     attempt("V050S0.loop_spec_s0_section", _v050s0_loop_spec_s0_section)
+    attempt("V050S0.loop_spec_review_dispositions", _v050s0_loop_spec_review_dispositions)
     attempt("V030S3.accepted_limits_rows", _v030s3_accepted_limits_rows)
     attempt("V030S3F.docs_excerpt_reflects_equal_reference_sentence",
             _v030s3f_excerpt_reflects_equal_reference_sentence)

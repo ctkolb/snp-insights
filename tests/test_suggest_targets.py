@@ -140,6 +140,12 @@ def _invoke(argv, via_cli=False):
     return (0 if code is None else code), out.getvalue(), err.getvalue()
 
 
+def _cache_with(rows):
+    d = tempfile.mkdtemp()
+    write_summary(d, rows)
+    return d
+
+
 def _suggest(rows, extra=(), name="variant_summary.txt.gz"):
     """Write a synthetic cache and run the finder to stdout. Returns (code, doc, err)."""
     d = tempfile.mkdtemp()
@@ -402,8 +408,25 @@ def run(check):
         code, doc, err = _suggest(rows, ["--condition-contains", "CONDITION ONE"])
         return (code == 0 and _rsids(doc) == ["rs900001"]
                 and _counts(err).get("condition_text") == 1
-                and doc["filters"]["condition_contains"] == "CONDITION ONE")
+                and doc["filters"]["condition_filter"] is True
+                and "condition_contains" not in doc["filters"])
     attempt("S0.condition_contains_filters_and_counts", condition_contains_filters_and_counts)
+
+    def condition_filter_text_is_never_serialized():
+        # F2: a path-like filter text must not land in the output document.
+        marker = "/private/tmp/synthetic-private/coverage.tsv"
+        rows = [row(900001, cond="Example condition one")]
+        code, doc, err = _suggest(rows, ["--condition-contains", marker])
+        code2, doc2, _ = _suggest(rows)
+        code3, out3, err3 = _invoke(["--cache", _cache_with(rows), "--condition-contains", marker])
+        return (code == 0 and marker not in json.dumps(doc) and marker not in err
+                and marker not in out3 and marker not in err3
+                and doc["filters"]["condition_filter"] is True
+                and doc["counts"]["excluded"]["condition_text"] == 1
+                and code2 == 0 and doc2["filters"]["condition_filter"] is False
+                and "condition_contains" not in doc2["filters"])
+    attempt("S0.F2_condition_filter_text_is_never_serialized",
+            condition_filter_text_is_never_serialized)
 
     # ------------------------------------------------ filter 7: manifest
     def manifest_dir(name, text):
@@ -459,6 +482,145 @@ def run(check):
         code, _, _ = _invoke(["--cache", d, "--array-manifest", os.path.join(d, "missing.txt")])
         return code != 0
     attempt("S0.manifest_refuses_raw_dna_files_and_bad_files", manifest_refuses_raw_dna_files_and_bad_files)
+
+    # ---- F1: a raw genotype file must never act as an array manifest ----
+    def _refused(name, text):
+        d = _cache_with([row(900001), row(900002, chrom="8")])
+        path = manifest_dir(name, text)
+        code, out, err = _invoke(["--cache", d, "--array-manifest", path])
+        return code == 1 and not out.strip() and "array_content" not in err and "rs9000" not in err
+
+    def manifest_refuses_genotype_header_spellings():
+        headers = ["rsid\tchromosome\tposition\tgenotype_call", "rsid\tchromosome\tposition\tGenotype",
+                   "rsid\tchromosome\tposition\tGT", "rsid,chromosome,position,Allele 1,Allele 2",
+                   "rsid\tchr\tpos\ta1\ta2", "rsid\tchr\tpos\tResult", "rsid\tchr\tpos\tZygosity",
+                   "rsid,chr,pos,Call", "rsid,chr,pos,SNP Call", "rsid\tchr\tpos\tallele_1\tallele_2",
+                   "rs#,chr,pos,diplotype", "rsid,chromosome,position,Base", "rsid,chr,pos,genotypes"]
+        for i, header in enumerate(headers):
+            delim = "," if "," in header else "\t"
+            line = delim.join(["rs900001", "7", "1000", "AG"])
+            if not _refused("raw%d.txt" % i, header + "\n" + line + "\n"):
+                return False
+        return True
+    attempt("S0.F1_manifest_refuses_genotype_header_spellings", manifest_refuses_genotype_header_spellings)
+
+    def manifest_refuses_genotype_looking_values_under_innocent_headers():
+        rows_ = ["rs900001\t7\t1000\tAG", "rs900001\t7\t1000\tA\tG", "rs900001\t7\t1000\tA/G",
+                 "rs900001\t7\t1000\t[A/G]", "rs900001\t7\t1000\t--", "rs900001\t7\t1000\t00",
+                 "rs900001\t7\t1000\tDI", "rs900001\t7\t1000\tII", "rs900001\t7\t1000\ta",
+                 "rs900001\t7\t1000\tag"]
+        for i, line in enumerate(rows_):
+            ncols = len(line.split("\t"))
+            header = "\t".join(["rsid", "chromosome", "position", "x", "y"][:ncols])
+            if not _refused("vals%d.tsv" % i, header + "\n" + line + "\n"):
+                return False
+        # the same values in a CSV, and a genotype-looking value on a later row only
+        if not _refused("vals-csv.csv", "name,chr,pos,thing\nrs900001,7,1000,AG\n"):
+            return False
+        return _refused("late.tsv", "rsid\tchromosome\tposition\tx\nrs900001\t7\t1000\t1\n"
+                                    "rs900002\t8\t2000\t2\nrs900003\t9\t3000\tCT\n")
+    attempt("S0.F1_manifest_refuses_genotype_looking_values", manifest_refuses_genotype_looking_values_under_innocent_headers)
+
+    def manifest_refuses_headerless_tables():
+        shapes = ["rs900001\t7\t1000\tAG\n", "rs900001,7,1000,AG\n", "rs900001\t7\t1000\tA\tG\n",
+                  "rs900001\t7\t1000\n", "rs900001,7\n", "rs900001 7 1000 AG\n"]
+        return all(_refused("headerless%d.txt" % i, text) for i, text in enumerate(shapes))
+    attempt("S0.F1_manifest_refuses_headerless_tables", manifest_refuses_headerless_tables)
+
+    def manifest_refuses_raw_file_comment_headers():
+        good_body = "rs900001\n"
+        heads = ["#AncestryDNA raw data download", "# This data file generated by 23andMe at: Mon",
+                 "# MyHeritage DNA raw data", "#Living DNA raw data", "## FamilyTreeDNA export",
+                 "# raw data file", "# genotype export", "#Genome Build: build 37.1\n#AncestryDNA array version: V2.0"]
+        return all(_refused("comment%d.txt" % i, h + "\n" + good_body) for i, h in enumerate(heads))
+    attempt("S0.F1_manifest_refuses_raw_file_comment_headers", manifest_refuses_raw_file_comment_headers)
+
+    def manifest_refusal_does_not_read_the_whole_file():
+        # A raw-like file is refused at its header or first rows: the finder reads a
+        # small head of it, never the whole file.
+        import builtins
+        d = _cache_with([row(900001)])
+        body = "".join("rs%d\t7\t%d\tAG\n" % (900000 + n, n) for n in range(1, 120000))
+        path = manifest_dir("big-raw.tsv", "rsid\tchromosome\tposition\tgenotype\n" + body)
+        size = os.path.getsize(path)
+        seen = []
+        real_open = builtins.open
+
+        class Counting:
+            def __init__(self, fh):
+                self.fh = fh
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                self.fh.close()
+
+            def __iter__(self):
+                for line in self.fh:
+                    seen.append(len(line))
+                    yield line
+
+            def read(self, *a):
+                data = self.fh.read(*a)
+                seen.append(len(data))
+                return data
+
+            def readline(self, *a):
+                data = self.fh.readline(*a)
+                seen.append(len(data))
+                return data
+
+        def spy(file, mode="r", *a, **k):
+            fh = real_open(file, mode, *a, **k)
+            return Counting(fh) if str(file) == path else fh
+
+        builtins.open = spy
+        try:
+            code, out, _ = _invoke(["--cache", d, "--array-manifest", path])
+        finally:
+            builtins.open = real_open
+        return size > 2_000_000 and code == 1 and not out.strip() and 0 < sum(seen) < 65536
+    attempt("S0.F1_manifest_refusal_does_not_read_the_whole_file", manifest_refusal_does_not_read_the_whole_file)
+
+    def manifest_refusal_computes_no_hash():
+        import suggest_targets
+        d = _cache_with([row(900001)])
+        path = manifest_dir("raw-hash.tsv", "rsid\tchromosome\tposition\tgenotype\nrs900001\t7\t1000\tAG\n")
+        calls, real = [], suggest_targets.hashlib.sha256
+        suggest_targets.hashlib.sha256 = lambda *a, **k: calls.append(1) or real(*a, **k)
+        try:
+            code, _, _ = _invoke(["--cache", d, "--array-manifest", path])
+            refused_calls = len(calls)
+            ok_path = manifest_dir("ok-hash.txt", "rs900001\n")
+            code2, _, _ = _invoke(["--cache", d, "--array-manifest", ok_path])
+        finally:
+            suggest_targets.hashlib.sha256 = real
+        return code == 1 and refused_calls == 0 and code2 == 0 and len(calls) >= 1
+    attempt("S0.F1_manifest_refusal_computes_no_hash", manifest_refusal_computes_no_hash)
+
+    def manifest_accepts_legitimate_public_formats():
+        d = _cache_with([row(900001), row(900002, chrom="8"), row(900003, chrom="9")])
+        files = {
+            "plain.txt": "# public array content list\nrs900001\n\nRS900002\n",
+            "onecol.csv": "rsid\nrs900001\nrs900002\n",
+            "onecol-snp.tsv": "SNP\nrs900001\nrs900002\n",
+            "map.tsv": "IlmnID\tName\tIlmnStrand\tChr\tMapInfo\n1\trs900001\tTOP\t7\t1000\n"
+                       "2\trs900002\tBOT\t8\t2000\n3\texm1234\tTOP\tX\t5\n",
+            "map.csv": "Name,Chr,MapInfo\nrs900001,7,1000\nrs900002,8,2000\n",
+        }
+        for name, text in files.items():
+            path = manifest_dir(name, text)
+            code, out, _ = _invoke(["--cache", d, "--array-manifest", path])
+            if code != 0:
+                return False
+            doc = json.loads(out)
+            if sorted(_rsids(doc)) != ["rs900001", "rs900002"] or doc["array_content"] != "manifest":
+                return False
+            if doc["array_manifest_sha256"] != hashlib.sha256(_read(path)).hexdigest():
+                return False
+        return True
+    attempt("S0.F1_manifest_accepts_legitimate_public_formats", manifest_accepts_legitimate_public_formats)
 
     # ------------------------------------------------ duplicates / ambiguity
     def duplicate_rows_merge_and_ambiguous_rsids_drop():
@@ -699,7 +861,9 @@ def run(check):
                        "draft", "`build-panel` refuses a targets file that carries the `draft` key", "palindromic", "effect_allele",
                        "no assayability claim", "never fetches", "autosomal",
                        "likely pathogenic", "conflicting", "not provided", "min-stars",
-                       "no option that takes a raw file", "uncovered-candidate"):
+                       "no option that takes a raw file", "uncovered-candidate",
+                       "rsid-only list", "genotype-looking", "before it reads the rest",
+                       "condition_filter"):
             if phrase not in flat:
                 return False
         return "--raw" not in sec
