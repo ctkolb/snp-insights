@@ -3,7 +3,8 @@
 Status: approved contract for v0.5.0, with the owner decisions Q-1 to Q-18 (recorded
 in docs/discussion-prompts.md, 2026-11-29) and the corrections of the specification
 review r185, each changed clause marked "(amended: r185-S<n>)", and the owner rulings on
-the first build attempt (r186), marked "(amended: r186-<id>)". Every rsID,
+the first build attempt (r186), marked "(amended: r186-<id>)", and the code-review
+corrections (r189, r190), marked "(amended: r189-<id>)" or "(amended: r190-<id>)". Every rsID,
 star-allele assignment, effect allele, allele function, phenotype term, CPIC level,
 guideline status, license statement and array presence below is **unverified** and a
 starting point for the S3 capture; none is a curation decision. Enforcement tags and
@@ -65,8 +66,8 @@ out of this release; adding one needs a contract amendment. Enforcement: NEW-CHE
 (DP-9). The allele definition and the allele function come from the CPIC allele
 definition and functionality tables of the same gene (PGX-17). A drug is named in the
 claim only if its pair meets the bar *and* CPIC lists a non-default recommendation for
-at least one detected allele (the curated `actionable` flag per allele and drug, table
-T7). GWAS, ClinVar and PharmGKB level alone never suffice. Enforcement: NEW-CHECK (S1:
+at least one confirmed allele (PGX-8; the curated `actionable` flag per allele and drug,
+table T7) (amended: r190-F01). GWAS, ClinVar and PharmGKB level alone never suffice. Enforcement: NEW-CHECK (S1:
 bar on invented rows), CURATOR + REVIEW.
 
 **PGX-4 Result type and finding identity.** Result type `pgx_gene`, category `pgx`
@@ -87,13 +88,15 @@ bijection) (amended: r186-scope), CODE (S2).
 | `defining_markers` | array, at least one | one object per defining marker: `rsid`, `effect_allele` (forward GRCh37 letter), `allele_name` (the source name, for example `*2`), `state` (the six existing states), `zygosity` (existing enum) |
 | `defining_total` | integer | number of defining markers (fixed by the panel) |
 | `measured_count` | integer | markers in state `detected` or `covered_reference` |
-| `alleles_detected` | array of strings | source allele names detected, one entry per copy |
+| `alleles_detected` | array of strings | the confirmed set (PGX-8): source allele names, one entry per confirmed copy; empty when no named allele is established |
+| `detected_markers` | array of strings | the rsIDs of the defining markers in state `detected`, recorded whether or not they establish a named allele (PGX-8) |
 | `completeness` | enum `complete`\|`partial`\|`none` | all, some or no defining markers measured |
 | `phasing` | enum `not_needed`\|`resolved`\|`unphased_ambiguous` | PGX-11 |
 | `phenotype_term` | string or null | PGX-10; null unless all conditions hold |
 | `function_source_id` | typed id | the CPIC allele-definition record used |
 
-Enforcement: CODE (schema, stage2/annotate.py, the haplotype caller), NEW-CHECK (S2).
+`alleles_detected` and `detected_markers` are defined in PGX-8 (amended: r190-F01). Enforcement: CODE
+(schema, stage2/annotate.py, the haplotype caller), NEW-CHECK (S2).
 
 **PGX-6 State of a gene result (derived, never inferred by a model).**
 
@@ -135,7 +138,12 @@ NEW-CHECK (S2: reconciliation tokens) (amended: r186-scope).
 marker letters), compute the set of *diplotypes consistent with the genotype*. The
 caller (S2, `stage2/haplotype.py`, pure, offline) returns: the alleles detected with
 copy counts; whether the consistent set is a single diplotype; the set of phenotype
-terms over the consistent set. It uses only measured markers. Enforcement: CODE (S2),
+terms over the consistent set. It uses only measured markers. The *confirmed set*
+`alleles_detected` holds each named non-reference allele with its minimum copy count across
+all consistent diplotypes; an allele missing from any consistent diplotype is not
+confirmed. The defining markers in state `detected` are recorded separately in
+`detected_markers`, so a detected marker is never hidden when no named allele is
+confirmed (amended: r190-F01). Enforcement: CODE (S2),
 NEW-CHECK (S2: synthetic fixtures built from invented allele tables).
 
 **PGX-9 No default to the reference allele.** The caller never asserts the reference
@@ -146,8 +154,8 @@ printed only under PGX-10. Enforcement: NEW-CHECK (S1: frames; S2: caller; S4:
 rendered).
 
 **PGX-10 When the phenotype term is printed (owner decision Q-5).** All of: (a) the
-gene is a `haplotype` gene; (b) `completeness` is `complete`; (c) at least one defining
-allele is detected; (d) the consistent diplotype set maps to exactly one phenotype term
+gene is a `haplotype` gene; (b) `completeness` is `complete`; (c) at least one named
+allele is confirmed (`alleles_detected` is not empty, PGX-8) (amended: r190-F01); (d) the consistent diplotype set maps to exactly one phenotype term
 of the closed vocabulary of the CPIC diplotype-to-phenotype table (PGX-17), that is
 `phasing` is `not_needed` or `resolved`; (e) the capture records the term in the T7
 row. Otherwise `phenotype_term` is null and the frame states why (PGF-02). In the
@@ -179,7 +187,8 @@ markers cannot be assigned to a chromosome from array data. The worked example i
 contract (invented letters): a gene whose allele X needs markers M1 and M2 together, and
 whose alleles Y and Z need M1 alone and M2 alone: genotype het at M1 and het at M2 is
 `X/reference` (cis) or `Y/Z` (trans), which have different phenotypes, so the result is
-`unphased_ambiguous`. The same applies to the real TPMT markers if the capture
+`unphased_ambiguous`. No named allele is in both diplotypes, so the confirmed set is
+empty: the claim is PGF-02m and names no medicine (amended: r190-F01). The same applies to the real TPMT markers if the capture
 confirms the definitions. A gene whose every plausible genotype is ambiguous at the
 common alleles is excluded at curation (reason `unphased-not-supported`). Enforcement:
 NEW-CHECK (S1: the worked example on invented rows; S2 fixtures: het/het ambiguous,
@@ -198,8 +207,8 @@ NEW-CHECK (S1: frames and patterns; S4: both directions), EXISTING (R2 lints).
 ## D. Single-marker genes and decisions
 
 **PGX-13 Single-marker genes (SLCO1B1, ABCG2, VKORC1, NUDT15, CYP3A5).** Reported
-marker by marker: the allele name, the copy count (one, two, or the hemizygous frame
-for X) and the drug sentence of DP-17 when the detected allele has a CPIC non-default
+marker by marker: the allele name, the copy count (one, two, or the hemizygous or
+unknown-copy allele statement of PGX-20, (amended: r190-F03)) and the drug sentence of DP-17 when the detected allele has a CPIC non-default
 recommendation (T7 `actionable`). No phenotype term. Genes that CPIC combines in one
 guideline (CYP2C9 with VKORC1 for warfarin; TPMT with NUDT15 for thiopurines) are
 separate findings and are never combined into a dose, a score or one claim; the report
@@ -236,7 +245,7 @@ are not assessed. Enforcement: EXISTING (not_assayable path), NEW-CHECK (S2) (am
 
 **PGX-16 Gene-drug pairs carried through to the claim.** The drugs a claim names are
 the registry drugs (DP-18) whose `cpic:` pair meets the bar for that gene and whose
-T7 row is `actionable` for a detected allele. At most four drugs per gene claim (owner
+T7 row is `actionable` for a confirmed allele (PGX-8) (amended: r190-F01). At most four drugs per gene claim (owner
 decision Q-13), ordered by CPIC level then alphabetically; if more qualify the claim
 ends with the fixed clause "and other medicines in the same guideline" (registry
 phrase). Enforcement: NEW-CHECK (S2: ordering and cap on invented rows) (amended: r186-scope), CODE.
@@ -287,33 +296,58 @@ NEW-CHECK (S4).
 
 **PGX-20 Gene-level frames (exact text).** Placeholders: `<gene>`, `<measured>` and
 `<total>` (counts as words, the fields `pgx.measured_count` and `pgx.defining_total`
-are cited), `<alleles>` (detected allele names with copy counts: "one copy of *2 and
-two copies of *3" style, built by code from `pgx.alleles_detected`), `<term>` (closed
+are cited), `<alleles>` (confirmed allele names with copy counts: "one copy of *2 and
+two copies of *3" style, built by code from `pgx.alleles_detected`, PGX-8), `<allele
+statement>` (the exact binding below), `<term>` (closed
 vocabulary, PGX-10), `<drugs>` (DP-17), `<reason>` (closed list below).
 
 | frame | state / condition | claim text |
 |---|---|---|
 | PGF-01 | detected, complete, phenotype term printed (haplotype gene) | `<gene>: <measured> of <total> defining markers were measured. Detected: <alleles>. The source term for this tested combination is "<term>". Mention this result to your doctor or pharmacist before starting <drugs>. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.` |
-| PGF-02 | detected, no term | `<gene>: <measured> of <total> defining markers were measured. Detected: <alleles>. No source phenotype term is given because <reason>. Mention this result to your doctor or pharmacist before starting <drugs>. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.` |
+| PGF-02 | detected, confirmed named allele, no term | `<gene>: <measured> of <total> defining markers were measured. <allele statement> No source phenotype term is given because <reason>. Mention this result to your doctor or pharmacist before starting <drugs>. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.` |
+| PGF-02m | detected, no confirmed named allele | `<gene>: <measured> of <total> defining markers yielded usable calls. Tested marker alleles were detected, but no named allele can be established from these calls. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.` |
 | PGF-03 | covered_reference (complete, none detected) | `<gene>: all <total> defining markers were measured and none showed a tested allele. This covers the tested markers only; other alleles and copy-number changes were not assessed, so no statement about the gene's overall function is made.` |
 | PGF-04 | covered_nocall or covered_uninterpretable, nothing detected | `<gene>: <measured> of <total> defining markers were measured and none of those showed a tested allele; the others were not measured or returned no usable call. No statement about the gene's overall function is made.` |
-| PGF-05a | not_covered, completeness none | `<gene>: none of the defining markers was measured by this array; the tested alleles were not measured. That gives no information about whether the tested alleles are present.` |
-| PGF-05b | not_covered, partial | `<gene>: <measured> of <total> defining markers were measured and none showed a tested allele; at least one other defining marker was not measured. That gives no information about whether the tested alleles are present.` |
+| PGF-05a | not_covered, completeness none | `<gene>: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.` |
+| PGF-05b | not_covered, partial | `<gene>: <measured> of <total> defining markers were measured and none showed a tested allele; at least one other defining marker was not measured. That gives no information about whether the tested alleles are present at the markers that were not measured.` |
 | PGF-06 | not_assayable | `<gene>: this gene cannot be assessed from array data.` |
 
 PGF-05 is split into PGF-05a (`not_covered` with completeness `none`) and PGF-05b
 (`not_covered` with completeness `partial`, which PGX-6 also assigns to
 `not_covered`), and PGF-04 therefore covers only `covered_nocall` and
-`covered_uninterpretable` (amended: r185-S3). PGF-05a keeps the review's first clause and adds
-"the tested alleles were not measured", so the existing rule R10 (a claim for a
-`not_covered` finding says "not measured") applies unchanged (amended: r185-S3, r186-B3).
+`covered_uninterpretable` (amended: r185-S3). PGF-05a separates markers that returned no usable call from markers this array did
+not measure and keeps "not measured", so the existing rule R10 (a claim for a
+`not_covered` finding says "not measured") applies unchanged; PGF-05b's last sentence
+speaks only of the markers that were not measured (amended: r190-F02, r186-B3).
+
+Allele statement of PGF-02 (exact text, bound to the call of the detected defining
+marker) (amended: r190-F03):
+
+| binding | call | allele statement |
+|---|---|---|
+| AS-1 | `het` or `hom_alt`, copy count established | `Detected: <alleles>.` |
+| AS-2 | `hemizygous` (chromosome X, RC-2) | `The effect allele was detected on the single X chromosome copy.` |
+| AS-3 | any other zygosity | `The effect allele was detected; this report does not interpret the number of copies for this call.` |
+
+PGF-01 is written with AS-1 and is used only when every detected defining marker is
+`het` or `hom_alt`. AS-2 and AS-3 occur only for a single-marker gene (PGF-02 with the
+reason `this gene is reported marker by marker`); for a haplotype gene a detected marker
+whose call is not `het` or `hom_alt` gives no counted copy, so no named allele is
+confirmed and the claim is PGF-02m. AS-2 applies only to an included X-linked
+single-marker gene; if the RC-2 wording or the capture gate fails, the gene stays
+excluded (PGX-14).
+
+Frame selection for a `detected` gene result, in this order (amended: r190-F01): (1) the confirmed
+set is empty: PGF-02m; (2) a phenotype term is printed (PGX-10): PGF-01; (3) otherwise
+PGF-02 with its allele statement. The marker-only check runs first, so no detected frame
+renders an empty `<alleles>` list, and PGF-02m never names a medicine.
 
 `<reason>` closed list: `some defining markers were not measured or returned no
 usable call`; `the markers cannot be assigned to a chromosome from array data`; `this
 gene is reported marker by marker`. A gene-specific scope line is never part of a
 claim; it is a registered caveat (`g6pd_scope`, PGX-21) (amended: r185-S2). A frame
-never lists a medicine in a state without a detected allele; PGF-01 and PGF-02 list
-drugs only if `<drugs>` is non-empty, otherwise the drug sentence is omitted and the
+never lists a medicine in a state without a confirmed allele; PGF-01 and PGF-02 list
+drugs only if `<drugs>` (the drugs actionable for a confirmed allele) is non-empty, otherwise the drug sentence is omitted and the
 claim ends after the scope sentence. Numbers in words (R1), no digit outside rsIDs,
 gene symbols and star names (cited). The frames embed the sentence of DP-17, and R12
 (DP-21) scans the whole claim: the only exemption inside a claim is the whole
