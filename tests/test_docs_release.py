@@ -548,7 +548,7 @@ def _accepted_limits_rows_append_only():
         _require("%s differs from the approved text" % rid, _sha(new[rid]) == digest)
     appended = raw[LIMITS_BASE_BYTES:].decode("utf-8").split("\n")
     appended = [l for l in appended if l.strip()]
-    _require("only the approved rows AL-014..AL-052 were appended",
+    _require("only the approved rows AL-014..AL-054 were appended",
              [l[2:8] for l in appended]
              == sorted(NEW_ROW_SHA256) + sorted(CLOSURE_ROWS) + sorted(APPENDED_ROWS))
     return True
@@ -1121,7 +1121,7 @@ def _new_docs_generic_text():
 
 BUILD_PANEL_TOOL = os.path.join(ROOT, "tools", "build_panel.py")
 HARNESS_TOOL = os.path.join(ROOT, "tools", "harness.py")
-ALL_SUBS = ("check-raw", "annotate", "narrate", "run", "build-panel", "fetch")
+ALL_SUBS = ("check-raw", "annotate", "narrate", "run", "build-panel", "fetch", "suggest-targets")
 FILE_NAME_RE = re.compile(r"`([A-Za-z0-9_.-]+\.(?:tsv|vcf|gz|bgz|zip|json))`")
 
 # (flag, key words its description must contain), in the order of each table.
@@ -1677,6 +1677,36 @@ AL_052_ROW = (
     "mention of 'reference'). |"
 )
 
+AL_053_ROW = (
+    "| AL-053 | S0 | The candidate finder (`suggest-targets`) can list a "
+    "variant that a consumer array reports only as a rare, low-quality or "
+    "unreliable call. With `--array-manifest` it keeps only rsIDs a public "
+    "manifest names, but a manifest names probes, not call quality: rare "
+    "variants called from array data have a high false-positive rate, so a "
+    "candidate that passes every filter can still be wrong for a person who "
+    "appears to carry it. Without a manifest the output says "
+    "`array_content: unverified` and makes no assayability claim. The list "
+    "is candidates for review, not findings. | LOW | Owner decision D-S0-2 "
+    "(v0.5.0 S0): array relevance comes only from public content, never "
+    "from a person's file or coverage. | 2026-11-28 | A candidate is "
+    "curated from the list without the evidence capture, or array call "
+    "quality becomes measurable from public data. |"
+)
+
+AL_054_ROW = (
+    "| AL-054 | S0 | The candidate finder never resolves strand and never "
+    "chooses an effect allele: every record has `effect_allele` left blank "
+    "and carries the ClinVar reference and alternate alleles as printed. "
+    "Palindromic sites (A/T and C/G) are excluded rather than resolved, so "
+    "some real candidates are missing from the list. A person must curate "
+    "the effect allele before the file can be used, and `build-panel` "
+    "refuses the file while its `draft` marker is present. | LOW | Owner "
+    "decision D-S0-4 (v0.5.0 S0): the output is a draft for a human, not a "
+    "panel input. | 2026-11-28 | Strand and palindromic resolution are built "
+    "(v0.5.0 S2), or someone removes the `draft` marker without checking "
+    "the alleles. |"
+)
+
 APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-033": AL_033_ROW,
                  "AL-034": AL_034_ROW,
@@ -1697,7 +1727,9 @@ APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-049": AL_049_ROW,
                  "AL-050": AL_050_ROW,
                  "AL-051": AL_051_ROW,
-                 "AL-052": AL_052_ROW}
+                 "AL-052": AL_052_ROW,
+                 "AL-053": AL_053_ROW,
+                 "AL-054": AL_054_ROW}
 NARRATION_NOT_VERIFIED = "not verified against a live model"
 FAILURE_EXAMPLE = (
     "template IR failed validation (bug):",
@@ -1826,13 +1858,13 @@ def _r6_template_failure_example_is_real():
 def _r6_accepted_limits_al031_al032_verbatim():
     text = _read(LIMITS)
     found = _rows(text, set(APPENDED_ROWS))
-    _require("AL-031..AL-052 all present", sorted(found) == sorted(APPENDED_ROWS))
+    _require("AL-031..AL-054 all present", sorted(found) == sorted(APPENDED_ROWS))
     for rid, row in APPENDED_ROWS.items():
         _require("%s differs from the approved text" % rid, found[rid] == row)
         _require("%s appears once" % rid, text.count(row) == 1)
     order = [l[2:8] for l in text.split("\n") if re.match(r"\| AL-\d{3} \|", l)]
     tail = len(APPENDED_ROWS)
-    _require("AL-031 starts the appended rows, which end the register in order at AL-052",
+    _require("AL-031 starts the appended rows, which end the register in order at AL-054",
              order == sorted(order) and order[-tail:] == sorted(APPENDED_ROWS)
              and order[-tail:][:2] == ["AL-031", "AL-032"])
     _require("AL-030 sits directly before AL-031", order[-tail - 1] == "AL-030")
@@ -2507,6 +2539,15 @@ def _v050p_roadmap_later_section():
     return True
 
 
+LOOP_SPEC_S0_HEADING = "## v0.5.0 run: S0 (decisions log)"
+LOOP_SPEC_S0_LINES = (
+    '- **D-S0-1 (owner, 2026-11-28).** The candidate finder has no raw-file option and never reads a raw file: issue #9\'s `--raw` option and its count of candidates the raw file does not cover are dropped, and docs/reference-data.md records the omission and why.',
+    '- **D-S0-2 (owner, 2026-11-28).** Array relevance comes only from public content: an optional `--array-manifest` file keeps only the rsIDs it names and labels the output `array_content: manifest` with the manifest sha256 (never a path); without it the label is `array_content: unverified` and no assayability claim is made; the command never fetches anything.',
+    '- **D-S0-3 (owner, 2026-11-28).** The command is the subcommand `suggest-targets`; the default `--min-stars` is 3 and configurable; the ClinVar review-status to stars mapping is stated in the docs and tested; the column names are the real `variant_summary` names.',
+    '- **D-S0-4 (owner, 2026-11-28).** The output is a draft targets file in the older targets format with a top-level `_note`, `draft: true`, a blank `effect_allele` and a per-record reason and provenance; `build-panel` refuses a file that carries the `draft` key until a person removes it; the output is deterministic and is written with the output guard of `run` (no clobber, no symlink, refused inside the repository without `--force`, private mode).',
+)
+
+
 def _v050p_loop_spec_part_p():
     """D-P1..D-P7 are appended to docs/loop-spec.md as one section; the earlier bytes are unchanged and nothing
     follows the last line."""
@@ -2515,8 +2556,9 @@ def _v050p_loop_spec_part_p():
              hashlib.sha256(raw[:LOOP_SPEC_PARTP_BASE_BYTES]).hexdigest() == LOOP_SPEC_PARTP_BASE_SHA256)
     tail = raw[LOOP_SPEC_PARTP_BASE_BYTES:].decode("utf-8")
     want = "\n" + LOOP_SPEC_PARTP_HEADING + "\n\n" + "\n".join(LOOP_SPEC_PARTP_LINES) + "\n"
-    _require("the appended Part P record is not exactly the pinned section (a line was removed, changed, "
-             "added or continued): %r" % tail[:200], tail == want)
+    want_s0 = "\n" + LOOP_SPEC_S0_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S0_LINES) + "\n"
+    _require("the appended Part P record, then the S0 record, is not exactly the pinned text (a line was "
+             "removed, changed, added or continued): %r" % tail[:200], tail == want + want_s0)
     _require("one Part P heading", raw.decode("utf-8").count(LOOP_SPEC_PARTP_HEADING) == 1)
     return True
 
@@ -2931,6 +2973,16 @@ def _da_panel_curation_records_contract():
     return True
 
 
+def _v050s0_loop_spec_s0_section():
+    """D-S0-1..D-S0-4 are one section of docs/loop-spec.md, one line each; the pin above fixes the exact bytes."""
+    text = open(LOOP_SPEC, encoding="utf-8").read()
+    _require("one S0 decisions heading", text.count(LOOP_SPEC_S0_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S0_HEADING):]
+    for line in LOOP_SPEC_S0_LINES:
+        _require("S0 record lacks its line %r" % line[:40], line in section)
+    return True
+
+
 def _da_loop_spec_s1_record():
     text = open(LOOP_SPEC, encoding="utf-8").read()
     head = "## v0.4.0 run: S1 disease-association contract (decisions log)"
@@ -3255,6 +3307,7 @@ def run(check):
     attempt("V050P.roadmap_v050_section", _v050p_roadmap_v050_section)
     attempt("V050P.roadmap_later_section", _v050p_roadmap_later_section)
     attempt("V050P.loop_spec_part_p", _v050p_loop_spec_part_p)
+    attempt("V050S0.loop_spec_s0_section", _v050s0_loop_spec_s0_section)
     attempt("V030S3.accepted_limits_rows", _v030s3_accepted_limits_rows)
     attempt("V030S3F.docs_excerpt_reflects_equal_reference_sentence",
             _v030s3f_excerpt_reflects_equal_reference_sentence)
