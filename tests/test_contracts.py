@@ -24,6 +24,7 @@ import os
 import re
 import sys
 import unicodedata
+from decimal import Decimal
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 for _d in ("", "tools", "stage2", "stage3", "scripts", "tests"):
@@ -945,6 +946,948 @@ def _module_has_no_network_imports():
     return not names & {"socket", "urllib", "http", "requests", "ssl", "ftplib", "subprocess"}
 
 
+# --- v0.5.0 S1 rules section (build r188): docs/rule-changes.md, clauses RC-0 to RC-6 ------------
+# The reference implementations below (RC-1 decision, RC-4 exact parser, RC-5 normalization) are the
+# CONTRACT's reference: small pure functions on INVENTED values that the S2 checkers must agree with.
+# Constants (thresholds, exponent bound, event bound) are read from the machine-read blocks of the
+# contract, so editing the contract changes the behavior these gates see. The CHARACTERIZATION pins
+# (RC.characterization_pins_of_six_checker_functions) pass on the base commit and prove that no rule
+# has changed yet: S2 shows each change as a deliberate pin move.
+RC_DOC = os.path.join(DOCS, "rule-changes.md")
+PANEL_DOC = os.path.join(DOCS, "panel-curation.md")
+RC_TOP = tuple("RC-%d" % n for n in range(7))
+RC_SUB_COUNT = {"RC-0": 8, "RC-1": 8, "RC-2": 8, "RC-3": 8, "RC-4": 8, "RC-5": 9, "RC-6": 8}
+RC_MARKERS_AT = {"RC-4.3": {"r185-S1"}, "RC-4.6": {"r185-S1"}, "RC-5.9": {"r185-note"}}
+RC_THRESHOLDS = {"T-BAND": "0.15", "T-AGREE": "0.10", "T-COMPLEMENT": "0.30"}
+RC4_CONSTANTS = {"X-MAX": "7", "P-THRESHOLD": "5e-8"}
+RC5_E_MAX = 50
+RC4_TEXT = (
+    "The exact parser recalculates rows previously dropped only because a positive decimal p-value "
+    "underflowed as a float. In the frozen T4, a64204762 (rs10455872, 6e-22136) becomes counted and "
+    "changes the candidate status from single-study to replicated; a87278698 (rs3798220, 2e-456) "
+    "becomes counted and changes no-counted-evidence to single-study. Rows a93377763, a93518615 and "
+    "a101329191 for rs11591147 also become p-eligible; their group/status result remains replicated "
+    "after overlap clustering. Pin these five expected row changes. All other T4 drops/statuses, all "
+    "nine currently included findings and the rendered nine-entry report remain unchanged. T1 "
+    "inclusion or exclusion changes still require the S3 curation decision.")
+RC4_TEXT_SHA256 = "7974d988d29f42b1adfa4d4bcfd82bd826a57da4157979b3d21bcd1a0b94e955"
+RC4_FIVE_ROWS = {  # row id -> (rsID, p-value cell as shipped in T4)
+    "a64204762": ("rs10455872", "6e-22136"), "a87278698": ("rs3798220", "2e-456"),
+    "a93377763": ("rs11591147", "9e-591"), "a93518615": ("rs11591147", "2e-335"),
+    "a101329191": ("rs11591147", "7e-1039")}
+RC4_STATUS_CHANGES = {"rs10455872": ("single-study", "replicated"),
+                      "rs3798220": ("no-counted-evidence", "single-study")}
+RC1_SHIPPED_PALINDROMIC = ("rs11887534", "rs1799945", "rs334")
+RC_MATRIX = {
+    "G6PD A- (rs1050828)": {"RC-2", "RC-6"},
+    "HFE H63D (rs1799945)": {"RC-1", "RC-6"},
+    "HBB sickle (rs334)": {"RC-1"},
+    "CFTR F508del (rs113993960)": {"RC-5"},
+    "LPA (rs10455872, rs3798220)": {"RC-4", "RC-6"},
+    "SERPINA1 (rs28929474, rs17580)": {"RC-3", "RC-6"},
+    "TPMT (rs1800462 C/G)": {"RC-1"},
+}
+RC_BUILD_ORDER = ("the DP-8 foundation", "RC-4 with RC-3", "RC-1 with RC-2", "RC-5 with RC-6",
+                  "the haplotype caller")
+RC_FORBIDDEN_WORDS = re.compile(
+    r"\b(claude|anthropic|opus|sonnet|haiku|gpt|gemini|codex|luna|openai)\b|recommended|decision point|"
+    r"placeholder|\bTBD\b|/Users/|/home/|C:\\|\$\s?\d|UK Biobank", re.I)
+RC_KINDS = ("EXISTING", "NEW-CHECK", "CODE", "CURATOR", "REVIEW")
+
+# --- (c) characterization: behavior of the production checkers on small invented inputs (base) ---
+CHAR_P_CASES = ["-", "0.05", "5e-8", "5E-8", "1", "1.0", "0", "0.0", "1e-400", "6e-22136", "2e-456",
+                "5.00000000000000001e-8", "5.0000000000000001e-8", "-1e-9", "+1e-9", "1e+2", "abc", ".5", "5.",
+                "1.00000000000000001", "1e-9999999", "1e-99999999", "\u0665e-8", "", " 0.5", "1e", "e5", "0.5e0"]
+CHAR_T1_STRAND = [
+    {"rsID": "rs9000001", "build/strand": "GRCh37/forward", "decision": "included", "reason code": "-"},
+    {"rsID": "rs9000002", "build/strand": "GRCh37/forward;strand-ambiguous", "decision": "excluded", "reason code": "palindromic"},
+    {"rsID": "rs9000003", "build/strand": "GRCh37/forward;strand-ambiguous", "decision": "included", "reason code": "-"},
+    {"rsID": "rs9000004", "build/strand": "GRCh37/forward;strand-ambiguous", "decision": "excluded", "reason code": "allele-not-mappable"},
+    {"rsID": "rs9000005", "build/strand": "GRCh37/forward;strand-resolved", "decision": "included", "reason code": "-"},
+    {"rsID": "rs9000006", "build/strand": "GRCh37/forward;strand-ambiguous", "decision": "reserve", "reason code": "-"},
+    {"rsID": "rs9000007", "build/strand": "-", "decision": "excluded", "reason code": "non-autosomal-out-of-scope"},
+    {"rsID": "rs9000008", "build/strand": "GRCh37/forward;strand-resolved", "decision": "excluded", "reason code": "palindromic"},
+    {"rsID": "rs9000009", "build/strand": "GRCh38/forward", "decision": "included", "reason code": "-"},
+    {"rsID": "rs9000010", "build/strand": "GRCh37/forward;other", "decision": "reserve", "reason code": "-"},
+]
+CHAR_ENTRIES_STRAND = [{"rsid": "rs9000001", "strand": "forward"}, {"rsid": "rs9000005", "strand": "resolved"},
+                       {"rsid": "rs9000006", "strand": "ambiguous"}, {"rsid": "rs9000011"}]
+CHAR_T1_CHROM = [{"rsID": "rs9000021", "chrom (GRCh37)": c, "decision": d, "reason code": r}
+                 for c, d, r in (("1", "included", "-"), ("22", "excluded", "-"), ("X", "excluded", "non-autosomal-out-of-scope"),
+                                 ("X", "included", "-"), ("Y", "excluded", "palindromic"), ("PAR", "reserve", "-"),
+                                 ("MT", "excluded", "non-autosomal-out-of-scope"), ("23", "excluded", "-"),
+                                 ("chr1", "included", "-"), ("01", "included", "-"), ("", "excluded", "-"))]
+CHAR_ENTRIES_CHROM = [{"rsid": "rs9000022", "chromosome": c} for c in ("7", "X", "MT", "chr2", "")] + [{"rsid": "rs9000023"}]
+CHAR_T1_INH = [{"rsID": "rs9000031", "decision": "included", "reason code": "-", "result type": "carrier_status"},
+               {"rsID": "rs9000032", "decision": "excluded", "reason code": "inheritance-unresolved", "result type": "carrier_status"},
+               {"rsID": "rs9000033", "decision": "included", "reason code": "-", "result type": "risk_association"},
+               {"rsID": "rs9000034", "decision": "included", "reason code": "-", "result type": "carrier_status"},
+               {"rsID": "rs9000035", "decision": "excluded", "reason code": "palindromic", "result type": "carrier_status"},
+               {"rsID": "rs9000036", "decision": "included", "reason code": "-", "result type": "risk_association"},
+               {"rsID": "rs9000037", "decision": "included", "reason code": "-", "result type": "carrier_status"}]
+CHAR_T3 = [
+    {"rsID": "rs9000031", "model": "AR", "inheritance sources (typed ids)": "genereviews:NBK1;medgen:C0000001", "one-copy meaning": "one copy: carrier", "two-copy meaning": "two copies: condition"},
+    {"rsID": "rs9000032", "model": "UNRESOLVED", "inheritance sources (typed ids)": "medgen:C0000002", "one-copy meaning": "-", "two-copy meaning": "-"},
+    {"rsID": "rs9000033", "model": "AD-IP", "inheritance sources (typed ids)": "pmid:12345", "one-copy meaning": "one copy: association", "two-copy meaning": "two copies: more"},
+    {"rsID": "rs9000034", "model": "AR", "inheritance sources (typed ids)": "gwas:GCST000001", "one-copy meaning": "one copy: carrier", "two-copy meaning": "two copies: condition"},
+    {"rsID": "rs9000035", "model": "AD", "inheritance sources (typed ids)": "genereviews:NBK2", "one-copy meaning": "-", "two-copy meaning": "-"},
+    {"rsID": "rs9000036", "model": "SUSC", "inheritance sources (typed ids)": "clingen:CGD1", "one-copy meaning": "one copy: carrier", "two-copy meaning": "two copies: more"},
+    {"rsID": "rs9000037", "model": "BOGUS", "inheritance sources (typed ids)": "pmid:1", "one-copy meaning": "-", "two-copy meaning": "-"},
+    {"rsID": "rs9000038", "model": "AR", "inheritance sources (typed ids)": "pmid:1", "one-copy meaning": "one copy: carrier", "two-copy meaning": "two copies: condition"},
+    {"rsID": "rs9000031", "model": "AR", "inheritance sources (typed ids)": "badid", "one-copy meaning": "one copy", "two-copy meaning": "-"},
+]
+CHAR_PLACEMENTS = [
+    ({"chrom": "1", "pos": 100, "ref": "A", "alt": "G"}, {"chrom": "1", "pos": 100, "ref": "A", "alt": "G"}),
+    ({"chrom": "1", "pos": 100, "ref": "A", "alt": "T"}, {"chrom": "1", "pos": 100, "ref": "A", "alt": "G"}),
+    ({"chrom": "1", "pos": 100, "ref": "GT", "alt": "G"}, {"chrom": "1", "pos": 100, "ref": "GT", "alt": "G"}),
+    ({"chrom": "1", "pos": 100, "ref": "G", "alt": "GT"}, {"chrom": "1", "pos": 100, "ref": "G", "alt": "GT"}),
+    ({"chrom": "1", "pos": 100, "ref": "GT", "alt": "G"}, {"chrom": "1", "pos": 100, "ref": "G", "alt": "GT"}),
+    ({"chrom": "1", "pos": 100, "ref": "GTT", "alt": "G"}, {"chrom": "1", "pos": 100, "ref": "GT", "alt": "G"}),
+    ({"chrom": "1", "pos": 102, "ref": "TT", "alt": "T"}, {"chrom": "1", "pos": 100, "ref": "GT", "alt": "G"}),
+    ({"chrom": "1", "pos": 100, "ref": "GT", "alt": "G"}, {"chrom": "2", "pos": 100, "ref": "GT", "alt": "G"}),
+    ({"chrom": "1", "pos": 100, "ref": "AT", "alt": "GT"}, {"chrom": "1", "pos": 100, "ref": "AT", "alt": "GT"}),
+    ({"chrom": "1", "pos": 101, "ref": "TG", "alt": "G"}, {"chrom": "1", "pos": 101, "ref": "TG", "alt": "G"}),
+    ({"notation": "c.1521_1523del"}, {"chrom": "1", "pos": 100, "ref": "GT", "alt": "G"}),
+    (None, {"chrom": "1", "pos": 100, "ref": "A", "alt": "G"}),
+    ({"chrom": "1", "pos": 100, "ref": "A", "alt": "G"}, None),
+    ({"chrom": "1", "pos": "100", "ref": "A", "alt": "G"}, {"chrom": "1", "pos": 100, "ref": "A", "alt": "G"}),
+    ({"chrom": "1", "pos": 100, "ref": "A", "alt": "N"}, {"chrom": "1", "pos": 100, "ref": "A", "alt": "G"}),
+]
+CHAR_PINS = {
+    "_parse_p": "c560aa5e555df1831e3f510b218eb5f705606cd640b3e69360d44787fd0e5477",
+    "check_strand": "0d83c99e1c32166a4e74603c3db2cc298047ee1bd2299a5ad81c4711d8941a6e",
+    "check_build": "a7c7f6aa14c552cab0ce032edafb5a712d7a38cd2e5f4cad7594806ab3c2baa7",
+    "check_chromosomes": "899c92862290d791c9c33e48cd44e3d2bf9cdaf207aa4f33e4707d99bcf38186",
+    "check_inheritance_table": "5a1bbe3baddc8c380e1cf584e0f3bf6589987898d8faed171355a22d96f292a7",
+    "map_placement": "ce819dc470a9c5adb9bb0289ac62d7370dca7fba814dec63b10e41ad6f054438",
+}
+
+
+def _trp():
+    return importlib.import_module("test_release_panel")
+
+
+def _result_obj(res):
+    return [list(res), res.rows_checked]
+
+
+def char_behaviors():
+    trp = _trp()
+    out = {"_parse_p": [[c, list(trp._parse_p(c))] for c in CHAR_P_CASES]}
+    out["check_strand"] = _result_obj(trp.check_strand(CHAR_T1_STRAND, CHAR_ENTRIES_STRAND))
+    rows = [dict(r) for r in CHAR_T1_STRAND]
+    out["check_build"] = [_result_obj(trp.check_build({"genome_build": "GRCh37", "strand": "forward"}, rows)),
+                          _result_obj(trp.check_build({"genome_build": "GRCh38", "strand": "reverse"}, rows[:2]))]
+    out["check_chromosomes"] = _result_obj(trp.check_chromosomes(CHAR_T1_CHROM, CHAR_ENTRIES_CHROM))
+    out["check_inheritance_table"] = _result_obj(trp.check_inheritance_table(CHAR_T1_INH, CHAR_T3))
+    out["map_placement"] = [list(trp.map_placement(a, b)) for a, b in CHAR_PLACEMENTS]
+    return out
+
+
+# --- RC-1 reference decision (invented rows; exact decimals; constants from the contract) ---------
+def rc1_thresholds(text=None):
+    block = _block(_read(RC_DOC) if text is None else text, "rc1-thresholds")
+    out = {}
+    for ln in block.splitlines():
+        m = re.fullmatch(r"(T-BAND|T-AGREE|T-COMPLEMENT) (\d\.\d+)", ln)
+        if m:
+            out[m.group(1)] = Decimal(m.group(2))
+    _require("the rc1-thresholds block holds T-BAND, T-AGREE and T-COMPLEMENT: %r" % sorted(out),
+             sorted(out) == ["T-AGREE", "T-BAND", "T-COMPLEMENT"])
+    return out
+
+
+RC1_DATA_SIDE = re.compile(r"(?:manifest|doc):[a-z0-9][a-z0-9-]{1,60}")
+
+
+def rc1_is_palindromic(alleles):
+    return len(alleles) == 2 and frozenset(alleles) in (frozenset("AT"), frozenset("CG"))
+
+
+def rc1_data_side_ok(sources):
+    return any(RC1_DATA_SIDE.fullmatch(s) for s in sources)
+
+
+def rc1_evidence_ok(rec, th):
+    d, c = rec.get("dbsnp"), rec.get("clinvar")
+    if d and c and d == c and rec["effect"] in (d["ref"], d["alt"]):
+        return True
+    f = rec.get("freq")
+    if not f or any(f.get(k) is None for k in ("row", "gnomad", "complement")):
+        return False
+    row, gn, comp = (Decimal(f[k]) for k in ("row", "gnomad", "complement"))
+    half = Decimal("0.5")
+    return (abs(row - half) > th["T-BAND"] and abs(gn - half) > th["T-BAND"]
+            and abs(row - gn) <= th["T-AGREE"] and abs(row - comp) > th["T-COMPLEMENT"])
+
+
+def rc1_decide(rec, th=None):
+    """'not-palindromic' | 'palindromic' (stays excluded) | 'resolved'."""
+    th = rc1_thresholds() if th is None else th
+    if not rc1_is_palindromic(rec["alleles"]):
+        return "not-palindromic"
+    if rec.get("kind") == "disease_association" or rec.get("chrom") not in [str(n) for n in range(1, 23)]:
+        return "palindromic"
+    if not rc1_data_side_ok(rec.get("data_side", [])):
+        return "palindromic"
+    return "resolved" if rc1_evidence_ok(rec, th) else "palindromic"
+
+
+def rc1_cell_ok(cell, decision, reason):
+    """The T1 build/strand cell grammar of RC-1.2."""
+    if cell == "-" and decision == "excluded":
+        return True
+    base, _, flag = cell.partition(";")
+    if base != "GRCh37/forward":
+        return False
+    if flag == "":
+        return True
+    if flag == "strand-ambiguous":
+        return decision == "excluded" and reason == "palindromic"
+    if flag == "strand-resolved":
+        return decision in ("included", "reserve")
+    return False
+
+
+def rc1_entry_strand_ok(strand):
+    return strand in ("forward", "resolved")
+
+
+def _rc1(**kw):
+    rec = {"alleles": ("A", "T"), "chrom": "6", "kind": "trait", "effect": "A", "data_side": ["doc:example-vendor-note"]}
+    rec.update(kw)
+    return rec
+
+
+def _freq(row, gnomad, complement):
+    return {"row": row, "gnomad": gnomad, "complement": complement}
+
+
+RC1_FIXTURES = {
+    "RC1-a": _rc1(freq=_freq("0.80", "0.78", "0.22")),
+    "RC1-b": _rc1(freq=_freq("0.55", "0.52", "0.48")),
+    "RC1-c": _rc1(freq=_freq("0.90", "0.75", "0.10")),
+    "RC1-d": _rc1(dbsnp={"ref": "A", "alt": "T"}, clinvar={"ref": "A", "alt": "T"}),
+    "RC1-e": _rc1(dbsnp={"ref": "A", "alt": "T"}, clinvar={"ref": "A", "alt": "T"}, data_side=[]),
+    "RC1-f": _rc1(freq=_freq("0.80", None, "0.22")),
+    "RC1-h": _rc1(chrom="X", freq=_freq("0.80", "0.78", "0.22")),
+}
+RC1_EXPECT = {"RC1-a": "resolved", "RC1-b": "palindromic", "RC1-c": "palindromic", "RC1-d": "resolved",
+              "RC1-e": "palindromic", "RC1-f": "palindromic", "RC1-h": "palindromic"}
+
+
+# --- RC-4 reference parser (exact decimal) -------------------------------------------------------
+def rc4_constants(text=None):
+    block = _block(_read(RC_DOC) if text is None else text, "rc4-grammar")
+    out = {}
+    for ln in block.splitlines():
+        m = re.fullmatch(r"(X-MAX|P-THRESHOLD) (\S+)", ln)
+        if m:
+            out[m.group(1)] = m.group(2)
+    _require("the rc4-grammar block holds X-MAX and P-THRESHOLD: %r" % sorted(out), sorted(out) == ["P-THRESHOLD", "X-MAX"])
+    return {"X-MAX": int(out["X-MAX"]), "P-THRESHOLD": Decimal(out["P-THRESHOLD"])}
+
+
+def rc4_parse_p(cell, consts=None):
+    consts = rc4_constants() if consts is None else consts
+    if cell == "-":
+        return None, "p-missing"
+    rx = r"(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]{1,%d})?" % consts["X-MAX"]
+    if not re.fullmatch(rx, cell):
+        return None, "p-malformed"
+    value = Decimal(cell)
+    return (value, None) if 0 < value <= 1 else (None, "p-malformed")
+
+
+def rc4_significant(value, consts=None):
+    consts = rc4_constants() if consts is None else consts
+    return value <= consts["P-THRESHOLD"]
+
+
+# --- RC-5 reference normalization (invented windows; constants from the contract) ----------------
+def rc5_e_max(text=None):
+    block = _block(_read(RC_DOC) if text is None else text, "rc5-bounds")
+    m = re.search(r"^E-MAX (\d+)$", block, re.M)
+    _require("the rc5-bounds block holds E-MAX", m)
+    return int(m.group(1))
+
+
+def rc5_trim(ref, alt, pos):
+    """Parsimonious form: trim the shared suffix, then the shared prefix."""
+    while ref and alt and ref[-1] == alt[-1]:
+        ref, alt = ref[:-1], alt[:-1]
+    while ref and alt and ref[0] == alt[0]:
+        ref, alt, pos = ref[1:], alt[1:], pos + 1
+    return ref, alt, pos
+
+
+def rc5_canon(win, rec, e_max):
+    """('ok', (kind, start, sequence)) or ('?', reason): trim, then left-align inside the window."""
+    if not win or win.get("accession") != rec["accession"]:
+        return "?", "no-reference-window"
+    i0 = rec["pos"] - win["start"]
+    if i0 < 0 or i0 + len(rec["ref"]) > len(win["seq"]):
+        return "?", "no-reference-window"
+    if win["seq"][i0:i0 + len(rec["ref"])] != rec["ref"]:
+        return "?", "normalization-mismatch"
+    ref, alt, pos = rc5_trim(rec["ref"], rec["alt"], rec["pos"])
+    if bool(ref) == bool(alt):
+        return "?", "complex"
+    kind, seq_s = ("deletion", ref) if ref else ("insertion", alt)
+    if len(seq_s) > e_max:
+        return "?", "complex"
+    i, seq = pos - win["start"], win["seq"]
+    while True:
+        if i == 0:  # no stop base inside the window: the window may be truncated
+            return "?", "no-reference-window"
+        if seq[i - 1] != seq_s[-1]:
+            break
+        i -= 1
+        seq_s = seq[i] + seq_s[:-1]
+    return "ok", (kind, win["start"] + i, seq_s)
+
+
+def rc5_map(win, rec, dbs, e_max):
+    """(letter, reason) for two indel records of one marker; SNV records are not an RC-5 case."""
+    ta, tb = rc5_trim(rec["ref"], rec["alt"], rec["pos"]), rc5_trim(dbs["ref"], dbs["alt"], dbs["pos"])
+    if len(rec["ref"]) == len(rec["alt"]) == 1 and len(dbs["ref"]) == len(dbs["alt"]) == 1:
+        return "?", "not-an-indel"
+    kinds = []
+    for ref, alt, _ in (ta, tb):
+        if bool(ref) == bool(alt) or len(ref or alt) > e_max:
+            return "?", "complex"
+        kinds.append("deletion" if ref else "insertion")
+    if kinds[0] != kinds[1]:
+        return "?", "kind-mismatch"
+    letter = "D" if kinds[0] == "deletion" else "I"
+    key = lambda r: (r["accession"], r["pos"], r["ref"], r["alt"])  # noqa: E731
+    if key(rec) == key(dbs):
+        return letter, None
+    ca, cb = rc5_canon(win, rec, e_max), rc5_canon(win, dbs, e_max)
+    reasons = [c[1] for c in (ca, cb) if c[0] == "?"]
+    if "no-reference-window" in reasons:
+        return "?", "no-reference-window"
+    if reasons:
+        return "?", reasons[0]
+    return (letter, None) if ca[1] == cb[1] else ("?", "normalization-mismatch")
+
+
+RC5_ACC = "NC_TEST.1"
+
+
+def _w(start, seq, acc=RC5_ACC):
+    return {"accession": acc, "start": start, "seq": seq}
+
+
+def _r(pos, ref, alt, acc=RC5_ACC):
+    return {"accession": acc, "pos": pos, "ref": ref, "alt": alt}
+
+
+# window starting at 100: G C A T C G T T T T A G C C G A (T run at 106-109, stop base G at 105)
+RC5_SEQ = "GCATCGTTTTAGCCGA"
+RC5_BRUTE_SEQ = "GATTACAGCAGCAGCTTTTTGCACACACAGTCCGATAGGT"
+
+
+# --- rule-section gates ----------------------------------------------------------------------------
+RULE_GATES = []
+
+
+def rc_gate(name):
+    def deco(fn):
+        RULE_GATES.append((name, fn))
+        return fn
+    return deco
+
+
+def _rc_text():
+    return _read(RC_DOC)
+
+
+def _rc_sub(text, cid):
+    m = re.search(r"\*\*%s [^\n]*" % re.escape(cid), text)
+    if not m:
+        return ""
+    rest = text[m.start():]
+    end = re.search(r"\n(?:\*\*RC-\d+\.\d+ |## )", rest[1:])
+    return rest if end is None else rest[:end.start() + 1]
+
+
+def _rc_rows(text):
+    """[(clause, kind, stage, gate)] from every enforcement table of the document."""
+    return [m.groups() for m in re.finditer(
+        r"^\| (RC-\d(?:\.\d)?) \| (EXISTING|NEW-CHECK|CODE|CURATOR|REVIEW) \| (S\d|-) \| (\S+) \|$", text, re.M)]
+
+
+@rc_gate("RC.rules_doc_exists_with_clause_ids")
+def _rc_doc_exists_with_clause_ids():
+    text = _rc_text()
+    _require("docs/rule-changes.md exists", text)
+    _require("title names RC-0 to RC-6", text.startswith("# Rule-change contract (clauses RC-0 to RC-6)"))
+    tops = re.findall(r"^## (RC-\d) ", text, re.M)
+    _require("top clauses RC-0..RC-6 in order, once each: %r" % tops, tops == list(RC_TOP))
+    rows = _rc_rows(text)
+    for top, last in RC_SUB_COUNT.items():
+        subs = re.findall(r"^\*\*(%s\.\d+) " % top, text, re.M)
+        want = ["%s.%d" % (top, n) for n in range(1, last + 1)]
+        _require("%s sub-clauses in order, once each: %r" % (top, subs), subs == want)
+        for cid in want:
+            if top != "RC-0" and cid == "%s.8" % top:
+                continue  # the enforcement table itself
+            _require("%s has an enforcement row" % cid, any(r[0] == cid for r in rows))
+    return True
+
+
+@rc_gate("RC.r185_markers_at_their_clauses")
+def _rc_r185_markers():
+    text = _rc_text()
+    for cid, marks in RC_MARKERS_AT.items():
+        body = _rc_sub(text, cid)
+        _require("%s present" % cid, body)
+        for mark in marks:
+            _require("%s lacks (amended: %s)" % (cid, mark), "(amended: %s)" % mark in body)
+    found = {}
+    for top, last in RC_SUB_COUNT.items():
+        for n in range(1, last + 1):
+            cid = "%s.%d" % (top, n)
+            for mark in markers(_rc_sub(text, cid)):
+                found.setdefault(mark, set()).add(cid)
+    _require("r185-S1 marks exactly RC-4.3 and RC-4.6, r185-note exactly RC-5.9: %r" % found,
+             found == {"r185-S1": {"RC-4.3", "RC-4.6"}, "r185-note": {"RC-5.9"}})
+    _require("the document carries no other review marker", markers(text) == {"r185-S1", "r185-note"})
+    _require("RC-1.2 records the thresholds as owner-accepted proposals (Q-18)",
+             "owner accepted as proposals" in _flat(_rc_sub(text, "RC-1.2"))
+             and "(Q-18)" in _flat(_rc_sub(text, "RC-1.2")))
+    return True
+
+
+@rc_gate("RC.rc4_limits_text_exact")
+def _rc_rc4_limits_text_exact():
+    text = _rc_text()
+    body = _flat(_rc_sub(text, "RC-4.3"))
+    _require("RC-4.3 carries the r185-S1 text verbatim", RC4_TEXT in body)
+    _require("the r185-S1 text occurs once in the document", _flat(text).count(RC4_TEXT) == 1)
+    digest = hashlib.sha256(RC4_TEXT.encode("utf-8")).hexdigest()
+    _require("RC4 text pin %s" % digest, digest == RC4_TEXT_SHA256)
+    for rid, (rs, _) in RC4_FIVE_ROWS.items():
+        _require("RC-4.3 names %s and %s" % (rid, rs), rid in body and rs in body)
+    _require("the superseded no-change claim is gone", "the shipped tables have none" not in text
+             and "Every T4 row of the shipped tables keeps" not in text)
+    flat6 = _flat(_rc_sub(text, "RC-4.6"))
+    _require("RC-4.6 names exactly the five changes", "exactly the five named in RC-4.3" in flat6)
+    return True
+
+
+def _t4_world():
+    trp = _trp()
+    evidence = importlib.import_module("evidence")
+    tables = trp.doc_tables(trp.read_doc())
+    return trp, tables, evidence.load_aliases(trp.ALIASES_PATH), trp.pack_ids_from_inventory(tables["T5"])
+
+
+def _replicate_all(trp, tables, aliases, pack, parser=None):
+    """{rsID: (status, drops)} over every non-disease T1 row that has T4 rows; parser patched and restored."""
+    original = trp._parse_p
+    if parser is not None:
+        trp._parse_p = parser
+    try:
+        out = {}
+        for base in tables["T1"]:
+            t4 = [r for r in tables["T4"] if r["rsID"] == base["rsID"]]
+            if t4 and base["result type"] != "disease_association":
+                status, _, drops = trp.evaluate_replication(
+                    t4, base["effect allele (fwd, GRCh37)"], base["label used in report"], aliases, pack)
+                out[base["rsID"]] = (status, drops)
+        return out
+    finally:
+        trp._parse_p = original
+
+
+@rc_gate("RC.rc4_five_row_changes_on_the_shipped_t4")
+def _rc_rc4_five_row_changes():
+    trp, tables, aliases, pack = _t4_world()
+    t4 = {r["row id"]: r for r in tables["T4"]}
+    for rid, (rs, cell) in RC4_FIVE_ROWS.items():
+        row = t4.get(rid)
+        _require("T4 row %s exists" % rid, row is not None)
+        _require("%s is %s with p-value %s, counted no:p-malformed" % (rid, rs, cell),
+                 row["rsID"] == rs and row["p-value"] == cell and row["counted"] == "no:p-malformed")
+    dropped = sorted(r["row id"] for r in tables["T4"] if r["counted"] == "no:p-malformed")
+    _require("the p-malformed rows of the shipped T4 are exactly the five: %r" % dropped, dropped == sorted(RC4_FIVE_ROWS))
+    t1 = {r["rsID"]: r for r in tables["T1"]}
+    _require("rs10455872 is single-study in T1", "replication: single-study" in t1["rs10455872"]["rationale"])
+    _require("rs3798220 has no counted group in T1", "replication: no counted group" in t1["rs3798220"]["rationale"])
+    _require("rs11591147 is an included trait entry", t1["rs11591147"]["decision"] == "included")
+    included = [r for r in tables["T1"] if r["decision"] == "included"]
+    _require("nine entries are included in the shipped T1: %d" % len(included), len(included) == 9)
+    base = _replicate_all(trp, tables, aliases, pack)
+    exact = _replicate_all(trp, tables, aliases, pack, parser=rc4_parse_p)
+    _require("the same rsIDs are evaluated", sorted(base) == sorted(exact))
+    changed_rows = {rid: (base[rs][1][rid], exact[rs][1][rid]) for rs in base for rid in base[rs][1]
+                    if base[rs][1][rid] != exact[rs][1][rid]}
+    _require("the per-row drop-code changes are exactly the five rows, each p-malformed to counted: %r" % changed_rows,
+             changed_rows == {rid: ("p-malformed", None) for rid in RC4_FIVE_ROWS})
+    changed_status = {rs: (base[rs][0], exact[rs][0]) for rs in base if base[rs][0] != exact[rs][0]}
+    _require("the status changes are exactly the two of RC-4.3: %r" % changed_status, changed_status == RC4_STATUS_CHANGES)
+    _require("rs11591147 stays replicated", base["rs11591147"][0] == exact["rs11591147"][0] == "replicated")
+    for row in included:
+        if row["rsID"] in base:
+            _require("%s status is unchanged" % row["rsID"], base[row["rsID"]][0] == exact[row["rsID"]][0])
+    return True
+
+
+@rc_gate("RC.characterization_pins_of_six_checker_functions")
+def _rc_characterization_pins():
+    """CHARACTERIZATION: passes on the base commit; S2 moves a pin deliberately when a rule changes."""
+    got = char_behaviors()
+    _require("pins cover the six functions", sorted(got) == sorted(CHAR_PINS))
+    bad = [name for name, obj in got.items() if _sha_obj(obj) != CHAR_PINS[name]]
+    _require("behavior changed for %r (hashes %r)" % (bad, {n: _sha_obj(got[n]) for n in bad}), not bad)
+    trp = _trp()
+    _require("the base _parse_p still rounds the underflow to p-malformed (RC-4.1)",
+             all(trp._parse_p(c) == (None, "p-malformed") for c in ("6e-22136", "2e-456", "1e-400")))
+    _require("the base _parse_p still treats a 17-digit value as the boundary (AL-021)",
+             trp._parse_p("5.0000000000000001e-8")[0] <= trp.P_THRESHOLD)
+    return True
+
+
+@rc_gate("RC.rc1_decision_table_on_invented_rows")
+def _rc_rc1_decision_table():
+    text = _rc_text()
+    th = rc1_thresholds()
+    _require("thresholds are the owner-accepted proposals: %r" % th,
+             {k: str(v) for k, v in th.items()} == RC_THRESHOLDS)
+    rows = _table_rows(_rc_sub(text, "RC-1.4"), r"RC1-[a-i]")
+    _require("RC-1.4 rows a to i: %r" % sorted(rows), sorted(rows) == ["RC1-%s" % c for c in "abcdefghi"])
+    for fid, rec in RC1_FIXTURES.items():
+        want = RC1_EXPECT[fid]
+        _require("%s outcome in the contract" % fid, _code(rows[fid][1]) == want)
+        got = rc1_decide(rec, th)
+        _require("%s decides %s, got %s" % (fid, want, got), got == want)
+    # the thresholds are exact and strict or inclusive as stated
+    def freq(row, gn, comp, **kw):
+        return rc1_decide(_rc1(freq=_freq(row, gn, comp), **kw), th)
+    _require("0.65 is inside the band (strict)", freq("0.65", "0.65", "0.30") == "palindromic")
+    _require("0.66 is outside the band", freq("0.66", "0.66", "0.30") == "resolved")
+    _require("0.35 is inside the band (strict)", freq("0.35", "0.35", "0.70") == "palindromic")
+    _require("0.34 is outside the band", freq("0.34", "0.34", "0.66") == "resolved")
+    _require("agreement of exactly 0.10 passes (inclusive)", freq("0.90", "0.80", "0.20") == "resolved")
+    _require("disagreement of 0.11 fails", freq("0.90", "0.79", "0.20") == "palindromic")
+    _require("complement distance of exactly 0.30 fails (strict)", freq("0.80", "0.80", "0.50") == "palindromic")
+    _require("complement distance of 0.31 passes", freq("0.80", "0.80", "0.49") == "resolved")
+    _require("a missing row frequency fails", freq(None, "0.80", "0.20") == "palindromic")
+    _require("a missing complement frequency fails", freq("0.80", "0.80", None) == "palindromic")
+    _require("dbSNP and ClinVar that disagree do not resolve",
+             rc1_decide(_rc1(dbsnp={"ref": "A", "alt": "T"}, clinvar={"ref": "T", "alt": "A"}), th) == "palindromic")
+    _require("an effect letter outside the pair does not resolve",
+             rc1_decide(_rc1(effect="G", dbsnp={"ref": "A", "alt": "T"}, clinvar={"ref": "A", "alt": "T"}), th) == "palindromic")
+    _require("a C/G site is decided like an A/T site",
+             rc1_decide(_rc1(alleles=("C", "G"), effect="C", dbsnp={"ref": "C", "alt": "G"}, clinvar={"ref": "C", "alt": "G"}), th) == "resolved")
+    _require("a non-palindromic site is not subject to the rule",
+             rc1_decide(_rc1(alleles=("A", "G")), th) == "not-palindromic")
+    flat = _flat(_rc_sub(text, "RC-1.2"))
+    _require("RC-1.2 states the comparison semantics",
+             "\"Outside the band\" is strict" in flat and "\"within `T-AGREE`\" is inclusive" in flat
+             and "\"more than `T-COMPLEMENT`\" is strict" in flat)
+    return True
+
+
+@rc_gate("RC.rc1_limits_and_q8_fallback")
+def _rc_rc1_limits_and_fallback():
+    text = _rc_text()
+    th = rc1_thresholds()
+    ok_a = dict(freq=_freq("0.80", "0.78", "0.22"))
+    _require("a disease association is never resolved (C-33)", rc1_decide(_rc1(kind="disease_association", **ok_a), th) == "palindromic")
+    for chrom in ("X", "Y", "PAR", "MT"):
+        _require("chromosome %s is never resolved" % chrom, rc1_decide(_rc1(chrom=chrom, **ok_a), th) == "palindromic")
+    _require("an indel is never palindromic", not rc1_is_palindromic(("-", "T")) and not rc1_is_palindromic(("I", "D")))
+    # Q-8: without a public data-side statement no palindromic entry is curated, however strong the evidence
+    records = [_rc1(rs="rs9000101", **ok_a), _rc1(rs="rs9000102", alleles=("C", "G"), effect="C",
+               dbsnp={"ref": "C", "alt": "G"}, clinvar={"ref": "C", "alt": "G"})]
+    for sources in ([], ["gwas:GCST000001"], ["pmid:12345"], ["dbsnp:rs9000101"], ["clinvar:vcv:1"],
+                    ["manifest:"], ["doc:"], ["doc:X"], ["manifest:Upper"], ["doc:a"], ["docs:vendor-note"]):
+        out = [rc1_decide(dict(r, data_side=sources), th) for r in records]
+        _require("no data-side statement %r: nothing resolves: %r" % (sources, out), out == ["palindromic", "palindromic"])
+    for sources in (["doc:vendor-array-note"], ["manifest:array-content-v1"], ["gwas:GCST000001", "doc:vendor-note"]):
+        out = [rc1_decide(dict(r, data_side=sources), th) for r in records]
+        _require("a typed data-side source %r lets both resolve: %r" % (sources, out), out == ["resolved", "resolved"])
+    flat = _flat(_rc_sub(text, "RC-1.2") + _rc_sub(text, "RC-1.3"))
+    _require("the Q-8 fallback is stated", "no palindromic entry without a public data-side forward-strand statement" in flat
+             and "If no such source exists at capture, rule (B) fails for every marker" in flat
+             and "a documented all-excluded outcome is valid (owner decision Q-8)" in flat)
+    _require("the limits are stated", all(p in flat for p in (
+        "No automatic resolution at run time", "no resolution for `disease_association` (C-33)",
+        "no resolution on chromosome X in this release", "an indel is never palindromic")))
+    return True
+
+
+@rc_gate("RC.rc1_cell_grammar_and_entry_strand")
+def _rc_rc1_cell_grammar():
+    text = _rc_text()
+    cases = (("GRCh37/forward", "included", "-", True), ("GRCh37/forward", "excluded", "no-evidence", True),
+             ("GRCh37/forward;strand-ambiguous", "excluded", "palindromic", True),
+             ("GRCh37/forward;strand-ambiguous", "excluded", "allele-not-mappable", False),
+             ("GRCh37/forward;strand-ambiguous", "included", "-", False),
+             ("GRCh37/forward;strand-ambiguous", "reserve", "-", False),
+             ("GRCh37/forward;strand-resolved", "included", "-", True),
+             ("GRCh37/forward;strand-resolved", "reserve", "-", True),
+             ("GRCh37/forward;strand-resolved", "excluded", "palindromic", False),
+             ("GRCh38/forward;strand-resolved", "included", "-", False),
+             ("GRCh37/forward;other", "included", "-", False), ("-", "excluded", "no-evidence", True),
+             ("-", "included", "-", False))
+    for cell, dec, reason, want in cases:
+        _require("cell %r %s/%s -> %s" % (cell, dec, reason, want), rc1_cell_ok(cell, dec, reason) is want)
+    _require("entry strand: forward and resolved are valid, ambiguous and anything else are not",
+             rc1_entry_strand_ok("forward") and rc1_entry_strand_ok("resolved")
+             and not rc1_entry_strand_ok("ambiguous") and not rc1_entry_strand_ok("") and not rc1_entry_strand_ok("reverse"))
+    flat = _flat(_rc_sub(text, "RC-1.2"))
+    _require("the grammar is stated", "`GRCh37/forward;strand-resolved`" in flat
+             and "valid only on an excluded row with reason `palindromic`" in flat
+             and "`strand-resolved` is valid only on an included or reserve row" in flat
+             and "an entry `strand` of `ambiguous` is rejected" in flat)
+    _require("the caveat text is pinned", "This marker is a palindromic base pair. Its orientation was set from public "
+             "frequency and reference data, not from the array." in flat)
+    return True
+
+
+@rc_gate("RC.rc1_no_change_on_shipped_rows")
+def _rc_rc1_no_change():
+    trp, tables, _, _ = _t4_world()
+    t1 = tables["T1"]
+    flagged = sorted(r["rsID"] for r in t1 if "strand-ambiguous" in r["build/strand"])
+    _require("shipped strand-ambiguous rows: %r" % flagged, flagged == sorted(RC1_SHIPPED_PALINDROMIC))
+    for r in t1:
+        if r["rsID"] in RC1_SHIPPED_PALINDROMIC:
+            _require("%s stays excluded palindromic" % r["rsID"], r["decision"] == "excluded" and r["reason code"] == "palindromic")
+        _require("%s has no strand-resolved cell yet" % r["rsID"], "strand-resolved" not in r["build/strand"])
+        _require("%s: the reference cell grammar agrees with production check_build/check_strand" % r["rsID"],
+                 rc1_cell_ok(r["build/strand"], r["decision"], r["reason code"]) is True)
+    hdr = {"genome_build": "GRCh37", "strand": "forward"}
+    _require("production check_build is clean on the shipped T1", list(trp.check_build(hdr, t1)) == [])
+    _require("production check_strand is clean on the shipped T1", list(trp.check_strand(t1, [])) == [])
+    _require("production still rejects strand-resolved today (the S2 red)",
+             list(trp.check_build(hdr, [CHAR_T1_STRAND[4]])) != [])
+    return True
+
+
+@rc_gate("RC.rc4_exact_decimal_grammar_and_boundary")
+def _rc_rc4_grammar_and_boundary():
+    text = _rc_text()
+    consts = rc4_constants()
+    _require("grammar constants: %r" % consts, {k: str(v) for k, v in consts.items()} == {"X-MAX": "7", "P-THRESHOLD": "5E-8"})
+    trp = _trp()
+    parsed_significant = ("6e-22136", "2e-456", "1e-400", "5e-8", "5E-8", "4.99999999999999999e-8", "0.00000005",
+                          "1e-9999999", "1e-0000008", ".00000001", "5.e-8", ".5e-7", "9e-1039", "0." + "0" * 100 + "1")
+    parsed_not_significant = ("5.00000000000000001e-8", "5.0000000000000001e-8", "1", "1.0", "0.5", ".5",
+                              "0.05", "1e0", "1e-7", "1e-0000007", "0.0000000500000000000000001")
+    malformed = ("0", "0.0", "0e5", "0.0e-9", "-1e-9", "+1e-9", "1e+2", "1.00000000000000001", "5.", "1e-10000000",
+                 "1e-00000008", "1e" + "9" * 1000000, "1e", "e5", "", " 0.5", "0.5 ", "5e-8\n", "abc", "1e-", "1,5",
+                 "\u0665e-8", "0x1", "inf", "nan", "1_0", "--1", "5e-8e", ".", "e", "5e+-8")
+    for cell in parsed_significant:
+        v, code = rc4_parse_p(cell, consts)
+        _require("%r parses and is significant" % cell[:30], code is None and rc4_significant(v, consts))
+    for cell in parsed_not_significant:
+        v, code = rc4_parse_p(cell, consts)
+        _require("%r parses and is not significant" % cell[:30], code is None and not rc4_significant(v, consts))
+    for cell in malformed:
+        _require("%r is p-malformed" % cell[:30], rc4_parse_p(cell, consts) == (None, "p-malformed"))
+    _require("the cell - is p-missing", rc4_parse_p("-", consts) == (None, "p-missing"))
+    # the production parser differs exactly where the rule says it must
+    for cell in ("6e-22136", "2e-456", "1e-400"):
+        _require("production: %s underflows" % cell, trp._parse_p(cell) == (None, "p-malformed"))
+    for cell in ("5.00000000000000001e-8", "5.0000000000000001e-8"):
+        _require("production: %s is on the boundary (AL-021)" % cell, float(cell) <= trp.P_THRESHOLD
+                 and not rc4_significant(Decimal(cell), consts))
+    _require("production accepts a value above 1 by a hair; the exact parser does not",
+             trp._parse_p("1.00000000000000001")[1] is None and rc4_parse_p("1.00000000000000001", consts)[1] == "p-malformed")
+    # agreement with production wherever the float is faithful
+    for cell in ("0.05", "5e-8", "1", ".5", "5.", "abc", "-1e-9", "1e+2", "0", "0.0", "-"):
+        b, e = trp._parse_p(cell), rc4_parse_p(cell, consts)
+        _require("%r: same code as production" % cell, b[1] == e[1])
+    flat = _flat(_rc_sub(text, "RC-4.2"))
+    _require("the grammar text is stated", "`mantissa [eE] [sign] digits`" in flat and "ASCII digits" in flat
+             and "inclusive significance threshold" in flat and "A value of `0` or `0.0` stays malformed" in flat
+             and "a value above 1 by any amount is malformed" in flat)
+    _require("the million-digit exponent is rejected quickly by the grammar, not parsed",
+             rc4_parse_p("1e" + "9" * 1000000, consts)[1] == "p-malformed")
+    return True
+
+
+def _rc5_brute_force_edits(seq, start):
+    edits = []
+    for i in range(1, len(seq) + 1):
+        for ln in (1, 2, 3):
+            if i - 1 + 1 + ln <= len(seq) and i + ln <= len(seq):
+                edits.append(("del", i, seq[:i] + seq[i + ln:], _r(start + i - 1, seq[i - 1:i + ln], seq[i - 1])))
+        for ins in [a for a in "ACGT"] + [a + b for a in "ACGT" for b in "ACGT"]:
+            edits.append(("ins", i, seq[:i] + ins + seq[i:], _r(start + i - 1, seq[i - 1], seq[i - 1] + ins)))
+    return edits
+
+
+@rc_gate("RC.rc5_normalization_against_a_brute_force_oracle")
+def _rc_rc5_oracle():
+    e_max = rc5_e_max()
+    win = _w(1000, RC5_BRUTE_SEQ)
+    edits = _rc5_brute_force_edits(RC5_BRUTE_SEQ, 1000)
+    canon = [(kind, result, rc5_canon(win, rec, e_max)) for kind, _, result, rec in edits]
+    ok = [(kind, result, c[1]) for kind, result, c in canon if c[0] == "ok"]
+    _require("most edits normalize: %d of %d" % (len(ok), len(canon)), len(ok) > 0.8 * len(canon))
+    by_canon, by_result = {}, {}
+    for kind, result, c in ok:
+        by_canon.setdefault((kind, c), set()).add(result)
+        by_result.setdefault(result, set()).add((kind, c))
+    _require("equal canonical form implies one resulting sequence", all(len(v) == 1 for v in by_canon.values()))
+    _require("one resulting sequence implies one canonical form (every representation of an event agrees)",
+             all(len(v) == 1 for v in by_result.values()))
+    _require("two representations of one event exist in the oracle (the repeat is exercised)",
+             any(sum(1 for k2, r2, c2 in ok if r2 == r) > 1 for _, r, _c in ok))
+    missing = {r: c for k, r, c in canon if c[0] == "?"}
+    _require("every non-normalizing edit is a missing window at the edge, never a mismatch: %r" % set(missing.values()),
+             set(c[1] for c in missing.values()) == {"no-reference-window"})
+    # the fixtures of RC-5.4 on the invented window
+    w = _w(100, RC5_SEQ)
+    L, M, R = _r(105, "GT", "G"), _r(107, "TT", "T"), _r(108, "TT", "T")
+    P1, P2 = _r(104, "CGT", "CG"), _r(105, "GTT", "GT")
+    for a in (L, M, R, P1, P2):
+        _require("%r canonicalizes to the leftmost deletion" % (a,), rc5_canon(w, a, e_max) == ("ok", ("deletion", 106, "T")))
+        for b in (L, M, R, P1, P2):
+            _require("deletion pair maps to D", rc5_map(w, a, b, e_max) == ("D", None))
+    IL, IR = _r(105, "G", "GT"), _r(109, "T", "TT")
+    _require("an insertion in a repeat has one canonical form", rc5_canon(w, IL, e_max) == rc5_canon(w, IR, e_max)
+             == ("ok", ("insertion", 106, "T")))
+    _require("insertion pair maps to I", rc5_map(w, IL, IR, e_max) == ("I", None))
+    _require("a deletion against an insertion is kind-mismatch", rc5_map(w, L, IL, e_max) == ("?", "kind-mismatch"))
+    other = _r(109, "TA", "T")
+    _require("a different event in a usable window is normalization-mismatch", rc5_map(w, L, other, e_max) == ("?", "normalization-mismatch"))
+    _require("a record whose reference allele differs from the window is normalization-mismatch",
+             rc5_map(w, L, _r(105, "GA", "G"), e_max) == ("?", "normalization-mismatch"))
+    _require("no window: a pair that differs as written is no-reference-window", rc5_map(None, L, R, e_max) == ("?", "no-reference-window"))
+    _require("a window on another accession is missing", rc5_map(_w(100, RC5_SEQ, "NC_OTHER.1"), L, R, e_max) == ("?", "no-reference-window"))
+    _require("a pair equal as written needs no window (no regression)", rc5_map(None, L, dict(L), e_max) == ("D", None))
+    _require("padded and trimmed forms of the same deletion are unequal as written but equal after normalization",
+             rc5_map(None, P1, L, e_max) == ("?", "no-reference-window") and rc5_map(w, P1, L, e_max) == ("D", None))
+    _require("a delins is complex", rc5_map(w, _r(101, "CA", "GA"), _r(101, "CA", "GA"), e_max) == ("?", "complex"))
+    _require("SNV records are not an RC-5 case", rc5_map(w, _r(101, "C", "G"), _r(101, "C", "G"), e_max) == ("?", "not-an-indel"))
+    return True
+
+
+@rc_gate("RC.rc5_bound_and_kind_on_the_reference")
+def _rc_rc5_bound_and_kind():
+    text = _rc_text()
+    e_max = rc5_e_max()
+    _require("E-MAX is the owner-accepted proposal: %r" % e_max, e_max == RC5_E_MAX)
+    unit = "CG" * (e_max // 2)
+    _require("the bound is a whole number of CG units", len(unit) == e_max)
+    win = _w(1, "TA" + unit + "C" + "TTT")
+    del_ok, del_big = _r(2, "A" + unit, "A"), _r(2, "A" + unit + "C", "A")
+    ins_ok, ins_big = _r(2, "A", "A" + unit), _r(2, "A", "A" + unit + "C")
+    _require("a deletion of E-MAX bases is mapped", rc5_map(win, del_ok, dict(del_ok), e_max) == ("D", None))
+    _require("a deletion of E-MAX + 1 bases is complex", rc5_map(win, del_big, dict(del_big), e_max) == ("?", "complex"))
+    _require("an insertion of E-MAX bases is mapped", rc5_map(win, ins_ok, dict(ins_ok), e_max) == ("I", None))
+    _require("an insertion of E-MAX + 1 bases is complex", rc5_map(win, ins_big, dict(ins_big), e_max) == ("?", "complex"))
+    _require("a deletion of E-MAX bases normalizes", rc5_canon(win, del_ok, e_max) == ("ok", ("deletion", 3, unit)))
+    _require("the kind must agree (deletion against insertion)", rc5_map(win, del_ok, ins_ok, e_max) == ("?", "kind-mismatch"))
+    flat = _flat(_rc_sub(text, "RC-5.3"))
+    _require("the bound is stated as an event-length maximum, an owner-accepted proposal (Q-18)",
+             "the longer of the deleted and the inserted sequence after trimming" in flat and "(Q-18)" in flat
+             and "stay `?` (`complex`) or `not_assayable`" in flat)
+    return True
+
+
+@rc_gate("RC.rc5_window_edge_and_flank_rule")
+def _rc_rc5_window_edge():
+    text = _rc_text()
+    e_max = rc5_e_max()
+    L, R = _r(105, "GT", "G"), _r(108, "TT", "T")
+    # window start 105: the stop base (G at 105) is the first base of the window, still inside it
+    _require("a window that starts at the stop base is usable", rc5_map(_w(105, RC5_SEQ[5:]), L, R, e_max) == ("D", None))
+    # window start 106 leaves L (pos 105) outside the window: missing
+    _require("a record outside the window is missing, not a mismatch", rc5_map(_w(106, RC5_SEQ[6:]), L, R, e_max) == ("?", "no-reference-window"))
+    # window start 107 covers R but alignment reaches the first base: edge-truncated, missing
+    w107 = _w(107, RC5_SEQ[7:])
+    _require("R alone cannot find its stop base in a window that starts inside the run",
+             rc5_canon(w107, R, e_max) == ("?", "no-reference-window"))
+    _require("two records both in a window truncated inside the run are missing, never a mismatch",
+             rc5_map(w107, R, _r(107, "TT", "T"), e_max) == ("?", "no-reference-window"))
+    _require("a window truncated at the reference edge is missing as well",
+             rc5_map(_w(1, "TTTAC"), _r(2, "TT", "T"), _r(3, "TT", "T"), e_max) == ("?", "no-reference-window"))
+    _require("an event whose stop base is the first base of the window is usable",
+             rc5_canon(_w(100, RC5_SEQ), _r(100, "GC", "G"), e_max) == ("ok", ("deletion", 101, "C")))
+    _require("an event that would shift past the first base of the window is missing",
+             rc5_canon(_w(100, RC5_SEQ), _r(100, "GC", "C"), e_max) == ("?", "no-reference-window"))
+    # no right flank is required: the window may end at the last base of the longest record span
+    _require("no right flank is required beyond the record span", rc5_map(_w(100, RC5_SEQ[:10]), L, R, e_max) == ("D", None))
+    _require("a window that ends inside a record span is missing", rc5_map(_w(100, RC5_SEQ[:9]), L, R, e_max) == ("?", "no-reference-window"))
+    # the stop base search is data dependent: a repeat longer than the default flank is missing until the window grows
+    run = "G" + "T" * 80 + "AC"  # G at 500, T at 501-580, A at 581
+    ra, rb = _r(578, "TT", "T"), _r(577, "TT", "T")
+    missing = ("?", "no-reference-window")
+    for start, want in ((500, ("D", None)), (501, missing), (528, missing)):
+        got = rc5_map(_w(start, run[start - 500:]), ra, rb, e_max)
+        _require("window start %d (flank %d before the record): %r" % (start, 577 - start, got), got == want)
+    flat = _flat(_rc_sub(text, "RC-5.9"))
+    for phrase in ("The `E-MAX` bound is an event-length maximum, not a guarantee of left context",
+                   "its accession is the accession of both records",
+                   "it covers the whole span of each record",
+                   "the left alignment of each record ends at a *stop base*",
+                   "the capture takes a left flank of at least `E-MAX` bases and is repeated with a longer window",
+                   "No right flank is required beyond the span of (ii)",
+                   "including a window that is truncated at the reference edge, is **treated as missing**",
+                   "(`no-reference-window`), never as a canonical mismatch",
+                   "is `normalization-mismatch`"):
+        _require("RC-5.9 lacks %r" % phrase, phrase in flat)
+    return True
+
+
+@rc_gate("RC.interaction_matrix_rows")
+def _rc_interaction_matrix():
+    text = _rc_text()
+    block = _block(text, "rc-interaction-matrix")
+    rows = {}
+    for ln in block.splitlines():
+        cells = [c.strip() for c in ln.strip().strip("|").split("|")] if ln.startswith("|") else []
+        if len(cells) == 3 and cells[0] not in ("entry kind", "---"):
+            rows[cells[0]] = (set(re.findall(r"`(RC-\d)`", cells[1])), cells[2])
+    _require("matrix entry kinds: %r" % sorted(rows), sorted(rows) == sorted(RC_MATRIX))
+    for kind, rules in RC_MATRIX.items():
+        _require("%s involves %r, has %r" % (kind, sorted(rules), sorted(rows[kind][0])), rows[kind][0] == rules)
+    th = rc1_thresholds()
+    trp, tables, _, _ = _t4_world()
+    t1 = {r["rsID"]: r for r in tables["T1"]}
+    # G6PD: on X today (AUTO-1), not palindromic, so RC-1 does not apply; X is never resolved by RC-1
+    _require("G6PD rs1050828 is excluded as non-autosomal today", t1["rs1050828"]["decision"] == "excluded"
+             and t1["rs1050828"]["reason code"] == "non-autosomal-out-of-scope" and t1["rs1050828"]["chrom (GRCh37)"] == "X")
+    _require("an X marker is not resolved by RC-1", rc1_decide(_rc1(chrom="X", freq=_freq("0.80", "0.78", "0.22")), th) == "palindromic")
+    # HFE H63D and HBB sickle: palindromic and excluded today; without a data-side source they stay excluded
+    for rs, alleles in (("rs1799945", ("C", "G")), ("rs334", ("A", "T"))):
+        _require("%s is excluded palindromic today" % rs, t1[rs]["reason code"] == "palindromic")
+        _require("%s stays excluded without a data-side source" % rs,
+                 rc1_decide(_rc1(alleles=alleles, effect=alleles[0], data_side=[], dbsnp={"ref": alleles[0], "alt": alleles[1]},
+                                 clinvar={"ref": alleles[0], "alt": alleles[1]}), th) == "palindromic")
+    # CFTR F508del: an indel (never palindromic) and not mappable today
+    _require("rs113993960 is excluded allele-not-mappable today", t1["rs113993960"]["reason code"] == "allele-not-mappable")
+    _require("an I or D marker is never palindromic", rc1_decide(_rc1(alleles=("I", "D")), th) == "not-palindromic")
+    # LPA: the exact parser counts the underflowing rows
+    for rs in ("rs10455872", "rs3798220"):
+        cells = [r["p-value"] for r in tables["T4"] if r["rsID"] == rs and r["counted"] == "no:p-malformed"]
+        _require("%s has an underflowing row that the exact parser parses" % rs, cells and all(
+            rc4_parse_p(c)[1] is None and rc4_significant(rc4_parse_p(c)[0]) for c in cells))
+    # SERPINA1: not a carrier entry: unresolved inheritance today, routed as a discussion_prompt
+    _require("rs28929474 is excluded inheritance-unresolved today", t1["rs28929474"]["reason code"] == "inheritance-unresolved")
+    _require("the matrix routes SERPINA1 to a discussion_prompt", "`discussion_prompt`" in rows["SERPINA1 (rs28929474, rs17580)"][1])
+    # TPMT: an unresolved palindromic defining marker is not measured, so the gene is partial
+    _require("TPMT: one unmeasured defining marker makes the gene partial and not_covered",
+             completeness(["covered_reference", "not_covered", "covered_reference"]) == "partial"
+             and gene_state(["covered_reference", "not_covered", "covered_reference"]) == "not_covered")
+    _require("TPMT: a measured marker that is detected keeps the gene detected",
+             gene_state(["detected", "not_covered"]) == "detected")
+    return True
+
+
+@rc_gate("RC.contract_key_text_of_rc2_rc3_rc6")
+def _rc_key_text_of_s2_rules():
+    text = _rc_text()
+    f2, f3, f6 = _flat(_rc_sub(text, "RC-2.2")), _flat(_rc_sub(text, "RC-3.2")), _flat(_rc_sub(text, "RC-6.2"))
+    for phrase in ("chromosome **X only** (not Y, PAR or MT), and only for result types `discussion_prompt` and `pgx_gene`",
+                   "Carrier, risk and trait markers on X stay excluded", "never by naming the reader's sex",
+                   "`hemizygous` uses the single-copy frame", "`unknown` (sex not inferable) uses the neutral frame DPF-04",
+                   "no phenotype term (PGX-13)"):
+        _require("RC-2.2 lacks %r" % phrase, phrase in f2)
+    order = ["1. `genereviews`", "2. `clingen`", "3. `pmid`", "4. `medgen`"]
+    pos = [f3.find(o) for o in order]
+    _require("RC-3.2 precedence order genereviews, clingen, pmid, medgen: %r" % pos, all(p >= 0 for p in pos) and pos == sorted(pos))
+    for phrase in ("`precedence:<winner-type>><loser-type>=<reason>`", "if it is silent, or two sources of the same rank disagree, "
+                   "the row stays `UNRESOLVED`", "a row without the `precedence:` token and with disagreeing sources is an error",
+                   "The model vocabulary (`AR`, `AD-IP`, `SUSC`, `AD`, `n/a`) is unchanged"):
+        _require("RC-3.2 lacks %r" % phrase, phrase in f3)
+    for phrase in ("| `prompt`, `pgx` |", "| `trait` (curiosity traits) |", "| `carrier` |", "at least two independent groups",
+                   "at least one group a published study", "a `trait` with one group is `single_study`",
+                   "never a way around it", "never a mix of one GWAS group and one weak non-GWAS row",
+                   "`evidence.route` (an optional enum `gwas` or `non_gwas`, absent for existing entries)",
+                   "`pharmgkb`, `clinvar` and `functional` rows are recorded as context and never count alone",
+                   "(owner decision Q-11)"):
+        _require("RC-6.2 lacks %r" % phrase, phrase in f6)
+    return True
+
+
+@rc_gate("RC.stage_tags_and_build_order")
+def _rc_stage_tags_and_order():
+    text = _rc_text()
+    rows = _rc_rows(text)
+    _require("enforcement rows exist", len(rows) > 40)
+    built = {name for name, _ in RULE_GATES}
+    s1 = {g for _, k, s, g in rows if s == "S1"}
+    _require("every row tagged S1 names a gate built in this module, and every gate built here is tagged S1 somewhere: "
+             "tagged-only %r built-only %r" % (sorted(s1 - built), sorted(built - s1)), s1 == built)
+    for clause, kind, stage, gate in rows:
+        _require("%s %s: a REVIEW, EXISTING or CURATOR row has no stage" % (clause, kind), (stage == "-") == (kind in ("REVIEW", "EXISTING", "CURATOR")))
+        if stage == "-":
+            _require("%s: a row without a stage has no gate" % clause, gate == "-")
+        elif stage != "S1":
+            _require("%s: a %s gate is named s%s_..., not built here" % (clause, stage, stage[1]),
+                     gate.startswith("RC.s%s_" % stage[1]) and gate not in built)
+        else:
+            _require("%s: S1 gate id %r" % (clause, gate), gate.startswith("RC.") and not gate.startswith("RC.s2_"))
+    for clause, kind, stage, gate in rows:
+        _require("%s is a clause of the document" % clause, ("**%s " % clause in text) or re.fullmatch(r"RC-\d", clause))
+    # prose enforcement stages agree with the table for each sub-clause
+    for top, last in RC_SUB_COUNT.items():
+        for n in range(1, last + 1):
+            cid = "%s.%d" % (top, n)
+            body = _rc_sub(text, cid)
+            if "Enforcement:" not in body:
+                continue
+            prose = _flat(body.split("Enforcement:", 1)[1].split("\n\n", 1)[0])
+            said = set(re.findall(r"\b(S\d)\b", prose))
+            table = {s for c, k, s, g in rows if c == cid and s != "-"}
+            _require("%s prose stages %r equal table stages %r" % (cid, sorted(said), sorted(table)), said == table)
+    flat = _flat(_rc_sub(text, "RC-0.7"))
+    where = [flat.find(p) for p in RC_BUILD_ORDER]
+    _require("RC-0.7 names the S2 build order: %r" % where, all(w >= 0 for w in where) and where == sorted(where))
+    _require("RC-0.7 names the paired reviews and Q-10", "a verdict per rule (Q-10)" in flat)
+    _require("the document says S1 adds no accepted-limits row (Q-14)",
+             "S1 adds no accepted-limits row" in _flat(_rc_sub(text, "RC-0.5")))
+    return True
+
+
+@rc_gate("RC.citations_resolve")
+def _rc_citations_resolve():
+    text = _rc_text()
+    lines = [ln for ln in _block(text, "rc-citations").splitlines() if ln.strip()]
+    _require("citation block present", len(lines) >= 20)
+    ids = []
+    for ln in lines:
+        m = re.fullmatch(r"CIT-(\d\d) (\S+) (def|text|row) (.+)", ln)
+        _require("citation line %r is well formed" % ln, m)
+        ids.append(m.group(1))
+        path, kind, what = os.path.join(ROOT, m.group(2)), m.group(3), m.group(4)
+        body = _read(path)
+        _require("%s exists" % m.group(2), body)
+        if kind == "def":
+            _require("%s defines %s" % (m.group(2), what), re.search(r"^def %s\(" % re.escape(what), body, re.M))
+        elif kind == "text":
+            _require("%s contains %r" % (m.group(2), what), what in body)
+        else:
+            _require("%s has the row %s" % (m.group(2), what), re.search(r"^\| %s \|" % re.escape(what), body, re.M))
+    _require("citation ids CIT-01..CIT-%02d in order" % len(ids), ids == ["%02d" % n for n in range(1, len(ids) + 1)])
+    cited_al = set(re.findall(r"\bAL-\d{3}\b", " ".join(_rc_sub(text, "RC-%d.1" % n) for n in range(1, 7))))
+    listed = {m for m in re.findall(r"row (AL-\d{3})", "\n".join(lines))}
+    _require("every AL row cited in an RC-n.1 clause is in the block: %r" % sorted(cited_al - listed), cited_al <= listed)
+    return True
+
+
+@rc_gate("RC.contract_text_is_final_and_generic")
+def _rc_text_is_final_and_generic():
+    text = _rc_text()
+    _require("the document is ASCII (American English, no smart punctuation)", all(ord(ch) < 128 for ch in text))
+    hit = RC_FORBIDDEN_WORDS.search(text)
+    _require("forbidden word or private value in the contract: %r" % (hit.group(0) if hit else None), not hit)
+    _require("no accepted-limits row beyond AL-055 is claimed", not re.search(r"\bAL-0(5[6-9]|[6-9]\d)\b", text))
+    last = re.findall(r"^\| (AL-\d{3}) \|", _read(os.path.join(DOCS, "accepted-limits.md")), re.M)[-1]
+    _require("the register still ends at AL-055 (S1 adds no row): %s" % last, last == "AL-055")
+    _require("Q-8 fallback sentence present", "no palindromic entry without a public data-side forward-strand statement" in _flat(text))
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
@@ -987,6 +1930,8 @@ def run(check):
     attempt("DP.dp8_known_types_from_schema_and_pairs", _dp8_enumerates_types_from_the_schema_and_pairs)
     attempt("DP.dp33_payload_filter_clause", _dp33_payload_filter_clause)
     attempt("PGX.g6pd_scope_and_caveats_registered", _pgx_g6pd_and_caveats_registered)
+    for name, fn in RULE_GATES:
+        attempt(name, fn)
 
 
 def main():

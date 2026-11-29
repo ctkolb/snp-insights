@@ -2610,6 +2610,18 @@ LOOP_SPEC_S1C_LINES = (
     '- **Units of later work.** S2 starts with the foundation, the DP-8 unknown-result-type refusal and the every-known-type-has-a-section test, before any new type; then the rule groups and the haplotype caller; S3 is the owner-run capture and curation; S4 is the report sections, R12, the narration filter and the release verification.',
 )
 
+LOOP_SPEC_S1R_HEADING = '## v0.5.0 run: S1 rule changes (decisions log)'
+LOOP_SPEC_S1R_LINES = (
+    '- **S1-SPEC-1 landed (owner, 2026-11-29; build r188).** The RC-4 limits and no-change text of docs/rule-changes.md is the reviewer\'s replacement text, marked "(amended: r185-S1)" at RC-4.3 and RC-4.6; the five expected T4 row changes (a64204762, a87278698, a93377763, a93518615, a101329191) are pinned in tests/test_contracts.py by running the production replication function over the shipped T4 with the exact parser; none of the nine shipped entries changes.',
+    '- **RC-5 flank (owner, 2026-11-29; review r185 note, build r188).** The 50-base bound is an event-length maximum, not a flank guarantee: RC-5.9 (marked "(amended: r185-note)") requires a reference window that covers both records and contains the stop base of the left alignment, and a window truncated at the reference edge is treated as missing (`no-reference-window`), never as a canonical mismatch.',
+    '- **Q-8 applied (owner, 2026-11-29; build r188).** RC-1 resolves a palindromic marker only with a typed public data-side source (`manifest:` or `doc:`) that documents forward-strand reporting; without one at capture there is no palindromic entry in v0.5.0 and the rule ships as tooling, which the tests treat as a valid all-excluded outcome.',
+    '- **Q-10 applied (owner, 2026-11-29; build r188).** Each S2 rule group is its own build with its own tests-only red commit and mutants, and the paired reviews give a verdict per rule (RC-0.7).',
+    '- **Q-14 applied (owner, 2026-11-29; build r188).** S1 adds no accepted-limits row; the rows that supersede AL-014 (RC-1), AUTO-1 (RC-2), and AL-021 with AL-048 (RC-4) are appended with each rule in S2.',
+    '- **Q-18 applied: RC thresholds (owner, 2026-11-29; build r188).** The RC-1 thresholds 0.15 (band), 0.10 (agreement) and 0.30 (complement) and the RC-5 event bound of 50 bases are recorded as owner-accepted proposals; they are machine-read from docs/rule-changes.md and pinned by the S1 gates, and changing one needs a new owner decision.',
+    '- **S2 build order (plan; build r188).** The DP-8 foundation first (the unknown-result-type refusal and the every-known-type-has-a-section test), then RC-4 with RC-3, then RC-1 with RC-2, then RC-5 with RC-6, then the haplotype caller; each group is one build with a tests-only red commit, mutants and a paired review.',
+    '- **Exact-tail pin (build r188).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
 
 def _v050p_loop_spec_part_p():
     """D-P1..D-P7 are appended to docs/loop-spec.md as one section; the earlier bytes are unchanged and nothing
@@ -2622,9 +2634,10 @@ def _v050p_loop_spec_part_p():
     want_s0 = "\n" + LOOP_SPEC_S0_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S0_LINES) + "\n"
     want_s0r = "\n" + LOOP_SPEC_S0R_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S0R_LINES) + "\n"
     want_s1c = "\n" + LOOP_SPEC_S1C_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S1C_LINES) + "\n"
-    _require("the appended Part P record, then the S0, S0 review and S1 contracts records, is not exactly the "
-             "pinned text (a line was removed, changed, added or continued): %r" % tail[:200],
-             tail == want + want_s0 + want_s0r + want_s1c)
+    want_s1r = "\n" + LOOP_SPEC_S1R_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S1R_LINES) + "\n"
+    _require("the appended Part P record, then the S0, S0 review, S1 contracts and S1 rule-changes records, is "
+             "not exactly the pinned text (a line was removed, changed, added or continued): %r" % tail[:200],
+             tail == want + want_s0 + want_s0r + want_s1c + want_s1r)
     _require("one Part P heading", raw.decode("utf-8").count(LOOP_SPEC_PARTP_HEADING) == 1)
     return True
 
@@ -3383,6 +3396,85 @@ def _v050s1_loop_spec_s1_section():
     return True
 
 
+# v0.5.0 S1 (r188): the rule-change contract (docs/rule-changes.md) and its loop-spec record.
+V050S1R_DOC = os.path.join(DOCS, "rule-changes.md")
+V050S1R_SUBS = {"RC-0": 8, "RC-1": 8, "RC-2": 8, "RC-3": 8, "RC-4": 8, "RC-5": 9, "RC-6": 8}
+V050S1R_MARKERS = {"RC-4.3": "r185-S1", "RC-4.6": "r185-S1", "RC-5.9": "r185-note"}
+V050S1R_RC4_TEXT = (
+    "The exact parser recalculates rows previously dropped only because a positive decimal p-value "
+    "underflowed as a float. In the frozen T4, a64204762 (rs10455872, 6e-22136) becomes counted and "
+    "changes the candidate status from single-study to replicated; a87278698 (rs3798220, 2e-456) "
+    "becomes counted and changes no-counted-evidence to single-study. Rows a93377763, a93518615 and "
+    "a101329191 for rs11591147 also become p-eligible; their group/status result remains replicated "
+    "after overlap clustering. Pin these five expected row changes. All other T4 drops/statuses, all "
+    "nine currently included findings and the rendered nine-entry report remain unchanged. T1 "
+    "inclusion or exclusion changes still require the S3 curation decision.")
+V050S1R_RC4_SHA256 = "7974d988d29f42b1adfa4d4bcfd82bd826a57da4157979b3d21bcd1a0b94e955"
+
+
+def _v050s1r_clause(text, cid):
+    m = re.search(r"\*\*%s " % re.escape(cid), text)
+    _require("%s present" % cid, m)
+    rest = text[m.start():]
+    end = re.search(r"\n(?:\*\*RC-\d+\.\d+ |## )", rest[1:])
+    return rest if end is None else rest[:end.start() + 1]
+
+
+def _v050s1r_doc_and_clause_ids():
+    text = _v050s1_text(V050S1R_DOC)
+    tops = re.findall(r"^## (RC-\d) ", text, re.M)
+    _require("clauses RC-0..RC-6 once each, in order: %r" % tops, tops == ["RC-%d" % n for n in range(7)])
+    for top, last in V050S1R_SUBS.items():
+        subs = re.findall(r"^\*\*(%s\.\d+) " % top, text, re.M)
+        _require("%s sub-clauses %s.1..%s.%d in order: %r" % (top, top, top, last, subs),
+                 subs == ["%s.%d" % (top, n) for n in range(1, last + 1)])
+    _require("the contract names its clause range", text.startswith("# Rule-change contract (clauses RC-0 to RC-6)"))
+    return True
+
+
+def _v050s1r_markers():
+    text = _v050s1_text(V050S1R_DOC)
+    for cid, mark in V050S1R_MARKERS.items():
+        _require("%s lacks (amended: %s)" % (cid, mark), "(amended: %s)" % mark in _v050s1r_clause(text, cid))
+    found = set(re.findall(r"\(amended: (r185-[A-Za-z0-9]+)\)", text))
+    _require("r185 markers are S1 and note only: %r" % found, found == {"r185-S1", "r185-note"})
+    _require("the marker count is three", len(re.findall(r"\(amended: r185-[A-Za-z0-9]+\)", text)) == 3)
+    return True
+
+
+def _v050s1r_rc4_text_hash():
+    text = _v050s1_text(V050S1R_DOC)
+    flat = " ".join(text.split())
+    _require("the RC-4 text pin", hashlib.sha256(V050S1R_RC4_TEXT.encode("utf-8")).hexdigest() == V050S1R_RC4_SHA256)
+    _require("the exact r185-S1 text is in RC-4.3 once", V050S1R_RC4_TEXT in " ".join(_v050s1r_clause(text, "RC-4.3").split())
+             and flat.count(V050S1R_RC4_TEXT) == 1)
+    for rid in ("a64204762", "a87278698", "a93377763", "a93518615", "a101329191"):
+        _require("RC-4.3 names %s" % rid, rid in V050S1R_RC4_TEXT)
+    return True
+
+
+def _v050s1r_loop_spec_section():
+    """The S1 rule-changes record is one section of docs/loop-spec.md, one line each (the Part P pin fixes the
+    exact bytes)."""
+    text = _read(LOOP_SPEC)
+    _require("one S1 rule-changes heading", text.count(LOOP_SPEC_S1R_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S1R_HEADING):].splitlines()
+    for line in LOOP_SPEC_S1R_LINES:
+        _require("S1 rule-changes record lacks %r" % line[:60], line in section)
+    for key in ("S1-SPEC-1 landed", "RC-5 flank", "Q-8 applied", "Q-10 applied", "Q-14 applied", "Q-18 applied",
+                "S2 build order"):
+        _require("%s recorded" % key, any(ln.startswith("- **%s" % key) for ln in LOOP_SPEC_S1R_LINES))
+    order = next(ln for ln in LOOP_SPEC_S1R_LINES if ln.startswith("- **S2 build order"))
+    where = [order.find(p) for p in ("DP-8 foundation", "RC-4 with RC-3", "RC-1 with RC-2", "RC-5 with RC-6",
+                                     "haplotype caller")]
+    _require("S2 build order is DP-8, RC-4+RC-3, RC-1+RC-2, RC-5+RC-6, caller: %r" % where,
+             all(w >= 0 for w in where) and where == sorted(where))
+    _require("the thresholds are recorded as owner-accepted proposals",
+             "0.15 (band), 0.10 (agreement) and 0.30 (complement)" in " ".join(LOOP_SPEC_S1R_LINES)
+             and "owner-accepted proposals" in " ".join(LOOP_SPEC_S1R_LINES))
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
@@ -3506,6 +3598,10 @@ def run(check):
     attempt("V050S1.dpf_pattern_block_hash", _v050s1_dpf_block_hash)
     attempt("V050S1.r186_rulings_recorded", _v050s1_r186_rulings)
     attempt("V050S1.loop_spec_s1_contracts_section", _v050s1_loop_spec_s1_section)
+    attempt("V050S1R.rule_changes_doc_exists_with_clause_ids", _v050s1r_doc_and_clause_ids)
+    attempt("V050S1R.r185_markers_present", _v050s1r_markers)
+    attempt("V050S1R.rc4_text_exact_and_hashed", _v050s1r_rc4_text_hash)
+    attempt("V050S1R.loop_spec_s1_rule_changes_section", _v050s1r_loop_spec_section)
 
 
 def main():
