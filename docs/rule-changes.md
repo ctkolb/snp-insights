@@ -478,8 +478,9 @@ citations resolve).
 against a reference window from the pack (a typed `refseq:<accession>:<start>-<end>`
 record captured with the other evidence and never fetched while checking). If the two
 canonical forms are equal the mapping succeeds with letter `D` for a deletion or `I` for
-an insertion; the kind (deletion or insertion) must agree. Two records that are equal as
-written map as they do today and need no window. Anything else keeps the existing `?`
+an insertion; the kind (deletion or insertion) must agree. A pair equal as written and
+accepted as a left-anchored indel by the base placement rule needs no reference window.
+Any equal pair that needs normalization must pass RC-5.9 (amended: r190-F05). Anything else keeps the existing `?`
 reasons, with two new reasons: `no-reference-window` (normalization is needed but no
 usable window is in the pack, RC-5.9) and `normalization-mismatch` (a usable window is
 present and the canonical forms differ, or a record's reference allele differs from the
@@ -531,6 +532,7 @@ dbSNP placement. Enforcement: NEW-CHECK (S1: the interaction matrix rows).
 |---|---|---|---|
 | RC-5.1 | NEW-CHECK | S1 | RC.citations_resolve |
 | RC-5.2 | NEW-CHECK | S1 | RC.rc5_normalization_against_a_brute_force_oracle |
+| RC-5.2 | NEW-CHECK | S1 | RC.rc5_equal_pair_needs_a_base_anchor |
 | RC-5.2 | NEW-CHECK | S2 | RC.s2_map_placement_normalizes |
 | RC-5.2 | CODE | S2 | RC.s2_normalize_function_in_evidence |
 | RC-5.3 | NEW-CHECK | S1 | RC.rc5_bound_and_kind_on_the_reference |

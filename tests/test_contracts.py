@@ -1556,7 +1556,8 @@ def rc5_map(win, rec, dbs, e_max):
         return "?", "kind-mismatch"
     letter = "D" if kinds[0] == "deletion" else "I"
     key = lambda r: (r["accession"], r["pos"], r["ref"], r["alt"])  # noqa: E731
-    if key(rec) == key(dbs):
+    # RC-5.2 (r190-F05): only an equal pair the base placement rule accepts as left-anchored skips the window
+    if key(rec) == key(dbs) and _trp().placement_kind(rec) in ("deletion", "insertion"):
         return letter, None
     ca, cb = rc5_canon(win, rec, e_max), rc5_canon(win, dbs, e_max)
     reasons = [c[1] for c in (ca, cb) if c[0] == "?"]
