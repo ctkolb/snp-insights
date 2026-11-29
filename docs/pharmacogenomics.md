@@ -1,0 +1,373 @@
+# Pharmacogenomics contract (clauses PGX-1 to PGX-24)
+
+Status: approved contract for v0.5.0, with the owner decisions Q-1 to Q-18 (recorded
+in docs/discussion-prompts.md, 2026-11-29) and the corrections of the specification
+review r185, each changed clause marked "(amended: r185-S<n>)", and the owner rulings on
+the first build attempt (r186), marked "(amended: r186-<id>)". Every rsID,
+star-allele assignment, effect allele, allele function, phenotype term, CPIC level,
+guideline status, license statement and array presence below is **unverified** and a
+starting point for the S3 capture; none is a curation decision. Enforcement tags and
+conventions are those of the discussion-prompt contract (`DP-n`,
+docs/discussion-prompts.md); the rule changes are `RC-n`.
+
+## Checklist crosswalk (candidate text, "What the contract must settle")
+
+| required topic | clause |
+|---|---|
+| gene-level result, result type, schema version | PGX-4, PGX-5, DP-3, DP-6 |
+| no default to the reference allele; measured-markers statement; all-reference wording | PGX-9, PGX-10, PGX-12 |
+| no phasing: unphased state or exclusion | PGX-11 |
+| copy number | PGX-15 |
+| orientation | PGX-7 |
+| sources and licenses | PGX-17 |
+| array assayability | PGX-18 |
+| wording | PGX-20, PGX-21, DP-15 to DP-24 |
+| coverage limits by population | PGX-19 |
+| narration | PGX-23, DP-25, DP-33 |
+
+## A. Scope, evidence bar, result shape
+
+**PGX-1 Definition.** A *pharmacogenomic gene result* reports which tested alleles of
+one named gene were detected in the genotype, from a fixed set of defining markers
+(each a public GRCh37 variant), and, for the four haplotype genes, the source's
+phenotype term when the result is complete and unambiguous (PGX-10). It names the
+medicines for which a CPIC level A or B guideline for that gene exists, only inside the
+fixed sentence of DP-17. It is not a clinical pharmacogenetic test and not a dosing
+tool. Enforcement: CURATOR + REVIEW; wording by PGX-20.
+
+**PGX-2 Gene scope (D4) and decisions.** Genes are `haplotype` (several markers
+combine into an allele or diplotype call), `single` (one marker, reported marker by
+marker, never a phenotype), or excluded.
+
+| gene | class | defining markers (starting points, unverified) | example CPIC pairs (unverified) | notes |
+|---|---|---|---|---|
+| CYP2C19 | haplotype | rs4244285, rs4986893, rs12248560 | clopidogrel, several antidepressants, voriconazole | *17 is increased function; reference letter is not assumed normal (PGX-7) |
+| CYP2C9 | haplotype | rs1799853, rs1057910 (more at capture) | warfarin, NSAIDs, phenytoin | no dose; no combination with VKORC1 (PGX-13) |
+| TPMT | haplotype | rs1800462 (a C/G site, RC-1), rs1800460, rs1142345 | azathioprine, mercaptopurine, thioguanine | *3A needs both of two markers on one chromosome: the unphased worked example (PGX-11) |
+| DPYD | haplotype | rs3918290, rs55886062, rs67376798, rs56038477 (more at capture) | fluorouracil, capecitabine | rare alleles: rare-call caveat; activity-score model, unphased (PGX-11) |
+| SLCO1B1 | single | rs4149056 | simvastatin and other statins | one marker, no phenotype term |
+| ABCG2 | single | rs2231142 | rosuvastatin | level to verify |
+| VKORC1 | single | rs9923231 | warfarin | no dose, no combination |
+| NUDT15 | single | rs116855232 (more at capture) | thiopurines | pairs with TPMT only in the reader's conversation, never in one claim |
+| CYP3A5 | single | rs776746 | tacrolimus | reference letter may be the non-expresser allele; `effect_allele_is_reference` applies |
+| UGT1A1 | **excluded (Q-7)** | the common allele is a promoter repeat, not a SNP | atazanavir, irinotecan | PGX-14 |
+| CYP2B6 | **deferred (Q-7)** | rs3745274 and rs2279343 together define one allele | efavirenz | PGX-14 |
+| G6PD | **single, conditional include (Q-7)** | rs1050828 (X chromosome) | rasburicase and others | needs RC-2; PGX-14 |
+| CYP2D6 | out (D4) | copy number, hybrid alleles | codeine, tamoxifen and others | PGX-15 |
+| HLA tag SNPs | out (D5) | - | - | PGX-24 |
+
+Genes not listed (for example CYP4F2, NAT2, mitochondrial or rare-variant genes) are
+out of this release; adding one needs a contract amendment. Enforcement: NEW-CHECK
+(S2: closed gene list and class) (amended: r186-scope), CURATOR.
+
+**PGX-3 Evidence bar.** A gene is in scope only through a CPIC gene-drug pair at level
+`A` or `B` (exact strings, at the capture date, owner decision Q-9) for each named drug
+(DP-9). The allele definition and the allele function come from the CPIC allele
+definition and functionality tables of the same gene (PGX-17). A drug is named in the
+claim only if its pair meets the bar *and* CPIC lists a non-default recommendation for
+at least one detected allele (the curated `actionable` flag per allele and drug, table
+T7). GWAS, ClinVar and PharmGKB level alone never suffice. Enforcement: NEW-CHECK (S1:
+bar on invented rows), CURATOR + REVIEW.
+
+**PGX-4 Result type and finding identity.** Result type `pgx_gene`, category `pgx`
+(DP-3). One finding per gene. `rsid` is `null`; `gene` is the symbol; `chromosome` is
+the gene's chromosome; `position` is the smallest GRCh37 position of the defining
+markers; `finding_id` is derived from (gene, chromosome, position) by the existing rule.
+`condition` is `null`; the T1 label is the fixed text `<gene> pharmacogenomics`.
+`effect_allele` is absent (alleles are in `pgx`). A defining marker belongs to one gene
+result only and is not another entry's rsID (DP-4). Enforcement: NEW-CHECK (S2: T1/T7
+bijection) (amended: r186-scope), CODE (S2).
+
+**PGX-5 The `pgx` object (names and meanings; schema 1.3.0, DP-5).**
+
+| field | type | meaning |
+|---|---|---|
+| `gene` | string | gene symbol |
+| `class` | enum `haplotype`\|`single` | PGX-2 |
+| `defining_markers` | array, at least one | one object per defining marker: `rsid`, `effect_allele` (forward GRCh37 letter), `allele_name` (the source name, for example `*2`), `state` (the six existing states), `zygosity` (existing enum) |
+| `defining_total` | integer | number of defining markers (fixed by the panel) |
+| `measured_count` | integer | markers in state `detected` or `covered_reference` |
+| `alleles_detected` | array of strings | source allele names detected, one entry per copy |
+| `completeness` | enum `complete`\|`partial`\|`none` | all, some or no defining markers measured |
+| `phasing` | enum `not_needed`\|`resolved`\|`unphased_ambiguous` | PGX-11 |
+| `phenotype_term` | string or null | PGX-10; null unless all conditions hold |
+| `function_source_id` | typed id | the CPIC allele-definition record used |
+
+Enforcement: CODE (schema, stage2/annotate.py, the haplotype caller), NEW-CHECK (S2).
+
+**PGX-6 State of a gene result (derived, never inferred by a model).**
+
+| state | condition |
+|---|---|
+| `detected` | at least one defining marker is `detected` (any completeness) |
+| `covered_reference` | `completeness` is `complete` and no marker is `detected` |
+| `covered_nocall` | no marker detected; some marker is `covered_nocall`; none is `not_covered` or `covered_uninterpretable` |
+| `covered_uninterpretable` | no marker detected; some marker is `covered_uninterpretable` (takes precedence over no-call) |
+| `not_covered` | `completeness` is `none` (no defining marker measured), or no marker detected and some marker `not_covered` |
+| `not_assayable` | the gene's function depends on copy number or hybrid alleles (PGX-15); never a D4 gene |
+
+Precedence when several conditions hold: `detected` > `covered_uninterpretable` >
+`covered_nocall` > `not_covered` > `covered_reference`. A `partial` result with nothing
+detected is therefore never `covered_reference`. The per-marker states stay in
+`defining_markers` so nothing is hidden (owner decision Q-6: this table, with no
+separate `partial` state). Enforcement: NEW-CHECK (S1: table pinned and an invented-row
+truth table; S2: caller truth table), CODE.
+
+## B. Orientation and the reference allele
+
+**PGX-7 Orientation.** Each defining marker's effect allele is the forward-strand
+GRCh37 letter from the captured dbSNP record, taken to be the allele the CPIC
+allele-definition table names after strand reconciliation recorded in T7 (the CPIC
+tables use a reference-sequence HGVS position; the reconciliation to the GRCh37
+forward letter is a recorded curation step with both records cited). The reference
+allele is not assumed to be the normal-function allele: for a marker whose genomic
+reference letter is the *variant* allele of the source (a known case for some
+genes), `effect_allele_is_reference` is true and the existing A7 wording rules apply.
+A palindromic marker needs RC-1; if RC-1 does not resolve it, that marker is a
+defining marker the report cannot measure and the gene is `partial` (its row says
+`unresolved-strand`). Enforcement: EXISTING (`check_effect_alleles`, `check_strand`),
+NEW-CHECK (S2: reconciliation tokens) (amended: r186-scope).
+
+## C. Haplotype and phenotype calls (CYP2C19, CYP2C9, TPMT, DPYD)
+
+**PGX-8 What the caller computes.** For one gene: given the defining markers' calls
+(unordered allele pairs) and the allele-definition table (allele name to the set of
+marker letters), compute the set of *diplotypes consistent with the genotype*. The
+caller (S2, `stage2/haplotype.py`, pure, offline) returns: the alleles detected with
+copy counts; whether the consistent set is a single diplotype; the set of phenotype
+terms over the consistent set. It uses only measured markers. Enforcement: CODE (S2),
+NEW-CHECK (S2: synthetic fixtures built from invented allele tables).
+
+**PGX-9 No default to the reference allele.** The caller never asserts the reference
+allele (`*1`) for an unmeasured, no-call or uninterpretable marker, and the report
+never prints `*1` or a diplotype string such as `*1/*2`: it prints *detected alleles
+with copy counts* and the measured-markers statement (PGX-12). A phenotype term is
+printed only under PGX-10. Enforcement: NEW-CHECK (S1: frames; S2: caller; S4:
+rendered).
+
+**PGX-10 When the phenotype term is printed (owner decision Q-5).** All of: (a) the
+gene is a `haplotype` gene; (b) `completeness` is `complete`; (c) at least one defining
+allele is detected; (d) the consistent diplotype set maps to exactly one phenotype term
+of the closed vocabulary of the CPIC diplotype-to-phenotype table (PGX-17), that is
+`phasing` is `not_needed` or `resolved`; (e) the capture records the term in the T7
+row. Otherwise `phenotype_term` is null and the frame states why (PGF-02). In the
+all-reference and no-detection cases no term is printed (PGX-12). The term is
+introduced by the fixed phrase "The source term for this tested combination is" and
+the whole sentence `The source term for this tested combination is "<term>".`, with a
+term of the vocabulary below, is exempt from R12 by whole-sentence exact equality
+(DP-21); it is never paraphrased. Single-marker genes never print a term. The
+vocabulary (starting points, unverified until the S3 capture; S3 replaces it with the
+captured CPIC terms through an owner decision):
+
+<!-- pgx-phenotype-terms:begin -->
+```text
+PT-01 poor metabolizer
+PT-02 intermediate metabolizer
+PT-03 possible intermediate metabolizer
+PT-04 rapid metabolizer
+PT-05 ultrarapid metabolizer
+```
+<!-- pgx-phenotype-terms:end -->
+
+Enforcement: NEW-CHECK (S1: frame and vocabulary; S2: caller; S4), CODE.
+
+**PGX-11 Phasing.** The array genotype is unphased. Two heterozygous defining markers
+of one gene cannot be assigned to chromosomes. The caller enumerates the cis and trans
+assignments; if they give more than one phenotype term the gene gets
+`phasing = unphased_ambiguous` and no phenotype term (PGX-10 (d)); the report says the
+markers cannot be assigned to a chromosome from array data. The worked example in the
+contract (invented letters): a gene whose allele X needs markers M1 and M2 together, and
+whose alleles Y and Z need M1 alone and M2 alone: genotype het at M1 and het at M2 is
+`X/reference` (cis) or `Y/Z` (trans), which have different phenotypes, so the result is
+`unphased_ambiguous`. The same applies to the real TPMT markers if the capture
+confirms the definitions. A gene whose every plausible genotype is ambiguous at the
+common alleles is excluded at curation (reason `unphased-not-supported`). Enforcement:
+NEW-CHECK (S1: the worked example on invented rows; S2 fixtures: het/het ambiguous,
+het/het unambiguous because both assignments give one term, hom/het resolved), CODE.
+
+**PGX-12 The measured-markers statement and the all-reference case.** Every gene
+result states, in the fixed frames of PGX-20, how many defining markers were measured
+of the total and which alleles were detected. For `covered_reference` (all defining
+markers measured, none detected) the claim says that none of the tested alleles was
+detected, that other alleles and copy-number changes were not assessed, and that no
+statement about the gene's overall function is made. It never says or implies normal,
+typical, standard, functional, rapid or intermediate function, never prints a
+phenotype term and never lists a medicine as unaffected or fine. Enforcement:
+NEW-CHECK (S1: frames and patterns; S4: both directions), EXISTING (R2 lints).
+
+## D. Single-marker genes and decisions
+
+**PGX-13 Single-marker genes (SLCO1B1, ABCG2, VKORC1, NUDT15, CYP3A5).** Reported
+marker by marker: the allele name, the copy count (one, two, or the hemizygous frame
+for X) and the drug sentence of DP-17 when the detected allele has a CPIC non-default
+recommendation (T7 `actionable`). No phenotype term. Genes that CPIC combines in one
+guideline (CYP2C9 with VKORC1 for warfarin; TPMT with NUDT15 for thiopurines) are
+separate findings and are never combined into a dose, a score or one claim; the report
+may name the same medicine under two genes. Enforcement: NEW-CHECK (S1: frames; S4).
+
+**PGX-14 Decisions for the three undecided genes (owner decision Q-7).**
+- **UGT1A1: excluded.** The allele that matters most (*28) is a TA-repeat length
+  variant, not a SNP; the usual array tag is a proxy whose linkage differs by ancestry
+  (a proxy never substitutes, the C-12 principle), and the SNP-defined *6 is rare
+  outside East Asian ancestry, so an all-reference message would mislead. Recorded as a
+  documented exclusion (`proxy-marker`).
+- **CYP2B6: deferred.** The common reduced-function allele is defined only when both of
+  two markers sit on one chromosome, which the array cannot show, and the medicine
+  has a narrow audience. The unphased machinery (PGX-11) can express it, but the value
+  is low; revisit after the D4 genes are proven. Recorded as `deferred`, not an
+  exclusion for evidence.
+- **G6PD: included conditionally, as a single marker.** Candidate rs1050828 (the common
+  A- allele) on chromosome X, sex-aware wording per RC-2, no phenotype term, and the
+  "does not rule out G6PD deficiency" scope line carried as the fixed registered caveat
+  `g6pd_scope` (PGX-21), never as a sentence of the claim (amended: r185-S2); the gene
+  has many causative variants an array does not measure. It is the only X-linked
+  entry, so it is excluded if RC-2's wording cannot be pinned for all inferred-sex
+  outcomes, if the capture cannot verify the defining allele on a public source, or if
+  array presence cannot be established as a public statement.
+Enforcement: CURATOR, REVIEW.
+
+**PGX-15 Copy number and hybrid alleles.** Gene deletions, duplications and hybrid
+alleles are `not_assayable`. CYP2D6 is out (D4): no gene-level result, not even a
+per-marker one. For a D4 gene whose clinically important events are rare deletions
+(DPYD exon deletions, for example) the caveat `pgx_limits` says copy-number changes
+are not assessed. Enforcement: EXISTING (not_assayable path), NEW-CHECK (S2) (amended: r186-scope).
+
+## E. Sources, assayability, accuracy, populations
+
+**PGX-16 Gene-drug pairs carried through to the claim.** The drugs a claim names are
+the registry drugs (DP-18) whose `cpic:` pair meets the bar for that gene and whose
+T7 row is `actionable` for a detected allele. At most four drugs per gene claim (owner
+decision Q-13), ordered by CPIC level then alphabetically; if more qualify the claim
+ends with the fixed clause "and other medicines in the same guideline" (registry
+phrase). Enforcement: NEW-CHECK (S2: ordering and cap on invented rows) (amended: r186-scope), CODE.
+
+**PGX-17 Sources and licenses (all to be confirmed at capture; flag each).**
+
+| source | used for | license as known offline | action |
+|---|---|---|---|
+| CPIC guidelines and tables (allele definition, allele function, diplotype to phenotype, gene-drug levels) | the bar, allele definitions, phenotype terms | published as open data; the project states a public-domain style dedication (CC0 1.0) | **to confirm in capture**; record the license text and date in the pack |
+| PharmVar | nomenclature authority behind the CYP tables | unknown; may carry attribution or non-commercial terms | **to confirm**; do not redistribute its tables; cite by identifier |
+| PharmGKB / ClinPGx | context only | share-alike open license (CC BY-SA 4.0 as known) | **to confirm**; never copied into tracked files beyond typed ids; share-alike would bind a derived panel |
+| DPWG guidelines | context only | publisher copyright | cite only, never counted |
+| FDA table of pharmacogenetic associations | context only | US government work | cite only |
+| dbSNP, ClinVar | identity, placement, context | public domain | as v0.4.0 |
+| gnomAD (GRCh37, v2.1.1) | allele frequency, rarity | open data terms | as v0.4.0 |
+| guideline publications (journals) | the `guideline:` sources | publisher copyright | record metadata and the registry phrase; never copy text |
+
+DESIGN.md D5 deferred "CPIC/PharmGKB": this contract lifts the deferral for CPIC (the
+sole counted source) and for PharmGKB (context). The release panel then carries
+derived facts only (allele to marker to function term to phenotype term), with the
+source id and the license recorded in `annotation_snapshots`. Enforcement: NEW-CHECK
+(S2: the source table is present and each row has a license-confirmed column in
+T1/T7) (amended: r186-scope), CURATOR, REVIEW (owner confirms licenses at capture).
+
+**PGX-18 Array assayability and accuracy.** `assayability_status` stays
+`unknown-provisional` with source `-` unless a public array manifest is in the pack
+(C-28); no tracked file says a marker is on the array; per-marker coverage from a
+private file is never used; the S0 finder's `--array-manifest` filter may be used if a
+public manifest is found. Public reviews are reported to find that arrays call common
+alleles well and rare alleles poorly, and that vendors test different allele sets;
+therefore: every detected rare or ultra-rare allele (rarity class from the effect
+allele frequency, C-35 rule extended to the new types) carries the existing `rare_ppv`
+caveat and, for a gene result, the caveat `pgx_limits`. The caveat says the result is
+not a clinical pharmacogenetic test, that the markers are a subset, and that a rare
+result should be confirmed by a clinical-grade test before it is relied on for a
+medicine. Enforcement: EXISTING (check_assayability), CODE (annotate: `rare_ppv` for
+a detected rare allele of the new types without a ClinVar record), NEW-CHECK (S2, S4).
+
+**PGX-19 Population coverage limits.** The tested alleles are those CPIC lists as
+defining; they do not capture every allele that matters in every ancestry, and several
+important alleles are more common in particular populations and may be absent from the
+array. The caveat `pgx_population` (fixed text, PGX-21) says a result showing none of
+the tested alleles does not describe alleles that are more common in other
+populations, and the report does not infer the reader's ancestry. Enforcement: CODE,
+NEW-CHECK (S4).
+
+## F. Wording, caveats, narration
+
+**PGX-20 Gene-level frames (exact text).** Placeholders: `<gene>`, `<measured>` and
+`<total>` (counts as words, the fields `pgx.measured_count` and `pgx.defining_total`
+are cited), `<alleles>` (detected allele names with copy counts: "one copy of *2 and
+two copies of *3" style, built by code from `pgx.alleles_detected`), `<term>` (closed
+vocabulary, PGX-10), `<drugs>` (DP-17), `<reason>` (closed list below).
+
+| frame | state / condition | claim text |
+|---|---|---|
+| PGF-01 | detected, complete, phenotype term printed (haplotype gene) | `<gene>: <measured> of <total> defining markers were measured. Detected: <alleles>. The source term for this tested combination is "<term>". Mention this result to your doctor or pharmacist before starting <drugs>. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.` |
+| PGF-02 | detected, no term | `<gene>: <measured> of <total> defining markers were measured. Detected: <alleles>. No source phenotype term is given because <reason>. Mention this result to your doctor or pharmacist before starting <drugs>. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.` |
+| PGF-03 | covered_reference (complete, none detected) | `<gene>: all <total> defining markers were measured and none showed a tested allele. This covers the tested markers only; other alleles and copy-number changes were not assessed, so no statement about the gene's overall function is made.` |
+| PGF-04 | covered_nocall or covered_uninterpretable, nothing detected | `<gene>: <measured> of <total> defining markers were measured and none of those showed a tested allele; the others were not measured or returned no usable call. No statement about the gene's overall function is made.` |
+| PGF-05a | not_covered, completeness none | `<gene>: none of the defining markers was measured by this array; the tested alleles were not measured. That gives no information about whether the tested alleles are present.` |
+| PGF-05b | not_covered, partial | `<gene>: <measured> of <total> defining markers were measured and none showed a tested allele; at least one other defining marker was not measured. That gives no information about whether the tested alleles are present.` |
+| PGF-06 | not_assayable | `<gene>: this gene cannot be assessed from array data.` |
+
+PGF-05 is split into PGF-05a (`not_covered` with completeness `none`) and PGF-05b
+(`not_covered` with completeness `partial`, which PGX-6 also assigns to
+`not_covered`), and PGF-04 therefore covers only `covered_nocall` and
+`covered_uninterpretable` (amended: r185-S3). PGF-05a keeps the review's first clause and adds
+"the tested alleles were not measured", so the existing rule R10 (a claim for a
+`not_covered` finding says "not measured") applies unchanged (amended: r185-S3, r186-B3).
+
+`<reason>` closed list: `some defining markers were not measured or returned no
+usable call`; `the markers cannot be assigned to a chromosome from array data`; `this
+gene is reported marker by marker`. A gene-specific scope line is never part of a
+claim; it is a registered caveat (`g6pd_scope`, PGX-21) (amended: r185-S2). A frame
+never lists a medicine in a state without a detected allele; PGF-01 and PGF-02 list
+drugs only if `<drugs>` is non-empty, otherwise the drug sentence is omitted and the
+claim ends after the scope sentence. Numbers in words (R1), no digit outside rsIDs,
+gene symbols and star names (cited). The frames embed the sentence of DP-17, and R12
+(DP-21) scans the whole claim: the only exemption inside a claim is the whole
+phenotype-term sentence of PGX-10, by exact equality (amended: r185-S2). Enforcement:
+NEW-CHECK (S1: frames pinned and bound to state, completeness and phenotype presence;
+S4 rendered both ways).
+
+**PGX-21 Caveats of a gene result.** Registry ids (fixed text): `array_limits`
+(existing), `prompt_scope` (DP-22), `pgx_limits`, `pgx_population` (PGX-19),
+`g6pd_scope` (G6PD only, PGX-14), `rare_ppv` (existing, for a detected rare allele),
+and the state caveats; `strand_resolved` (RC-1) when a marker was resolved by RC-1.
+Every section `s_pgx` carries `array_limits`, `prompt_scope`, `pgx_limits` and
+`pgx_population`; a G6PD gene result also carries `g6pd_scope`. Each of these fixed
+texts is registered for `pgx_gene` in the R12 exact-equality registry (DP-21) and is
+exempt only by exact equality of its whole text; a text that differs in any character,
+or a sentence of one glued into a claim, is scanned (amended: r185-S2).
+
+| id | text |
+|---|---|
+| `pgx_limits` | `This result covers only the tested markers. It is not a clinical pharmacogenetic test, it cannot show which chromosome each marker is on, and gene copy-number changes are not assessed. A rare result should be confirmed by a clinical-grade test.` |
+| `pgx_population` | `The tested alleles do not include every allele that matters in every population. A result showing none of the tested alleles does not describe alleles that are more common in other populations, and this report does not infer your ancestry.` |
+| `g6pd_scope` | `G6PD deficiency has many causes, and this array tests only some of them.` |
+
+Enforcement: CODE (tools/caveats.py, stage3/run.py), NEW-CHECK (S1: texts pinned and
+registered; S4).
+
+**PGX-22 Evidence tables.** T6 (DP-13) holds the guideline and CPIC rows; table T7
+holds one row per defining marker and allele: `gene`, `rsID`, `allele name`,
+`effect allele (fwd, GRCh37)`, `strand reconciliation` (record ids), `function term`
+(source vocabulary), `phenotype contribution` (as the table states), `actionable
+drugs` (registry ids), `source id`, `retrieved`; and table T8 the diplotype-to-phenotype
+rows used by the caller. All derived cells are recomputed by checkers (the established
+design: nothing derivable is trusted). Enforcement: NEW-CHECK (S2: grammar, invented
+rows and the real tables) (amended: r186-scope).
+
+**PGX-23 Narration.** Decision (owner decision Q-4): the model narrator never receives
+`pgx_gene` findings; the claims and caveats are code-owned (DP-25, DP-33). Reasons:
+the highest-stakes text in the report (a gene beside a drug), no guard knows the kind,
+and the exact frames already carry everything. If a later release wants narration it
+needs its own contract. Enforcement: CODE, NEW-CHECK (S4).
+
+## G. Not covered
+
+**PGX-24 This contract does not cover:** CYP2D6 and any copy-number or hybrid-allele
+gene; HLA tag SNPs and HLA-dependent pairs (D5); APOE (D5); UGT1A1 (excluded) and
+CYP2B6 (deferred) unless the owner reverses the decision; mitochondrial genes
+(MT-RNR1; AUTO-1 keeps MT out); RYR1 and CACNA1S (rare, array false positives);
+combination or dosing algorithms (warfarin or others); any dose, switch, stop, avoid or
+diagnosis statement; ancestry-specific interpretation; the CPIC "no result"
+recommendation text; drug interactions; response prediction; non-GRCh37 coordinates;
+and the markers of genes outside PGX-2.
+
+## H. Definition-of-done map
+
+V2: this document with DP and RC. V3: PGX-8 to PGX-11 (the caller) with S2 fixtures.
+V4: PGX-3, PGX-16 to PGX-17, T6 to T8. V5: PGX-12, PGX-20, DP-27 and the S4 fixtures
+(every gene state, the unphased case, the all-reference case, the all-excluded case).
