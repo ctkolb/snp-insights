@@ -329,7 +329,17 @@ def assoc_from_gwas(n):
     return evidence.gwas_tier(n)
 
 
+def refuse_draft(targets):
+    """A targets file carrying a top-level `draft` marker is a candidate list for review
+    (see tools/suggest_targets.py), not a curated file: refuse it until a person removes
+    the marker. The refusal is the key's presence, whatever its value."""
+    if "draft" in targets:
+        raise ValueError("the targets file is marked draft (a candidate list for review); a person "
+                         "must curate it and remove the draft marker before build-panel will use it")
+
+
 def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, snpedia=None, merges=None, aliases=None, curated=None):
+    refuse_draft(targets)
     clinvar = clinvar or {}
     gnomad = gnomad or {}
     gwas = gwas or {}
@@ -470,6 +480,11 @@ def main(argv=None):
 
     with open(args.targets) as fh:
         targets = json.load(fh)
+    try:
+        refuse_draft(targets)
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 1
 
     curated = None
     if args.curated_evidence:

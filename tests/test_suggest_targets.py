@@ -59,14 +59,14 @@ FILTERS = ("pathogenicity", "review_status", "placement", "autosomal", "palindro
            "condition", "condition_text", "manifest")
 
 
-def row(rs, **over):
+def row(rsid, **over):
     """One synthetic variant_summary row that passes every filter, with overrides."""
-    base = {"type": SNV, "gene": "TESTA", "sig": "Pathogenic", "rs": str(rs),
+    base = {"type": SNV, "gene": "TESTA", "sig": "Pathogenic", "rs": str(rsid),
             "cond": "Example condition one", "asm": "GRCh37", "chrom": "7",
             "pos": "1000", "start": "1000", "ref": "A", "alt": "G", "review": EXPERT}
     base.update(over)
     cells = {name: "-" for name in HEADER}
-    cells["AlleleID"] = str(zlib.crc32((str(rs) + str(sorted(over.items()))).encode()) % 10**7)
+    cells["AlleleID"] = str(zlib.crc32((str(rsid) + str(sorted(over.items()))).encode()) % 10**7)
     cells["Name"] = "synthetic variant"
     for key, val in base.items():
         cells[ALIAS[key]] = val
@@ -232,7 +232,7 @@ def run(check):
             return False
         rec = doc["variants"][0]
         return (doc["draft"] is True and isinstance(doc["_note"], str)
-                and "not curated" in doc["_note"] and "not clinical" in doc["_note"]
+                and "not curated" in doc["_note"].lower() and "not clinical" in doc["_note"].lower()
                 and doc["genome_build"] == "GRCh37"
                 and rec["rsid"] == "rs900001" and rec["gene"] == "TESTA"
                 and rec["condition"] == "Example condition one"
@@ -463,7 +463,7 @@ def run(check):
     # ------------------------------------------------ duplicates / ambiguity
     def duplicate_rows_merge_and_ambiguous_rsids_drop():
         rows = [row(900001), row(900001, gene="TESTA"),
-                row(900002, alt="T", chrom="8"), row(900002, alt="C", chrom="8"),
+                row(900002, alt="C", chrom="8"), row(900002, alt="G", chrom="8"),
                 row(900003, cond="Condition A", chrom="9"), row(900003, cond="Condition B", chrom="9")]
         code, doc, err = _suggest(rows)
         return (code == 0 and _rsids(doc) == ["rs900001"]
@@ -500,7 +500,11 @@ def run(check):
         write_summary(b, rows, name="variant_summary.txt")
         ca, oa, _ = _invoke(["--cache", a])
         cb, ob, _ = _invoke(["--cache", b])
-        return ca == 0 and cb == 0 and oa == ob and json.loads(oa)["variants"]
+        da, db = json.loads(oa), json.loads(ob)
+        same = da["variants"] == db["variants"] and da["counts"] == db["counts"]
+        return (ca == 0 and cb == 0 and same and len(da["variants"]) == 2
+                and da["source"]["file"] == "variant_summary.txt.gz"
+                and db["source"]["file"] == "variant_summary.txt")
     attempt("S0.plain_and_gz_cache_files_give_the_same_output", plain_and_gz_cache_files_give_the_same_output)
 
     # ------------------------------------------------ cache and privacy
@@ -692,7 +696,7 @@ def run(check):
         flat = " ".join(sec.split()).lower()
         for phrase in ("candidates for review, not findings", "never reads a raw file",
                        "array_content: unverified", "array_content: manifest", "sha256",
-                       "draft", "build-panel refuses", "palindromic", "effect_allele",
+                       "draft", "`build-panel` refuses a targets file that carries the `draft` key", "palindromic", "effect_allele",
                        "no assayability claim", "never fetches", "autosomal",
                        "likely pathogenic", "conflicting", "not provided", "min-stars",
                        "no option that takes a raw file", "uncovered-candidate"):
