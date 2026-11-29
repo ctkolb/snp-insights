@@ -548,7 +548,7 @@ def _accepted_limits_rows_append_only():
         _require("%s differs from the approved text" % rid, _sha(new[rid]) == digest)
     appended = raw[LIMITS_BASE_BYTES:].decode("utf-8").split("\n")
     appended = [l for l in appended if l.strip()]
-    _require("only the approved rows AL-014..AL-054 were appended",
+    _require("only the approved rows AL-014..AL-055 were appended",
              [l[2:8] for l in appended]
              == sorted(NEW_ROW_SHA256) + sorted(CLOSURE_ROWS) + sorted(APPENDED_ROWS))
     return True
@@ -1707,6 +1707,18 @@ AL_054_ROW = (
     "the alleles. |"
 )
 
+AL_055_ROW = (
+    "| AL-055 | S0 | The candidate finder's raw-like manifest refusal scans "
+    "the manifest line by line, so a manifest whose first line is extremely "
+    "long (megabytes, with no newline) is read in full before the finder "
+    "refuses it. No hash is computed on a refused file, and the manifest is a "
+    "local file the person running the command supplies. | LOW | Owner "
+    "decision (v0.5.0 S0 review, 2026-11-28): accepted as a limit; the "
+    "manifest reader is not changed. | 2026-11-28 | A line-length bound is "
+    "added to the manifest reader, or a manifest can come from an untrusted "
+    "source. |"
+)
+
 APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-033": AL_033_ROW,
                  "AL-034": AL_034_ROW,
@@ -1729,7 +1741,8 @@ APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-051": AL_051_ROW,
                  "AL-052": AL_052_ROW,
                  "AL-053": AL_053_ROW,
-                 "AL-054": AL_054_ROW}
+                 "AL-054": AL_054_ROW,
+                 "AL-055": AL_055_ROW}
 NARRATION_NOT_VERIFIED = "not verified against a live model"
 FAILURE_EXAMPLE = (
     "template IR failed validation (bug):",
@@ -1858,16 +1871,18 @@ def _r6_template_failure_example_is_real():
 def _r6_accepted_limits_al031_al032_verbatim():
     text = _read(LIMITS)
     found = _rows(text, set(APPENDED_ROWS))
-    _require("AL-031..AL-054 all present", sorted(found) == sorted(APPENDED_ROWS))
+    _require("AL-031..AL-055 all present", sorted(found) == sorted(APPENDED_ROWS))
     for rid, row in APPENDED_ROWS.items():
         _require("%s differs from the approved text" % rid, found[rid] == row)
         _require("%s appears once" % rid, text.count(row) == 1)
     order = [l[2:8] for l in text.split("\n") if re.match(r"\| AL-\d{3} \|", l)]
     tail = len(APPENDED_ROWS)
-    _require("AL-031 starts the appended rows, which end the register in order at AL-054",
+    _require("AL-031 starts the appended rows, which end the register in order at AL-055",
              order == sorted(order) and order[-tail:] == sorted(APPENDED_ROWS)
              and order[-tail:][:2] == ["AL-031", "AL-032"])
     _require("AL-030 sits directly before AL-031", order[-tail - 1] == "AL-030")
+    _require("AL-054 is directly followed by AL-055, the last row", order[-2:] == ["AL-054", "AL-055"])
+    _require("nothing follows the AL-055 row", text.endswith(AL_055_ROW + "\n"))
     return True
 
 
@@ -2555,6 +2570,7 @@ LOOP_SPEC_S0R_LINES = (
     '- **F3 (owner, 2026-11-28; review r179, LOW).** FIX: `tests/test_pipeline.py` runs `tests/test_suggest_targets.py` so the CI run covers the candidate finder; a pipeline check fails if the wiring is removed; `.github/` is untouched.',
     '- **F4 (owner, 2026-11-28; review r179, LOW).** REJECT: the copyright line in the new files matches the existing repository convention (the same line is in every existing source file); the guard passes; no change.',
     '- **Approval (owner, 2026-11-28).** The orchestrator dispositions F1 FIX, F2 FIX, F3 FIX and F4 REJECT are approved as proposed.',
+    '- **F1 residual (owner, 2026-11-28; review r181, LOW).** ACCEPTED as AL-055: a manifest whose first line is extremely long is read in full before the raw-like refusal runs; nothing is hashed on a refused file; the manifest reader is not changed.',
 )
 
 
