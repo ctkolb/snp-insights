@@ -61,7 +61,8 @@ any safety layer. Enforcement: NEW-CHECK (S2).
 **RC-0.5 Register.** A rule that supersedes an accepted limit (RC-1 and AL-014, RC-2
 and AUTO-1, RC-4 and AL-021 with AL-048) appends a row to docs/accepted-limits.md naming
 the supersession, after the last row, in the S2 BUILD that lands the rule (Q-14). S1 adds
-no accepted-limits row. Enforcement: NEW-CHECK (S2: the last-row pin moves with the first
+no accepted-limits row, except AL-056, the owner-accepted LOW limit of the S1 reference R12
+checker (amended: r194-N01). Enforcement: NEW-CHECK (S2: the last-row pin moves with the first
 row), EXISTING (the append-only pin).
 
 **RC-0.6 Scope of the disease contract.** docs/disease-associations.md and its pins are
