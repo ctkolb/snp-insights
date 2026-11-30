@@ -239,7 +239,7 @@ CORPUS = (
 )
 R185_FAILURES = (10, 13, 14, 45, 46)
 # the identifiers the synthetic finding of each corpus claim cites (DP-21 step 3, r190-F06)
-CORPUS_CITED = ("rs9000001", "CYP2C19", "TPMT", "*2", "*3A")
+CORPUS_CITED = (("rsid", "rs9000001"), ("gene", "CYP2C19"), ("gene", "TPMT"), ("star", "*2"), ("star", "*3A"))
 
 
 class GateError(AssertionError):
@@ -351,9 +351,21 @@ def _norm(text):
 
 
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
+# DP-21 step 3 (r192-N01): the grammar a cited value must match, by kind, to be removed before the scan.
+IDENT_GRAMMAR = {"rsid": r"rs[0-9]+", "gene": r"[A-Z][A-Z0-9-]{0,19}", "star": r"\*[0-9]{1,3}[A-Z]?"}
+DP21_N01 = ('A cited value counts as an identifier only if the value as stored matches the grammar of its kind: an rsID is `rs[0-9]+` (rs followed by ASCII digits only); a gene symbol is `[A-Z][A-Z0-9-]{0,19}` (one token of ASCII upper-case letters, digits and hyphens that starts with a letter, at most 20 characters, so TESTG1, HLA-B and MT-RNR1 pass and a multi-word, lower-case or non-ASCII value fails); a star-allele name is `\\*[0-9]{1,3}[A-Z]?` (an asterisk, one to three ASCII digits and at most one ASCII upper-case letter). A cited value that does not match its grammar is not removed: it stays in the scanned text and is scanned by every pattern and by step 3a. S2 constrains these fields of the new-type findings to the same grammars in the findings schema (amended: r192-N01).')
+
+
+def identifier_ok(kind, value):
+    """True when a cited value, as stored, matches the identifier grammar of its kind."""
+    rx = IDENT_GRAMMAR.get(kind)
+    return isinstance(value, str) and rx is not None and re.fullmatch(rx, value) is not None
+
+
 def _strip_cited(text, cited):
-    """DP-21 step 3: remove only complete occurrences of the identifiers cited by this text."""
-    for tok in sorted({_norm(c) for c in cited if c}, key=len, reverse=True):
+    """DP-21 step 3: remove only complete occurrences of the cited (kind, value) identifiers that match their
+    grammar; a malformed cited value stays in the scanned text (r192-N01)."""
+    for tok in sorted({_norm(v) for k, v in cited if v}, key=len, reverse=True):
         text = re.sub(r"(?<![A-Za-z0-9*])" + re.escape(tok) + r"(?![A-Za-z0-9])", " ", text)
     return text
 
@@ -364,9 +376,11 @@ def _non_ascii_letters(text):
 
 
 def cited_ids(finding):
-    """The rsID, gene symbol and star-allele names a claim citing this invented finding may insert."""
+    """The (kind, value) rsID, gene symbol and star-allele names a claim citing this invented finding may insert."""
     pgx = finding.get("pgx") or {}
-    return tuple(x for x in [finding.get("rsid"), finding.get("gene")] + list(pgx.get("alleles_detected", ())) if x)
+    pairs = [("rsid", finding.get("rsid")), ("gene", finding.get("gene"))]
+    pairs += [("star", a) for a in pgx.get("alleles_detected", ())]
+    return tuple((k, v) for k, v in pairs if v)
 
 
 def r12_hits(text, result_type, kind, cited=()):
@@ -406,7 +420,8 @@ def classify(case_use, sentence):
         return "REJECT" if verdicts == {True} else "PASS"
     rt = "discussion_prompt" if case_use.endswith("dp") else "pgx_gene"
     kind = "caveat" if case_use.startswith("cav") else "claim"
-    cited = tuple(t for t in CORPUS_CITED if re.search(r"(?<![A-Za-z0-9*])%s(?![A-Za-z0-9])" % re.escape(t), sentence))
+    cited = tuple((k, t) for k, t in CORPUS_CITED
+                  if re.search(r"(?<![A-Za-z0-9*])%s(?![A-Za-z0-9])" % re.escape(t), sentence))
     return "REJECT" if r12_hits(sentence, rt, kind, cited) else "PASS"
 
 
@@ -737,7 +752,7 @@ def _exemption_is_exact_never_substring():
              r12_hits(g6pd, "discussion_prompt", "caveat") != [])
     claim = _fill(PGF_FRAMES["PGF-03"][1], INV_PGX) + " " + g6pd
     _require("the G6PD sentence inside a claim is scanned",
-             "DPF-N-03" in r12_hits(claim, "pgx_gene", "claim", ("TESTG2",)))
+             "DPF-N-03" in r12_hits(claim, "pgx_gene", "claim", (("gene", "TESTG2"),)))
     glued = NEW_TEXTS["prompt_scope"] + " Stop the medicine."
     _require("a registered caveat with one more sentence is scanned", r12_hits(glued, "discussion_prompt", "caveat"))
     _require("a one-character change is scanned",
@@ -1173,17 +1188,67 @@ def _f04_drug_bar_binds_the_gene():
 
 def _f06_r12_strips_only_cited_identifiers():
     _require("an uncited digit-bearing word stays in the scan",
-             "DPF-N-18" in r12_hits("The example source X7 addresses this question.", "discussion_prompt", "claim", ("TESTG1",)))
+             "DPF-N-18" in r12_hits("The example source X7 addresses this question.", "discussion_prompt", "claim", (("gene", "TESTG1"),)))
     _require("an uncited word with a digit in a notice stays in the scan",
-             "DPF-N-18" in r12_hits("This notice is Proven2.", "pgx_gene", "notice", ("TESTG2",)))
+             "DPF-N-18" in r12_hits("This notice is Proven2.", "pgx_gene", "notice", (("gene", "TESTG2"),)))
     claim = _fill(PGF_FRAMES["PGF-03"][1], INV_PGX)
-    _require("a cited gene symbol is removed", r12_hits(claim, "pgx_gene", "claim", ("TESTG2",)) == [])
+    _require("a cited gene symbol is removed", r12_hits(claim, "pgx_gene", "claim", (("gene", "TESTG2"),)) == [])
     _require("the same gene uncited is scanned", "DPF-N-18" in r12_hits(claim, "pgx_gene", "claim", ()))
     _require("only complete occurrences are removed",
-             "DPF-N-18" in r12_hits("Detected: one copy of *2A.", "pgx_gene", "claim", ("TESTG2", "*2")))
+             "DPF-N-18" in r12_hits("Detected: one copy of *2A.", "pgx_gene", "claim", (("gene", "TESTG2"), ("star", "*2"))))
     _require("a complete cited star allele is removed",
-             r12_hits("Detected: one copy of *2.", "pgx_gene", "claim", ("TESTG2", "*2")) == [])
+             r12_hits("Detected: one copy of *2.", "pgx_gene", "claim", (("gene", "TESTG2"), ("star", "*2"))) == [])
     _require("DP-21 step 3 pinned", DP21_STEP3 in _flat(_clause(_read(DP_DOC), "DP", 21)))
+    return True
+
+
+def _n01_cited_values_must_match_the_identifier_grammar():
+    """S1-R192-N01: a cited value is removed before the scan only when it matches the grammar of its kind."""
+    forged = {"gene": "Do not start warfarin", "pgx": {"alleles_detected": []}}
+    _require("a forbidden-phrase gene value cannot hide DPF-N-19",
+             "DPF-N-19" in r12_hits("Do not start warfarin.", "pgx_gene", "claim", cited_ids(forged)))
+    lookalike = {"gene": "cоnfirmed", "pgx": {"alleles_detected": []}}
+    _require("a Cyrillic gene value cannot hide R12-NON-ASCII",
+             R12_NON_ASCII in r12_hits("This result is cоnfirmed.", "pgx_gene", "claim", cited_ids(lookalike)))
+    star = {"gene": "TESTG2", "pgx": {"alleles_detected": ["*2 Stop"]}}
+    _require("a malformed star value cannot hide DPF-N-05",
+             "DPF-N-05" in r12_hits("Detected: one copy of *2 Stop.", "pgx_gene", "claim", cited_ids(star)))
+    real = {"rsid": "rs9000001", "gene": "TESTG2", "pgx": {"alleles_detected": ["*2", "*3A"]}}
+    text = "TESTG2: rs9000001 was measured. Detected: one copy of *2 and one copy of *3A."
+    _require("genuinely cited identifiers still pass", r12_hits(text, "pgx_gene", "claim", cited_ids(real)) == [])
+    _require("the same identifiers uncited are scanned", "DPF-N-18" in r12_hits(text, "pgx_gene", "claim"))
+    _require("TESTG1 still passes", r12_hits("Example marker (TESTG1): one copy was detected.", "discussion_prompt",
+                                              "claim", (("gene", "TESTG1"),)) == [])
+    cases = (  # kind, value, matches its grammar
+        ("gene", "HLA-B", True), ("gene", "MT-RNR1", True), ("gene", "TESTGENEABCDEFGHIJK1", True),
+        ("gene", "TESTGENEABCDEFGHIJKL1", False), ("gene", "testg1", False), ("gene", "TESTG1 ", False),
+        ("gene", "TEST\nG1", False), ("gene", "ＴＥＳＴＧ１", False), ("gene", "12345", False),
+        ("gene", "", False), ("gene", "TEST G1", False), ("gene", "ТESTG1", False), ("gene", "*2", False),
+        ("rsid", "rs9000001", True), ("rsid", "rs12a", False), ("rsid", "RS12", False), ("rsid", "rs", False),
+        ("rsid", "rs12 ", False), ("star", "*2", True), ("star", "*3A", True), ("star", "*123B", True),
+        ("star", "*3a", False), ("star", "*1234", False), ("star", "*3AB", False), ("star", "*", False),
+        ("star", "TESTG1", False), ("other", "TESTG1", False))
+    _require("the 20-character case is 20 characters", len(cases[2][1]) == 20 and len(cases[3][1]) == 21)
+    for kind, value, ok in cases:
+        _require("%s %r matches its grammar: expected %s" % (kind, value, ok), identifier_ok(kind, value) is ok)
+        if not value:
+            continue
+        sentence = "Example marker %s was measured." % value
+        hits = r12_hits(sentence, "pgx_gene", "claim", ((kind, value),))
+        uncited = r12_hits(sentence, "pgx_gene", "claim")
+        if ok:
+            _require("%s %r is removed before the scan: %r" % (kind, value, hits), hits == [])
+            _require("%s %r is gone from the scanned text" % (kind, value),
+                     value not in _strip_cited(_norm(sentence), ((kind, value),)))
+        else:
+            _require("%s %r is scanned exactly as when uncited: %r vs %r" % (kind, value, hits, uncited), hits == uncited)
+            if re.search(r"[0-9]", _norm(value)) or _non_ascii_letters(_norm(value)):
+                _require("%s %r still yields a hit" % (kind, value), hits)
+    _require("DP-21 step 3 states the grammar", DP21_N01 in _flat(_clause(_read(DP_DOC), "DP", 21)))
+    docs = _read(DP_DOC) + _read(PGX_DOC)
+    where = {(p, int(n)) for p, n in re.findall(r"\*\*(DP|PGX)-(\d+) ", docs)
+             if "r192-N01" in markers(_clause(_read(DP_DOC) if p == "DP" else _read(PGX_DOC), p, int(n)))}
+    _require("r192-N01 marks exactly DP-21: %r" % sorted(where), where == {("DP", 21)})
     return True
 
 
@@ -2264,6 +2329,7 @@ def run(check):
     attempt("DP.f04_drug_bar_binds_the_gene", _f04_drug_bar_binds_the_gene)
     attempt("DP.f06_r12_strips_only_cited_identifiers", _f06_r12_strips_only_cited_identifiers)
     attempt("DP.c1_r12_rejects_non_ascii_letters", _c1_r12_rejects_non_ascii_letters)
+    attempt("DP.n01_cited_values_must_match_the_identifier_grammar", _n01_cited_values_must_match_the_identifier_grammar)
     attempt("DP.f08_decision_pins", _f08_decision_pins)
     for name, fn in RULE_GATES:
         attempt(name, fn)

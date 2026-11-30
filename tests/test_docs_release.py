@@ -2642,6 +2642,14 @@ LOOP_SPEC_S1D_LINES = (
 )
 
 
+LOOP_SPEC_S1N_HEADING = '## v0.5.0 run: S1 confirm review disposition'
+LOOP_SPEC_S1N_LINES = (
+    '- **S1-R192-N01 (owner, 2026-11-29; review r192, MEDIUM).** FIXED in FIX round 2 (build r193): DP-21 step 3 removes a cited value before the R12 scan only when the value as stored matches the grammar of its kind (rsID `rs[0-9]+`, gene symbol `[A-Z][A-Z0-9-]{0,19}`, star allele `\\*[0-9]{1,3}[A-Z]?`); a malformed cited value stays in the scanned text and is scanned by every pattern and by step 3a.',
+    '- **S2 schema requirement (owner, 2026-11-29; review r192).** S2 constrains the rsID, gene and star-allele fields of the new-type findings in the findings schema to the DP-21 grammars; the schema is not changed in S1.',
+    '- **Exact-tail pin (build r193).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
+
 def _v050p_loop_spec_part_p():
     """D-P1..D-P7 are appended to docs/loop-spec.md as one section; the earlier bytes are unchanged and nothing
     follows the last line."""
@@ -2655,9 +2663,11 @@ def _v050p_loop_spec_part_p():
     want_s1c = "\n" + LOOP_SPEC_S1C_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S1C_LINES) + "\n"
     want_s1r = "\n" + LOOP_SPEC_S1R_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S1R_LINES) + "\n"
     want_s1d = "\n" + LOOP_SPEC_S1D_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S1D_LINES) + "\n"
-    _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes and S1 code review "
-             "records, is not exactly the pinned text (a line was removed, changed, added or continued): %r" % tail[:200],
-             tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d)
+    want_s1n = "\n" + LOOP_SPEC_S1N_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S1N_LINES) + "\n"
+    _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes, S1 code review and "
+             "S1 confirm review records, is not exactly the pinned text (a line was removed, changed, added or "
+             "continued): %r" % tail[:200],
+             tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d + want_s1n)
     _require("one Part P heading", raw.decode("utf-8").count(LOOP_SPEC_PARTP_HEADING) == 1)
     return True
 
@@ -3494,6 +3504,36 @@ def _v050s1d_loop_spec_code_review_section():
     return True
 
 
+# r193 (S1-R192-N01): the DP-21 step 3 identifier-grammar sentence, pinned exactly with its marker.
+V050S1_N01_SENTENCE = ('A cited value counts as an identifier only if the value as stored matches the grammar of its kind: a'
+    'n rsID is `rs[0-9]+` (rs followed by ASCII digits only); a gene symbol is `[A-Z][A-Z0-9-]{0,19}` (on'
+    'e token of ASCII upper-case letters, digits and hyphens that starts with a letter, at most 20 charac'
+    'ters, so TESTG1, HLA-B and MT-RNR1 pass and a multi-word, lower-case or non-ASCII value fails); a st'
+    'ar-allele name is `\\*[0-9]{1,3}[A-Z]?` (an asterisk, one to three ASCII digits and at most one ASCII'
+    ' upper-case letter). A cited value that does not match its grammar is not removed: it stays in the s'
+    'canned text and is scanned by every pattern and by step 3a. S2 constrains these fields of the new-ty'
+    'pe findings to the same grammars in the findings schema (amended: r192-N01).')
+
+
+def _v050s1n_dp21_identifier_grammar():
+    """S1-R192-N01: DP-21 step 3 states the identifier grammar once, marked (amended: r192-N01), and the S1 confirm
+    review disposition is one section of docs/loop-spec.md (the Part P pin fixes the exact bytes)."""
+    dp = _v050s1_text(V050S1_DP_DOC)
+    dp21 = " ".join(_v050s1_clause(dp, "DP", 21).split())
+    _require("DP-21 carries the N01 sentence exactly once", dp21.count(V050S1_N01_SENTENCE) == 1
+             and " ".join(dp.split()).count(V050S1_N01_SENTENCE) == 1)
+    _require("the r192-N01 marker occurs once", dp.count("(amended: r192-N01)") == 1)
+    text = _read(LOOP_SPEC)
+    _require("one S1 confirm-review heading", text.count(LOOP_SPEC_S1N_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S1N_HEADING):].splitlines()
+    for line in LOOP_SPEC_S1N_LINES:
+        _require("S1 confirm-review record lacks %r" % line[:60], line in section)
+    _require("N01 is recorded fixed in FIX round 2", LOOP_SPEC_S1N_LINES[0].startswith(
+        "- **S1-R192-N01 (owner, 2026-11-29; review r192, MEDIUM).** FIXED in FIX round 2"))
+    _require("the S2 schema requirement is recorded", LOOP_SPEC_S1N_LINES[1].startswith("- **S2 schema requirement "))
+    return True
+
+
 def _v050s1r_loop_spec_section():
     """The S1 rule-changes record is one section of docs/loop-spec.md, one line each (the Part P pin fixes the
     exact bytes)."""
@@ -3644,6 +3684,7 @@ def run(check):
     attempt("V050S1R.rc4_text_exact_and_hashed", _v050s1r_rc4_text_hash)
     attempt("V050S1R.loop_spec_s1_rule_changes_section", _v050s1r_loop_spec_section)
     attempt("V050S1D.loop_spec_s1_code_review_section", _v050s1d_loop_spec_code_review_section)
+    attempt("V050S1N.dp21_identifier_grammar_and_record", _v050s1n_dp21_identifier_grammar)
 
 
 def main():
