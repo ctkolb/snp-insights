@@ -985,3 +985,9 @@ Evidence pack: the v0.4.0 pack (outside the repository), frozen manifest `MANIFE
 - **B-3 amended (owner, 2026-11-29; review r190).** PGF-05a reads "<gene>: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present."; rule R10 is unchanged; marked "(amended: r190-F02, r186-B3)".
 - **Approval (owner, 2026-11-29).** "Approve as proposed": fix F01 to F08, S1-CODE-1 and the two survivor notes; the new PGF-05a text; F09 rejected.
 - **Exact-tail pin (build r191).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.
+
+## v0.5.0 run: S1 confirm review disposition
+
+- **S1-R192-N01 (owner, 2026-11-29; review r192, MEDIUM).** FIXED in FIX round 2 (build r193): DP-21 step 3 removes a cited value before the R12 scan only when the value as stored matches the grammar of its kind (rsID `rs[0-9]+`, gene symbol `[A-Z][A-Z0-9-]{0,19}`, star allele `\*[0-9]{1,3}[A-Z]?`); a malformed cited value stays in the scanned text and is scanned by every pattern and by step 3a.
+- **S2 schema requirement (owner, 2026-11-29; review r192).** S2 constrains the rsID, gene and star-allele fields of the new-type findings in the findings schema to the DP-21 grammars; the schema is not changed in S1.
+- **Exact-tail pin (build r193).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.
