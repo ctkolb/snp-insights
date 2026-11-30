@@ -365,7 +365,7 @@ def identifier_ok(kind, value):
 def _strip_cited(text, cited):
     """DP-21 step 3: remove only complete occurrences of the cited (kind, value) identifiers that match their
     grammar; a malformed cited value stays in the scanned text (r192-N01)."""
-    for tok in sorted({_norm(v) for k, v in cited if v}, key=len, reverse=True):
+    for tok in sorted({v for k, v in cited if identifier_ok(k, v)}, key=len, reverse=True):
         text = re.sub(r"(?<![A-Za-z0-9*])" + re.escape(tok) + r"(?![A-Za-z0-9])", " ", text)
     return text
 

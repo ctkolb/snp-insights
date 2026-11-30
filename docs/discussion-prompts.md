@@ -317,6 +317,15 @@ phenotype-term sentence, PGX-10, is exempt); step 3 identifier removal; step 3a 
 left. Step 3: Remove only complete occurrences of identifiers inserted from the cited
 fields of this claim, caveat or notice. These are its rsIDs, gene symbols and
 star-allele names; any other digit-bearing word stays in the scan (amended: r190-F06).
+A cited value counts as an identifier only if the value as stored matches the grammar of its kind: an
+rsID is `rs[0-9]+` (rs followed by ASCII digits only); a gene symbol is `[A-Z][A-Z0-9-]{0,19}` (one
+token of ASCII upper-case letters, digits and hyphens that starts with a letter, at most 20
+characters, so TESTG1, HLA-B and MT-RNR1 pass and a multi-word, lower-case or non-ASCII value
+fails); a star-allele name is `\*[0-9]{1,3}[A-Z]?` (an asterisk, one to three ASCII digits and at
+most one ASCII upper-case letter). A cited value that does not match its grammar is not
+removed: it stays in the scanned text and is scanned by every pattern and by step 3a. S2
+constrains these fields of the new-type findings to the same grammars in the findings schema
+(amended: r192-N01).
 Step 3a: any non-ASCII letter or combining mark (Unicode category L or M above U+007F)
 left in the scanned text after steps 0 to 3 is an R12 error, `R12-NON-ASCII`; NFKC does
 not fold lookalike letters such as Cyrillic o onto Latin o, so the check fails closed
