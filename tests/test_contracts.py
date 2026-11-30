@@ -1711,8 +1711,10 @@ def _rc_r185_markers():
             for mark in markers(_rc_sub(text, cid)):
                 found.setdefault(mark, set()).add(cid)
     _require("r185-S1 marks exactly RC-4.3 and RC-4.6, r185-note exactly RC-5.9, r190-F05 exactly RC-5.2: %r" % found,
-             found == {"r185-S1": {"RC-4.3", "RC-4.6"}, "r185-note": {"RC-5.9"}, "r190-F05": {"RC-5.2"}})
-    _require("the document carries no other review marker", markers(text) == {"r185-S1", "r185-note", "r190-F05"})
+             found == {"r185-S1": {"RC-4.3", "RC-4.6"}, "r185-note": {"RC-5.9"}, "r190-F05": {"RC-5.2"},
+                       "r194-N01": {"RC-0.5"}})
+    _require("the document carries no other review marker",
+             markers(text) == {"r185-S1", "r185-note", "r190-F05", "r194-N01"})
     _require("RC-1.2 records the thresholds as owner-accepted proposals (Q-18)",
              "owner accepted as proposals" in _flat(_rc_sub(text, "RC-1.2"))
              and "(Q-18)" in _flat(_rc_sub(text, "RC-1.2")))
@@ -2272,9 +2274,12 @@ def _rc_text_is_final_and_generic():
     _require("the document is ASCII (American English, no smart punctuation)", all(ord(ch) < 128 for ch in text))
     hit = RC_FORBIDDEN_WORDS.search(text)
     _require("forbidden word or private value in the contract: %r" % (hit.group(0) if hit else None), not hit)
-    _require("no accepted-limits row beyond AL-055 is claimed", not re.search(r"\bAL-0(5[6-9]|[6-9]\d)\b", text))
-    last = re.findall(r"^\| (AL-\d{3}) \|", _read(os.path.join(DOCS, "accepted-limits.md")), re.M)[-1]
-    _require("the register still ends at AL-055 (S1 adds no row): %s" % last, last == "AL-055")
+    beyond = re.findall(r"\bAL-0(?:5[6-9]|[6-9]\d)\b", text)
+    _require("the only accepted-limits row beyond AL-055 the contract names is AL-056, once, in RC-0.5: %r" % beyond,
+             beyond == ["AL-056"] and "AL-056" in _rc_sub(text, "RC-0.5"))
+    rows = re.findall(r"^\| (AL-\d{3}) \| ([^|]*?) \|", _read(os.path.join(DOCS, "accepted-limits.md")), re.M)
+    _require("the register ends at AL-056, the only S1 row, owner-accepted S1-R194-N01: %r" % rows[-2:],
+             [r[0] for r in rows[-2:]] == ["AL-055", "AL-056"] and rows[-1][1] == "S1")
     _require("Q-8 fallback sentence present", "no palindromic entry without a public data-side forward-strand statement" in _flat(text))
     return True
 

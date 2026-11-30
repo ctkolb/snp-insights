@@ -548,7 +548,7 @@ def _accepted_limits_rows_append_only():
         _require("%s differs from the approved text" % rid, _sha(new[rid]) == digest)
     appended = raw[LIMITS_BASE_BYTES:].decode("utf-8").split("\n")
     appended = [l for l in appended if l.strip()]
-    _require("only the approved rows AL-014..AL-055 were appended",
+    _require("only the approved rows AL-014..AL-056 were appended",
              [l[2:8] for l in appended]
              == sorted(NEW_ROW_SHA256) + sorted(CLOSURE_ROWS) + sorted(APPENDED_ROWS))
     return True
@@ -1719,6 +1719,21 @@ AL_055_ROW = (
     "source. |"
 )
 
+AL_056_ROW = (
+    '| AL-056 | S1 | The S1 reference R12 checker removes a cited identifier '
+    'from the scanned text when it matches the identifier grammar of its kind'
+    '. A gene value that matches the gene-symbol grammar but is also a forbid'
+    'den word written in capitals is therefore not flagged in a claim that re'
+    'peats it in the same capitals: the grammar cannot tell a real symbol fro'
+    'm such a word. Removal is case-sensitive, so ordinary prose is still sca'
+    'nned, and the gene field is derived by code from public sources. | LOW |'
+    ' Owner decision (v0.5.0 S1 confirm review, 2026-11-29): accepted as a li'
+    'mit; S2 requires the cited gene to be a member of the curated gene regis'
+    'try of the panel being built (a closed list), in addition to the grammar'
+    '. | 2026-11-29 | S2 builds the production R12, or a gene value can come '
+    'from a source other than the curated gene registry. |'
+)
+
 APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-033": AL_033_ROW,
                  "AL-034": AL_034_ROW,
@@ -1742,7 +1757,8 @@ APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-052": AL_052_ROW,
                  "AL-053": AL_053_ROW,
                  "AL-054": AL_054_ROW,
-                 "AL-055": AL_055_ROW}
+                 "AL-055": AL_055_ROW,
+                 "AL-056": AL_056_ROW}
 NARRATION_NOT_VERIFIED = "not verified against a live model"
 FAILURE_EXAMPLE = (
     "template IR failed validation (bug):",
@@ -1871,18 +1887,18 @@ def _r6_template_failure_example_is_real():
 def _r6_accepted_limits_al031_al032_verbatim():
     text = _read(LIMITS)
     found = _rows(text, set(APPENDED_ROWS))
-    _require("AL-031..AL-055 all present", sorted(found) == sorted(APPENDED_ROWS))
+    _require("AL-031..AL-056 all present", sorted(found) == sorted(APPENDED_ROWS))
     for rid, row in APPENDED_ROWS.items():
         _require("%s differs from the approved text" % rid, found[rid] == row)
         _require("%s appears once" % rid, text.count(row) == 1)
     order = [l[2:8] for l in text.split("\n") if re.match(r"\| AL-\d{3} \|", l)]
     tail = len(APPENDED_ROWS)
-    _require("AL-031 starts the appended rows, which end the register in order at AL-055",
+    _require("AL-031 starts the appended rows, which end the register in order at AL-056",
              order == sorted(order) and order[-tail:] == sorted(APPENDED_ROWS)
              and order[-tail:][:2] == ["AL-031", "AL-032"])
     _require("AL-030 sits directly before AL-031", order[-tail - 1] == "AL-030")
-    _require("AL-054 is directly followed by AL-055, the last row", order[-2:] == ["AL-054", "AL-055"])
-    _require("nothing follows the AL-055 row", text.endswith(AL_055_ROW + "\n"))
+    _require("AL-055 is directly followed by AL-056, the last row", order[-2:] == ["AL-055", "AL-056"])
+    _require("nothing follows the AL-056 row", text.endswith(AL_056_ROW + "\n"))
     return True
 
 
@@ -2647,6 +2663,7 @@ LOOP_SPEC_S1N_LINES = (
     '- **S1-R192-N01 (owner, 2026-11-29; review r192, MEDIUM).** FIXED in FIX round 2 (build r193): DP-21 step 3 removes a cited value before the R12 scan only when the value as stored matches the grammar of its kind (rsID `rs[0-9]+`, gene symbol `[A-Z][A-Z0-9-]{0,19}`, star allele `\\*[0-9]{1,3}[A-Z]?`); a malformed cited value stays in the scanned text and is scanned by every pattern and by step 3a.',
     '- **S2 schema requirement (owner, 2026-11-29; review r192).** S2 constrains the rsID, gene and star-allele fields of the new-type findings in the findings schema to the DP-21 grammars; the schema is not changed in S1.',
     '- **Exact-tail pin (build r193).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+    '- **S1-R194-N01 (owner, 2026-11-29; review r194, LOW).** ACCEPTED as AL-056: a gene value that matches the gene-symbol grammar but is also a forbidden word written in capitals is removed from the scanned text when the finding cites it as its gene; S2 requires the cited gene to be a member of the curated gene registry of the panel being built (a closed list), in addition to the grammar. This one S1 row supersedes the S2-only rule of decision Q-14 for this limit (owner acceptance, 2026-11-29); RC-0.5 names it as the one exception.',
 )
 
 
@@ -3531,6 +3548,9 @@ def _v050s1n_dp21_identifier_grammar():
     _require("N01 is recorded fixed in FIX round 2", LOOP_SPEC_S1N_LINES[0].startswith(
         "- **S1-R192-N01 (owner, 2026-11-29; review r192, MEDIUM).** FIXED in FIX round 2"))
     _require("the S2 schema requirement is recorded", LOOP_SPEC_S1N_LINES[1].startswith("- **S2 schema requirement "))
+    _require("S1-R194-N01 is recorded accepted as AL-056, superseding Q-14 for this limit", LOOP_SPEC_S1N_LINES[3].startswith(
+        "- **S1-R194-N01 (owner, 2026-11-29; review r194, LOW).** ACCEPTED as AL-056:")
+             and "supersedes the S2-only rule of decision Q-14 for this limit" in LOOP_SPEC_S1N_LINES[3])
     return True
 
 
