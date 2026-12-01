@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 ctkolb
+"""Code-owned registries of the discussion-prompt and pharmacogenomics contracts.
+
+Single source of truth, as tools/caveats.py is for caveats (docs/discussion-prompts.md
+DP-18, owner decision Q-16). The registries are Python, not a data file, so the
+guard's tracked-path allowlist is unchanged (the AL-019 precedent).
+
+This is the S2 foundation skeleton: the closed prompt-kind vocabulary (DP-2), the
+closed gene registry with each gene's class (docs/pharmacogenomics.md PGX-2), the
+identifier grammars of DP-21 step 3, and the phrase registries (topics, guidelines,
+CPIC pairs, drugs), which stay empty until the S3 curation fills them. Every
+registry phrase is digit-free and free of the DP-21 patterns (a test scans them).
+The narrator never authors or selects this text, and the model-facing prompt never
+contains it (DP-25).
+"""
+import re
+
+# DP-2: the three prompt kinds and the result type each belongs to. A fourth kind
+# needs a new owner decision.
+PROMPT_KINDS = {"test": "discussion_prompt", "drug": "pgx_gene", "deeper": "discussion_prompt"}
+
+# DP-21 step 3: the grammars of the identifiers a new-type finding cites. The findings
+# schema constrains the same fields to the same grammars (S2 requirement 3).
+GENE_SYMBOL_RE = re.compile(r"[A-Z][A-Z0-9-]{0,19}")
+RSID_RE = re.compile(r"rs[0-9]+")
+STAR_ALLELE_RE = re.compile(r"\*[0-9]{1,3}[A-Z]?")
+
+# The closed gene registry, by result type. pgx_gene: the in-scope genes of PGX-2 and
+# their class (`haplotype` or `single`); G6PD is the conditional single-marker include
+# of owner decision Q-7 (it needs RC-2). UGT1A1 (excluded), CYP2B6 (deferred), CYP2D6
+# and the HLA tag markers (out) are not members. discussion_prompt: empty until the S3
+# curation names a gene; adding one is a reviewed code change.
+GENE_REGISTRY = {
+    "pgx_gene": {
+        "CYP2C19": "haplotype",
+        "CYP2C9": "haplotype",
+        "TPMT": "haplotype",
+        "DPYD": "haplotype",
+        "SLCO1B1": "single",
+        "ABCG2": "single",
+        "VKORC1": "single",
+        "NUDT15": "single",
+        "CYP3A5": "single",
+        "G6PD": "single",
+    },
+    "discussion_prompt": {},
+}
+
+# DP-18 phrase registries, empty until the S3 curation. Shapes:
+#   TOPICS      topic id -> {"kind": a PROMPT_KINDS key, "phrase": str}
+#   GUIDELINES  guideline id -> {"source_phrase": str, "body": str, "year": str, "identifier": str}
+#   CPIC_PAIRS  pair id -> {"gene": str, "drug": a DRUGS key, "level": "A" or "B"}
+#   DRUGS       drug id -> {"display_name": str}
+TOPICS = {}
+GUIDELINES = {}
+CPIC_PAIRS = {}
+DRUGS = {}
+
+DIGIT_RE = re.compile(r"[0-9]")
+
+
+def identifier_ok(kind, value):
+    """True when `value` matches the DP-21 step 3 grammar of its kind."""
+    pattern = {"rsid": RSID_RE, "gene": GENE_SYMBOL_RE, "star": STAR_ALLELE_RE}[kind]
+    return isinstance(value, str) and pattern.fullmatch(value) is not None
+
+
+def gene_in_registry(gene, result_type, registry=None):
+    """S2 requirement 4 (AL-056): a cited gene of a new-type finding must match the
+    gene-symbol grammar *and* be a member of the closed gene registry of its type."""
+    registry = GENE_REGISTRY if registry is None else registry
+    return identifier_ok("gene", gene) and gene in registry.get(result_type, {})
+
+
+def registry_phrases():
+    """Every reader-facing phrase of the registries, as (registry, id, phrase)."""
+    out = []
+    for key, row in TOPICS.items():
+        out.append(("topic", key, row["phrase"]))
+    for key, row in GUIDELINES.items():
+        out.append(("guideline", key, row["source_phrase"]))
+    for key, row in DRUGS.items():
+        out.append(("drug", key, row["display_name"]))
+    return out
+
+
+def phrase_problems(phrase, patterns):
+    """DP-18/IV-8: a registry phrase is digit-free and matches none of `patterns`
+    (the DP-21 list, compiled case-insensitive). Returns the problems found."""
+    problems = []
+    if DIGIT_RE.search(phrase):
+        problems.append("digit")
+    problems += ["pattern %s" % p.pattern for p in patterns if p.search(phrase)]
+    return problems

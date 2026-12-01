@@ -1701,7 +1701,8 @@ def _dp18_registry_phrases_digit_free_and_pattern_clean():
         _require("topic %s has a known kind" % key, row.get("kind") in prompts.PROMPT_KINDS)
     # The scan itself finds what it must (the registries are empty until S3).
     _require("a clean invented phrase passes", not prompts.phrase_problems("a blood test of a named nutrient level", patterns))
-    _require("a digit is found", prompts.phrase_problems("a level test every 2 years", patterns) == ["digit"])
+    _require("a digit is found (and DPF-N-18)",
+             prompts.phrase_problems("a level test every 2 years", patterns) == ["digit", "pattern \\d"])
     hits = prompts.phrase_problems("you should take a supplement", patterns)
     _require("a DPF-N pattern is found: %r" % hits, hits and all(h.startswith("pattern ") for h in hits))
     rows = [("topic", "t", "ask about it"), ("drug", "d", "drug 2")]

@@ -38,6 +38,7 @@ import sys
 from collections import defaultdict
 
 import evidence
+import prompts
 
 
 # Ticket 2D: the result_type vocabulary and the only allowed (category,
@@ -367,8 +368,14 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
             if (category, result_type) not in VALID_RESULT_PAIRS:
                 raise ValueError(
                     f"invalid (category, result_type) pair ({category!r}, {result_type!r}) for {label}")
-            if result_type in NEW_RESULT_TYPES and t.get("association") not in (None, "none"):
-                raise ValueError(f"{label}: a {result_type} entry has no association tier")
+            if result_type in NEW_RESULT_TYPES:
+                # S2 requirement 4 (AL-056): the cited gene is a member of the closed gene
+                # registry of its type, not only a string that matches the gene-symbol grammar.
+                if not prompts.gene_in_registry(t.get("gene"), result_type):
+                    raise ValueError(f"gene {t.get('gene')!r} of {label} is not in the {result_type} "
+                                     f"gene registry")
+                if t.get("association") not in (None, "none"):
+                    raise ValueError(f"{label}: a {result_type} entry has no association tier")
     # A-2: a release-format file (an entry declares result_type) with a carrier
     # entry refuses to build without the curated evidence file. Data-free message.
     if not has_curated and release_format \
