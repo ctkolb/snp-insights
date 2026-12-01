@@ -56,7 +56,9 @@ AUTOSOMES = tuple(str(n) for n in range(1, 23))
 NON_AUTOSOMAL_NAMES = ("X", "Y", "PAR", "MT")
 CATEGORIES = ("carrier", "trait")
 RESULT_TYPES = ("trait", "carrier_status", "risk_association")
-VALID_PAIRS = (("trait", "trait"), ("carrier", "carrier_status"), ("carrier", "risk_association"))
+VALID_PAIRS = (("trait", "trait"), ("carrier", "carrier_status"), ("carrier", "risk_association"),
+               # v0.5.0 S2 (DP-3): the two new pairs, for T1 and the targets file.
+               ("prompt", "discussion_prompt"), ("pgx", "pgx_gene"))
 # Doc side (table T1): the v0.4.0 contract (docs/disease-associations.md C-3) adds one pair.
 # The targets-entry checker (pair_ok / check_pairs) keeps VALID_PAIRS and rejects it until S3.
 DOC_VALID_PAIRS = VALID_PAIRS + (("disease", "disease_association"),)

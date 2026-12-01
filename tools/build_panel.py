@@ -42,9 +42,14 @@ import evidence
 
 # Ticket 2D: the result_type vocabulary and the only allowed (category,
 # result_type) pairs (INV-06). Shared with tests/test_release_panel.py's checkers.
-RESULT_TYPES = ("trait", "carrier_status", "risk_association")
+RESULT_TYPES = ("trait", "carrier_status", "risk_association", "discussion_prompt", "pgx_gene")
 VALID_RESULT_PAIRS = (("trait", "trait"), ("carrier", "carrier_status"),
-                      ("carrier", "risk_association"))
+                      ("carrier", "risk_association"),
+                      # DP-3: the two new pairs, and no other.
+                      ("prompt", "discussion_prompt"), ("pgx", "pgx_gene"))
+CATEGORIES = tuple(dict.fromkeys(c for c, _rt in VALID_RESULT_PAIRS))
+# DP-3/DP-5: the result types whose evidence is a named guideline or a CPIC pair, never a tier.
+NEW_RESULT_TYPES = ("discussion_prompt", "pgx_gene")
 
 
 def open_any(path):
@@ -351,7 +356,7 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
     release_format = any("result_type" in t for t in target_list)
     for t in target_list:
         category = t.get("category")
-        if category is not None and category not in ("carrier", "trait"):
+        if category is not None and category not in CATEGORIES:
             label = t.get("rsid") or t.get("gene")
             raise ValueError(f"invalid category {category!r} for {label}")
         result_type = t.get("result_type")
@@ -362,6 +367,8 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
             if (category, result_type) not in VALID_RESULT_PAIRS:
                 raise ValueError(
                     f"invalid (category, result_type) pair ({category!r}, {result_type!r}) for {label}")
+            if result_type in NEW_RESULT_TYPES and t.get("association") not in (None, "none"):
+                raise ValueError(f"{label}: a {result_type} entry has no association tier")
     # A-2: a release-format file (an entry declares result_type) with a carrier
     # entry refuses to build without the curated evidence file. Data-free message.
     if not has_curated and release_format \
@@ -430,7 +437,9 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
                   f"possible strand mismatch", file=sys.stderr)
 
         assoc = t.get("association")
-        if not assoc:
+        if t.get("result_type") in NEW_RESULT_TYPES:
+            assoc = "none"  # DP-5 item 4: no tier word for the new types
+        elif not assoc:
             # gwas is either {rsid: int} (legacy, used as is) or
             # {rsid: [(study, trait)]}; the pair form counts matching studies.
             g = gwas.get(rsid) if rsid else None
