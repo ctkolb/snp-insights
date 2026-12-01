@@ -303,6 +303,21 @@ of models:
 | `UNRESOLVED` | sources conflict or are missing | none; excluded with `inheritance-unresolved` |
 | `n/a` | trait entries only | `trait` only |
 
+When the sources of a row disagree on the model for the same gene-condition pair, a fixed
+precedence among source types decides, and the decision is recorded in the sources cell, never silent. The
+order is `genereviews` (an expert-authored chapter for the gene and condition), then `clingen` (a
+gene-disease curation), then `pmid` (a peer-reviewed review or guideline cited by id), then `medgen` (an
+aggregator derived from other sources, so it ranks last). A source records the model it states with a token
+`states:<typed-id>=<MODEL>`, where the typed id is one of the row's own sources and the model is `AR`,
+`AD-IP`, `SUSC`, `AD`, `n/a` or `MIXED` (the source says the forms differ by variant, as for MEFV, so it
+never decides at gene level). The decision is one token `precedence:<winner>><loser>=<reason>` with two
+source types and a lowercase hyphenated reason. A higher source decides only if it is one of the row's
+sources and states the row's model for the condition, it is the highest ranked source that states a model,
+and the loser states a different one. If it is silent or `MIXED`, or two sources of its rank disagree, the
+row stays `UNRESOLVED` (excluded with `inheritance-unresolved`). A resolved row with disagreeing sources and
+no `precedence:` token is an error, and so is a token or a statement that names a source that is not among
+the row's sources. The model vocabulary above is unchanged.
+
 Allowed combinations of model, result type and supporting group: `AR` with
 `carrier_status` and `P`; `AD-IP` or `SUSC` with `risk_association` and `P` or
 `RF`; `n/a` with `trait`; `SUSC` with `disease_association` and no

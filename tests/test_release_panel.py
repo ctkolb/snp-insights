@@ -89,6 +89,7 @@ INHERITANCE_OK = {("AR", "carrier_status", "P"), ("AD-IP", "risk_association", "
 DOC_MODEL_RESULT_TYPES = {"AR": ("carrier_status",), "AD-IP": ("risk_association",),
                           "SUSC": ("risk_association", "disease_association"), "n/a": ("trait",)}
 HEALTH_SOURCE_TYPES = ("genereviews", "medgen", "clingen", "pmid")
+SOURCE_RANK = ("genereviews", "clingen", "pmid", "medgen")  # RC-3.2: highest rank first; MedGen is derived, so last
 GROUPS = ("P", "B", "U", "RF", "AP", "CF")
 DISPOSITIONS = ("match", "other-allele", "other-condition", "unmapped")
 UNRESOLVED_MARKERS = ("to verify", "TBD", "TODO", "FIXME", "unverified-source")
@@ -734,6 +735,74 @@ def inheritance_ok(model, result_type, group):
     return (model, result_type, group) in INHERITANCE_OK
 
 
+# RC-3.2 (S2 BUILD #4, ruling Q-4): the sources cell may also carry `states:<typed-id>=<MODEL>` tokens (the model a
+# source states for the row's condition; MIXED = the source says the forms differ by variant, so it never decides)
+# and at most one `precedence:<winner>><loser>=<reason>` token that records which source type decided.
+_T3_STATE = re.compile(r"states:([a-z]+:[^=;]+)=(AR|AD-IP|SUSC|AD|n/a|MIXED)")
+_T3_PREC = re.compile(r"precedence:([a-z]+)>([a-z]+)=([a-z0-9][a-z0-9-]*)")
+
+
+def t3_typed_ids(cell):
+    """The typed source ids of a T3 sources cell, without the states and precedence tokens."""
+    return [p for p in split_ids(cell) if not p.startswith(("states:", "precedence:"))]
+
+
+def _t3_tokens(cell, errors, rs):
+    ids, statements, tokens = [], {}, []
+    for part in split_ids(cell):
+        if part.startswith("states:"):
+            m = _T3_STATE.fullmatch(part)
+            if m is None:
+                errors.append(f"statement-malformed: {rs} {part!r}")
+            elif m.group(1) in statements:
+                errors.append(f"statement-duplicate: {rs} {m.group(1)}")
+            else:
+                statements[m.group(1)] = m.group(2)
+        elif part.startswith("precedence:"):
+            m = _T3_PREC.fullmatch(part)
+            if m is None:
+                errors.append(f"precedence-malformed: {rs} {part!r}")
+            else:
+                tokens.append(m.groups())
+        else:
+            ids.append(part)
+    return ids, statements, tokens
+
+
+def _t3_precedence_errors(rs, model, ids, statements, tokens):
+    """A resolved row whose sources disagree must record the decision; a decision that RC-3.2 and RC-3.3 would
+    leave UNRESOLVED (silent or MIXED winner, same-rank tie, source not in the pack) is an error here."""
+    errors, rank = [], SOURCE_RANK.index
+    types = {i.split(":")[0] for i in ids if typed_id_ok(i)}
+    errors.extend(f"statement-source-not-in-pack: {rs} {sid}" for sid in statements if sid not in ids)
+    deciding = {sid: m for sid, m in statements.items() if m != "MIXED" and sid in ids}
+    if len(tokens) > 1:
+        errors.append(f"precedence-multiple: {rs}")
+    if not tokens:
+        if any(m != model for m in deciding.values()):
+            errors.append(f"precedence-missing: {rs} a source states a model other than {model} and no precedence token records the decision")
+        return errors
+    winner, loser, _ = tokens[0]
+    if winner not in SOURCE_RANK or loser not in SOURCE_RANK:
+        return errors + [f"precedence-type-unknown: {rs} {winner}>{loser}"]
+    if rank(winner) >= rank(loser):
+        errors.append(f"precedence-order: {rs} {winner} does not outrank {loser}")
+    errors.extend(f"precedence-source-not-in-pack: {rs} {name}" for name in (winner, loser) if name not in types)
+    won = {sid: m for sid, m in deciding.items() if sid.split(":")[0] == winner}
+    if not won:
+        return errors + [f"precedence-silent-winner: {rs} {winner} states no model for the condition"]
+    if len(set(won.values())) > 1:
+        errors.append(f"precedence-same-rank: {rs} {winner} sources disagree")
+    elif model not in won.values():
+        errors.append(f"precedence-model-differs: {rs} row model {model} but {winner} states {sorted(set(won.values()))}")
+    top = min(rank(sid.split(":")[0]) for sid in deciding)
+    if rank(winner) != top:
+        errors.append(f"precedence-not-highest: {rs} {SOURCE_RANK[top]} states a model and outranks {winner}")
+    if not any(m != model for sid, m in deciding.items() if sid.split(":")[0] == loser):
+        errors.append(f"precedence-no-disagreement: {rs} {loser} does not state a model other than {model}")
+    return errors
+
+
 def check_inheritance_table(t1_rows, t3_rows):
     errors, t1 = [], {r["rsID"]: r for r in t1_rows}
     for row in t3_rows:
@@ -755,9 +824,10 @@ def check_inheritance_table(t1_rows, t3_rows):
             continue
         if kept and base["result type"] not in DOC_MODEL_RESULT_TYPES[model]:
             errors.append(f"model-result-type: {rs} {model} cannot carry {base['result type']!r}")
-        ids = split_ids(row["inheritance sources (typed ids)"])
+        ids, statements, tokens = _t3_tokens(row["inheritance sources (typed ids)"], errors, rs)
         bad = [i for i in ids if not typed_id_ok(i)]
         errors.extend(f"source-untyped: {rs} {i!r}" for i in bad)
+        errors.extend(_t3_precedence_errors(rs, model, ids, statements, tokens))
         if kept and model != "n/a":
             if not any(i.split(":")[0] in HEALTH_SOURCE_TYPES for i in ids if typed_id_ok(i)):
                 errors.append(f"source-not-independent: {rs} has no genereviews, medgen, clingen or pmid source")
@@ -2894,7 +2964,9 @@ RESERVE_BOUND = 3
 # the evidence-state reason rule; was 4a4b7d3825a67a60ea069a99e9d2f3ed010b8a1c12805f0f679f7cf535d58910.
 # Re-pinned by v0.5.0 S2 BUILD #4 (RC-4, RC-0.4): the Replication section states the exact decimal p-value parse;
 # was e503d8f03099fcd4023c930fb07e5ab39d7e103cbe74f0493b12e5761dcd853e.
-METHOD_HASH_1BA = "163f2bbe1c2fb22c4f6b901db7cf7bff697fe5a5bef445eab056981e3aa04e7d"
+# Re-pinned by v0.5.0 S2 BUILD #4 (RC-3, RC-0.4): the Inheritance gate section states the source precedence, the
+# states and precedence tokens and the unresolved cases; was 163f2bbe1c2fb22c4f6b901db7cf7bff697fe5a5bef445eab056981e3aa04e7d.
+METHOD_HASH_1BA = "72c09ee421e6144e4e47e76b9384e3ece2ce56ff9b6878c73b160b68c1a4afff"
 PACK_IDS = ("N0a", "N0b", "N0c", "N0d")
 
 
@@ -3024,7 +3096,7 @@ def check_1bb_evidence_index_ids(t1_rows, t2_rows, t3_rows, t4_rows, t5_rows):
         if r["resolution"] != "-":
             check(r["rsID"], [r["resolution"]])
     for r in t3_rows:
-        check(r["rsID"], split_ids(r["inheritance sources (typed ids)"]))
+        check(r["rsID"], t3_typed_ids(r["inheritance sources (typed ids)"]))
     for r in t4_rows:
         check(r["rsID"], [r["orientation source"], r["cohort source"]])
     return bad
