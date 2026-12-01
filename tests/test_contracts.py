@@ -1354,6 +1354,86 @@ def _char9_nine_entry_document_and_report_unchanged():
     return True
 
 
+# (b) DP-8 (C-34): an unknown result type is refused by the template and the validator, never omitted;
+# every known type (schema enum | pair table, never RESULT_TYPE_SECTIONS) has exactly one section.
+DP8_UNKNOWN = "example_unknown_type"
+
+
+def _validate(doc, ir):
+    """validate_report.check on (doc, ir) with the hash bound to a temporary findings file."""
+    import tempfile
+    validate_report = importlib.import_module("validate_report")
+    stage3 = importlib.import_module("run")
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "findings.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, indent=2)
+        ir = dict(ir, findings_hash=stage3.sha256_file(path))
+        errors, _warnings = validate_report.check(path, ir, findings=doc)
+    return errors
+
+
+def _section_citations(ir, section_id):
+    return {c["finding_id"] for s in ir["sections"] if s["section_id"] == section_id
+            for cl in s["claims"] for c in cl["citations"]}
+
+
+def _dp8_unknown_result_type_raises():
+    stage3 = importlib.import_module("run")
+    doc, ir, _md = char9_artifacts("raw.release.synthetic.txt")
+    _require("control: the release document validates clean: %r" % _validate(doc, ir)[:3], not _validate(doc, ir))
+    bad = json.loads(json.dumps(doc))
+    fid = bad["findings"][4]["finding_id"]
+    bad["findings"][4]["result_type"] = DP8_UNKNOWN
+    try:
+        stage3.template_ir(bad, "0" * 64)
+    except ValueError as exc:
+        _require("the refusal names the finding and the type: %s" % exc, fid in str(exc) and DP8_UNKNOWN in str(exc))
+    else:
+        raise AssertionError("template_ir rendered a finding of an unknown result type instead of raising")
+    # The validator: the same finding behind an IR built while its type was known.
+    errors = _validate(bad, ir)
+    r7 = [m for code, m in errors if code == "R7" and fid in m and DP8_UNKNOWN in m]
+    _require("the validator reports R7 for the unknown result type: %r" % errors[:4], len(r7) == 1)
+    # The Summary's all-findings citation does not count as a section (C-34).
+    for victim in (0, 4, 8):
+        vid = doc["findings"][victim]["finding_id"]
+        cut = json.loads(json.dumps(ir))
+        for s in cut["sections"]:
+            if s["section_id"] != "s_summary":
+                s["claims"] = [cl for cl in s["claims"] if vid not in {c["finding_id"] for c in cl["citations"]}]
+        _require("%s is still cited by the Summary" % vid, vid in _section_citations(cut, "s_summary"))
+        errors = _validate(doc, cut)
+        r7 = [m for code, m in errors if code == "R7" and vid in m and "Summary" in m]
+        _require("a finding cited only by the Summary is an R7 error: %r" % errors[:4], len(r7) == 1)
+    return True
+
+
+def _dp8_every_known_result_type_has_a_section():
+    stage3 = importlib.import_module("run")
+    known = known_result_types()
+    section_types = [rt for rt, _title, _sid in stage3.RESULT_TYPE_SECTIONS]
+    _require("one section per type: %r" % section_types, len(section_types) == len(set(section_types)))
+    _require("every known type has a section: missing %r" % sorted(known - set(section_types)),
+             known <= set(section_types))
+    _require("no section without a known type: %r" % sorted(set(section_types) - known),
+             set(section_types) <= known)
+    _require("every known type has a Summary label", known <= set(stage3.RESULT_TYPE_LABELS))
+    doc, _ir, _md = char9_artifacts("raw.release.synthetic.txt")
+    by_type = {rt: sid for rt, _title, sid in stage3.RESULT_TYPE_SECTIONS}
+    for rt in sorted(known):
+        one = json.loads(json.dumps(doc))
+        one["findings"][4]["result_type"] = rt
+        fid = one["findings"][4]["finding_id"]
+        ir = stage3.template_ir(one, "0" * 64)
+        _require("a %s finding is cited by its own section %s" % (rt, by_type[rt]),
+                 fid in _section_citations(ir, by_type[rt]))
+        others = {s["section_id"] for s in ir["sections"] if s["section_id"] not in ("s_summary", by_type[rt])
+                  and fid in _section_citations(ir, s["section_id"])}
+        _require("a %s finding is in no other result section: %r" % (rt, others), not others)
+    return True
+
+
 def _module_has_no_network_imports():
     tree = ast.parse(_read(os.path.abspath(__file__)))
     names = set()
@@ -2399,6 +2479,8 @@ def run(check):
     attempt("DP.n01_cited_values_must_match_the_identifier_grammar", _n01_cited_values_must_match_the_identifier_grammar)
     attempt("DP.f08_decision_pins", _f08_decision_pins)
     attempt("CHAR9.nine_entry_document_and_report_unchanged", _char9_nine_entry_document_and_report_unchanged)
+    attempt("DP.unknown_result_type_raises", _dp8_unknown_result_type_raises)
+    attempt("DP.every_known_result_type_has_a_section", _dp8_every_known_result_type_has_a_section)
     for name, fn in RULE_GATES:
         attempt(name, fn)
 
