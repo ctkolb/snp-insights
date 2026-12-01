@@ -2989,6 +2989,136 @@ def _s2_t4_row_changes_pinned():
     return True
 
 
+# --- RC-3: inheritance source precedence (S2) -----------------------------------------------------------
+S2_T3_IDS = {"genereviews": "genereviews:NBK1", "clingen": "clingen:CGD1", "pmid": "pmid:12345", "medgen": "medgen:C0000001"}
+S2_T3_RANK = ("genereviews", "clingen", "pmid", "medgen")
+S2_T3_TYPES = {"AR": "carrier_status", "AD-IP": "risk_association", "SUSC": "risk_association", "n/a": "trait"}
+
+
+def _s2_t3(model, sources):
+    """The errors of check_inheritance_table for one invented row (rs9...), kept or excluded as its model says."""
+    unresolved = model == "UNRESOLVED"
+    t1 = [{"rsID": "rs9000091", "decision": "excluded" if unresolved else "included",
+           "reason code": "inheritance-unresolved" if unresolved else "-",
+           "result type": S2_T3_TYPES.get(model, "carrier_status")}]
+    one, two = ("one copy: carrier", "two copies: condition") if model == "AR" else ("one copy: association", "two copies: more")
+    t3 = [{"rsID": "rs9000091", "model": model, "inheritance sources (typed ids)": sources,
+           "one-copy meaning": "-" if unresolved else one, "two-copy meaning": "-" if unresolved else two}]
+    return list(_trp().check_inheritance_table(t1, t3))
+
+
+def _s2_cell(types, states=(), token=None):
+    """A sources cell: the typed ids of `types`, `states:` tokens for (type, model) pairs, and a precedence token."""
+    parts = [S2_T3_IDS[t] for t in types]
+    parts += ["states:%s=%s" % (S2_T3_IDS[t], m) for t, m in states]
+    if token:
+        parts.append("precedence:" + token)
+    return ";".join(parts)
+
+
+def _s2_has(errors, code):
+    return any(e.startswith(code + ":") for e in errors)
+
+
+@s2_gate("RC.s2_t3_precedence_fixtures")
+def _s2_t3_precedence_fixtures():
+    """RC-3.4: the five invented T3 worlds."""
+    both = ("genereviews", "medgen")
+    disagree = (("genereviews", "AR"), ("medgen", "AD-IP"))
+    errs = _s2_t3("AR", _s2_cell(both, disagree, "genereviews>medgen=expert-chapter"))
+    _require("genereviews against medgen disagree, a token: the row resolves: %r" % errs, errs == [])
+    two = "genereviews:NBK1;genereviews:NBK2;medgen:C0000001"
+    tie = "states:genereviews:NBK1=AR;states:genereviews:NBK2=AD-IP"
+    errs = _s2_t3("AR", two + ";" + tie + ";precedence:genereviews>medgen=expert-chapter")
+    _require("same-rank disagreement cannot resolve a row: %r" % errs, _s2_has(errs, "precedence-same-rank"))
+    errs = _s2_t3("UNRESOLVED", two + ";" + tie)
+    _require("same-rank disagreement stays UNRESOLVED without error: %r" % errs, errs == [])
+    errs = _s2_t3("AR", _s2_cell(both, (("medgen", "AD-IP"),), "genereviews>medgen=expert-chapter"))
+    _require("a silent higher source cannot decide: %r" % errs, _s2_has(errs, "precedence-silent-winner"))
+    errs = _s2_t3("UNRESOLVED", _s2_cell(both, (("medgen", "AD-IP"),)))
+    _require("a silent higher source leaves the row UNRESOLVED without error: %r" % errs, errs == [])
+    errs = _s2_t3("AR", _s2_cell(both, disagree))
+    _require("disagreeing sources and no precedence token: an error: %r" % errs, _s2_has(errs, "precedence-missing"))
+    errs = _s2_t3("AR", _s2_cell(both, disagree, "clingen>medgen=gene-disease-curation"))
+    _require("a precedence naming a source not in the pack: an error: %r" % errs, _s2_has(errs, "precedence-source-not-in-pack"))
+    errs = _s2_t3("AR", _s2_cell(both, disagree + (("clingen", "AR"),), "clingen>medgen=gene-disease-curation"))
+    _require("a statement by a source not in the pack: an error: %r" % errs, _s2_has(errs, "statement-source-not-in-pack"))
+    return True
+
+
+@s2_gate("RC.s2_t3_precedence_checker")
+def _s2_t3_precedence_checker():
+    """RC-3.2: the fixed order, the winner conditions and the recorded token."""
+    trp = _trp()
+    for i, hi in enumerate(S2_T3_RANK):
+        for lo in S2_T3_RANK[i + 1:]:
+            st = ((hi, "AR"), (lo, "AD-IP"))
+            errs = _s2_t3("AR", _s2_cell((hi, lo), st, "%s>%s=ranked" % (hi, lo)))
+            _require("%s outranks %s: the row resolves: %r" % (hi, lo, errs), errs == [])
+            errs = _s2_t3("AD-IP", _s2_cell((hi, lo), st, "%s>%s=ranked" % (lo, hi)))
+            _require("%s does not outrank %s: an error: %r" % (lo, hi, errs), _s2_has(errs, "precedence-order"))
+    st3 = (("genereviews", "AR"), ("clingen", "AD-IP"), ("medgen", "AD-IP"))
+    errs = _s2_t3("AD-IP", _s2_cell(("genereviews", "clingen", "medgen"), st3, "clingen>medgen=ranked"))
+    _require("the highest ranked source that states a model must win: %r" % errs, _s2_has(errs, "precedence-not-highest"))
+    errs = _s2_t3("AD-IP", _s2_cell(("genereviews", "medgen"), (("genereviews", "AR"), ("medgen", "AD-IP")),
+                                     "genereviews>medgen=ranked"))
+    _require("the winner must state the model of the row: %r" % errs, _s2_has(errs, "precedence-model-differs"))
+    errs = _s2_t3("AR", _s2_cell(("genereviews", "medgen"), (("genereviews", "AR"), ("medgen", "AR")), "genereviews>medgen=ranked"))
+    _require("a token without a disagreement is an error: %r" % errs, _s2_has(errs, "precedence-no-disagreement"))
+    cell = _s2_cell(("genereviews", "clingen", "medgen"), (("genereviews", "AR"), ("medgen", "AD-IP")), "genereviews>medgen=ranked")
+    errs = _s2_t3("AR", cell + ";precedence:genereviews>clingen=ranked")
+    _require("at most one precedence token: %r" % errs, _s2_has(errs, "precedence-multiple"))
+    for bad in ("genereviews>medgen", "genereviews>medgen=", "genereviews>medgen=Not Kebab", "genereviews>pmid>medgen=x"):
+        errs = _s2_t3("AR", _s2_cell(("genereviews", "medgen"), (("genereviews", "AR"), ("medgen", "AD-IP")), bad))
+        _require("%r is a malformed token: %r" % (bad, errs), _s2_has(errs, "precedence-malformed"))
+    errs = _s2_t3("AR", _s2_cell(("genereviews", "medgen"), (("genereviews", "AR"), ("medgen", "AD-IP")), "genereviews>gwas=ranked"))
+    _require("a type outside the four is an error: %r" % errs, _s2_has(errs, "precedence-type-unknown"))
+    for bad in ("states:genereviews:NBK1=BOGUS", "states:genereviews:NBK1=UNRESOLVED", "states:genereviews:NBK1", "states:=AR"):
+        errs = _s2_t3("AR", "genereviews:NBK1;medgen:C0000001;" + bad)
+        _require("%r is a malformed statement: %r" % (bad, errs), _s2_has(errs, "statement-malformed"))
+    errs = _s2_t3("AR", "genereviews:NBK1;states:genereviews:NBK1=AR;states:genereviews:NBK1=AD-IP")
+    _require("one statement per source: %r" % errs, _s2_has(errs, "statement-duplicate"))
+    errs = _s2_t3("AR", "genereviews:NBK1;medgen:C0000001")
+    _require("the shipped cell shape (no tokens) still passes: %r" % errs, errs == [])
+    # the evidence-index gate reads the ids of the cell, never the two token kinds
+    t5 = [{"rsID": "rs9000091", "pack file index id": "genereviews:NBK1;medgen:C0000001"}]
+    t3 = [{"rsID": "rs9000091", "model": "AR", "inheritance sources (typed ids)": cell, "one-copy meaning": "x", "two-copy meaning": "y"}]
+    bad = trp.check_1bb_evidence_index_ids([], [], t3, [], t5)
+    _require("the evidence-index gate ignores states and precedence tokens: %r" % bad, not [b for b in bad if "malformed" in b])
+    flat = " ".join(trp.section_body(trp.read_doc(), "Inheritance gate").split())
+    where = [flat.find("`%s`" % name) for name in S2_T3_RANK]
+    _require("the Inheritance gate section names the order genereviews, clingen, pmid, medgen: %r" % where,
+             all(w >= 0 for w in where) and where == sorted(where))
+    for phrase in ("`precedence:<winner>><loser>=<reason>`", "`states:<typed-id>=<MODEL>`", "`MIXED`", "the row stays `UNRESOLVED`"):
+        _require("the Inheritance gate section lacks %r" % phrase, phrase in flat)
+    return True
+
+
+@s2_gate("RC.s2_t3_precedence_limits")
+def _s2_t3_precedence_limits():
+    """RC-3.3: MIXED never decides, MedGen ranks last, a source not in the pack never wins."""
+    both = ("genereviews", "medgen")
+    errs = _s2_t3("AR", _s2_cell(both, (("genereviews", "MIXED"), ("medgen", "AR")), "genereviews>medgen=gene-level"))
+    _require("a MIXED source (forms differ by variant) cannot be the winner: %r" % errs, _s2_has(errs, "precedence-silent-winner"))
+    errs = _s2_t3("UNRESOLVED", _s2_cell(both, (("genereviews", "MIXED"), ("medgen", "AR"))))
+    _require("a MIXED source leaves the row UNRESOLVED without error: %r" % errs, errs == [])
+    errs = _s2_t3("AR", _s2_cell(both, (("genereviews", "MIXED"), ("medgen", "AR"))))
+    _require("MIXED is not a disagreement that a token must record: %r" % errs, errs == [])
+    errs = _s2_t3("AR", _s2_cell(("pmid", "medgen"), (("pmid", "AD-IP"), ("medgen", "AR")), "medgen>pmid=aggregator"))
+    _require("MedGen is an aggregator and ranks last: it never beats pmid: %r" % errs, _s2_has(errs, "precedence-order"))
+    errs = _s2_t3("AD-IP", _s2_cell(("pmid", "medgen"), (("pmid", "AD-IP"), ("medgen", "AR")), "pmid>medgen=review"))
+    _require("pmid beats medgen when it states the model: %r" % errs, errs == [])
+    errs = _s2_t3("AR", _s2_cell(("pmid", "medgen"), (("pmid", "AR"), ("medgen", "AD-IP")), "genereviews>medgen=expert-chapter"))
+    _require("a winner that is not among the row's sources never wins: %r" % errs, _s2_has(errs, "precedence-source-not-in-pack"))
+    errs = _s2_t3("AR", _s2_cell(("pmid", "medgen"), (("genereviews", "AR"), ("medgen", "AD-IP"))))
+    _require("a statement by a source not in the pack never decides: %r" % errs, _s2_has(errs, "statement-source-not-in-pack"))
+    flat = _flat(_rc_sub(_rc_text(), "RC-3.3"))
+    for phrase in ("so precedence at gene level cannot decide", "MedGen is itself derived from other sources, so it ranks last",
+                   "A source that is not in the pack never wins"):
+        _require("RC-3.3 lacks %r" % phrase, phrase in flat)
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
