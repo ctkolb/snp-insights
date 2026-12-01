@@ -5298,6 +5298,20 @@ def _run_v030_s3_fix(attempt):
         _require("the flag is required", "effect_allele_is_reference" not in finding_def["required"])
         _require("the finding allows additional properties", finding_def.get("additionalProperties") is False)
         del finding_def["properties"]["effect_allele_is_reference"]
+        # Owner ruling B-1 (2026-11-30, option A): strip exactly the enumerated S2 additions of
+        # schema 1.3.0 (pinned on their own by DP.schema_1_3_0_structure_and_grammars in
+        # tests/test_contracts.py); the 1.2.0 content stays pinned by the unchanged digest.
+        schema["properties"]["schema_version"]["enum"].remove("1.3.0")
+        schema["allOf"][0]["if"]["properties"]["schema_version"]["enum"].remove("1.3.0")
+        _require("exactly two document conditionals were added", len(schema["allOf"]) == 3)
+        del schema["allOf"][1:]
+        for key in ("carries_new_type", "gene_symbol", "rsid", "star_allele", "typed_source_id", "prompt", "pgx"):
+            del schema["$defs"][key]
+        for key in ("prompt", "pgx"):
+            del finding_def["properties"][key]
+        for key in ("discussion_prompt", "pgx_gene"):
+            finding_def["properties"]["result_type"]["enum"].remove(key)
+        del finding_def["allOf"]
         digest = hashlib.sha256(json.dumps(schema, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         _require("the findings schema changed beyond the flag: %s" % digest, digest == S3F_FINDINGS_SCHEMA_DIGEST)
         got = _sha256_file(os.path.join(ROOT, "schema", "report_ir.schema.json"))

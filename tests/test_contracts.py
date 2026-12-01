@@ -1434,6 +1434,213 @@ def _dp8_every_known_result_type_has_a_section():
     return True
 
 
+# (c) Schema 1.3.0 (DP-5, DP-6, DP-21 step 3, owner rulings B-1 and B-2 of 2026-11-30). The S2
+# additions are enumerated here; V030S3F.schema_flag_is_the_only_schema_change strips exactly these
+# and compares the rest to its unchanged 1.2.0 digest. This pin fixes the additions themselves:
+# sha256 of the canonical JSON of schema_additions().
+S2_SCHEMA_DEFS = ("carries_new_type", "gene_symbol", "rsid", "star_allele", "typed_source_id", "prompt", "pgx")
+S2_SCHEMA_ADDITIONS_SHA256 = "b58b521dea0df570728bfdcfdb701699669048deb079de1556fc0042d7135fcf"
+SCHEMA_VERSIONS = ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]
+SCHEMA_RESULT_TYPES = ["trait", "carrier_status", "risk_association", "discussion_prompt", "pgx_gene"]
+# B-2: gene maxLength 20 and star allele maxLength 5 (derived from DP-21 step 3); rsID has none.
+SCHEMA_GRAMMAR_DEFS = {"gene": ("gene_symbol", 20), "star": ("star_allele", 5), "rsid": ("rsid", None)}
+GRAMMAR_SAMPLES = {
+    "gene": (["TESTG1", "HLA-B", "MT-RNR1", "A", "A" + "B" * 19],
+             ["", "testg1", "TESTG 1", "1TESTG", "-TESTG", "A" + "B" * 20, "TESTG\u00c9", "TEST_G1"]),
+    "star": (["*1", "*2", "*17", "*123", "*123A", "*3A"],
+             ["", "*", "*1234", "*12AB", "2", "*a", "**2", "*2 ", "*\u0662"]),
+    "rsid": (["rs1", "rs9000001", "rs" + "1" * 30],
+             ["", "rs", "RS1", "rs12a", "rs-1", "rs1 ", "rs\u0661"]),
+}
+
+
+def _schema():
+    with open(SCHEMA, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def schema_additions(schema):
+    finding = schema["$defs"]["finding"]
+    return {
+        "schema_version": schema["properties"]["schema_version"],
+        "provenance_conditional_if": schema["allOf"][0]["if"],
+        "document_conditionals": schema["allOf"][1:],
+        "defs": {k: schema["$defs"].get(k) for k in S2_SCHEMA_DEFS},
+        "finding_properties": {k: finding["properties"].get(k) for k in ("prompt", "pgx", "result_type")},
+        "finding_conditionals": finding.get("allOf"),
+    }
+
+
+def _grammar_ok(defn, value):
+    if not isinstance(value, str) or re.search(defn["pattern"], value) is None:
+        return False
+    return "maxLength" not in defn or len(value) <= defn["maxLength"]
+
+
+def _ref(name):
+    return {"$ref": "#/$defs/%s" % name}
+
+
+def _dp_schema_1_3_0_structure():
+    schema = _schema()
+    defs, finding = schema["$defs"], schema["$defs"]["finding"]
+    _require("the version enum is %r" % SCHEMA_VERSIONS, schema["properties"]["schema_version"] == {"enum": SCHEMA_VERSIONS})
+    _require("the provenance conditional names 1.1.0, 1.2.0 and 1.3.0 (DP-6)",
+             schema["allOf"][0]["if"]["properties"]["schema_version"] == {"enum": ["1.1.0", "1.2.0", "1.3.0"]}
+             and schema["allOf"][0]["then"] == {"properties": {"provenance": {"required": ["input_build", "build_basis"]}}})
+    _require("the result_type enum is %r" % SCHEMA_RESULT_TYPES, finding["properties"]["result_type"] == {"enum": SCHEMA_RESULT_TYPES})
+    # DP-6 both directions: a new type present => 1.3.0, and 1.3.0 => a new type present.
+    carries = defs["carries_new_type"]
+    _require("carries_new_type names exactly the two new types",
+             carries["properties"]["findings"]["contains"]["properties"]["result_type"] == {"enum": list(NEW_TYPES)})
+    gates = schema["allOf"][1:]
+    _require("two document conditionals were added", len(gates) == 2)
+    _require("a new type present requires 1.3.0", gates[0]["if"] == _ref("carries_new_type")
+             and gates[0]["then"] == {"properties": {"schema_version": {"const": "1.3.0"}}, "required": ["schema_version"]})
+    _require("1.3.0 requires a new type present",
+             gates[1]["if"] == {"properties": {"schema_version": {"const": "1.3.0"}}, "required": ["schema_version"]}
+             and gates[1]["then"] == _ref("carries_new_type"))
+    # DP-21 step 3 grammars, anchored, with the B-2 length bounds.
+    for kind, (name, max_len) in SCHEMA_GRAMMAR_DEFS.items():
+        d = defs[name]
+        _require("%s pattern is the DP-21 grammar: %r" % (name, d.get("pattern")), d.get("pattern") == "^%s$" % IDENT_GRAMMAR[kind])
+        _require("%s maxLength is %r: %r" % (name, max_len, d.get("maxLength")), d.get("maxLength") == max_len)
+        _require("%s is a string" % name, d.get("type") == "string")
+        good, bad = GRAMMAR_SAMPLES[kind]
+        for v in good:
+            _require("%s accepts %r" % (name, v), _grammar_ok(d, v) and identifier_ok(kind, v))
+        for v in bad:
+            _require("%s rejects %r" % (name, v), not _grammar_ok(d, v) and not identifier_ok(kind, v))
+    # Every gene, rsID and star-allele field of the new types uses its grammar.
+    pgx = defs["pgx"]["properties"]
+    marker = pgx["defining_markers"]["items"]["properties"]
+    uses = {"pgx.gene": (pgx["gene"], "gene_symbol"), "marker.rsid": (marker["rsid"], "rsid"),
+            "marker.allele_name": (marker["allele_name"], "star_allele"),
+            "pgx.alleles_detected": (pgx["alleles_detected"]["items"], "star_allele"),
+            "pgx.detected_markers": (pgx["detected_markers"]["items"], "rsid")}
+    for label, (got, name) in uses.items():
+        _require("%s uses %s" % (label, name), got == _ref(name))
+    conds = {json.dumps(c["if"], sort_keys=True): c for c in finding["allOf"]}
+    both = conds[json.dumps({"properties": {"result_type": {"enum": list(NEW_TYPES)}}, "required": ["result_type"]}, sort_keys=True)]
+    _require("a new-type finding's gene uses gene_symbol", both["then"]["properties"]["gene"] == _ref("gene_symbol"))
+    dp = conds[json.dumps({"properties": {"result_type": {"const": "discussion_prompt"}}, "required": ["result_type"]}, sort_keys=True)]
+    _require("a discussion_prompt's rsid uses rsid", dp["then"]["properties"]["rsid"] == _ref("rsid"))
+    _require("the 1.3.0 additions are pinned: %s" % _sha_obj_canon(schema_additions(schema)),
+             _sha_obj_canon(schema_additions(schema)) == S2_SCHEMA_ADDITIONS_SHA256)
+    return True
+
+
+def _sha_obj_canon(obj):
+    return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def new_type_doc(kind):
+    """A 1.3.0 findings document whose fifth finding is of a new type (invented values)."""
+    doc, _ir, _md = char9_artifacts("raw.release.synthetic.txt")
+    doc["schema_version"] = "1.3.0"
+    f = doc["findings"][4]
+    f["gene"] = "TESTG1"
+    if kind in ("test", "deeper"):
+        f["result_type"] = "discussion_prompt"
+        f["rsid"] = "rs9000001"
+        f["prompt"] = {"kind": kind, "topic_id": "example-topic", "basis": "guideline",
+                       "source_ids": ["guideline:example-guideline"]}
+    else:
+        f["result_type"] = "pgx_gene"
+        f["rsid"] = None
+        f["condition"] = None
+        f.pop("effect_allele", None)
+        f.pop("effect_allele_is_reference", None)
+        f["prompt"] = {"kind": "drug", "topic_id": "example-topic", "basis": "cpic",
+                       "source_ids": ["cpic:testg1-exampledrug"], "cpic_level": "A", "drugs": ["exampledrug"]}
+        f["pgx"] = {"gene": "TESTG1", "class": "haplotype",
+                    "defining_markers": [{"rsid": "rs9000001", "effect_allele": "A", "allele_name": "*2",
+                                          "state": "detected", "zygosity": "het"}],
+                    "defining_total": 1, "measured_count": 1, "alleles_detected": ["*2"],
+                    "detected_markers": ["rs9000001"], "completeness": "complete", "phasing": "not_needed",
+                    "phenotype_term": None, "function_source_id": "cpic:testg1-exampledrug"}
+    return doc
+
+
+def _set(path, value):
+    def edit(doc):
+        target = doc
+        for key in path[:-1]:
+            target = target[key]
+        if value is _DROP:
+            target.pop(path[-1], None)
+        else:
+            target[path[-1]] = value
+    return edit
+
+
+_DROP = object()
+F5 = ("findings", 4)
+
+
+def _schema_cases():
+    """(label, base kind or None for the 1.2.0 document, edits, accepted?)."""
+    p, g = F5 + ("prompt",), F5 + ("pgx",)
+    cases = [("1.2.0 nine-entry document", None, [], True)]
+    cases += [("1.3.0 with a %s" % k, k, [], True) for k in ("test", "deeper", "drug")]
+    cases += [
+        ("discussion_prompt without prompt", "test", [_set(p, _DROP)], False),
+        ("pgx_gene without pgx", "drug", [_set(g, _DROP)], False),
+        ("pgx_gene without prompt", "drug", [_set(p, _DROP)], False),
+        ("prompt on a trait finding", "test", [_set(F5 + ("result_type",), "trait"), _set(("schema_version",), "1.2.0")], False),
+        ("pgx on a discussion_prompt", "test", [_set(g, new_type_doc("drug")["findings"][4]["pgx"])], False),
+        ("drugs on a test prompt", "test", [_set(p + ("drugs",), ["exampledrug"])], False),
+        ("drugs on a deeper prompt", "deeper", [_set(p + ("drugs",), ["exampledrug"])], False),
+        ("drug prompt without drugs", "drug", [_set(p + ("drugs",), _DROP)], False),
+        ("kind drug on a discussion_prompt", "test", [_set(p + ("kind",), "drug"), _set(p + ("drugs",), ["exampledrug"])], False),
+        ("kind test on a pgx_gene", "drug", [_set(p + ("kind",), "test"), _set(p + ("drugs",), _DROP)], False),
+        ("a fourth kind", "test", [_set(p + ("kind",), "lifestyle")], False),
+        ("cpic_level on a guideline basis", "test", [_set(p + ("cpic_level",), "A")], False),
+        ("cpic basis without cpic_level", "drug", [_set(p + ("cpic_level",), _DROP)], False),
+        ("cpic level C", "drug", [_set(p + ("cpic_level",), "C")], False),
+        ("five drugs", "drug", [_set(p + ("drugs",), ["d"] * 5)], False),
+        ("no guideline or cpic source", "test", [_set(p + ("source_ids",), ["pmid:1"])], False),
+        ("an untyped source", "test", [_set(p + ("source_ids",), ["guideline:example-guideline", "example"])], False),
+        ("1.3.0 without provenance.input_build", "test", [_set(("provenance", "input_build"), _DROP)], False),
+        ("a new type in a 1.2.0 document", "test", [_set(("schema_version",), "1.2.0")], False),
+        ("a new type in a 1.1.0 document", "drug", [_set(("schema_version",), "1.1.0")], False),
+        ("1.3.0 without a new type", None, [_set(("schema_version",), "1.3.0")], False),
+        ("pgx_gene with an rsid", "drug", [_set(F5 + ("rsid",), "rs9000001")], False),
+        ("pgx_gene with an effect_allele", "drug", [_set(F5 + ("effect_allele",), "A")], False),
+        ("an unknown pgx field", "drug", [_set(g + ("diplotype",), "*1/*2")], False),
+    ]
+    for kind, values in (("gene", GRAMMAR_SAMPLES["gene"]), ("star", GRAMMAR_SAMPLES["star"]),
+                         ("rsid", GRAMMAR_SAMPLES["rsid"])):
+        good, bad = values
+        for ok, vals in ((True, good), (False, bad)):
+            for v in vals:
+                if kind == "gene":
+                    cases.append(("finding gene %r" % v, "test", [_set(F5 + ("gene",), v)], ok))
+                    cases.append(("pgx gene %r" % v, "drug", [_set(F5 + ("gene",), v if ok else "TESTG1"), _set(g + ("gene",), v)], ok))
+                elif kind == "star":
+                    cases.append(("allele_name %r" % v, "drug", [_set(g + ("defining_markers", 0, "allele_name"), v)], ok))
+                    cases.append(("alleles_detected %r" % v, "drug", [_set(g + ("alleles_detected",), [v])], ok))
+                else:
+                    cases.append(("prompt rsid %r" % v, "test", [_set(F5 + ("rsid",), v)], ok))
+                    cases.append(("marker rsid %r" % v, "drug", [_set(g + ("defining_markers", 0, "rsid"), v)], ok))
+                    cases.append(("detected_markers %r" % v, "drug", [_set(g + ("detected_markers",), [v])], ok))
+    return cases
+
+
+def _dp_schema_1_3_0_accepts_and_rejects():
+    import jsonschema
+    validator = jsonschema.Draft202012Validator(_schema())
+    wrong = []
+    for label, kind, edits, ok in _schema_cases():
+        doc = char9_artifacts("raw.release.synthetic.txt")[0] if kind is None else new_type_doc(kind)
+        for edit in edits:
+            edit(doc)
+        if validator.is_valid(doc) != ok:
+            wrong.append(label)
+    _require("schema verdicts wrong for %r" % wrong, not wrong)
+    return True
+
+
 def _module_has_no_network_imports():
     tree = ast.parse(_read(os.path.abspath(__file__)))
     names = set()
@@ -2481,6 +2688,13 @@ def run(check):
     attempt("CHAR9.nine_entry_document_and_report_unchanged", _char9_nine_entry_document_and_report_unchanged)
     attempt("DP.unknown_result_type_raises", _dp8_unknown_result_type_raises)
     attempt("DP.every_known_result_type_has_a_section", _dp8_every_known_result_type_has_a_section)
+    attempt("DP.schema_1_3_0_structure_and_grammars", _dp_schema_1_3_0_structure)
+    try:
+        import jsonschema  # noqa: F401
+    except ImportError:
+        print("  SKIP DP.schema_1_3_0_accepts_and_rejects: jsonschema not installed")
+    else:
+        attempt("DP.schema_1_3_0_accepts_and_rejects", _dp_schema_1_3_0_accepts_and_rejects)
     for name, fn in RULE_GATES:
         attempt(name, fn)
 
