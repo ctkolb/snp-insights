@@ -2782,6 +2782,85 @@ def _rc_text_is_final_and_generic():
     return True
 
 
+# --- S2 rule gates (BUILD #4: RC-4 and RC-3) -----------------------------------------------------------
+# Own registry: the S1 stage gate (RC.stage_tags_and_build_order) requires every S2-tagged gate of the
+# contract to be absent from RULE_GATES, which holds only the S1 gates.
+S2_GATES = []
+
+
+def s2_gate(name):
+    def deco(fn):
+        S2_GATES.append((name, fn))
+        return fn
+    return deco
+
+
+def _s2_sha(obj):
+    return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+# CHARACTERIZATION (r200 cut point a): the pins below pass on the base and are never edited by the rule
+# commits that follow; a change of one of them is a change of a shipped finding or table outcome.
+S2_T4_OTHER_DROPS_SHA256 = "481c4081af2f5f9935948e04598506a000da0b8efc26200e3df4e921012c384e"
+S2_T4_STATUS_UNCHANGED = {
+    "rs10741657": "replicated", "rs11591147": "replicated", "rs174537": "no-counted-evidence",
+    "rs1801133": "replicated", "rs2282679": "single-study", "rs601338": "no-counted-evidence",
+    "rs6544713": "no-counted-evidence", "rs6795970": "no-counted-evidence"}
+S2_T4_OTHER_ROWS = 47
+S2_T1_INCLUDED = ("rs10741657", "rs11591147", "rs121908529", "rs1799807", "rs1799963", "rs1800562",
+                  "rs180177314", "rs185803104", "rs6025")
+S2_T3_ROWS_SHA256 = "19d70c9c0e77a7c342709c60956db63b9468c7643b0a9a176b9fcbb15086a013"
+S2_T3_HEALTH_ROWS = {  # the seven shipped health rows: rsID -> model
+    "rs1800562": "AR", "rs6025": "AD-IP", "rs1799963": "AD-IP", "rs1799807": "AR", "rs121908529": "AR",
+    "rs185803104": "AR", "rs180177314": "AR"}
+S2_T3_UNRESOLVED = ("rs33930165", "rs28929474", "rs61752717", "rs28940579", "rs28940578", "rs104895097",
+                    "rs28940580", "rs104895085")
+
+
+@s2_gate("RC.s2_table_pins_per_rule")
+def _s2_table_pins_per_rule():
+    """RC-0.2, RC-4.6: every T4 row other than the five keeps its drop code and its claim; every status other than
+    the two of RC-4.3 is unchanged; the nine entries and the two T1 claims are unchanged. Passes on the base."""
+    trp, tables, aliases, pack = _t4_world()
+    five = set(RC4_FIVE_ROWS)
+    res = _replicate_all(trp, tables, aliases, pack)
+    other = {rid: code for rs, (_, drops) in res.items() for rid, code in drops.items() if rid not in five}
+    _require("%d T4 rows other than the five: %d" % (S2_T4_OTHER_ROWS, len(other)), len(other) == S2_T4_OTHER_ROWS)
+    _require("the drop code of every other T4 row is unchanged", _s2_sha(other) == S2_T4_OTHER_DROPS_SHA256)
+    claims = {r["row id"]: r["counted"] for r in tables["T4"] if r["row id"] not in five}
+    _require("the counted claim of every other row agrees with its computed code", all(
+        claims[rid] == ("yes" if code is None else "no:" + code) for rid, code in other.items()))
+    _require("the status of every other evaluated entry is unchanged",
+             {rs: v[0] for rs, v in res.items() if rs not in ("rs10455872", "rs3798220")} == S2_T4_STATUS_UNCHANGED)
+    t1 = {r["rsID"]: r for r in tables["T1"]}
+    _require("the nine included entries are unchanged",
+             tuple(sorted(r["rsID"] for r in tables["T1"] if r["decision"] == "included")) == S2_T1_INCLUDED)
+    _require("rs10455872 stays single-study in T1 (S3 decides)", t1["rs10455872"]["decision"] == "excluded"
+             and t1["rs10455872"]["reason code"] == "single-study" and "replication: single-study" in t1["rs10455872"]["rationale"])
+    _require("rs3798220 stays without a counted group in T1 (S3 decides)", t1["rs3798220"]["decision"] == "excluded"
+             and t1["rs3798220"]["reason code"] == "no-independent-confirmation"
+             and "replication: no counted group" in t1["rs3798220"]["rationale"])
+    return True
+
+
+@s2_gate("RC.s2_t3_outcomes_pinned")
+def _s2_t3_outcomes_pinned():
+    """RC-3.6: the T3 outcomes of the seven shipped health rows and of the excluded inheritance-unresolved rows are
+    unchanged. Passes on the base."""
+    trp, tables, _, _ = _t4_world()
+    t1, t3 = {r["rsID"]: r for r in tables["T1"]}, tables["T3"]
+    rows = [[r["rsID"], r["model"], r["inheritance sources (typed ids)"], r["one-copy meaning"], r["two-copy meaning"]] for r in t3]
+    _require("18 T3 rows, every cell unchanged", len(rows) == 18 and _s2_sha(rows) == S2_T3_ROWS_SHA256)
+    health = {r["rsID"]: r["model"] for r in t3 if t1[r["rsID"]]["decision"] == "included"}
+    _require("the seven shipped health rows keep their model: %r" % health, health == S2_T3_HEALTH_ROWS)
+    unresolved = tuple(r["rsID"] for r in t3 if r["model"] == "UNRESOLVED")
+    _require("the eight unresolved rows are the excluded rows: %r" % (unresolved,), unresolved == S2_T3_UNRESOLVED and all(
+        t1[rs]["decision"] == "excluded" and t1[rs]["reason code"] == "inheritance-unresolved" for rs in unresolved))
+    res = trp.check_inheritance_table(tables["T1"], t3)
+    _require("check_inheritance_table is clean on the shipped tables: %r" % list(res), list(res) == [] and res.rows_checked == 18)
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
@@ -2850,6 +2929,8 @@ def run(check):
     attempt("DP.s2_cited_gene_must_be_in_the_registry", _requirement4_cited_gene_in_registry)
     attempt("DP.dp7_new_sections_render_only_with_a_finding", _dp7_new_sections_render_only_with_a_finding)
     for name, fn in RULE_GATES:
+        attempt(name, fn)
+    for name, fn in S2_GATES:
         attempt(name, fn)
 
 
