@@ -2666,6 +2666,17 @@ LOOP_SPEC_S1N_LINES = (
     '- **S1-R194-N01 (owner, 2026-11-29; review r194, LOW).** ACCEPTED as AL-056: a gene value that matches the gene-symbol grammar but is also a forbidden word written in capitals is removed from the scanned text when the finding cites it as its gene; S2 requires the cited gene to be a member of the curated gene registry of the panel being built (a closed list), in addition to the grammar. This one S1 row supersedes the S2-only rule of decision Q-14 for this limit (owner acceptance, 2026-11-29); RC-0.5 names it as the one exception.',
 )
 
+LOOP_SPEC_S2F_HEADING = '## v0.5.0 run: S2 foundation'
+LOOP_SPEC_S2F_LINES = (
+    '- **S2 foundation (build r198, 2026-11-30).** Landed: the DP-8 refusal (an unknown `result_type` raises in the template and is an R7 error in the validator, and a release finding cited only by the Summary is an R7 error); findings schema 1.3.0 for `discussion_prompt` and `pgx_gene`, with the two-way DP-6 gate and the DP-21 step 3 grammars on the gene, rsID and star-allele fields; the two DP-3 pairs in `tools/build_panel.py` and the checker tables; `tools/prompts.py` with the closed prompt-kind vocabulary, the closed gene registry and empty phrase registries; the sections `s_discussion_prompts` and `s_pgx`, rendered only when a finding of the type exists. The nine-entry document and report are byte-identical and still declare 1.2.0.',
+    '- **B-1 (owner, 2026-11-30; build r197).** Option A: the S3F schema test strips the enumerated S2 additions and compares the rest to its unchanged digest; the additions have their own pin in tests/test_contracts.py.',
+    '- **B-2 (owner, 2026-11-30; build r197).** The rsID pattern is `^rs[0-9]+$` with no maximum length; the gene symbol has maximum length 20 and the star-allele name maximum length 5.',
+    '- **Requirement 4 (build r198).** `tools/build_panel.py` refuses a new-type entry whose gene is not a member of the gene registry of its result type in `tools/prompts.py`, in addition to the grammar; the AL-056 row stays in the register.',
+    '- **r186-scope clauses (build r198).** Closed: DP-2, DP-3 and PGX-2. Remaining for S2 BUILD #4 to #7: DP-4, DP-12, DP-13, DP-14, DP-28, DP-32, PGX-4, PGX-7, PGX-15, PGX-16, PGX-17 and PGX-22.',
+    '- **Deferred (build r198).** The annotator emits `schema_version` 1.3.0 with the `pgx_gene` assembly (BUILD #7) or in S4; no finding of a new type is produced before then.',
+    '- **Exact-tail pin (build r198).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
 
 def _v050p_loop_spec_part_p():
     """D-P1..D-P7 are appended to docs/loop-spec.md as one section; the earlier bytes are unchanged and nothing
@@ -2681,10 +2692,11 @@ def _v050p_loop_spec_part_p():
     want_s1r = "\n" + LOOP_SPEC_S1R_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S1R_LINES) + "\n"
     want_s1d = "\n" + LOOP_SPEC_S1D_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S1D_LINES) + "\n"
     want_s1n = "\n" + LOOP_SPEC_S1N_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S1N_LINES) + "\n"
-    _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes, S1 code review and "
-             "S1 confirm review records, is not exactly the pinned text (a line was removed, changed, added or "
-             "continued): %r" % tail[:200],
-             tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d + want_s1n)
+    want_s2f = "\n" + LOOP_SPEC_S2F_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2F_LINES) + "\n"
+    _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes, S1 code review, "
+             "S1 confirm review and S2 foundation records, is not exactly the pinned text (a line was removed, "
+             "changed, added or continued): %r" % tail[:200],
+             tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d + want_s1n + want_s2f)
     _require("one Part P heading", raw.decode("utf-8").count(LOOP_SPEC_PARTP_HEADING) == 1)
     return True
 
@@ -3554,6 +3566,24 @@ def _v050s1n_dp21_identifier_grammar():
     return True
 
 
+def _v050s2f_loop_spec_section():
+    """The S2 foundation record (build r198) is one section of docs/loop-spec.md; it names the closed and the
+    remaining r186-scope clauses, fifteen in all (the Part P pin fixes the exact bytes)."""
+    text = _read(LOOP_SPEC)
+    _require("one S2 foundation heading", text.count(LOOP_SPEC_S2F_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S2F_HEADING):].splitlines()
+    for line in LOOP_SPEC_S2F_LINES:
+        _require("S2 foundation record lacks %r" % line[:60], line in section)
+    scope = next(ln for ln in LOOP_SPEC_S2F_LINES if ln.startswith("- **r186-scope clauses "))
+    closed, remaining = scope.split("Remaining", 1)
+    ids = lambda part: re.findall(r"\b(?:DP|PGX)-\d+\b", part)
+    _require("closed: DP-2, DP-3, PGX-2", ids(closed) == ["DP-2", "DP-3", "PGX-2"])
+    _require("closed and remaining are the fifteen r186-scope clauses", len(ids(closed) + ids(remaining)) == 15
+             and set(ids(closed)) | set(ids(remaining)) == set(re.findall(r"\b(?:DP|PGX)-\d+\b", next(
+                 ln for ln in LOOP_SPEC_S1C_LINES if ln.startswith("- **B-5 ")))))
+    return True
+
+
 def _v050s1r_loop_spec_section():
     """The S1 rule-changes record is one section of docs/loop-spec.md, one line each (the Part P pin fixes the
     exact bytes)."""
@@ -3705,6 +3735,7 @@ def run(check):
     attempt("V050S1R.loop_spec_s1_rule_changes_section", _v050s1r_loop_spec_section)
     attempt("V050S1D.loop_spec_s1_code_review_section", _v050s1d_loop_spec_code_review_section)
     attempt("V050S1N.dp21_identifier_grammar_and_record", _v050s1n_dp21_identifier_grammar)
+    attempt("V050S2F.loop_spec_s2_foundation_record", _v050s2f_loop_spec_section)
 
 
 def main():
