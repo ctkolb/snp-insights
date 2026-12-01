@@ -1641,6 +1641,154 @@ def _dp_schema_1_3_0_accepts_and_rejects():
     return True
 
 
+# (e) tools/prompts.py (DP-2, DP-18, PGX-2, IV-8) and S2 requirement 4: a cited gene of a new-type
+# entry is a member of the closed gene registry, not only a string that matches the grammar (AL-056).
+PGX2_CLASS = {"haplotype": "haplotype", "single": "single", "**single, conditional include (Q-7)**": "single"}
+PGX2_NOT_MEMBERS = ("UGT1A1", "CYP2B6", "CYP2D6", "HLA-B", "CYP4F2", "NAT2", "TESTG1")
+
+
+def _prompts():
+    import importlib.util
+    _require("tools/prompts.py exists (DP-18, Q-16)", importlib.util.find_spec("prompts") is not None)
+    return importlib.import_module("prompts")
+
+
+def pgx2_genes(text=None):
+    """The PGX-2 table: gene -> class for the in-scope genes (haplotype, single, conditional single)."""
+    clause = _clause(_read(PGX_DOC) if text is None else text, "PGX", 2)
+    rows = _table_rows(clause, r"[A-Z][A-Z0-9-]*( tag SNPs)?")
+    return {g: PGX2_CLASS[cells[0]] for g, cells in rows.items() if cells[0] in PGX2_CLASS}
+
+
+def _dp2_prompt_kinds_closed():
+    prompts = _prompts()
+    rows = _table_rows(_clause(_read(DP_DOC), "DP", 2), r"`[a-z]+`")
+    doc = {_code(k): re.search(r"`([a-z_]+)`", cells[-1]).group(1) for k, cells in rows.items()}
+    _require("DP-2 lists three kinds: %r" % doc, len(doc) == 3)
+    _require("PROMPT_KINDS is the DP-2 table: %r" % prompts.PROMPT_KINDS, prompts.PROMPT_KINDS == doc)
+    kinds = _schema()["$defs"]["prompt"]["properties"]["kind"]["enum"]
+    _require("the schema's prompt kinds are the DP-2 kinds", sorted(kinds) == sorted(doc))
+    _require("each kind's result type is a new type", set(doc.values()) == set(NEW_TYPES))
+    return True
+
+
+def _pgx2_gene_registry_closed():
+    prompts = _prompts()
+    want = pgx2_genes()
+    _require("PGX-2 names ten in-scope genes: %r" % sorted(want), len(want) == 10)
+    _require("the pgx_gene registry is the PGX-2 table: %r" % prompts.GENE_REGISTRY.get("pgx_gene"),
+             prompts.GENE_REGISTRY.get("pgx_gene") == want)
+    _require("the registry has exactly the two new types", set(prompts.GENE_REGISTRY) == set(NEW_TYPES))
+    for rt, genes in prompts.GENE_REGISTRY.items():
+        for gene, cls in genes.items():
+            _require("%s gene %r matches the gene grammar" % (rt, gene), identifier_ok("gene", gene))
+            _require("%s gene %r has a class: %r" % (rt, gene, cls), cls in ("haplotype", "single"))
+    for gene in PGX2_NOT_MEMBERS:
+        _require("%s is not a pgx_gene member" % gene, gene not in prompts.GENE_REGISTRY["pgx_gene"])
+    return True
+
+
+def _dp18_registry_phrases_digit_free_and_pattern_clean():
+    prompts = _prompts()
+    patterns = [re.compile(rx, re.I) for _pid, _kind, rx in dpf_patterns()]
+    _require("the DPF-N list is read", len(patterns) == DPF_COUNT)
+    _require("the phrase registries exist", all(isinstance(getattr(prompts, n, None), dict)
+                                                 for n in ("TOPICS", "GUIDELINES", "CPIC_PAIRS", "DRUGS")))
+    for registry, key, phrase in prompts.registry_phrases():
+        _require("%s %s phrase %r: %r" % (registry, key, phrase, prompts.phrase_problems(phrase, patterns)),
+                 not prompts.phrase_problems(phrase, patterns))
+    for key, row in prompts.TOPICS.items():
+        _require("topic %s has a known kind" % key, row.get("kind") in prompts.PROMPT_KINDS)
+    # The scan itself finds what it must (the registries are empty until S3).
+    _require("a clean invented phrase passes", not prompts.phrase_problems("a blood test of a named nutrient level", patterns))
+    _require("a digit is found", prompts.phrase_problems("a level test every 2 years", patterns) == ["digit"])
+    hits = prompts.phrase_problems("you should take a supplement", patterns)
+    _require("a DPF-N pattern is found: %r" % hits, hits and all(h.startswith("pattern ") for h in hits))
+    rows = [("topic", "t", "ask about it"), ("drug", "d", "drug 2")]
+    saved = prompts.registry_phrases
+    try:
+        prompts.registry_phrases = lambda: rows
+        bad = [p for _r, _k, p in prompts.registry_phrases() if prompts.phrase_problems(p, patterns)]
+    finally:
+        prompts.registry_phrases = saved
+    _require("a digit in a registry row is caught: %r" % bad, bad == ["drug 2"])
+    return True
+
+
+def _requirement4_cited_gene_in_registry():
+    build_panel = importlib.import_module("build_panel")
+
+    def build(gene, rt="pgx_gene", cat="pgx"):
+        entry = {"gene": gene, "category": cat, "result_type": rt}
+        if rt == "discussion_prompt":
+            entry.update(rsid="rs9000001", effect_allele="A", condition="Example condition")
+        return build_panel.build({"variants": [entry]}, sources=[])["variants"][0]
+
+    # build_panel first: the refusal is the behavior requirement 4 asks for.
+    for gene in ("TESTG1", "UGT1A1", "CYP2D6", "cyp2c19", "CYP2C19 ", None):
+        try:
+            build(gene)
+        except ValueError as exc:
+            _require("the refusal names the registry: %s" % exc, "gene registry" in str(exc))
+        else:
+            raise AssertionError("build_panel built a pgx_gene entry with gene %r outside the registry" % gene)
+    try:
+        build("TESTG1", "discussion_prompt", "prompt")
+    except ValueError as exc:
+        _require("the refusal names the registry: %s" % exc, "gene registry" in str(exc))
+    else:
+        raise AssertionError("build_panel built a discussion_prompt entry with an unregistered gene")
+    _require("a registered pgx gene builds", build("CYP2C19")["gene"] == "CYP2C19")
+    _require("a trait entry needs no registry gene", build_panel.build(
+        {"variants": [{"rsid": "rs9000002", "gene": "TESTG2", "category": "trait", "result_type": "trait"}]},
+        sources=[])["variants"][0]["gene"] == "TESTG2")
+    prompts = _prompts()
+    for gene, ok in (("CYP2C19", True), ("G6PD", True), ("TESTG1", False), ("cyp2c19", False),
+                     ("UGT1A1", False), ("CYP2D6", False), ("CYP2C19 ", False), (None, False), ("", False)):
+        _require("pgx_gene %r membership is %r" % (gene, ok), prompts.gene_in_registry(gene, "pgx_gene") is ok)
+    _require("no discussion_prompt gene before S3", not prompts.gene_in_registry("CYP2C19", "discussion_prompt"))
+    _require("an unknown type has no genes", not prompts.gene_in_registry("CYP2C19", "trait"))
+    invented = {"discussion_prompt": {"TESTG1": "single"}}
+    _require("an invented registry admits its member", prompts.gene_in_registry("TESTG1", "discussion_prompt", invented))
+    _require("an invented registry still applies the grammar",
+             not prompts.gene_in_registry("testg1", "discussion_prompt", {"discussion_prompt": {"testg1": "single"}}))
+    saved = prompts.GENE_REGISTRY
+    try:
+        prompts.GENE_REGISTRY = dict(saved, discussion_prompt={"TESTG1": "single"})
+        _require("a registered discussion_prompt gene builds", build("TESTG1", "discussion_prompt", "prompt")["gene"] == "TESTG1")
+    finally:
+        prompts.GENE_REGISTRY = saved
+    return True
+
+
+def _dp7_new_sections_render_only_with_a_finding():
+    stage3 = importlib.import_module("run")
+    new_ids = {"s_discussion_prompts": "discussion_prompt", "s_pgx": "pgx_gene"}
+    doc = char9_artifacts("raw.release.synthetic.txt")[0]
+    ir = stage3.template_ir(doc, "0" * 64)
+    _require("no new section without a finding", not {s["section_id"] for s in ir["sections"]} & set(new_ids))
+    order = [sid for _rt, _t, sid in stage3.RESULT_TYPE_SECTIONS]
+    _require("DP-7 order: associations, prompts, pharmacogenomics, traits: %r" % order,
+             order == ["s_carrier_status", "s_associations", "s_discussion_prompts", "s_pgx", "s_traits"])
+    for kind, sid in (("test", "s_discussion_prompts"), ("drug", "s_pgx")):
+        for state in ("detected", "not_covered"):
+            one = new_type_doc(kind)
+            f = one["findings"][4]
+            f["state"] = state
+            ir = stage3.template_ir(one, "0" * 64)
+            secs = {s["section_id"]: s for s in ir["sections"]}
+            _require("%s/%s renders its section" % (kind, state), sid in secs)
+            _require("%s/%s: only its section is new" % (kind, state), not (set(new_ids) - {sid}) & set(secs))
+            claims = [cl for cl in secs[sid]["claims"] if f["finding_id"] in {c["finding_id"] for c in cl["citations"]}]
+            _require("%s/%s: the finding is cited by its section" % (kind, state), len(claims) == 1)
+            want = stage3._detected_core(f) if state == "detected" else stage3.coverage_sentence(f)
+            _require("%s/%s: the foundation claim text: %r" % (kind, state, claims[0]["text"]), claims[0]["text"] == want)
+            summary = " ".join(cl["text"] for cl in secs["s_summary"]["claims"])
+            _require("%s/%s: the Summary counts it by its label" % (kind, state),
+                     stage3.RESULT_TYPE_LABELS[new_ids[sid]] + " marker" in summary)
+    return True
+
+
 def _module_has_no_network_imports():
     tree = ast.parse(_read(os.path.abspath(__file__)))
     names = set()
@@ -2695,6 +2843,11 @@ def run(check):
         print("  SKIP DP.schema_1_3_0_accepts_and_rejects: jsonschema not installed")
     else:
         attempt("DP.schema_1_3_0_accepts_and_rejects", _dp_schema_1_3_0_accepts_and_rejects)
+    attempt("DP.dp2_prompt_kinds_closed", _dp2_prompt_kinds_closed)
+    attempt("PGX.pgx2_gene_registry_closed", _pgx2_gene_registry_closed)
+    attempt("DP.dp18_registry_phrases_digit_free_and_pattern_clean", _dp18_registry_phrases_digit_free_and_pattern_clean)
+    attempt("DP.s2_cited_gene_must_be_in_the_registry", _requirement4_cited_gene_in_registry)
+    attempt("DP.dp7_new_sections_render_only_with_a_finding", _dp7_new_sections_render_only_with_a_finding)
     for name, fn in RULE_GATES:
         attempt(name, fn)
 
