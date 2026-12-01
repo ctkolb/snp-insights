@@ -2805,8 +2805,9 @@ def _rc_text_is_final_and_generic():
     _require("the only accepted-limits row beyond AL-055 the contract names is AL-056, once, in RC-0.5: %r" % beyond,
              beyond == ["AL-056"] and "AL-056" in _rc_sub(text, "RC-0.5"))
     rows = re.findall(r"^\| (AL-\d{3}) \| ([^|]*?) \|", _read(os.path.join(DOCS, "accepted-limits.md")), re.M)
-    _require("the register ends at AL-056, the only S1 row, owner-accepted S1-R194-N01: %r" % rows[-2:],
-             [r[0] for r in rows[-2:]] == ["AL-055", "AL-056"] and rows[-1][1] == "S1")
+    # pin move (RC-0.5, Q-14, S2 BUILD #4): AL-057, the RC-4 supersession row, follows AL-056
+    _require("the register ends at AL-056 (the only S1 row, owner-accepted S1-R194-N01) and AL-057 (S2): %r" % rows[-3:],
+             [r[0] for r in rows[-3:]] == ["AL-055", "AL-056", "AL-057"] and rows[-2][1] == "S1" and rows[-1][1] == "S2")
     _require("Q-8 fallback sentence present", "no palindromic entry without a public data-side forward-strand statement" in _flat(text))
     return True
 
@@ -3116,6 +3117,46 @@ def _s2_t3_precedence_limits():
     for phrase in ("so precedence at gene level cannot decide", "MedGen is itself derived from other sources, so it ranks last",
                    "A source that is not in the pack never wins"):
         _require("RC-3.3 lacks %r" % phrase, phrase in flat)
+    return True
+
+
+@s2_gate("RC.s2_last_row_pin_moves")
+def _s2_last_row_pin_moves():
+    """RC-0.5, Q-14: the S2 BUILD that lands RC-4 appends AL-057 after the last row; it names the supersession."""
+    text = _read(os.path.join(DOCS, "accepted-limits.md"))
+    rows = [ln for ln in text.split("\n") if re.match(r"\| AL-\d{3} \|", ln)]
+    ids = [r[2:8] for r in rows]
+    _require("the register is in order and ends AL-055, AL-056, AL-057: %r" % ids[-3:],
+             ids == sorted(ids) and ids[-3:] == ["AL-055", "AL-056", "AL-057"])
+    cells = [c.strip() for c in rows[-1].strip().strip("|").split("|")]
+    _require("AL-057 has the seven cells of the register: %d" % len(cells), len(cells) == 7)
+    _require("AL-057 is the S2 row of RC-4, naming AL-021 and AL-048", cells[1] == "S2" and "RC-4 supersedes AL-021 and AL-048" in cells[2])
+    _require("AL-057 is LOW with a dated owner decision", cells[3] == "LOW" and "Q-14" in cells[4] and re.fullmatch(r"\d{4}-\d{2}-\d{2}", cells[5]))
+    for rid in ("AL-021", "AL-048"):
+        _require("%s stays in the register (append-only)" % rid, rid in ids)
+    _require("the contract text names no accepted-limits row beyond AL-056 (RC-0.5)",
+             re.findall(r"\bAL-0(?:5[7-9]|[6-9]\d)\b", _rc_text()) == [])
+    return True
+
+
+@s2_gate("RC.s2_method_sections_hash_moves")
+def _s2_method_sections_hash_moves():
+    """RC-0.4: each rule edits a named section of docs/panel-curation.md and the method-sections hash moves with it."""
+    trp = _trp()
+    text = trp.read_doc()
+    _require("the pinned hash is the hash of the edited method sections", not trp.check_1bb_method_sections_hash(text))
+    _require("the pinned hash is not the pre-S2 hash",
+             trp.METHOD_HASH_1BA != "e503d8f03099fcd4023c930fb07e5ab39d7e103cbe74f0493b12e5761dcd853e")
+    rep = " ".join(trp.section_body(text, "Replication").split())
+    _require("the Replication section states the exact parse (RC-4)",
+             "parsed exactly with decimal arithmetic and never as a binary float" in rep
+             and "An underflowing value such as `1e-400` parses" in rep
+             and "an optional exponent of at most seven ASCII digits with an optional sign" in rep)
+    _require("the Replication section no longer rejects an underflowing value",
+             "are rejected as `p-malformed`. Rows that pass" in rep and "whose float value underflows" not in rep)
+    inh = " ".join(trp.section_body(text, "Inheritance gate").split())
+    _require("the Inheritance gate section states the precedence (RC-3)", "`precedence:<winner>><loser>=<reason>`" in inh
+             and "`states:<typed-id>=<MODEL>`" in inh)
     return True
 
 

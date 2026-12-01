@@ -548,7 +548,7 @@ def _accepted_limits_rows_append_only():
         _require("%s differs from the approved text" % rid, _sha(new[rid]) == digest)
     appended = raw[LIMITS_BASE_BYTES:].decode("utf-8").split("\n")
     appended = [l for l in appended if l.strip()]
-    _require("only the approved rows AL-014..AL-056 were appended",
+    _require("only the approved rows AL-014..AL-057 were appended",
              [l[2:8] for l in appended]
              == sorted(NEW_ROW_SHA256) + sorted(CLOSURE_ROWS) + sorted(APPENDED_ROWS))
     return True
@@ -1734,6 +1734,19 @@ AL_056_ROW = (
     'from a source other than the curated gene registry. |'
 )
 
+AL_057_ROW = (
+    '| AL-057 | S2 | RC-4 supersedes AL-021 and AL-048. The release-panel checker parses a p-value cell with exact '
+    'decimal arithmetic instead of binary floats: an underflowing value such as 6e-22136 parses and counts, and a '
+    'value above 5e-8 in the seventeenth digit is no longer on the boundary. The five T4 rows the float parser '
+    'dropped (a64204762, a87278698, a93377763, a93518615, a101329191) now count. The T1 claims for rs10455872 '
+    '(single-study) and rs3798220 (no counted group) stay as recorded until the S3 curation decision, held by the '
+    'pinned RC4_S3_PENDING map. The exponent of a p-value cell is limited to seven digits, so a longer exponent '
+    'stays `p-malformed`. | LOW | Owner decisions D3, Q-14 and Q-1 (v0.5.0 S2 BUILD #4): the rule lands with its '
+    'own tests and review, and T1 inclusion stays an S3 decision (RC-4.3). | 2026-12-01 | S3 re-curates rs10455872 '
+    'and rs3798220 (the map is removed), or a source reports a p-value cell with an exponent of more than seven '
+    'digits. |'
+)
+
 APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-033": AL_033_ROW,
                  "AL-034": AL_034_ROW,
@@ -1758,7 +1771,8 @@ APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-053": AL_053_ROW,
                  "AL-054": AL_054_ROW,
                  "AL-055": AL_055_ROW,
-                 "AL-056": AL_056_ROW}
+                 "AL-056": AL_056_ROW,
+                 "AL-057": AL_057_ROW}
 NARRATION_NOT_VERIFIED = "not verified against a live model"
 FAILURE_EXAMPLE = (
     "template IR failed validation (bug):",
@@ -1887,18 +1901,18 @@ def _r6_template_failure_example_is_real():
 def _r6_accepted_limits_al031_al032_verbatim():
     text = _read(LIMITS)
     found = _rows(text, set(APPENDED_ROWS))
-    _require("AL-031..AL-056 all present", sorted(found) == sorted(APPENDED_ROWS))
+    _require("AL-031..AL-057 all present", sorted(found) == sorted(APPENDED_ROWS))
     for rid, row in APPENDED_ROWS.items():
         _require("%s differs from the approved text" % rid, found[rid] == row)
         _require("%s appears once" % rid, text.count(row) == 1)
     order = [l[2:8] for l in text.split("\n") if re.match(r"\| AL-\d{3} \|", l)]
     tail = len(APPENDED_ROWS)
-    _require("AL-031 starts the appended rows, which end the register in order at AL-056",
+    _require("AL-031 starts the appended rows, which end the register in order at AL-057",
              order == sorted(order) and order[-tail:] == sorted(APPENDED_ROWS)
              and order[-tail:][:2] == ["AL-031", "AL-032"])
     _require("AL-030 sits directly before AL-031", order[-tail - 1] == "AL-030")
-    _require("AL-055 is directly followed by AL-056, the last row", order[-2:] == ["AL-055", "AL-056"])
-    _require("nothing follows the AL-056 row", text.endswith(AL_056_ROW + "\n"))
+    _require("AL-055, AL-056 and AL-057 end the register in order (RC-0.5, Q-14)", order[-3:] == ["AL-055", "AL-056", "AL-057"])
+    _require("nothing follows the AL-057 row", text.endswith(AL_057_ROW + "\n"))
     return True
 
 
@@ -2666,6 +2680,17 @@ LOOP_SPEC_S1N_LINES = (
     '- **S1-R194-N01 (owner, 2026-11-29; review r194, LOW).** ACCEPTED as AL-056: a gene value that matches the gene-symbol grammar but is also a forbidden word written in capitals is removed from the scanned text when the finding cites it as its gene; S2 requires the cited gene to be a member of the curated gene registry of the panel being built (a closed list), in addition to the grammar. This one S1 row supersedes the S2-only rule of decision Q-14 for this limit (owner acceptance, 2026-11-29); RC-0.5 names it as the one exception.',
 )
 
+LOOP_SPEC_S2R4_HEADING = '## v0.5.0 run: S2 BUILD #4 (RC-4, RC-3)'
+LOOP_SPEC_S2R4_LINES = (
+    '- **S2 BUILD #4 (build r200, 2026-12-01).** Landed: RC-4 (the exact decimal p-value parse in `_parse_p`: X-MAX 7 and P-THRESHOLD 5e-8 from the `rc4-grammar` block, underflowing values parse, the 17-digit boundary is exact; the five T4 `counted` cells move to `yes`; the computed statuses of rs10455872 and rs3798220 change; T1 and the nine findings are unchanged) and RC-3 (source precedence in `check_inheritance_table`: genereviews, clingen, pmid, medgen; `states:` and `precedence:` tokens in the T3 sources cell; the shipped T3 rows and outcomes are unchanged). Each rule has its own tests-only red commit, its own green commit and its own mutants. No p-value parse exists in tools/ or stage2/, so no production file changed.',
+    '- **Q-1 to Q-4 (owner, 2026-11-30; build r199 blockers, approved as recommended).** Q-1: a closed `RC4_S3_PENDING` map in `R1B.v030_s1_replication_recomputed` holds rs10455872 and rs3798220 at their recorded T1 claims and pins their new computed outcome; S3 deletes it. Q-2: `R1B.syn_p_value_bounds` compares Decimal values and `1e-400` parses. Q-3: the characterization harness serializes a Decimal as its string and only the `_parse_p` pin moves. Q-4: the optional `states:<typed-id>=<MODEL>` tokens and at most one `precedence:` token in the T3 sources cell; `MIXED` never decides; the T3 header, the shipped rows and the vocabulary are unchanged.',
+    '- **Pin moves (build r200; RC-0.2, RC-0.4, RC-0.5, RC-4.6).** The method-sections hash moves once per rule section (Replication for RC-4, Inheritance gate for RC-3). The `_parse_p` characterization pin moves, and the S1 gates that described the float base (`RC.rc4_five_row_changes_on_the_shipped_t4`, `RC.rc4_exact_decimal_grammar_and_boundary`, `RC.interaction_matrix_rows`, `RC.characterization_pins_of_six_checker_functions`) measure against the frozen float parser `legacy_parse_p`; the other five characterization pins are unchanged. The register pins end at AL-057 (`R4B.accepted_limits_rows_append_only`, `R4B.accepted_limits_rows_028_to_030_present`, `R6.accepted_limits_al031_al032_verbatim`, `RC.contract_text_is_final_and_generic`).',
+    '- **Register (build r200; Q-14).** AL-057 is appended after AL-056: RC-4 supersedes AL-021 and AL-048, which stay in the register unedited.',
+    '- **r186-scope clauses (build r200).** Closed: none (RC-4 and RC-3 are rule-change clauses, not r186-scope clauses). Remaining for S2 BUILD #5 to #7: DP-4, DP-12, DP-13, DP-14, DP-28, DP-32, PGX-4, PGX-7, PGX-15, PGX-16, PGX-17 and PGX-22.',
+    '- **S2 gates closed (build r200).** RC.s2_parse_p_exact_decimal, RC.s2_parse_p_fixtures and RC.s2_t4_row_changes_pinned (RC-4); RC.s2_t3_precedence_checker, RC.s2_t3_precedence_limits and RC.s2_t3_precedence_fixtures (RC-3); RC.s2_table_pins_per_rule (RC-0.2 for these two rules; each later rule adds its own pins) and RC.s2_t3_outcomes_pinned; RC.s2_method_sections_hash_moves and RC.s2_last_row_pin_moves (RC-0.4, RC-0.5). Remaining: the S2 gates of RC-1, RC-2, RC-5 and RC-6.',
+    '- **Exact-tail pin (build r200).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
 LOOP_SPEC_S2F_HEADING = '## v0.5.0 run: S2 foundation'
 LOOP_SPEC_S2F_LINES = (
     '- **S2 foundation (build r198, 2026-11-30).** Landed: the DP-8 refusal (an unknown `result_type` raises in the template and is an R7 error in the validator, and a release finding cited only by the Summary is an R7 error); findings schema 1.3.0 for `discussion_prompt` and `pgx_gene`, with the two-way DP-6 gate and the DP-21 step 3 grammars on the gene, rsID and star-allele fields; the two DP-3 pairs in `tools/build_panel.py` and the checker tables; `tools/prompts.py` with the closed prompt-kind vocabulary, the closed gene registry and empty phrase registries; the sections `s_discussion_prompts` and `s_pgx`, rendered only when a finding of the type exists. The nine-entry document and report are byte-identical and still declare 1.2.0.',
@@ -2693,10 +2718,11 @@ def _v050p_loop_spec_part_p():
     want_s1d = "\n" + LOOP_SPEC_S1D_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S1D_LINES) + "\n"
     want_s1n = "\n" + LOOP_SPEC_S1N_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S1N_LINES) + "\n"
     want_s2f = "\n" + LOOP_SPEC_S2F_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2F_LINES) + "\n"
+    want_s2r4 = "\n" + LOOP_SPEC_S2R4_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2R4_LINES) + "\n"
     _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes, S1 code review, "
-             "S1 confirm review and S2 foundation records, is not exactly the pinned text (a line was removed, "
+             "S1 confirm review, S2 foundation and S2 BUILD #4 records, is not exactly the pinned text (a line was removed, "
              "changed, added or continued): %r" % tail[:200],
-             tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d + want_s1n + want_s2f)
+             tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d + want_s1n + want_s2f + want_s2r4)
     _require("one Part P heading", raw.decode("utf-8").count(LOOP_SPEC_PARTP_HEADING) == 1)
     return True
 
@@ -3584,6 +3610,24 @@ def _v050s2f_loop_spec_section():
     return True
 
 
+def _v050s2r4_loop_spec_section():
+    """The S2 BUILD #4 record (build r200) is one section of docs/loop-spec.md; it closes no r186-scope clause and
+    lists the twelve that remain, the same as the S2 foundation record (the Part P pin fixes the exact bytes)."""
+    text = _read(LOOP_SPEC)
+    _require("one S2 BUILD #4 heading", text.count(LOOP_SPEC_S2R4_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S2R4_HEADING):].splitlines()
+    for line in LOOP_SPEC_S2R4_LINES:
+        _require("S2 BUILD #4 record lacks %r" % line[:60], line in section)
+    scope = next(ln for ln in LOOP_SPEC_S2R4_LINES if ln.startswith("- **r186-scope clauses "))
+    closed, remaining = scope.split("Remaining", 1)
+    ids = lambda part: re.findall(r"\b(?:DP|PGX)-\d+\b", part)
+    first = next(ln for ln in LOOP_SPEC_S2F_LINES if ln.startswith("- **r186-scope clauses ")).split("Remaining", 1)[1]
+    _require("no r186-scope clause is closed by RC-4 and RC-3", "Closed: none" in closed and not ids(closed))
+    _require("the twelve remaining clauses are those of the S2 foundation record", ids(remaining) == ids(first)
+             and len(ids(remaining)) == 12)
+    return True
+
+
 def _v050s1r_loop_spec_section():
     """The S1 rule-changes record is one section of docs/loop-spec.md, one line each (the Part P pin fixes the
     exact bytes)."""
@@ -3736,6 +3780,7 @@ def run(check):
     attempt("V050S1D.loop_spec_s1_code_review_section", _v050s1d_loop_spec_code_review_section)
     attempt("V050S1N.dp21_identifier_grammar_and_record", _v050s1n_dp21_identifier_grammar)
     attempt("V050S2F.loop_spec_s2_foundation_record", _v050s2f_loop_spec_section)
+    attempt("V050S2R4.loop_spec_s2_build4_record", _v050s2r4_loop_spec_section)
 
 
 def main():
