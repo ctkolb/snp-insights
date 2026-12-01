@@ -549,8 +549,16 @@ def known_result_types(schema_path=SCHEMA, pairs=None):
     return set(enum) | {rt for _, rt in pairs}
 
 
+def _json_default(obj):
+    """RC-4 (S2 BUILD #4, ruling Q-3): the exact p-value parser returns Decimal values; a Decimal is serialized as
+    its string so the characterization harness hashes it without a float."""
+    if isinstance(obj, Decimal):
+        return str(obj)
+    raise TypeError("Object of type %s is not JSON serializable" % type(obj).__name__)
+
+
 def _sha_obj(obj):
-    return hashlib.sha256(json.dumps(obj).encode("utf-8")).hexdigest()
+    return hashlib.sha256(json.dumps(obj, default=_json_default).encode("utf-8")).hexdigest()
 
 
 # --- instantiation of the frames with invented values ------------------------------------------
@@ -1910,7 +1918,8 @@ CHAR_PLACEMENTS = [
     ({"chrom": "1", "pos": 100, "ref": "GTT", "alt": "G"}, {"chrom": "1", "pos": 100, "ref": "GTT", "alt": "GT"}),
 ]
 CHAR_PINS = {
-    "_parse_p": "c560aa5e555df1831e3f510b218eb5f705606cd640b3e69360d44787fd0e5477",
+    # moved by RC-4 (S2 BUILD #4, RC-0.2, RC-4.6): the exact decimal parser; was c560aa5e555df1831e3f510b218eb5f705606cd640b3e69360d44787fd0e5477
+    "_parse_p": "0083d5dc652199ef69e84d2c0b04496c7f9e0ea253e007a72bdd7b394f11c841",
     "check_strand": "0d83c99e1c32166a4e74603c3db2cc298047ee1bd2299a5ad81c4711d8941a6e",
     "check_build": "a7c7f6aa14c552cab0ce032edafb5a712d7a38cd2e5f4cad7594806ab3c2baa7",
     "check_chromosomes": "899c92862290d791c9c33e48cd44e3d2bf9cdaf207aa4f33e4707d99bcf38186",
@@ -2052,6 +2061,16 @@ def rc4_parse_p(cell, consts=None):
     if not re.fullmatch(rx, cell):
         return None, "p-malformed"
     value = Decimal(cell)
+    return (value, None) if 0 < value <= 1 else (None, "p-malformed")
+
+
+def legacy_parse_p(cell):
+    """The float parser of v0.4.0, frozen as the base the RC-4 row changes are measured against (RC-4.1, AL-021, AL-048)."""
+    if cell == "-":
+        return None, "p-missing"
+    if not re.fullmatch(r"(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", cell):
+        return None, "p-malformed"
+    value = float(cell)
     return (value, None) if 0 < value <= 1 else (None, "p-malformed")
 
 
@@ -2268,18 +2287,21 @@ def _rc_rc4_five_row_changes():
     for rid, (rs, cell) in RC4_FIVE_ROWS.items():
         row = t4.get(rid)
         _require("T4 row %s exists" % rid, row is not None)
-        _require("%s is %s with p-value %s, counted no:p-malformed" % (rid, rs, cell),
-                 row["rsID"] == rs and row["p-value"] == cell and row["counted"] == "no:p-malformed")
+        # pin move (RC-0.2, RC-4.6, S2 BUILD #4): the five cells moved from no:p-malformed to yes with RC-4.2
+        _require("%s is %s with p-value %s, counted yes" % (rid, rs, cell),
+                 row["rsID"] == rs and row["p-value"] == cell and row["counted"] == "yes")
     dropped = sorted(r["row id"] for r in tables["T4"] if r["counted"] == "no:p-malformed")
-    _require("the p-malformed rows of the shipped T4 are exactly the five: %r" % dropped, dropped == sorted(RC4_FIVE_ROWS))
+    _require("no row of the shipped T4 is p-malformed now that the five are counted: %r" % dropped, dropped == [])
     t1 = {r["rsID"]: r for r in tables["T1"]}
     _require("rs10455872 is single-study in T1", "replication: single-study" in t1["rs10455872"]["rationale"])
     _require("rs3798220 has no counted group in T1", "replication: no counted group" in t1["rs3798220"]["rationale"])
     _require("rs11591147 is an included trait entry", t1["rs11591147"]["decision"] == "included")
     included = [r for r in tables["T1"] if r["decision"] == "included"]
     _require("nine entries are included in the shipped T1: %d" % len(included), len(included) == 9)
-    base = _replicate_all(trp, tables, aliases, pack)
+    # pin move (S2 BUILD #4): the base is the frozen float parser of v0.4.0; production is now the exact parser
+    base = _replicate_all(trp, tables, aliases, pack, parser=legacy_parse_p)
     exact = _replicate_all(trp, tables, aliases, pack, parser=rc4_parse_p)
+    _require("production equals the exact reference parser on the shipped T4", exact == _replicate_all(trp, tables, aliases, pack))
     _require("the same rsIDs are evaluated", sorted(base) == sorted(exact))
     changed_rows = {rid: (base[rs][1][rid], exact[rs][1][rid]) for rs in base for rid in base[rs][1]
                     if base[rs][1][rid] != exact[rs][1][rid]}
@@ -2302,10 +2324,14 @@ def _rc_characterization_pins():
     bad = [name for name, obj in got.items() if _sha_obj(obj) != CHAR_PINS[name]]
     _require("behavior changed for %r (hashes %r)" % (bad, {n: _sha_obj(got[n]) for n in bad}), not bad)
     trp = _trp()
-    _require("the base _parse_p still rounds the underflow to p-malformed (RC-4.1)",
-             all(trp._parse_p(c) == (None, "p-malformed") for c in ("6e-22136", "2e-456", "1e-400")))
-    _require("the base _parse_p still treats a 17-digit value as the boundary (AL-021)",
-             trp._parse_p("5.0000000000000001e-8")[0] <= trp.P_THRESHOLD)
+    # pin move (S2 BUILD #4): RC-4.2 supersedes the float behavior these two assertions described (AL-021, AL-048)
+    _require("the frozen float parser of v0.4.0 rounded the underflow to p-malformed (RC-4.1, superseded)",
+             all(legacy_parse_p(c) == (None, "p-malformed") for c in ("6e-22136", "2e-456", "1e-400")))
+    _require("the frozen float parser treated a 17-digit value as the boundary (AL-021, superseded)",
+             legacy_parse_p("5.0000000000000001e-8")[0] <= 5e-8)
+    _require("_parse_p now parses the underflow exactly and puts the 17-digit value above the boundary (RC-4.2)",
+             all(trp._parse_p(c)[1] is None for c in ("6e-22136", "2e-456", "1e-400"))
+             and trp._parse_p("5.0000000000000001e-8")[0] > trp.P_THRESHOLD)
     return True
 
 
@@ -2451,13 +2477,16 @@ def _rc_rc4_grammar_and_boundary():
         _require("%r is p-malformed" % cell[:30], rc4_parse_p(cell, consts) == (None, "p-malformed"))
     _require("the cell - is p-missing", rc4_parse_p("-", consts) == (None, "p-missing"))
     # the production parser differs exactly where the rule says it must
+    # pin move (S2 BUILD #4): production is now the exact parser; the frozen float parser keeps the base facts
     for cell in ("6e-22136", "2e-456", "1e-400"):
-        _require("production: %s underflows" % cell, trp._parse_p(cell) == (None, "p-malformed"))
+        _require("the float parser underflows %s; production parses it like the reference" % cell,
+                 legacy_parse_p(cell) == (None, "p-malformed") and trp._parse_p(cell) == rc4_parse_p(cell, consts))
     for cell in ("5.00000000000000001e-8", "5.0000000000000001e-8"):
-        _require("production: %s is on the boundary (AL-021)" % cell, float(cell) <= trp.P_THRESHOLD
-                 and not rc4_significant(Decimal(cell), consts))
-    _require("production accepts a value above 1 by a hair; the exact parser does not",
-             trp._parse_p("1.00000000000000001")[1] is None and rc4_parse_p("1.00000000000000001", consts)[1] == "p-malformed")
+        _require("%s was on the boundary for the float parser (AL-021); production puts it above" % cell,
+                 float(cell) <= 5e-8 and not rc4_significant(Decimal(cell), consts) and trp._parse_p(cell)[0] > trp.P_THRESHOLD)
+    _require("the float parser accepts a value above 1 by a hair; production rejects it like the reference",
+             legacy_parse_p("1.00000000000000001")[1] is None and trp._parse_p("1.00000000000000001")[1] == "p-malformed"
+             and rc4_parse_p("1.00000000000000001", consts)[1] == "p-malformed")
     # agreement with production wherever the float is faithful
     for cell in ("0.05", "5e-8", "1", ".5", "5.", "abc", "-1e-9", "1e+2", "0", "0.0", "-"):
         b, e = trp._parse_p(cell), rc4_parse_p(cell, consts)
@@ -2627,7 +2656,7 @@ def _rc_interaction_matrix():
     _require("an I or D marker is never palindromic", rc1_decide(_rc1(alleles=("I", "D")), th) == "not-palindromic")
     # LPA: the exact parser counts the underflowing rows
     for rs in ("rs10455872", "rs3798220"):
-        cells = [r["p-value"] for r in tables["T4"] if r["rsID"] == rs and r["counted"] == "no:p-malformed"]
+        cells = [r["p-value"] for r in tables["T4"] if r["rsID"] == rs and r["row id"] in RC4_FIVE_ROWS and r["counted"] == "yes"]
         _require("%s has an underflowing row that the exact parser parses" % rs, cells and all(
             rc4_parse_p(c)[1] is None and rc4_significant(rc4_parse_p(c)[0]) for c in cells))
     # SERPINA1: not a carrier entry: unresolved inheritance today, routed as a discussion_prompt

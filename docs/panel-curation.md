@@ -338,8 +338,12 @@ equivalent), `allele-mismatch` (the row's effect allele is not the entry's),
 pack; a functional row also needs its publication in the pack),
 `direction-missing`, `p-missing` or `p-malformed` (association rows only; a
 functional row has no p-value). A `p-value` cell is a decimal string in
-`(0, 1]`; a string that is nonzero as text but whose float value underflows to
-`0.0` (for example `1e-400`) is rejected as `p-malformed`. Rows that pass are
+`(0, 1]`, parsed exactly with decimal arithmetic and never as a binary float:
+a mantissa of ASCII digits (`5`, `5.`, `.5`, `5.25`) and an optional exponent of at most seven ASCII
+digits with an optional sign, the whole cell and nothing else. An underflowing value such as `1e-400`
+parses, and the 5e-8 threshold is compared exactly, so a value above it by one unit in the last digit is
+not significant. Zero, a value above 1 by any amount, a sign on the mantissa, a space, a longer exponent
+and any other string are rejected as `p-malformed`. Rows that pass are
 direction-eligible. Two more
 checks decide whether a row can form an independent group: `cohort-unknown` and
 `evidence-not-in-pack` (the cohort source). Unknown independence, unverified
@@ -622,17 +626,17 @@ One row per health-related rsID; trait rows do not appear.
 | rs11591147 | a47294023 | GCST008077 | 30698716 | LDL cholesterol levels | T | verified | dbsnp:rs11591147 | down | 9e-50 | - | - | unknown | pmid:30698716 | - | no:cohort-unknown |
 | rs11591147 | a47738023 | GCST008676 | 30926973 | LDL cholesterol levels | T | verified | dbsnp:rs11591147 | down | 1e-51 | - | - | unknown | pmid:30926973 | - | no:cohort-unknown |
 | rs11591147 | a56273805 | GCST010245 | 32203549 | LDL cholesterol levels | G | verified | dbsnp:rs11591147 | up | 2e-421 | - | - | uk-biobank | pmid:32203549 | - | no:allele-mismatch |
-| rs11591147 | a93377763 | GCST90019512 | 33462484 | Low density lipoprotein cholesterol levels | T | verified | dbsnp:rs11591147 | down | 9e-591 | - | - | uk-biobank | pmid:33462484 | - | no:p-malformed |
-| rs11591147 | a93518615 | GCST90018961 | 34594039 | LDL cholesterol | T | verified | dbsnp:rs11591147 | down | 2e-335 | - | - | biobank-japan | pmid:34594039 | - | no:p-malformed |
-| rs11591147 | a101329191 | GCST90239658 | 34887591 | Low density lipoprotein cholesterol levels | T | verified | dbsnp:rs11591147 | down | 7e-1039 | - | - | global-lipids-genetics-consortium | pmid:34887591 | a35811859;a35811864;a35811869;a80057298;a101331236 | no:p-malformed |
+| rs11591147 | a93377763 | GCST90019512 | 33462484 | Low density lipoprotein cholesterol levels | T | verified | dbsnp:rs11591147 | down | 9e-591 | - | - | uk-biobank | pmid:33462484 | - | yes |
+| rs11591147 | a93518615 | GCST90018961 | 34594039 | LDL cholesterol | T | verified | dbsnp:rs11591147 | down | 2e-335 | - | - | biobank-japan | pmid:34594039 | - | yes |
+| rs11591147 | a101329191 | GCST90239658 | 34887591 | Low density lipoprotein cholesterol levels | T | verified | dbsnp:rs11591147 | down | 7e-1039 | - | - | global-lipids-genetics-consortium | pmid:34887591 | a35811859;a35811864;a35811869;a80057298;a101331236 | yes |
 | rs11591147 | a101331236 | GCST90239659 | 34887591 | Low density lipoprotein cholesterol levels | T | verified | dbsnp:rs11591147 | down | 3e-38 | - | - | global-lipids-genetics-consortium | pmid:34887591 | a35811859;a35811864;a35811869;a80057298;a101329191 | yes |
 | rs11591147 | a96224439 | GCST90092883 | 35213538 | LDL cholesterol levels | G | verified | dbsnp:rs11591147 | up | 2e-83 | - | - | uk-biobank | pmid:35213538 | - | no:allele-mismatch |
 | rs11591147 | a216839734 | GCST90827842 | 39091897 | LDL cholesterol levels | T | verified | dbsnp:rs11591147 | down | 6e-81 | - | - | uk-biobank | pmid:39091897 | - | yes |
-| rs10455872 | a64204762 | GCST011087 | 33115273 | Lipoprotein (a) levels | G | verified | dbsnp:rs10455872 | up | 6e-22136 | White British (UK) | 293274 (+replication) | uk-biobank | pmid:33115273 | - | no:p-malformed |
+| rs10455872 | a64204762 | GCST011087 | 33115273 | Lipoprotein (a) levels | G | verified | dbsnp:rs10455872 | up | 6e-22136 | White British (UK) | 293274 (+replication) | uk-biobank | pmid:33115273 | - | yes |
 | rs10455872 | a19037 | GCST001218 | 21900290 | Lp (a) levels | G | verified | dbsnp:rs10455872 | up | 5e-39 | European, type 2 diabetes cohorts | 1450 | nhs-hpfs-diabetes | pmid:21900290 | - | yes |
 | rs10455872 | a80642320 | GCST012232 | 33730874 | Lipoprotein (a) levels | A | verified | dbsnp:rs10455872 | down | 4e-19380 | European+African+Asian (UK) | 348591+ | unknown | pmid:33730874 | - | no:allele-mismatch |
 | rs10455872 | a214359134 | GCST90453146 | 39972214 | LPA protein levels | ? | unverified | dbsnp:rs10455872 | up | 2e-120 | - | - | unknown | pmid:39972214 | - | no:trait-mismatch |
-| rs3798220 | a87278698 | GCST90019513 | 33462484 | Lipoprotein (a) levels | C | verified | dbsnp:rs3798220 | up | 2e-456 | European+African+South Asian (UK) | 272573+ | uk-biobank | pmid:33462484 | - | no:p-malformed |
+| rs3798220 | a87278698 | GCST90019513 | 33462484 | Lipoprotein (a) levels | C | verified | dbsnp:rs3798220 | up | 2e-456 | European+African+South Asian (UK) | 272573+ | uk-biobank | pmid:33462484 | - | yes |
 | rs6544713 | a47738071 | GCST008676 | 30926973 | LDL cholesterol levels | T | verified | dbsnp:rs6544713 | up | 3e-24 | multi-ancestry | up to 82522 European | unknown | pmid:30926973 | - | no:cohort-unknown |
 | rs6544713 | a12280 | GCST000287 | 19060906 | LDL cholesterol | T | verified | dbsnp:rs6544713 | up | 2e-20 | European | 19840 | unknown | pmid:19060906 | - | no:cohort-unknown |
 | rs6544713 | a47264660 | GCST008037 | 31217584 | Low density lipoprotein cholesterol levels | ? | unverified | dbsnp:rs6544713 | down | 2e-14 | non-European (PAGE) | - | page | pmid:31217584 | - | no:allele-mismatch |

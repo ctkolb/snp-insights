@@ -20,6 +20,7 @@ Three families of ids:
   R1B.char_*  characterization of files this work must not touch.
 """
 import datetime
+from decimal import Decimal
 import hashlib
 import itertools
 import json
@@ -91,7 +92,8 @@ HEALTH_SOURCE_TYPES = ("genereviews", "medgen", "clingen", "pmid")
 GROUPS = ("P", "B", "U", "RF", "AP", "CF")
 DISPOSITIONS = ("match", "other-allele", "other-condition", "unmapped")
 UNRESOLVED_MARKERS = ("to verify", "TBD", "TODO", "FIXME", "unverified-source")
-P_THRESHOLD = 5e-8
+P_THRESHOLD = Decimal("5e-8")  # RC-4.2: the rc4-grammar block of docs/rule-changes.md, compared exactly
+P_EXPONENT_DIGITS_MAX = 7  # RC-4.2: X-MAX of the same block
 MIN_GROUPS = 2
 FN_GROUP_CAP = 1
 
@@ -846,11 +848,13 @@ def trait_matches(reported, label, aliases):
 
 
 def _parse_p(cell):
+    """RC-4.2: exact decimal arithmetic, no binary float. A mantissa of ASCII digits, an optional exponent of at
+    most P_EXPONENT_DIGITS_MAX ASCII digits with an optional sign, the whole cell; 0 < p <= 1."""
     if cell == "-":
         return None, "p-missing"
-    if not re.fullmatch(r"(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", cell):
+    if not re.fullmatch(r"(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]{1,%d})?" % P_EXPONENT_DIGITS_MAX, cell):
         return None, "p-malformed"
-    value = float(cell)
+    value = Decimal(cell)
     return (value, None) if 0 < value <= 1 else (None, "p-malformed")
 
 
@@ -2616,13 +2620,15 @@ def _run_fix_round(attempt):
 
     def p_value_bounds():
         # r41 3.2: p-value is a decimal in (0,1] or '-'; <= 0, > 1 and non-numeric are p-malformed.
-        for cell, want in (("1", 1.0), ("1.0", 1.0), ("0.5", 0.5), ("5e-8", 5e-8), ("1e-300", 1e-300),
-                           ("1.000000000000000000000000000000e-300", 1e-300), ("0." + "0" * 40 + "1", 1e-41),
-                           (".5", 0.5)):
+        # RC-4 (S2 BUILD #4, Q-2): values are exact Decimals; 1e-400 underflows a float but parses exactly.
+        for cell, want in (("1", Decimal(1)), ("1.0", Decimal(1)), ("0.5", Decimal("0.5")), ("5e-8", Decimal("5e-8")),
+                           ("1e-300", Decimal("1e-300")),
+                           ("1.000000000000000000000000000000e-300", Decimal("1e-300")),
+                           ("0." + "0" * 40 + "1", Decimal("1e-41")), (".5", Decimal("0.5")),
+                           ("1e-400", Decimal("1e-400"))):
             got = _parse_p(cell)
             _require(f"p {cell!r}: expected {(want, None)}, got {got}", got == (want, None))
-        for cell in ("0", "0.0", "1.0000001", "2", "1e1", "-0.5", "-1e-5", "NA", "<1e-8", "", "1e-5x", "e-5",
-                     "1e-400"):
+        for cell in ("0", "0.0", "1.0000001", "2", "1e1", "-0.5", "-1e-5", "NA", "<1e-8", "", "1e-5x", "e-5"):
             got = _parse_p(cell)
             _require(f"p {cell!r}: expected p-malformed, got {got}", got == (None, "p-malformed"))
         _require("a dash is p-missing", _parse_p("-") == (None, "p-missing"))
@@ -2886,7 +2892,9 @@ RESERVE_BOUND = 3
 # Re-pinned by v0.4.0 S1 FIX (r162): the "Disease associations" section gains the own-record
 # binding, the counted-only conflict rule, per-row or: tokens, the inclusive frequency flag and
 # the evidence-state reason rule; was 4a4b7d3825a67a60ea069a99e9d2f3ed010b8a1c12805f0f679f7cf535d58910.
-METHOD_HASH_1BA = "e503d8f03099fcd4023c930fb07e5ab39d7e103cbe74f0493b12e5761dcd853e"
+# Re-pinned by v0.5.0 S2 BUILD #4 (RC-4, RC-0.4): the Replication section states the exact decimal p-value parse;
+# was e503d8f03099fcd4023c930fb07e5ab39d7e103cbe74f0493b12e5761dcd853e.
+METHOD_HASH_1BA = "163f2bbe1c2fb22c4f6b901db7cf7bff697fe5a5bef445eab056981e3aa04e7d"
 PACK_IDS = ("N0a", "N0b", "N0c", "N0d")
 
 
@@ -4501,8 +4509,20 @@ def check_v030_s1_rows(tables):
     return errors
 
 
+# RC-4 (S2 BUILD #4, owner ruling Q-1): the exact parser counts the two Lp(a) rows the float parser dropped
+# (RC-4.3). T1 inclusion and the recorded claims change only by the S3 curation decision, so these two entries
+# keep their recorded T1 claims (V030_S1_ROWS) and pin the newly computed outcome here:
+# rsID -> (status, exclusion code, groups, significant rows). The map is closed; S3 deletes it.
+RC4_S3_PENDING = {
+    "rs10455872": ("replicated", None, [["a19037"], ["a64204762"]], ["a19037", "a64204762"]),
+    "rs3798220": ("single-study", "single-study", [["a87278698"]], ["a87278698"]),
+}
+
+
 def check_v030_s1_replication(tables, aliases):
     errors, rows = _v030_rows(tables)
+    if sorted(RC4_S3_PENDING) != ["rs10455872", "rs3798220"]:
+        errors.append(f"RC4_S3_PENDING is not the closed pair of RC-4.3: {sorted(RC4_S3_PENDING)}")
     pack = pack_ids_from_inventory(tables["T5"])
     for rs, (*_head, n_t4, status, code, groups, significant) in V030_S1_ROWS.items():
         base = rows.get(rs)
@@ -4517,6 +4537,18 @@ def check_v030_s1_replication(tables, aliases):
             next(r for r in t4 if r["row id"] == rid)) == "gwas" and _parse_p(
             next(r for r in t4 if r["row id"] == rid)["p-value"])[0] <= P_THRESHOLD)
         got_code = replication_exclusion_code(got, drops)
+        pending = RC4_S3_PENDING.get(rs)
+        if pending is not None:
+            # RC-4 (S2 BUILD #4, ruling Q-1): T1 keeps its recorded claim until S3 re-curates, while the exact
+            # parser computes the pinned new outcome; the two must differ, and any other drift still fails.
+            if (got, got_code, got_groups, sig) != pending:
+                errors.append(f"{rs}: computed {got}/{got_code} groups {got_groups} significant {sig}, "
+                              f"pinned pending outcome {pending}")
+            if pending == (status, code, groups, significant):
+                errors.append(f"{rs}: pending outcome equals the recorded claim; S3 removes RC4_S3_PENDING")
+            if base["decision"] != V030_S1_ROWS[rs][4] or base["reason code"] != V030_S1_ROWS[rs][5]:
+                errors.append(f"{rs}: T1 decision/reason code differ from the recorded claim while pending")
+            continue
         if (got, got_code, got_groups, sig) != (status, code, groups, significant):
             errors.append(f"{rs}: computed {got}/{got_code} groups {got_groups} significant {sig}, "
                           f"expected {status}/{code} groups {groups} significant {significant}")
