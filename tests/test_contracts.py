@@ -2861,6 +2861,105 @@ def _s2_t3_outcomes_pinned():
     return True
 
 
+# --- RC-4: exact decimal p-value parse (S2) -------------------------------------------------------------
+S2_P_SIGNIFICANT = ("6e-22136", "2e-456", "1e-400", "5e-8", "5E-8", "4.99999999999999999e-8", "0.00000005",
+                    "1e-9999999", "1e-0000008", ".00000001", "5.e-8", ".5e-7", "9e-1039", "0." + "0" * 100 + "1")
+S2_P_NOT_SIGNIFICANT = ("5.00000000000000001e-8", "5.0000000000000001e-8", "1", "1.0", "0.5", ".5", "0.05", "1e0",
+                        "1e-7", "1e-0000007", "0.0000000500000000000000001")
+S2_P_MALFORMED = ("0", "0.0", "0e5", "0.0e-9", "-1e-9", "+1e-9", "1e+2", "1.00000000000000001", "5.", "1e-10000000",
+                  "1e-00000008", "1e" + "9" * 1000000, "1e", "e5", "", " 0.5", "0.5 ", "5e-8\n", "abc", "1e-", "1,5",
+                  "٥e-8", "0x1", "inf", "nan", "1_0", "--1", "5e-8e", ".", "e", "5e+-8", "NA", "<5e-8")
+S2_P_FIXTURES_IN_RC44 = ("6e-22136", "2e-456", "1e-400", "5e-8", "5.00000000000000001e-8", "5.0000000000000001e-8",
+                         "1", "0", "0.0", "-1e-9", "1e+2", "1.00000000000000001")
+
+
+@s2_gate("RC.s2_parse_p_exact_decimal")
+def _s2_parse_p_exact_decimal():
+    """RC-4.2 on `_parse_p`: exact decimal grammar, the contract constants and the inclusive threshold."""
+    import inspect
+    trp, consts = _trp(), rc4_constants()
+    for cell in S2_P_SIGNIFICANT:
+        got = trp._parse_p(cell)
+        _require("%r parses exactly and is significant: %r" % (cell[:30], got),
+                 got == (Decimal(cell), None) and type(got[0]) is Decimal and got[0] <= consts["P-THRESHOLD"])
+    for cell in S2_P_NOT_SIGNIFICANT:
+        got = trp._parse_p(cell)
+        _require("%r parses exactly and is not significant: %r" % (cell[:30], got),
+                 got == (Decimal(cell), None) and type(got[0]) is Decimal and got[0] > consts["P-THRESHOLD"])
+    for cell in S2_P_MALFORMED:
+        _require("%r is p-malformed" % cell[:30], trp._parse_p(cell) == (None, "p-malformed"))
+    _require("the cell - is p-missing", trp._parse_p("-") == (None, "p-missing"))
+    every = S2_P_SIGNIFICANT + S2_P_NOT_SIGNIFICANT + S2_P_MALFORMED + ("-",)
+    _require("the production parser agrees with the contract reference on every case",
+             all(trp._parse_p(c) == rc4_parse_p(c, consts) for c in every))
+    _require("the code threshold is the rc4-grammar P-THRESHOLD as a Decimal: %r" % (trp.P_THRESHOLD,),
+             type(trp.P_THRESHOLD) is Decimal and trp.P_THRESHOLD == consts["P-THRESHOLD"])
+    _require("the code exponent bound is the rc4-grammar X-MAX",
+             getattr(trp, "P_EXPONENT_DIGITS_MAX", None) == consts["X-MAX"])
+    _require("the parser does not use a binary float", "float(" not in inspect.getsource(trp._parse_p))
+    # the replication evaluator counts what the parser accepts, against the exact threshold (AL-021, AL-048)
+    _require("an underflowing p counts as significant", trp._rep(trp._base_rows(p1="2e-456", p2="1e-9"))[0] == "replicated")
+    _require("the exact boundary 5e-8 is significant (inclusive)", trp._rep(trp._base_rows(p1="5e-8", p2="1e-6"))[0] == "replicated")
+    for cell in ("5.00000000000000001e-8", "5.0000000000000001e-8"):
+        _require("%s is above the boundary: not significant" % cell,
+                 trp._rep(trp._base_rows(p1=cell, p2="1e-6"))[0] == "not-significant")
+    return True
+
+
+@s2_gate("RC.s2_parse_p_fixtures")
+def _s2_parse_p_fixtures():
+    """RC-4.4 on `_parse_p`: every fixture the contract names, and the pack keeps the original string."""
+    import copy
+    trp = _trp()
+    flat = _flat(_rc_sub(_rc_text(), "RC-4.4"))
+    for cell in S2_P_FIXTURES_IN_RC44:
+        _require("RC-4.4 names the fixture %r" % cell, "`%s`" % cell in flat)
+    for cell in ("6e-22136", "2e-456", "1e-400", "5e-8"):
+        v, code = trp._parse_p(cell)
+        _require("%s parses and is significant" % cell, code is None and v <= trp.P_THRESHOLD)
+    for cell in ("5.00000000000000001e-8", "5.0000000000000001e-8", "1"):
+        v, code = trp._parse_p(cell)
+        _require("%s parses and is not significant" % cell, code is None and v > trp.P_THRESHOLD)
+    for cell in ("0", "0.0", "-1e-9", "1e+2", "1.00000000000000001", "1e12345678", "1e" + "9" * 1000000,
+                 "abc", "<1e-8", "NA", ""):
+        _require("%r is p-malformed" % cell[:20], trp._parse_p(cell) == (None, "p-malformed"))
+    v = trp._parse_p("6e-22136")[0]
+    _require("the parsed value keeps every digit of the cell, never a serialized float: %r" % (v,),
+             v is not None and str(v) == "6E-22136" and v != 0)
+    trp_, tables, aliases, pack = _t4_world()
+    before = copy.deepcopy(tables["T4"])
+    _replicate_all(trp_, tables, aliases, pack)
+    _require("evaluating the T4 table leaves every cell, including the p-value strings, as written", tables["T4"] == before)
+    t4 = {r["row id"]: r for r in tables["T4"]}
+    for rid, (rs, cell) in RC4_FIVE_ROWS.items():
+        _require("%s keeps the p-value string %s" % (rid, cell), t4[rid]["p-value"] == cell)
+    return True
+
+
+@s2_gate("RC.s2_t4_row_changes_pinned")
+def _s2_t4_row_changes_pinned():
+    """RC-4.3, RC-4.6: the five rows count with the production parser, the two statuses change, nothing else does."""
+    trp, tables, aliases, pack = _t4_world()
+    t4 = {r["row id"]: r for r in tables["T4"]}
+    for rid, (rs, cell) in RC4_FIVE_ROWS.items():
+        _require("%s (%s, %s) is counted in the table: %r" % (rid, rs, cell, t4[rid]["counted"]), t4[rid]["counted"] == "yes")
+    _require("no T4 row is p-malformed any more", not [r["row id"] for r in tables["T4"] if r["counted"] == "no:p-malformed"])
+    res = _replicate_all(trp, tables, aliases, pack)
+    for rid in RC4_FIVE_ROWS:
+        _require("%s has no drop code with the production parser" % rid, res[RC4_FIVE_ROWS[rid][0]][1][rid] is None)
+    claims = {rid: r["counted"] for rid, r in t4.items()}
+    computed = {rid: ("yes" if code is None else "no:" + code) for _, (_, drops) in res.items() for rid, code in drops.items()}
+    _require("every counted claim of the table agrees with the computed code (the differing rows: %r)"
+             % sorted(rid for rid in computed if claims[rid] != computed[rid]), all(claims[r] == c for r, c in computed.items()))
+    _require("the production parser and the reference parser give the same drop codes and statuses",
+             res == _replicate_all(trp, tables, aliases, pack, parser=rc4_parse_p))
+    want = {"rs10455872": "replicated", "rs3798220": "single-study", "rs11591147": "replicated"}
+    _require("the three affected entries: %r" % {rs: res[rs][0] for rs in want}, {rs: res[rs][0] for rs in want} == want)
+    _require("the status changes of RC-4.3 are exactly the two from the frozen base",
+             {rs: (RC4_STATUS_CHANGES[rs][0], res[rs][0]) for rs in RC4_STATUS_CHANGES} == RC4_STATUS_CHANGES)
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
