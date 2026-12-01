@@ -130,10 +130,17 @@ TIER_WORDS = {
 RESULT_TYPE_SECTIONS = (
     ("carrier_status", "Health-related: carrier status", "s_carrier_status"),
     ("risk_association", "Health-related: associations", "s_associations"),
+    # DP-7: the two new result types, after the associations and before the traits.
+    # A section renders only when a finding of its type exists.
+    ("discussion_prompt", "Discussion prompts", "s_discussion_prompts"),
+    ("pgx_gene", "Pharmacogenomics", "s_pgx"),
     ("trait", "Traits", "s_traits"),
 )
 RESULT_TYPE_LABELS = {"carrier_status": "carrier status", "risk_association": "association",
-                      "trait": "trait"}
+                      "discussion_prompt": "discussion prompt",
+                      "pgx_gene": "pharmacogenomic result", "trait": "trait"}
+# The result types of the discussion-prompt and pharmacogenomics contracts (DP-3).
+NEW_RESULT_TYPES = ("discussion_prompt", "pgx_gene")
 MEASURED_STATES = ("detected", "covered_reference")
 NOT_MEASURED_STATES = ("not_covered", "not_assayable")
 NOCALL_STATES = ("covered_nocall", "covered_uninterpretable")
@@ -352,7 +359,24 @@ def _plain_citations(f):
     return [_citation(f["finding_id"], p) for p in paths]
 
 
+def new_type_claim(f):
+    """Foundation claim for a finding of a new result type (DP-7, DP-8).
+
+    It shows the finding in its own section instead of omitting it: the A7 sentence
+    of its state, or the detected core sentence, which is the first sentence of the
+    DPF-01 to DPF-04 frames. No evidence tier and no prompt sentence: the closed frames
+    are rendered in S4, and until then no new-type finding is in a shipped panel (DP-33).
+    """
+    if f["state"] == "detected":
+        return {"claim_id": "cl_" + f["finding_id"][2:], "text": _detected_core(f),
+                "citations": _detected_citations(f)}
+    return {"claim_id": "cl_" + f["finding_id"][2:], "text": coverage_sentence(f),
+            "citations": _plain_citations(f)}
+
+
 def readable_claim(f):
+    if f.get("result_type") in NEW_RESULT_TYPES:
+        return new_type_claim(f)
     if f["state"] == "detected":
         text = _detected_core(f) + " " + evidence_clause(f)
         if f.get("result_type") in ("risk_association", "trait"):
