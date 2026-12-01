@@ -3120,6 +3120,45 @@ def _s2_t3_precedence_limits():
     return True
 
 
+@s2_gate("RC.s2_rc4_s3_pending_map_pinned")
+def _s2_rc4_s3_pending_map_pinned():
+    """RC-4.3, ruling Q-1: RC4_S3_PENDING holds exactly the two entries at their recorded T1 claims and the pinned new
+    outcome; any other drift, in either of the two or in any other entry, still fails the replication gate."""
+    import copy
+    trp, tables, aliases, _ = _t4_world()
+    errs = trp.check_v030_s1_replication(tables, aliases)
+    _require("the shipped tables pass the replication gate: %r" % errs, errs == [])
+    _require("the map is the closed pair", sorted(trp.RC4_S3_PENDING) == ["rs10455872", "rs3798220"])
+
+    def drifted(table, rid_or_rs, col, value):
+        world = copy.deepcopy(tables)
+        for r in world[table]:
+            if r.get("row id", r["rsID"]) == rid_or_rs:
+                r[col] = value
+        return trp.check_v030_s1_replication(world, aliases)
+    errs = drifted("T4", "a64204762", "p-value", "1e-5")
+    _require("drift of a pending entry's evidence is reported: %r" % errs,
+             any(e.startswith("rs10455872:") and "pinned pending outcome" in e for e in errs))
+    errs = drifted("T1", "rs3798220", "reason code", "single-study")
+    _require("a T1 claim that differs from the recorded one is reported: %r" % errs,
+             any(e.startswith("rs3798220:") and "differ from the recorded claim" in e for e in errs))
+    errs = drifted("T4", "a30522242", "p-value", "1e-1")
+    _require("drift of an entry outside the map is reported: %r" % errs, any(e.startswith("rs2282679:") for e in errs))
+    saved = trp.RC4_S3_PENDING
+    try:
+        trp.RC4_S3_PENDING = dict(saved, rs6544713=("no-counted-evidence", "evidence-not-in-pack", [], []))
+        errs = trp.check_v030_s1_replication(tables, aliases)
+        _require("a third entry breaks the closed pair: %r" % errs, any("closed pair" in e for e in errs))
+        recorded = trp.V030_S1_ROWS["rs10455872"]
+        trp.RC4_S3_PENDING = dict(saved, rs10455872=(recorded[8], recorded[9], recorded[10], recorded[11]))
+        errs = trp.check_v030_s1_replication(tables, aliases)
+        _require("a pending outcome equal to the recorded claim is reported (S3 removes the map): %r" % errs,
+                 any("pending outcome equals the recorded claim" in e for e in errs))
+    finally:
+        trp.RC4_S3_PENDING = saved
+    return True
+
+
 @s2_gate("RC.s2_last_row_pin_moves")
 def _s2_last_row_pin_moves():
     """RC-0.5, Q-14: the S2 BUILD that lands RC-4 appends AL-057 after the last row; it names the supersession."""
