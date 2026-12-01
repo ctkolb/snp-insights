@@ -1292,6 +1292,68 @@ def _f08_decision_pins():
     return True
 
 
+# --- v0.5.0 S2 foundation (build r198) ------------------------------------------------------------
+# (a) CHARACTERIZATION (IV-22, RC-0, DP-6, DP-30): the nine-entry release panel with the two synthetic
+# release fixtures, pinned at base f5e7c26. sha256 of the canonical JSON (sorted keys, compact
+# separators) of the findings document with `provenance.generated_at` fixed, of the template IR with
+# `findings_hash` fixed, and of the rendered Markdown. S2 must not move any of them.
+CHAR9_PANEL = os.path.join(ROOT, "data", "targets.release-panel.json")
+CHAR9_FIXED_AT = "2026-01-01T00:00:00Z"
+CHAR9_PAIRS = {("carrier", "carrier_status"), ("carrier", "risk_association"), ("trait", "trait")}
+CHAR9_SECTIONS = [["s_summary", "Summary"], ["s_carrier_status", "Health-related: carrier status"],
+                  ["s_associations", "Health-related: associations"], ["s_traits", "Traits"]]
+CHAR9_DIGESTS = {
+    "raw.release.synthetic.txt": {
+        "doc": "1b85c2a26fdebbb3c63d72b34af8e1650dbc7afdd6cf782eb38ae19c77237c23",
+        "ir": "606b344cc4e9e82c67b1172546b3594e377d44f8eb61255d7049158cf525f399",
+        "md": "7cacb681c35738b5daa2d14b62f37a05ae0c6efaab0abb8f2e14df95bceece13"},
+    "raw.release.synthetic.states.txt": {
+        "doc": "d75d1ab27c89e267de00976d54abf7becdec7e7d99d7e9b2ecb79a190231502c",
+        "ir": "32e81bf2148005ec3d4aa3b76cdadd9caf84b41fb96aa34d76de9a98b556fab2",
+        "md": "d35c0b60db1bd804f68094ffaccf4b964d096f0e7c389e8bf62fe2ba42513c9a"},
+}
+
+
+def _canon_sha(obj):
+    return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def char9_artifacts(name):
+    """(findings document, template IR, rendered Markdown) of one synthetic release fixture."""
+    annotate = importlib.import_module("annotate")
+    stage3 = importlib.import_module("run")
+    render_report = importlib.import_module("render_report")
+    with open(CHAR9_PANEL, encoding="utf-8") as fh:
+        panel = json.load(fh)
+    doc = annotate.build_findings(os.path.join(ROOT, "fixtures", name), panel, {})
+    doc["provenance"]["generated_at"] = CHAR9_FIXED_AT
+    ir = stage3.template_ir(doc, "0" * 64)
+    return doc, ir, render_report.render(doc, ir)
+
+
+def _char9_nine_entry_document_and_report_unchanged():
+    with open(CHAR9_PANEL, encoding="utf-8") as fh:
+        panel = json.load(fh)
+    variants = panel["variants"]
+    _require("the release panel holds nine entries", len(variants) == 9)
+    pairs = {(v["category"], v["result_type"]) for v in variants}
+    _require("the panel's pairs are the three existing pairs: %r" % sorted(pairs), pairs == CHAR9_PAIRS)
+    for name, want in CHAR9_DIGESTS.items():
+        doc, ir, md = char9_artifacts(name)
+        _require("%s: schema_version stays 1.2.0, got %r" % (name, doc["schema_version"]),
+                 doc["schema_version"] == "1.2.0")
+        _require("%s: nine findings" % name, len(doc["findings"]) == 9)
+        types = {f["result_type"] for f in doc["findings"]}
+        _require("%s: the three existing result types: %r" % (name, sorted(types)),
+                 types == {rt for _, rt in CHAR9_PAIRS})
+        sections = [[s["section_id"], s["title"]] for s in ir["sections"]]
+        _require("%s: the rendered sections: %r" % (name, sections), sections == CHAR9_SECTIONS)
+        got = {"doc": _canon_sha(doc), "ir": _canon_sha(ir),
+               "md": hashlib.sha256(md.encode("utf-8")).hexdigest()}
+        _require("%s: a byte changed: %r" % (name, {k: v for k, v in got.items() if v != want[k]}), got == want)
+    return True
+
+
 def _module_has_no_network_imports():
     tree = ast.parse(_read(os.path.abspath(__file__)))
     names = set()
@@ -2336,6 +2398,7 @@ def run(check):
     attempt("DP.c1_r12_rejects_non_ascii_letters", _c1_r12_rejects_non_ascii_letters)
     attempt("DP.n01_cited_values_must_match_the_identifier_grammar", _n01_cited_values_must_match_the_identifier_grammar)
     attempt("DP.f08_decision_pins", _f08_decision_pins)
+    attempt("CHAR9.nine_entry_document_and_report_unchanged", _char9_nine_entry_document_and_report_unchanged)
     for name, fn in RULE_GATES:
         attempt(name, fn)
 
