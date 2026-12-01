@@ -2657,7 +2657,10 @@ def _run_fix_round(attempt):
             for cat, rt in VALID_PAIRS:
                 row = _t1(rsid="rs9000041", cat=cat, rt=rt, dec=dec, code=code)
                 _clean(check_t1_pairs([row]), f"{dec} {cat}/{rt}")
-            for cat, rt in (("trait", "carrier_status"), ("carrier", "trait")):
+            for cat, rt in (("trait", "carrier_status"), ("carrier", "trait"),
+                            # v0.5.0 S2 (DP-3): crossed and wrong pairs of the new types.
+                            ("prompt", "pgx_gene"), ("pgx", "discussion_prompt"), ("prompt", "trait"),
+                            ("carrier", "discussion_prompt"), ("trait", "pgx_gene")):
                 row = _t1(rsid="rs9000042", cat=cat, rt=rt, dec=dec, code=code)
                 _has(check_t1_pairs([row]), "pair-invalid: rs9000042", f"{dec} {cat}/{rt}")
         return True
@@ -7099,6 +7102,86 @@ def _run_disease_s2(attempt):
     attempt("DA.s2_real_owner_decision_justifications", owner_decision_justifications)
 
 
+# =============================================================================
+# v0.5.0 S2 foundation (build r198): DP-3, the two new pairs and no other (IV-2).
+# =============================================================================
+DP3_PAIRS = (("trait", "trait"), ("carrier", "carrier_status"), ("carrier", "risk_association"),
+             ("prompt", "discussion_prompt"), ("pgx", "pgx_gene"))
+DP3_NEW_PAIRS = DP3_PAIRS[3:]
+DP3_CATEGORIES = ("carrier", "trait", "prompt", "pgx", "disease", None, "", "Prompt", "PGX", "pgx_gene", "other")
+DP3_TYPES = ("trait", "carrier_status", "risk_association", "discussion_prompt", "pgx_gene",
+             "disease_association", None, "", "Discussion_prompt", "pgx", "prompt", "other")
+
+
+def _run_s2_pairs(attempt):
+    import build_panel
+
+    def pair_table_is_dp3():
+        _require("VALID_PAIRS is the DP-3 table: %r" % (VALID_PAIRS,), VALID_PAIRS == DP3_PAIRS)
+        _require("DOC_VALID_PAIRS adds only the reserved disease pair",
+                 DOC_VALID_PAIRS == DP3_PAIRS + (("disease", "disease_association"),))
+        _require("build_panel.VALID_RESULT_PAIRS equals the checker table: %r" % (build_panel.VALID_RESULT_PAIRS,),
+                 tuple(build_panel.VALID_RESULT_PAIRS) == DP3_PAIRS)
+        _require("build_panel.RESULT_TYPES are the pair table's types",
+                 tuple(build_panel.RESULT_TYPES) == ("trait", "carrier_status", "risk_association",
+                                                     "discussion_prompt", "pgx_gene"))
+        return True
+    attempt("S2F.pair_table_is_dp3", pair_table_is_dp3)
+
+    def new_pairs_accepted():
+        for i, (cat, rt) in enumerate(DP3_NEW_PAIRS):
+            _clean(check_pairs([{"rsid": "rs92000%02d" % i, "category": cat, "result_type": rt}]), f"entry {cat}/{rt}")
+            for dec in DECISIONS:
+                code = "-" if dec != "excluded" else "single-study"
+                _clean(check_t1_pairs([_t1(rsid="rs92000%02d" % i, cat=cat, rt=rt, dec=dec, code=code)]),
+                       f"T1 {dec} {cat}/{rt}")
+        return True
+    attempt("S2F.new_pairs_accepted_by_both_checkers", new_pairs_accepted)
+
+    def every_other_pair_rejected():
+        wrong = [(c, r) for c in DP3_CATEGORIES for r in DP3_TYPES if (c, r) not in DP3_PAIRS]
+        entries = [{"rsid": "rs93%05d" % i, "category": c, "result_type": r} for i, (c, r) in enumerate(wrong)]
+        res = check_pairs(entries)
+        for e in entries:
+            _has(res, "pair-invalid: %s " % e["rsid"], f"entry {e['category']!r}/{e['result_type']!r}")
+        _require("one error per invented wrong row", len(res) == len(entries))
+        for e in entries:
+            row = _t1(rsid=e["rsid"], cat=e["category"], rt=e["result_type"])
+            res = check_t1_pairs([row])
+            if (e["category"], e["result_type"]) == ("disease", "disease_association"):
+                _clean(res, "T1 reserved disease pair")
+            else:
+                _has(res, "pair-invalid: %s " % e["rsid"], f"T1 {e['category']!r}/{e['result_type']!r}")
+        refused = []
+        for e in entries:
+            target = {"variants": [dict(e, gene="CYP2C19", condition="Example condition", effect_allele="A")]}
+            try:
+                build_panel.build(target, sources=[])
+            except ValueError:
+                refused.append(e["rsid"])
+        _require("build_panel refuses every wrong pair: accepted %r" %
+                 [(e["category"], e["result_type"]) for e in entries if e["rsid"] not in refused],
+                 len(refused) == len(entries))
+        return True
+    attempt("S2F.every_other_pair_rejected_one_invented_row_each", every_other_pair_rejected)
+
+    def pgx_pair_builds_without_a_tier():
+        target = {"variants": [{"gene": "CYP2C19", "category": "pgx", "result_type": "pgx_gene"}]}
+        v = build_panel.build(target, sources=[])["variants"][0]
+        _require("a pgx_gene entry builds with association none (DP-5 item 4): %r" % v.get("association"),
+                 v["association"] == "none" and v["result_type"] == "pgx_gene")
+        for tier in ("established", "moderate", "unknown"):
+            target["variants"][0]["association"] = tier
+            try:
+                build_panel.build(target, sources=[])
+            except ValueError as exc:
+                _require("the refusal names the tier rule: %s" % exc, "association tier" in str(exc))
+            else:
+                raise AssertionError("a pgx_gene entry with association %r built" % tier)
+        return True
+    attempt("S2F.new_type_entry_has_no_association_tier", pgx_pair_builds_without_a_tier)
+
+
 def run(check):
     def attempt(name, fn):
         try:
@@ -7142,6 +7225,7 @@ def run(check):
     _run_disease(attempt)
     _run_disease_fix(attempt)
     _run_disease_s2(attempt)
+    _run_s2_pairs(attempt)
 
 
 def main():
