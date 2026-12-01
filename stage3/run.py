@@ -463,9 +463,20 @@ def _contradiction_sections(findings):
     return sections
 
 
+def refuse_unknown_result_types(fs):
+    """DP-8 (C-34): a finding whose result_type has no report section is refused, never
+    skipped. The Summary's all-findings citation does not count as a section."""
+    known = {result_type for result_type, _title, _sid in RESULT_TYPE_SECTIONS}
+    for f in fs:
+        if "result_type" in f and f["result_type"] not in known:
+            raise ValueError(f"finding {f.get('finding_id')!r} has result_type "
+                             f"{f['result_type']!r}, which has no report section")
+
+
 def _release_sections(findings):
     """Result type first, state second (C-2): no section mixes result types."""
     fs = findings["findings"]
+    refuse_unknown_result_types(fs)
     order = {state: i for i, state in enumerate(STATE_ORDER)}
     sections = [_summary_section(findings)]
     for result_type, title, section_id in RESULT_TYPE_SECTIONS:

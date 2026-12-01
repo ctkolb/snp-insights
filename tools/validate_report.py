@@ -16,7 +16,10 @@ narrator obeying a prompt:
   Rule 5  every contradiction in findings.json must be reported
   Rule 6  every section must carry the mandatory array-limits caveat
   Rule 7  every claim cites a resolvable finding_id + field_path, and every
-          finding is either cited or explicitly omitted (no silent omissions)
+          finding is either cited or explicitly omitted (no silent omissions);
+          a finding whose result_type is not in the findings schema is refused,
+          and in a template release report every finding with a result_type is
+          cited by a result section, not only by the Summary (DP-8, C-34)
 
 Three more rules apply only to a template-generated release-format report
 (IR generated_by == "template" and findings that carry result_type); legacy
@@ -85,6 +88,38 @@ def semantic_violations(text, cited_findings):
             out.append(f"implies absence/negativity but state is {state} (must say not measured)")
             break
     return out
+
+def known_result_types():
+    """DP-8: the result types the findings schema defines (the enum is the authority)."""
+    schema_path = os.path.join(os.path.dirname(__file__), "..", "schema", "findings.schema.json")
+    with open(schema_path, encoding="utf-8") as fh:
+        schema = json.load(fh)
+    return set(schema["$defs"]["finding"]["properties"]["result_type"]["enum"])
+
+
+def unknown_result_type_violations(findings):
+    """DP-8 (C-34): a finding whose result_type is not a known type is refused."""
+    known = known_result_types()
+    return [("R7", f"finding {f.get('finding_id')} has unknown result_type {f['result_type']!r}; "
+                   f"no report section renders it")
+            for f in findings.get("findings", []) if "result_type" in f and f["result_type"] not in known]
+
+
+def section_only_violations(report, findings_by_id):
+    """DP-8 (C-34): in a template release report the Summary's citation does not count as
+    a section; a finding with a result_type must be cited by a result section."""
+    omitted = {o.get("finding_id") for o in report.get("omitted_findings", [])}
+    in_sections = set()
+    for section in report.get("sections", []):
+        if section.get("section_id") == "s_summary":
+            continue
+        for claim in section.get("claims", []):
+            in_sections |= {c.get("finding_id") for c in claim.get("citations", [])}
+    return [("R7", f"finding {fid} ({f['result_type']}) is cited only by the Summary, not by a "
+                   f"result section")
+            for fid, f in findings_by_id.items()
+            if "result_type" in f and fid not in in_sections and fid not in omitted]
+
 
 def release_template_violations(report, findings_by_id):
     """Rules 8-10 for a template-generated release-format report."""
@@ -284,8 +319,12 @@ def check(findings_path, report, findings=None):
             for problem in semantic_violations(text, cited_objs):
                 err("R2", f"{sid}/{cid}: {problem}")
 
+    for code, msg in unknown_result_type_violations(findings):
+        err(code, msg)
     if report.get("generated_by") == "template" and any("result_type" in f for f in findings["findings"]):
         for code, msg in release_template_violations(report, findings_by_id):
+            err(code, msg)
+        for code, msg in section_only_violations(report, findings_by_id):
             err(code, msg)
 
     for cid in sorted(contradiction_ids - reported_contradictions):
