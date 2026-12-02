@@ -836,6 +836,14 @@ def check_inheritance_table(t1_rows, t3_rows):
                 errors.append(f"model-not-keepable: {rs} {model} is {base['decision']}")
             elif base["reason code"] != want:
                 errors.append(f"model-reason: {rs} {model} needs code {want}, has {base['reason code']!r}")
+            # r204-F6: the tokens of an excluded row are as well formed and consistent as those of a kept row
+            ids, statements, tokens = _t3_tokens(row["inheritance sources (typed ids)"], errors, rs)
+            if model == "AD":
+                errors.extend(_t3_precedence_errors(rs, model, ids, statements, tokens))
+            else:
+                errors.extend(_t3_statement_errors(rs, ids, statements)[0])
+                if tokens:
+                    errors.append(f"precedence-on-unresolved: {rs} an unresolved row cannot record a decision")
             continue
         if kept and base["result type"] not in DOC_MODEL_RESULT_TYPES[model]:
             errors.append(f"model-result-type: {rs} {model} cannot carry {base['result type']!r}")
