@@ -1447,7 +1447,7 @@ def _dp8_every_known_result_type_has_a_section():
 # and compares the rest to its unchanged 1.2.0 digest. This pin fixes the additions themselves:
 # sha256 of the canonical JSON of schema_additions().
 S2_SCHEMA_DEFS = ("carries_new_type", "gene_symbol", "rsid", "star_allele", "typed_source_id", "prompt", "pgx")
-S2_SCHEMA_ADDITIONS_SHA256 = "b58b521dea0df570728bfdcfdb701699669048deb079de1556fc0042d7135fcf"
+S2_SCHEMA_ADDITIONS_SHA256 = "35822b24ec695d99ab01f666c5dfc9a1998d89c55d7022e697b323a9ce61589f"  # moved r203-F2
 SCHEMA_VERSIONS = ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]
 SCHEMA_RESULT_TYPES = ["trait", "carrier_status", "risk_association", "discussion_prompt", "pgx_gene"]
 # B-2: gene maxLength 20 and star allele maxLength 5 (derived from DP-21 step 3); rsID has none.
@@ -1548,6 +1548,7 @@ def new_type_doc(kind):
     doc["schema_version"] = "1.3.0"
     f = doc["findings"][4]
     f["gene"] = "TESTG1"
+    f["evidence"]["association"] = "none"  # DP-5 item 4 (r203-F2): no tier on a new type
     if kind in ("test", "deeper"):
         f["result_type"] = "discussion_prompt"
         f["rsid"] = "rs9000001"
@@ -1795,6 +1796,46 @@ def _dp7_new_sections_render_only_with_a_finding():
             summary = " ".join(cl["text"] for cl in secs["s_summary"]["claims"])
             _require("%s/%s: the Summary counts it by its label" % (kind, state),
                      stage3.RESULT_TYPE_LABELS[new_ids[sid]] + " marker" in summary)
+    return True
+
+
+# ----------------------------------------------------------------------------------------------
+# r203 (S2 code review 1 fixes, BUILD #3 areas): S2-R202-F2, F3 (test_release_panel), F5, F7
+# (= S2-R201-F2), F9 and F10. Invented values only.
+# ----------------------------------------------------------------------------------------------
+ASSOCIATION_TIERS = ("established", "replicated", "single_study", "conflicting", "unknown")
+
+
+def _r203_f2_conditional_requires_association_none():
+    """DP-5 item 4: both new result types require evidence.association to equal none."""
+    finding = _schema()["$defs"]["finding"]
+    conds = {json.dumps(c["if"], sort_keys=True): c for c in finding["allOf"]}
+    both = conds[json.dumps({"properties": {"result_type": {"enum": list(NEW_TYPES)}}, "required": ["result_type"]}, sort_keys=True)]
+    _require("the new-type conditional pins association none: %r" % both["then"].get("properties", {}).get("evidence"),
+             both["then"]["properties"].get("evidence") == {"properties": {"association": {"const": "none"}}})
+    _require("the legacy association enum is unchanged",
+             _schema()["$defs"]["evidence"]["properties"]["association"]
+             == {"enum": ["established", "replicated", "single_study", "conflicting", "none", "unknown"]})
+    return True
+
+
+def _r203_f2_schema_rejects_a_tier_on_new_types():
+    import jsonschema
+    validator = jsonschema.Draft202012Validator(_schema())
+    for kind in ("test", "deeper", "drug"):
+        doc = new_type_doc(kind)
+        _require("%s with association none is valid" % kind, validator.is_valid(doc))
+        for tier in ASSOCIATION_TIERS:
+            bad = new_type_doc(kind)
+            bad["findings"][4]["evidence"]["association"] = tier
+            _require("%s with association %r is rejected (DP-5 item 4)" % (kind, tier), not validator.is_valid(bad))
+    # The 1.2.0 documents are unchanged: the nine-entry document and every historical tier.
+    legacy = char9_artifacts("raw.release.synthetic.txt")[0]
+    _require("the nine-entry 1.2.0 document is valid", validator.is_valid(legacy))
+    for tier in ASSOCIATION_TIERS + ("none",):
+        one = json.loads(json.dumps(legacy))
+        one["findings"][4]["evidence"]["association"] = tier
+        _require("a 1.2.0 finding with association %r is valid" % tier, validator.is_valid(one))
     return True
 
 
@@ -3266,6 +3307,13 @@ def run(check):
     attempt("DP.dp18_registry_phrases_digit_free_and_pattern_clean", _dp18_registry_phrases_digit_free_and_pattern_clean)
     attempt("DP.s2_cited_gene_must_be_in_the_registry", _requirement4_cited_gene_in_registry)
     attempt("DP.dp7_new_sections_render_only_with_a_finding", _dp7_new_sections_render_only_with_a_finding)
+    attempt("DP.r203_f2_conditional_requires_association_none", _r203_f2_conditional_requires_association_none)
+    try:
+        import jsonschema  # noqa: F401
+    except ImportError:
+        print("  SKIP DP.r203_f2_schema_rejects_a_tier_on_new_types: jsonschema not installed")
+    else:
+        attempt("DP.r203_f2_schema_rejects_a_tier_on_new_types", _r203_f2_schema_rejects_a_tier_on_new_types)
     for name, fn in RULE_GATES:
         attempt(name, fn)
     for name, fn in S2_GATES:
