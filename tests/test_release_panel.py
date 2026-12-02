@@ -769,13 +769,22 @@ def _t3_tokens(cell, errors, rs):
     return ids, statements, tokens
 
 
+def _t3_statement_errors(rs, ids, statements):
+    """(errors, unranked): a statement must come from one of the row's own sources, and only the four ranked source
+    types can state a deciding model (r204-F8: a dbSNP or ClinVar id is a diagnosed error, never a lookup failure)."""
+    unranked = {sid for sid in statements if sid.split(":")[0] not in SOURCE_RANK}
+    errors = [f"statement-source-not-in-pack: {rs} {sid}" for sid in statements if sid not in ids]
+    errors.extend(f"statement-source-unranked: {rs} {sid}" for sid in sorted(unranked))
+    return errors, unranked
+
+
 def _t3_precedence_errors(rs, model, ids, statements, tokens):
     """A resolved row whose sources disagree must record the decision; a decision that RC-3.2 and RC-3.3 would
     leave UNRESOLVED (silent or MIXED winner, same-rank tie, source not in the pack) is an error here."""
-    errors, rank = [], SOURCE_RANK.index
+    rank = SOURCE_RANK.index
     types = {i.split(":")[0] for i in ids if typed_id_ok(i)}
-    errors.extend(f"statement-source-not-in-pack: {rs} {sid}" for sid in statements if sid not in ids)
-    deciding = {sid: m for sid, m in statements.items() if m != "MIXED" and sid in ids}
+    errors, unranked = _t3_statement_errors(rs, ids, statements)
+    deciding = {sid: m for sid, m in statements.items() if m != "MIXED" and sid in ids and sid not in unranked}
     if len(tokens) > 1:
         errors.append(f"precedence-multiple: {rs}")
     if not tokens:
