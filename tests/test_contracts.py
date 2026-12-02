@@ -1977,6 +1977,40 @@ def _r203_f5_existing_types_unchanged():
     return True
 
 
+R203_NFKC_CASES = (("superscript digit", "an exam every \u00b2 years", "digit"),
+                   ("full-width digit", "an exam every \uff12 years", "digit"),
+                   ("full-width forbidden word", "a \uff44\uff49\uff41\uff47\uff4e\uff4f\uff53\uff49\uff53", "pattern"),
+                   ("ligature forbidden word", "a \ufb01rm \ufb01ne result", "pattern"),
+                   ("no-break space in a phrase", "you\u00a0should ask", "pattern"))
+
+
+def _r203_f9_phrase_scan_on_nfkc_text():
+    prompts = _prompts()
+    patterns = [re.compile(rx, re.I) for _pid, _kind, rx in dpf_patterns()]
+    _require("a clean invented phrase passes", not prompts.phrase_problems("a blood test of a named nutrient level", patterns))
+    _require("a clean full-width phrase passes",
+             not prompts.phrase_problems("a \uff42\uff4c\uff4f\uff4f\uff44 test of a named level", patterns))
+    for label, phrase, what in R203_NFKC_CASES:
+        problems = prompts.phrase_problems(phrase, patterns)
+        _require("%s %r: %r" % (label, phrase, problems), any(p == what or p.startswith(what + " ") for p in problems))
+        normal = " ".join(unicodedata.normalize("NFKC", phrase).split())
+        _require("%s: the same problems as its normal form" % label,
+                 problems == prompts.phrase_problems(normal, patterns))
+    _require("the superscript digit is a digit after NFKC",
+             prompts.phrase_problems("an exam every \u00b2 years", patterns) == ["digit", "pattern \\d"])
+    saved = dict(prompts.TOPICS)
+    try:
+        prompts.TOPICS.clear()
+        prompts.TOPICS.update({"invented-a": {"kind": "test", "phrase": "an exam every \u00b2 years"},
+                               "invented-b": {"kind": "test", "phrase": "a blood test of a named level"}})
+        bad = [k for _r, k, p in prompts.registry_phrases() if prompts.phrase_problems(p, patterns)]
+    finally:
+        prompts.TOPICS.clear()
+        prompts.TOPICS.update(saved)
+    _require("a registry row with a superscript digit is caught: %r" % bad, bad == ["invented-a"])
+    return True
+
+
 def _module_has_no_network_imports():
     tree = ast.parse(_read(os.path.abspath(__file__)))
     names = set()
@@ -3449,6 +3483,7 @@ def run(check):
     attempt("DP.r203_f7_identifier_patterns_reject_line_terminators", _r203_f7_identifier_patterns_reject_line_terminators)
     attempt("DP.r203_f5_new_type_finding_needs_its_named_section", _r203_f5_new_type_finding_needs_its_named_section)
     attempt("DP.r203_f5_existing_types_unchanged", _r203_f5_existing_types_unchanged)
+    attempt("DP.r203_f9_phrase_scan_on_nfkc_text", _r203_f9_phrase_scan_on_nfkc_text)
     try:
         import jsonschema  # noqa: F401
     except ImportError:
