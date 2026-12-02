@@ -2011,6 +2011,67 @@ def _r203_f9_phrase_scan_on_nfkc_text():
     return True
 
 
+# Characterization (r203-F10): the detected claim text of the three existing types, of the
+# discussion_prompt placeholder and of a pgx_gene finding with a confirmed named allele.
+R203_DETECTED_TEXT = {
+    ("trait", "het"): "Primary hyperoxaluria, type I (AGXT): one copy of the effect allele A was detected.",
+    ("trait", "hom_alt"): "Primary hyperoxaluria, type I (AGXT): two copies of the effect allele A were detected.",
+    ("carrier_status", "het"): "Primary hyperoxaluria, type I (AGXT): one copy of the effect allele A was detected (carrier status for Primary hyperoxaluria, type I; one copy is not the condition itself).",
+    ("carrier_status", "hom_alt"): "Primary hyperoxaluria, type I (AGXT): two copies of the effect allele A were detected (carrier status refers to one copy; this report does not diagnose Primary hyperoxaluria, type I).",
+    ("risk_association", "het"): "Primary hyperoxaluria, type I (AGXT): one copy of the effect allele A was detected.",
+    ("risk_association", "hom_alt"): "Primary hyperoxaluria, type I (AGXT): two copies of the effect allele A were detected.",
+    ("test", "het"): "Primary hyperoxaluria, type I (TESTG1): one copy of the effect allele A was detected.",
+    ("test", "hom_alt"): "Primary hyperoxaluria, type I (TESTG1): two copies of the effect allele A were detected.",
+    ("test", "hemizygous"): "Primary hyperoxaluria, type I (TESTG1): the effect allele was detected; this report does not interpret the number of copies for this call.",
+    ("drug", "het"): "TESTG1 (TESTG1): one copy of the effect allele was detected.",
+    ("drug", "hom_alt"): "TESTG1 (TESTG1): two copies of the effect allele were detected.",
+    ("drug", "hemizygous"): "TESTG1 (TESTG1): the effect allele was detected; this report does not interpret the number of copies for this call.",
+}
+R203_MARKER_ONLY = "TESTG1: tested marker alleles were detected, but no named allele can be established from these calls."
+
+
+def _r203_detected_claim(kind, zygosity, alleles=None):
+    stage3 = importlib.import_module("run")
+    doc = new_type_doc(kind) if kind in ("test", "drug") else char9_artifacts("raw.release.synthetic.txt")[0]
+    f = doc["findings"][4]
+    if kind not in ("test", "drug"):
+        f["result_type"] = kind
+    f["state"] = "detected"
+    f["call"]["zygosity"] = zygosity
+    if alleles is not None:
+        f["pgx"]["alleles_detected"] = alleles
+    ir = stage3.template_ir(doc, "0" * 64)
+    claims = [cl for s in ir["sections"] if s["section_id"] != "s_summary" for cl in s["claims"]
+              if f["finding_id"] in {c["finding_id"] for c in cl["citations"]}]
+    _require("%s/%s: one result claim" % (kind, zygosity), len(claims) == 1)
+    return doc, ir, claims[0]
+
+
+def _r203_f10_characterization_existing_claims():
+    for (kind, zygosity), want in R203_DETECTED_TEXT.items():
+        _doc, _ir, claim = _r203_detected_claim(kind, zygosity)
+        _require("%s/%s text unchanged: %r" % (kind, zygosity, claim["text"]), claim["text"].startswith(want))
+        if kind in ("test", "drug"):
+            _require("%s/%s: the new-type claim is the core only" % (kind, zygosity), claim["text"] == want)
+    return True
+
+
+def _r203_f10_marker_only_pgx_claim_states_detection_only():
+    """PGX-8: a marker-only pgx_gene finding (no confirmed named allele) states detection of
+    the tested marker alleles and never a copy count of an effect allele."""
+    for zygosity in ("het", "hom_alt", "hemizygous", "unknown"):
+        doc, ir, claim = _r203_detected_claim("drug", zygosity, alleles=[])
+        text = claim["text"]
+        _require("%s: the marker-only text: %r" % (zygosity, text), text == R203_MARKER_ONLY)
+        _require("%s: no copy count" % zygosity, not re.search(r"\bcop(?:y|ies)\b", text))
+        paths = [c["field_path"] for c in claim["citations"]]
+        _require("%s: cites the marker fields: %r" % (zygosity, paths),
+                 {"state", "gene", "pgx.detected_markers", "pgx.alleles_detected"} <= set(paths))
+        errors = _validate(doc, ir)
+        _require("%s: the template report validates: %r" % (zygosity, errors[:4]), not errors)
+    return True
+
+
 def _module_has_no_network_imports():
     tree = ast.parse(_read(os.path.abspath(__file__)))
     names = set()
@@ -3484,6 +3545,8 @@ def run(check):
     attempt("DP.r203_f5_new_type_finding_needs_its_named_section", _r203_f5_new_type_finding_needs_its_named_section)
     attempt("DP.r203_f5_existing_types_unchanged", _r203_f5_existing_types_unchanged)
     attempt("DP.r203_f9_phrase_scan_on_nfkc_text", _r203_f9_phrase_scan_on_nfkc_text)
+    attempt("DP.r203_f10_characterization_existing_claims", _r203_f10_characterization_existing_claims)
+    attempt("DP.r203_f10_marker_only_pgx_claim_states_detection_only", _r203_f10_marker_only_pgx_claim_states_detection_only)
     try:
         import jsonschema  # noqa: F401
     except ImportError:
