@@ -2680,6 +2680,19 @@ LOOP_SPEC_S1N_LINES = (
     '- **S1-R194-N01 (owner, 2026-11-29; review r194, LOW).** ACCEPTED as AL-056: a gene value that matches the gene-symbol grammar but is also a forbidden word written in capitals is removed from the scanned text when the finding cites it as its gene; S2 requires the cited gene to be a member of the curated gene registry of the panel being built (a closed list), in addition to the grammar. This one S1 row supersedes the S2-only rule of decision Q-14 for this limit (owner acceptance, 2026-11-29); RC-0.5 names it as the one exception.',
 )
 
+LOOP_SPEC_S2C1_HEADING = '## v0.5.0 run: S2 code review 1 fixes (BUILD #3 areas)'
+LOOP_SPEC_S2C1_LINES = (
+    '- **S2 code review 1 fixes, BUILD #3 areas (fix r203, 2026-12-01).** Findings S2-R202-F2, F3, F5, F7 (= S2-R201-F2), F9 and F10 of the code reviews r201 and r202, under the owner decision of 2026-12-01 (fix all). Each finding has its own tests-only red commit and its own green commit; the RC-3 and RC-4 findings (F1, F4, F6, F8) belong to fix r204.',
+    '- **F2 (DP-5 item 4).** The new-type conditional of schema/findings.schema.json requires `evidence.association` to equal `none` for `discussion_prompt` and `pgx_gene`; the association enum and the 1.2.0 documents are unchanged.',
+    '- **F7 (DP-21 step 3, B-2).** The gene, rsID and star-allele patterns append the end-of-input lookahead `(?![\\s\\S])` after `$`, so a final line feed is rejected under JSON Schema search semantics; the B-2 bounds (gene 20, star allele 5, no rsID bound) are unchanged.',
+    '- **F3 (DP-3, AL-056).** `tools/build_panel.py` refuses an entry of category `prompt` or `pgx` that has no `result_type`, so the pair and gene-registry checks always run for it; the legacy missing-key path of the other categories is unchanged.',
+    '- **F5 (DP-7, DP-8).** Rule R7 requires a new-type finding to be cited by its own named section (`s_discussion_prompts`, `s_pgx`) in template, model and unlabeled reports; a renamed or other section does not count, an omission recorded in `omitted_findings` is exempt as before, and the Summary-only refusal and the three existing types are unchanged.',
+    '- **F9 (DP-18).** `tools/prompts.py` scans a registry phrase in the DP-21 step 0 normal form (NFKC, whitespace collapsed), so a superscript digit or a full-width forbidden word is caught.',
+    '- **F10 (PGX-8).** The provisional claim of a detected `pgx_gene` finding with no confirmed named allele states that tested marker alleles were detected and gives no copy count; a finding with a confirmed named allele, the three existing types and the `discussion_prompt` placeholder are unchanged.',
+    '- **Pin moves (fix r203).** `S2_SCHEMA_ADDITIONS_SHA256` (F2, F7) and the identifier-pattern literal of `DP.schema_1_3_0_structure_and_grammars` (F7); the positive new-type fixture of tests/test_contracts.py carries association `none` (F2). No accepted-limits row is added and no contract clause is amended.',
+    '- **Exact-tail pin (fix r203).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
 LOOP_SPEC_S2R4_HEADING = '## v0.5.0 run: S2 BUILD #4 (RC-4, RC-3)'
 LOOP_SPEC_S2R4_LINES = (
     '- **S2 BUILD #4 (build r200, 2026-12-01).** Landed: RC-4 (the exact decimal p-value parse in `_parse_p`: X-MAX 7 and P-THRESHOLD 5e-8 from the `rc4-grammar` block, underflowing values parse, the 17-digit boundary is exact; the five T4 `counted` cells move to `yes`; the computed statuses of rs10455872 and rs3798220 change; T1 and the nine findings are unchanged) and RC-3 (source precedence in `check_inheritance_table`: genereviews, clingen, pmid, medgen; `states:` and `precedence:` tokens in the T3 sources cell; the shipped T3 rows and outcomes are unchanged). Each rule has its own tests-only red commit, its own green commit and its own mutants. No p-value parse exists in tools/ or stage2/, so no production file changed.',
@@ -2719,10 +2732,11 @@ def _v050p_loop_spec_part_p():
     want_s1n = "\n" + LOOP_SPEC_S1N_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S1N_LINES) + "\n"
     want_s2f = "\n" + LOOP_SPEC_S2F_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2F_LINES) + "\n"
     want_s2r4 = "\n" + LOOP_SPEC_S2R4_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2R4_LINES) + "\n"
+    want_s2c1 = "\n" + LOOP_SPEC_S2C1_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2C1_LINES) + "\n"
     _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes, S1 code review, "
-             "S1 confirm review, S2 foundation and S2 BUILD #4 records, is not exactly the pinned text (a line was removed, "
+             "S1 confirm review, S2 foundation, S2 BUILD #4 and S2 code review 1 fix records, is not exactly the pinned text (a line was removed, "
              "changed, added or continued): %r" % tail[:200],
-             tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d + want_s1n + want_s2f + want_s2r4)
+             tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d + want_s1n + want_s2f + want_s2r4 + want_s2c1)
     _require("one Part P heading", raw.decode("utf-8").count(LOOP_SPEC_PARTP_HEADING) == 1)
     return True
 
