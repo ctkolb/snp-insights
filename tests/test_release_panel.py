@@ -6270,6 +6270,16 @@ def disease_c16_legacy_p_value_semantics():
     return True
 
 
+def disease_c16_legacy_ancestry_scope_semantics():
+    """r204-F4 (disease C-16): the ancestry scope derived for a disease row uses the same float significance as the
+    replication status, so a row at the 17-digit boundary still counts for its ancestry (v0.4.0 behavior)."""
+    w = disease_world()
+    w["t4"][1]["p-value"] = "5.00000000000000001e-8"
+    errors = _dcheck(w)
+    _require(f"the float boundary row is significant for status and for the ancestry scope: {list(errors)}", not errors)
+    return True
+
+
 def _dcheck(w, pack=None):
     pack = _dpack(w) if pack is None else pack
     return check_disease_table(w["t1"], w["t2"], w["t3"], w["t4"], w["aliases"], pack)
@@ -6421,6 +6431,7 @@ def _run_disease(attempt):
         return True
     attempt("DA.syn_disease_functional_never_counts", functional_never_counts)
     attempt("DA.c16_legacy_p_value_semantics", disease_c16_legacy_p_value_semantics)
+    attempt("DA.c16_legacy_ancestry_scope_semantics", disease_c16_legacy_ancestry_scope_semantics)
 
     # C-15 item 3 (R158-F3): unlisted meta-analyses cluster by default.
     def two_metas(w):
