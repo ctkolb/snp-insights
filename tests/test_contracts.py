@@ -4581,6 +4581,293 @@ def _s2r5_allele_mapping_section():
     return True
 
 
+# --- RC-6: the non-GWAS evidence route (S2 BUILD #6, r208) -------------------------------------------------
+S2R6_LABEL = "Example trait one"
+S2R6_RS = "rs9000801"
+
+
+def _s2r6_row(rid, sid="pmid:9003101", skind="functional", category="trait", kind="-", level="-", design="functional-readout",
+              pheno=S2R6_LABEL, effect="A", orient="verified", osrc=None, direction="up", cohort="cohort-a", overlap="-",
+              rs=S2R6_RS, statement="a one line statement of the topic"):
+    trp = _trp()
+    cells = [rid, rs, category, kind, sid, skind, level, design, statement, "adults", "2026-11-01", pheno, effect, orient,
+             osrc if osrc is not None else ("pmid:9003199" if skind == "functional" else sid), direction, cohort, overlap]
+    return dict(zip(trp.T6_HEADER, cells))
+
+
+def _s2r6_pack(*rows):
+    out = {"pmid:9003199", "pmid:9003198"}
+    for r in rows:
+        out |= {r["source id"], r["orientation source"]}
+    return out
+
+
+def _s2r6_eval(category, rows, label=S2R6_LABEL, effect="A", orientation_ok=True):
+    trp = _trp()
+    return trp.evaluate_t6(category, rows, label, effect, {}, _s2r6_pack(*rows), orientation_ok=orientation_ok)
+
+
+def _s2r6_t1(rs=S2R6_RS, category="trait", result_type="trait", flag="", decision="included", code="-", gene="TESTG1"):
+    row = _rc1_t1(rs, result_type=result_type, decision=decision, code=code, flag=flag)
+    row.update({"label used in report": S2R6_LABEL, "category": category, "gene": gene})
+    return row
+
+
+@s2_gate("RC.s2_t6_grammar_and_checker")
+def _s2r6_t6_grammar_and_checker():
+    """RC-6.2: the T6 header and cell grammar, the bar per category, independence by the cluster rule, the trait bar
+    (two independent groups, one a published study) and the cell checker."""
+    trp = _trp()
+    for name in ("T6_HEADER", "evaluate_t6", "check_t6_cells", "check_t6_table", "t6_rows"):
+        _require("tests/test_release_panel.py defines %s" % name, getattr(trp, name, None) is not None)
+    _require("the T6 header is fixed", trp.T6_HEADER == [
+        "row id", "rsID or gene", "category", "kind", "source id", "source kind", "level", "design", "statement",
+        "population scope", "retrieved", "phenotype (reported)", "effect allele (fwd, GRCh37)", "orientation",
+        "orientation source", "direction", "cohort id", "overlap with"])
+    a, b = _s2r6_row("t6a", sid="pmid:9003101", cohort="cohort-a"), _s2r6_row("t6b", sid="pmid:9003102", cohort="cohort-b")
+    _require("two independent functional groups pass: %r" % (_s2r6_eval("trait", [a, b]),),
+             _s2r6_eval("trait", [a, b])[0] == "passed" and len(_s2r6_eval("trait", [a, b])[1]) == 2)
+    _require("one group is single-study", _s2r6_eval("trait", [a])[0] == "single-study")
+    _require("no rows is no-counted-evidence", _s2r6_eval("trait", [])[0] == "no-counted-evidence")
+    same_pmid = _s2r6_row("t6c", sid="pmid:9003101", cohort="cohort-c")
+    _require("the same PMID is one cluster", _s2r6_eval("trait", [a, same_pmid])[0] == "single-study")
+    same_cohort = _s2r6_row("t6d", sid="pmid:9003103", cohort="cohort-a")
+    _require("the same cohort id is one cluster", _s2r6_eval("trait", [a, same_cohort])[0] == "single-study")
+    declared = _s2r6_row("t6e", sid="pmid:9003104", cohort="cohort-e", overlap="t6a")
+    _require("a declared overlap is one cluster", _s2r6_eval("trait", [a, declared])[0] == "single-study")
+    _require("the overlap is symmetric", _s2r6_eval("trait", [_s2r6_row("t6a", overlap="t6e"), _s2r6_row("t6e", sid="pmid:9003104", cohort="cohort-e")])[0] == "single-study")
+    pg1 = _s2r6_row("t6p", sid="pharmgkb:PA9001", skind="pharmgkb", level="1A", design="clinical-study", cohort="cohort-p")
+    pg2 = _s2r6_row("t6q", sid="pharmgkb:PA9002", skind="pharmgkb", level="1B", design="clinical-study", cohort="cohort-q")
+    _require("a published study and a PharmGKB 1A group pass", _s2r6_eval("trait", [a, pg1])[0] == "passed")
+    _require("PharmGKB groups alone never pass (no published study): %r" % (_s2r6_eval("trait", [pg1, pg2]),),
+             _s2r6_eval("trait", [pg1, pg2])[0] == "no-published-study")
+    _require("a PharmGKB group alone is single-study", _s2r6_eval("trait", [pg1])[0] == "single-study")
+    low = _s2r6_row("t6r", sid="pharmgkb:PA9003", skind="pharmgkb", level="2A", design="clinical-study", cohort="cohort-r")
+    _require("PharmGKB level 2A does not count", _s2r6_eval("trait", [a, low])[0] == "single-study" and _s2r6_eval("trait", [a, low])[2]["t6r"] == "level-below-bar")
+    up, down = a, _s2r6_row("t6s", sid="pmid:9003105", cohort="cohort-s", direction="down")
+    _require("opposite directions conflict", _s2r6_eval("trait", [up, down])[0] == "conflicting-evidence")
+    # prompt and pgx: the bar of DP-9 and PGX-3
+    g = _s2r6_row("t6g", sid="guideline:example-test-guide", skind="guideline", category="prompt", kind="test", design="-", pheno="-", effect="-", orient="-", direction="-", cohort="-")
+    _require("a guideline passes a prompt", _s2r6_eval("prompt", [g], label="-", effect="-")[0] == "passed")
+    _require("no row is no-guideline", _s2r6_eval("prompt", [], label="-", effect="-")[0] == "no-guideline")
+    cp = _s2r6_row("t6h", sid="cpic:testg1-exampledrug", skind="cpic", category="pgx", kind="drug", level="A", design="-", pheno="-", effect="-", orient="-", direction="-", cohort="-", rs="TESTG1")
+    for lvl, want in (("A", "passed"), ("B", "passed"), ("C", "cpic-level-below-bar"), ("D", "cpic-level-below-bar")):
+        _require("CPIC level %s: %s" % (lvl, want), _s2r6_eval("pgx", [dict(cp, level=lvl)], label="-", effect="-")[0] == want)
+    ctx = [_s2r6_row("t6i", sid="pharmgkb:PA9004", skind="pharmgkb", category="prompt", kind="test", level="1A", design="-", pheno="-", effect="-", orient="-", direction="-", cohort="-"),
+           _s2r6_row("t6j", sid="clinvar:vcv:9000001", skind="clinvar", category="prompt", kind="test", design="-", pheno="-", effect="-", orient="-", direction="-", cohort="-"),
+           _s2r6_row("t6k", sid="pmid:9003106", skind="functional", category="prompt", kind="test", design="-", pheno="-", effect="-", orient="-", direction="-", cohort="-")]
+    _require("pharmgkb, clinvar and functional rows are context for a prompt and never count alone: %r" % (_s2r6_eval("prompt", ctx, label="-", effect="-"),),
+             _s2r6_eval("prompt", ctx, label="-", effect="-")[0] == "no-guideline"
+             and set(_s2r6_eval("prompt", ctx, label="-", effect="-")[2].values()) == {"context-only"})
+    _require("a guideline outside the pack is not counted", _trp().evaluate_t6("prompt", [g], "-", "-", {}, set())[0] == "no-guideline")
+    # cell grammar
+    _require("a clean row has no cell error: %r" % trp.check_t6_cells([a, b, g, cp, pg1], _s2r6_pack(a, b, g, cp, pg1)),
+             not trp.check_t6_cells([a, b, g, cp, pg1], _s2r6_pack(a, b, g, cp, pg1)))
+    bad = {"duplicate row id": [a, dict(a)], "unknown source kind": [dict(a, **{"source kind": "gwas"})],
+           "a source id of another kind": [dict(a, **{"source id": "guideline:example-test-guide"})],
+           "a kind of another category": [dict(a, kind="test")], "bad level": [dict(cp, level="Z")],
+           "bad date": [dict(a, retrieved="2026-13-01")], "bad orientation": [dict(a, orientation="maybe")],
+           "bad direction": [dict(a, direction="sideways")], "unknown overlap": [dict(a, **{"overlap with": "nope"})],
+           "bad design": [dict(a, design="guess")], "bad category": [dict(a, category="disease")]}
+    for name, rows in bad.items():
+        _require("a bad cell is an error (%s)" % name, trp.check_t6_cells(rows, _s2r6_pack(*rows)))
+    # table-level: T1 binding, the palindromic gate and the route fields of the entries
+    t1 = [_s2r6_t1()]
+    res = trp.check_t6_table(t1, [a, b], [{"rsid": S2R6_RS, "route": "non_gwas", "non_gwas_groups": 2}], {}, _s2r6_pack(a, b))
+    _require("a passing non-GWAS trait is clean: %r" % list(res), not res)
+    res = trp.check_t6_table(t1, [a], [{"rsid": S2R6_RS, "route": "non_gwas", "non_gwas_groups": 1}], {}, _s2r6_pack(a))
+    _require("a one-group trait fails the bar", any("trait-not-passed" in e for e in res))
+    res = trp.check_t6_table(t1, [a, b], [{"rsid": S2R6_RS, "route": "non_gwas", "non_gwas_groups": 3}], {}, _s2r6_pack(a, b))
+    _require("the group count of the entry must equal the checker's", any("groups-mismatch" in e for e in res))
+    res = trp.check_t6_table(t1, [a, b], [{"rsid": S2R6_RS}], {}, _s2r6_pack(a, b))
+    _require("a passing T6 trait without a route in its entry is an error", any("route-missing" in e for e in res))
+    res = trp.check_t6_table([_s2r6_t1(flag="strand-ambiguous")], [a, b], [{"rsid": S2R6_RS, "route": "non_gwas", "non_gwas_groups": 2}], {}, _s2r6_pack(a, b))
+    _require("a palindromic marker with an unresolved strand never passes (RC-1)", any("trait-not-passed" in e for e in res))
+    res = trp.check_t6_table([], [a], [], {}, _s2r6_pack(a))
+    _require("a T6 row without a T1 row is an error", any("t6-without-t1" in e for e in res))
+    return True
+
+
+@s2_gate("RC.s2_derive_association_route")
+def _s2r6_derive_association_route():
+    """RC-6.2 (CODE): derive_association takes a route; the non-GWAS route never reads GWAS or ClinVar, the GWAS
+    route never reads the groups; no route is the legacy rule."""
+    ev = importlib.import_module("evidence")
+    import inspect
+    params = inspect.signature(ev.derive_association).parameters
+    _require("derive_association takes route and groups: %r" % list(params), "route" in params and "groups" in params)
+    cv = {"significance": "Pathogenic", "review_stars": 2}
+    for groups, want in ((None, "unknown"), (0, "unknown"), (1, "single_study"), (2, "replicated"), (5, "replicated")):
+        for gwas_n in (None, 0, 1, 3):
+            for c in (None, cv):
+                got = ev.derive_association("trait", c, gwas_n, True, "trait", "non_gwas", groups)
+                _require("non_gwas groups=%r gwas=%r cv=%r: %r not %r" % (groups, gwas_n, c, got, want), got == want)
+    for gwas_n in (None, 0, 1, 2):
+        for groups in (None, 0, 3):
+            _require("the gwas route is the legacy trait result", ev.derive_association("trait", cv, gwas_n, True, "trait", "gwas", groups)
+                     == ev.derive_association("trait", cv, gwas_n, True, "trait"))
+    for ctx in (("carrier", "carrier_status"), ("carrier", "risk_association"), (None, None), ("other", None)):
+        for route in ("non_gwas",):
+            try:
+                ev.derive_association(ctx[0], cv, 2, True, ctx[1], route, 2)
+            except ValueError:
+                continue
+            _require("the non_gwas route is for traits only: %r" % (ctx,), False)
+    for bad in ("GWAS", "", "mixed", 3):
+        try:
+            ev.derive_association("trait", cv, 2, True, "trait", bad, 2)
+        except ValueError:
+            continue
+        _require("an unknown route is refused: %r" % (bad,), False)
+    _require("the carrier path ignores the route argument absent", ev.derive_association("carrier", cv, 5, True, "carrier_status") == "replicated")
+    _require("ROUTES names the two routes", tuple(getattr(ev, "ROUTES", ())) == ("gwas", "non_gwas"))
+    return True
+
+
+@s2_gate("RC.s2_t6_limits")
+def _s2r6_t6_limits():
+    """RC-6.3: no p-value on a non-GWAS row, no LD proxy, no eQTL or expression-only evidence, no candidate-gene study
+    without a functional readout, and a ClinVar record counts only as ClinVar context."""
+    trp = _trp()
+    _require("the T6 checker exists", getattr(trp, "evaluate_t6", None) is not None and getattr(trp, "T6_HEADER", None))
+    a = _s2r6_row("t6a")
+    _require("a p-value in the statement is an error", trp.check_t6_cells([dict(a, statement="association p < 5e-8")], _s2r6_pack(a)))
+    _require("the word p-value in the statement is an error", trp.check_t6_cells([dict(a, statement="a reported p-value of one")], _s2r6_pack(a)))
+    for design in ("ld-proxy", "eqtl", "expression-only", "candidate-gene"):
+        b = _s2r6_row("t6b", sid="pmid:9003102", cohort="cohort-b", design=design)
+        status, groups, drops = _s2r6_eval("trait", [a, b])
+        _require("design %s is not counted: %r" % (design, (status, drops)), status == "single-study" and drops["t6b"] == "design-not-counted")
+    cv = _s2r6_row("t6c", sid="clinvar:vcv:9000001", skind="clinvar", design="clinical-study", cohort="cohort-c")
+    _require("a ClinVar record is context for a trait: %r" % (_s2r6_eval("trait", [a, cv]),),
+             _s2r6_eval("trait", [a, cv])[0] == "single-study" and _s2r6_eval("trait", [a, cv])[2]["t6c"] == "context-only")
+    proxy = _s2r6_row("t6d", sid="pmid:9003103", cohort="cohort-d", pheno="Example trait proxy")
+    _require("a proxy phenotype is a mismatch", _s2r6_eval("trait", [a, proxy])[2]["t6d"] == "trait-mismatch")
+    _require("the effect allele must be the entry's", _s2r6_eval("trait", [a, _s2r6_row("t6e", sid="pmid:9003104", cohort="cohort-e", effect="G")])[2]["t6e"] == "allele-mismatch")
+    _require("orientation must be verified", _s2r6_eval("trait", [a, _s2r6_row("t6f", sid="pmid:9003105", cohort="cohort-f", orient="unverified")])[2]["t6f"] == "orientation-unverified")
+    _require("an unknown cohort never counts", _s2r6_eval("trait", [a, _s2r6_row("t6g", sid="pmid:9003106", cohort="unknown")])[2]["t6g"] == "cohort-unknown")
+    _require("a row outside the pack is not counted", trp.evaluate_t6("trait", [a], S2R6_LABEL, "A", {}, set())[2]["t6a"] == "evidence-not-in-pack")
+    return True
+
+
+@s2_gate("RC.s2_t6_fixtures")
+def _s2r6_t6_fixtures():
+    """RC-6.4: the invented rows per kind and category, and the trait route's no-mix rule through check_trait_table."""
+    trp = _trp()
+    _require("the T6 checker exists", getattr(trp, "evaluate_t6", None) is not None and getattr(trp, "T6_HEADER", None))
+    t4 = [trp._t4("a1", "GCST9003001", "9003001", "A", "verified", "pmid:9003199", "up", "3e-9", "gc-a", "pmid:9003199", rs=S2R6_RS, trait=S2R6_LABEL)]
+    a, b = _s2r6_row("t6a"), _s2r6_row("t6b", sid="pmid:9003102", cohort="cohort-b")
+    pack = _s2r6_pack(a, b) | {"pmid:9003199"}
+    t1 = [_s2r6_t1()]
+    res = trp.check_trait_table(t1, t4, {}, pack)
+    _require("control: one GWAS group alone fails the trait bar: %r" % list(res), any("trait-not-replicated" in e for e in res))
+    res = trp.check_trait_table(t1, t4, {}, pack, t6_rows=[a])
+    _require("one GWAS group and one weak non-GWAS row are never a mix: %r" % list(res), any("trait-not-replicated" in e for e in res))
+    res = trp.check_trait_table(t1, [], {}, pack, t6_rows=[a, b])
+    _require("two non-GWAS groups meet the trait bar without GWAS rows: %r" % list(res), not res)
+    res = trp.check_trait_table(t1, t4, {}, pack, t6_rows=[a, b])
+    _require("the non-GWAS route is a second way to meet the bar: %r" % list(res), not res)
+    res = trp.check_trait_table(t1, [], {}, pack)
+    _require("without T6 rows a trait with no T4 rows is still an error", any("trait-without-t4" in e for e in res))
+    kinds = {"guideline-only prompt": ("prompt", [_s2r6_row("t6g", sid="guideline:example-test-guide", skind="guideline", category="prompt", kind="test", design="-", pheno="-", effect="-", orient="-", direction="-", cohort="-")], "passed"),
+             "GWAS-only prompt": ("prompt", [], "no-guideline"),
+             "pharmgkb-only prompt": ("prompt", [_s2r6_row("t6p", sid="pharmgkb:PA9001", skind="pharmgkb", category="prompt", kind="test", level="1A", design="-", pheno="-", effect="-", orient="-", direction="-", cohort="-")], "no-guideline")}
+    for name, (cat, rows, want) in kinds.items():
+        got = _s2r6_eval(cat, rows, label="-", effect="-")[0]
+        _require("%s: %s, got %s" % (name, want, got), got == want)
+    _require("a source kind of gwas is not a T6 kind", trp.check_t6_cells([dict(a, **{"source kind": "gwas"})], pack))
+    return True
+
+
+@s2_gate("RC.s2_route_schema_and_clause")
+def _s2r6_route_schema_and_clause():
+    """RC-6.2: evidence.route is an optional enum (gwas, non_gwas) of the schema, absent for existing entries, and the
+    evidence clause of a non-GWAS trait is the pinned frame; the GWAS and ClinVar clauses are unchanged."""
+    schema = _schema()
+    props = schema["$defs"]["evidence"]["properties"]
+    _require("evidence.route is the enum: %r" % props.get("route"), props.get("route") == {"enum": ["gwas", "non_gwas"]})
+    _require("route is optional", "route" not in schema["$defs"]["evidence"]["required"])
+    _require("the 1.3.0 additions name the route", schema_additions(schema).get("evidence_route") == {"enum": ["gwas", "non_gwas"]})
+    stage3 = importlib.import_module("run")
+    render_report = importlib.import_module("render_report")
+    doc, ir, md = char9_artifacts("raw.release.synthetic.txt")
+    trait = [f for f in doc["findings"] if f.get("result_type") == "trait" and f["state"] == "detected"]
+    _require("the release fixture has a detected trait finding", trait)
+    gwas = "Evidence tier: replicated, from the GWAS Catalog association count."
+    new = "Evidence tier: replicated, from published clinical and functional studies."
+    _require("the frame of the route is pinned", stage3.evidence_clause(dict(trait[0], evidence=dict(trait[0]["evidence"], route="non_gwas"))) == new)
+    _require("the gwas route and no route keep the GWAS clause",
+             stage3.evidence_clause(dict(trait[0], evidence=dict(trait[0]["evidence"], route="gwas"))) == gwas
+             and stage3.evidence_clause(trait[0]) == gwas)
+    doc2 = json.loads(json.dumps(doc))
+    for f in doc2["findings"]:
+        if f.get("result_type") == "trait":
+            f["evidence"]["route"] = "non_gwas"
+    ir2 = stage3.template_ir(doc2, "0" * 64)
+    text = render_report.render(doc2, ir2)
+    _require("the rendered report carries the new clause", new in text and gwas not in text)
+    _require("a route document validates clean: %r" % _validate(doc2, ir2)[:3], not _validate(doc2, ir2))
+    _require("the shipped nine-entry findings carry no route", all("route" not in f["evidence"] for f in doc["findings"]))
+    return True
+
+
+@s2_gate("RC.s2_route_in_build")
+def _s2r6_route_in_build():
+    """RC-6.2 (CODE): tools/build_panel.py reads the optional route and group count of a trait target, derives the
+    tier from them and emits a route field only for an entry that names one."""
+    bp = importlib.import_module("build_panel")
+    base = {"rsid": "rs9000702", "gene": "TESTG2", "condition": "Example trait one", "category": "trait",
+            "result_type": "trait", "effect_allele": "C", "assayability": "snp", "strand": "forward"}
+    gwas = {"rs9000702": [("GCST9000001", "Example trait one")]}
+
+    def build(**extra):
+        return bp.build({"variants": [dict(base, **extra)]}, sources=[], gwas=gwas, aliases={})["variants"][0]
+    v = build(route="non_gwas", non_gwas_groups=2)
+    _require("a non-GWAS entry is replicated from its groups and keeps the route: %r" % ({k: v.get(k) for k in ("association", "route")},),
+             v["association"] == "replicated" and v["route"] == "non_gwas" and "non_gwas_groups" not in v)
+    _require("one group is single_study and GWAS rows are not mixed in", build(route="non_gwas", non_gwas_groups=1)["association"] == "single_study")
+    _require("zero groups is unknown", build(route="non_gwas", non_gwas_groups=0)["association"] == "unknown")
+    v = build(route="gwas")
+    _require("the gwas route is the legacy tier and keeps the route", v["association"] == "single_study" and v["route"] == "gwas")
+    _require("no route: no route field", "route" not in build())
+    for name, extra in (("an unknown route", {"route": "mixed"}), ("non_gwas without groups", {"route": "non_gwas"}),
+                        ("groups without the route", {"non_gwas_groups": 2}), ("negative groups", {"route": "non_gwas", "non_gwas_groups": -1}),
+                        ("boolean groups", {"route": "non_gwas", "non_gwas_groups": True}),
+                        ("a carrier on the non_gwas route", {"route": "non_gwas", "non_gwas_groups": 2, "category": "carrier", "result_type": "carrier_status"}),
+                        ("groups on the gwas route", {"route": "gwas", "non_gwas_groups": 2})):
+        try:
+            bp.build({"variants": [dict(base, **extra)]}, sources=[], gwas=gwas, aliases={}, curated={} if extra.get("category") == "carrier" else None)
+        except ValueError:
+            continue
+        _require("the build refuses %s" % name, False)
+    trp = _trp()
+    _require("the targets shape allows route and non_gwas_groups", {"route", "non_gwas_groups"} <= trp.TARGETS_ALLOWED_KEYS)
+    return True
+
+
+@s2_gate("RC.s2_rc6_replication_section")
+def _s2r6_replication_section():
+    """RC-0.4, RC-6.2: the Replication section states the non-GWAS route as a second way to meet the trait bar, and
+    the Tables section holds the T6 table."""
+    trp = _trp()
+    body = " ".join(trp.section_body(trp.read_doc(), "Replication").split())
+    for phrase in ("non-GWAS route", "second way to meet the trait bar", "never a mix", "at least two independent groups",
+                   "at least one group is a published study", "PharmGKB", "level `1A` or `1B`", "docs/rule-changes.md RC-6",
+                   "`evidence.route`", "No p-value", "ld-proxy", "T6"):
+        _require("Replication lacks %r" % phrase, phrase in body)
+    rows = trp.t6_rows(trp.read_doc()) if callable(getattr(trp, "t6_rows", None)) else None
+    _require("the T6 table is in the document and empty in this release", rows == [])
+    return True
+
+
+@s2_gate("RC.s2_rc5_rc6_gates_built")
+def _s2_rc5_rc6_gates_built():
+    """RC-5.8, RC-6.8: every S2 gate the contract names for RC-5 and RC-6 is built in the S2 registry."""
+    built = {name for name, _ in S2_GATES}
+    want = {g for c, k, st, g in _rc_rows(_rc_text()) if st == "S2" and c.startswith(("RC-5.", "RC-6."))}
+    _require("the RC-5 and RC-6 S2 gates are built: missing %r" % sorted(want - built), want and want <= built)
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
