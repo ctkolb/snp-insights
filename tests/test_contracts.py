@@ -3400,6 +3400,32 @@ def _s2_unranked_source_cannot_state_model():
     return True
 
 
+@s2_gate("RC.s2_mixed_only_cannot_keep_carrier")
+def _s2_mixed_only_cannot_keep_carrier():
+    """r204-F1 (RC-3.3, Q-4): MIXED never decides, so a kept row whose only source, or whose highest ranked source, says
+    the forms differ by variant cannot be resolved by a lower source or by no source; an UNRESOLVED row can say it."""
+    one = _s2_cell(("genereviews",), (("genereviews", "MIXED"),))
+    _require("a MIXED-only row may stay unresolved: %r" % _s2_t3("UNRESOLVED", one), _s2_t3("UNRESOLVED", one) == [])
+    for model in ("AR", "AD-IP", "SUSC"):
+        errs = _s2_t3(model, one)
+        _require("a MIXED-only row cannot be kept as %s: %r" % (model, errs), _s2_has(errs, "precedence-mixed-higher"))
+    both = ("genereviews", "medgen")
+    mixed_high = (("genereviews", "MIXED"), ("medgen", "AR"))
+    errs = _s2_t3("AR", _s2_cell(both, mixed_high))
+    _require("a lower source cannot resolve a row past a MIXED higher source: %r" % errs, _s2_has(errs, "precedence-mixed-higher"))
+    errs = _s2_t3("AR", _s2_cell(both, mixed_high, "genereviews>medgen=expert-chapter"))
+    _require("a token naming the MIXED source does not help: %r" % errs, _s2_has(errs, "precedence-mixed-higher"))
+    errs = _s2_t3("UNRESOLVED", _s2_cell(both, mixed_high))
+    _require("the same sources leave the row UNRESOLVED without error: %r" % errs, errs == [])
+    errs = _s2_t3("AR", _s2_cell(("genereviews", "clingen"), (("clingen", "MIXED"), ("genereviews", "AR"))))
+    _require("a MIXED source below the explicit stating source does not block it: %r" % errs, errs == [])
+    errs = _s2_t3("AR", _s2_cell(both, (("genereviews", "AR"), ("medgen", "MIXED"))))
+    _require("a MIXED lower source is no disagreement: %r" % errs, errs == [])
+    errs = _s2_t3("AR", "genereviews:NBK1;medgen:C0000001")
+    _require("sources without statements still pass (the shipped shape): %r" % errs, errs == [])
+    return True
+
+
 @s2_gate("RC.s2_t3_precedence_limits")
 def _s2_t3_precedence_limits():
     """RC-3.3: MIXED never decides, MedGen ranks last, a source not in the pack never wins."""
