@@ -3435,7 +3435,10 @@ def _s2_t3_precedence_limits():
     errs = _s2_t3("UNRESOLVED", _s2_cell(both, (("genereviews", "MIXED"), ("medgen", "AR"))))
     _require("a MIXED source leaves the row UNRESOLVED without error: %r" % errs, errs == [])
     errs = _s2_t3("AR", _s2_cell(both, (("genereviews", "MIXED"), ("medgen", "AR"))))
-    _require("MIXED is not a disagreement that a token must record: %r" % errs, errs == [])
+    # pin move (r204-F1, RC-3.3): this row used to pass; a MIXED higher source now blocks the lower source, while
+    # MIXED is still no disagreement that a token must record
+    _require("MIXED is no disagreement to record, but it blocks a lower source (r204-F1): %r" % errs,
+             _s2_has(errs, "precedence-mixed-higher") and not _s2_has(errs, "precedence-missing"))
     errs = _s2_t3("AR", _s2_cell(("pmid", "medgen"), (("pmid", "AD-IP"), ("medgen", "AR")), "medgen>pmid=aggregator"))
     _require("MedGen is an aggregator and ranks last: it never beats pmid: %r" % errs, _s2_has(errs, "precedence-order"))
     errs = _s2_t3("AD-IP", _s2_cell(("pmid", "medgen"), (("pmid", "AD-IP"), ("medgen", "AR")), "pmid>medgen=review"))

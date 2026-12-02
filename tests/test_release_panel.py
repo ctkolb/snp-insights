@@ -785,6 +785,12 @@ def _t3_precedence_errors(rs, model, ids, statements, tokens):
     types = {i.split(":")[0] for i in ids if typed_id_ok(i)}
     errors, unranked = _t3_statement_errors(rs, ids, statements)
     deciding = {sid: m for sid, m in statements.items() if m != "MIXED" and sid in ids and sid not in unranked}
+    # r204-F1 (RC-3.3): MIXED never decides, and a lower source cannot resolve a row past a MIXED higher source
+    mixed = [rank(sid.split(":")[0]) for sid, m in statements.items() if m == "MIXED" and sid in ids and sid not in unranked]
+    top_deciding = min((rank(sid.split(":")[0]) for sid in deciding), default=None)
+    if mixed and (top_deciding is None or min(mixed) < top_deciding):
+        errors.append(f"precedence-mixed-higher: {rs} a {SOURCE_RANK[min(mixed)]} source says the forms differ by variant, "
+                      f"so a lower source or no source cannot resolve the row")
     if len(tokens) > 1:
         errors.append(f"precedence-multiple: {rs}")
     if not tokens:
