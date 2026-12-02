@@ -103,6 +103,8 @@ def required_caveats(findings_cited):
             keys.add(STATE_CAVEAT[f["state"]])
         if f.get("call", {}).get("strand") == "ambiguous":
             keys.add("strand_ambiguous")
+        if f.get("call", {}).get("strand") == "resolved":
+            keys.add("strand_resolved")  # RC-1.2: orientation set from public data, not from the array
         rarity = f.get("confidence", {}).get("array_reliability", {}).get("rarity_class")
         if rarity in ("rare", "ultra_rare") and f["state"] == "detected":
             keys.add("rare_ppv")

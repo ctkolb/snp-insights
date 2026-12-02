@@ -357,6 +357,8 @@ _TYPED_RES = {
     "dbsnp": r"rs\d+", "clinvar": r"(?:vcv:\d+|rcv:RCV\d+)", "gwas": r"GCST\d+", "pmid": r"\d+",
     "genereviews": r"NBK\d+", "medgen": r"[A-Za-z0-9]+", "clingen": r"[A-Za-z0-9_.-]+",
     "manifest": r"[A-Za-z0-9._-]+",
+    # v0.5.0 S2 BUILD #5 (RC-1.2): a public vendor document, the data-side source of a strand resolution.
+    "doc": r"[a-z0-9][a-z0-9-]{1,60}",
     # v0.4.0 S1 (owner decision O-9; contract C-50).
     "gnomad": r"[0-9XY]+-\d+-[ACGT]+-[ACGT]+",
 }
@@ -469,8 +471,112 @@ def check_effect_alleles(t1_rows, entries):
     return _result(errors, len(t1_rows) + len(entries))
 
 
-def check_build(header, t1_rows):
+# --- RC-1 strand resolution (v0.5.0 S2 BUILD #5) --------------------------------------------------------------
+# A palindromic (A/T, C/G) marker may be included or kept as a reserve with the T1 cell
+# `GRCh37/forward;strand-resolved` only when its row in the strand resolution table shows (A) the evidence side
+# and (B) the data side (docs/rule-changes.md RC-1.2). The thresholds are read from the contract's machine-read
+# `rc1-thresholds` block and compared as exact decimals. With `resolutions=None` (no table supplied) the two
+# checkers behave exactly as before RC-1 and reject `strand-resolved`.
+STRAND_RES_HEADER = ["rsID", "allele pair", "route", "dbSNP alleles", "ClinVar alleles", "risk-allele frequency",
+                     "gnomAD frequency", "complement frequency", "evidence sources (typed ids)", "data-side source"]
+RC_DOC_PATH = os.path.join(ROOT, "docs", "rule-changes.md")
+RC1_THRESHOLD_NAMES = ("T-BAND", "T-AGREE", "T-COMPLEMENT")
+RC1_DATA_SIDE = re.compile(r"(?:manifest|doc):[a-z0-9][a-z0-9-]{1,60}")
+_RC1_PAIR = re.compile(r"([ACGT])/([ACGT])")
+_RC1_ALLELES = re.compile(r"([ACGT])>([ACGT])")
+_RC1_FREQ = re.compile(r"(?:0\.[0-9]{1,9}|1\.0{1,9}|0|1)")
+_RC1_PALINDROMIC = (frozenset("AT"), frozenset("CG"))
+_RC1_ROUTE_SOURCES = {"alleles": ("dbsnp", "clinvar"), "frequency": ("gwas", "gnomad")}
+
+
+def rc1_thresholds_from_contract(text=None):
+    if text is None:
+        with open(RC_DOC_PATH, encoding="utf-8") as fh:
+            text = fh.read()
+    m = re.search(r"<!-- rc1-thresholds:begin -->\n(.*?)<!-- rc1-thresholds:end -->", text, re.S)
+    _require("the rc1-thresholds block is in the contract", m is not None)
+    out = {}
+    for line in m.group(1).splitlines():
+        hit = re.fullmatch(r"(T-BAND|T-AGREE|T-COMPLEMENT) (0\.[0-9]+)", line)
+        if hit:
+            out[hit.group(1)] = Decimal(hit.group(2))
+    _require("the rc1-thresholds block holds the three thresholds", sorted(out) == sorted(RC1_THRESHOLD_NAMES))
+    return out
+
+
+def strand_resolution_rows(text):
+    """The rows of the strand resolution table; a missing, duplicated or malformed table raises TableError."""
+    return find_table(parse_tables(text), STRAND_RES_HEADER)["rows"]
+
+
+def _rc1_freq(cell):
+    return Decimal(cell) if _RC1_FREQ.fullmatch(cell or "") else None
+
+
+def _rc1_evidence_holds(rec, effect, pair, th):
+    """(A) on one resolution row: the dbSNP and ClinVar alleles agree, or the frequency rule holds."""
+    route = rec.get("route")
+    if route == "alleles":
+        if any(rec.get(c) != "-" for c in ("risk-allele frequency", "gnomAD frequency", "complement frequency")):
+            return False
+        d, c = _RC1_ALLELES.fullmatch(rec.get("dbSNP alleles") or ""), _RC1_ALLELES.fullmatch(rec.get("ClinVar alleles") or "")
+        return bool(d and c and d.groups() == c.groups() and frozenset(d.groups()) == pair and effect in d.groups())
+    if route == "frequency":
+        if rec.get("dbSNP alleles") != "-" or rec.get("ClinVar alleles") != "-":
+            return False
+        risk, gnomad, comp = (_rc1_freq(rec.get(c)) for c in ("risk-allele frequency", "gnomAD frequency",
+                                                                "complement frequency"))
+        if risk is None or gnomad is None or comp is None:
+            return False
+        half = Decimal("0.5")
+        return (abs(risk - half) > th["T-BAND"] and abs(gnomad - half) > th["T-BAND"]
+                and abs(risk - gnomad) <= th["T-AGREE"] and abs(risk - comp) > th["T-COMPLEMENT"])
+    return False
+
+
+def strand_resolution_errors(row, resolutions, th):
+    """Errors for one T1 row whose cell carries `strand-resolved` (RC-1.2, RC-1.3)."""
+    rs, errors = row["rsID"], []
+    if row.get("decision") not in ("included", "reserve"):
+        errors.append(f"resolved-excluded: {rs} is {row.get('decision')} and strand-resolved")
+    if row.get("chrom (GRCh37)") not in AUTOSOMES:
+        errors.append(f"resolved-chromosome: {rs} on {row.get('chrom (GRCh37)')!r} is never resolved")
+    if row.get("result type") == "disease_association":
+        errors.append(f"resolved-disease: {rs} is a disease association (C-33)")
+    recs = [r for r in resolutions if r.get("rsID") == rs]
+    if len(recs) != 1:
+        errors.append(f"resolved-record-count: {rs} has {len(recs)} strand resolution rows, expected 1")
+        return errors
+    rec, effect = recs[0], row.get("effect allele (fwd, GRCh37)")
+    m = _RC1_PAIR.fullmatch(rec.get("allele pair") or "")
+    pair = frozenset(m.groups()) if m else None
+    if pair not in _RC1_PALINDROMIC:
+        errors.append(f"resolved-not-palindromic: {rs} allele pair {rec.get('allele pair')!r}")
+    elif effect not in pair:
+        errors.append(f"resolved-effect-not-in-pair: {rs} effect {effect!r} pair {rec.get('allele pair')!r}")
+    data_side = rec.get("data-side source")
+    if not (RC1_DATA_SIDE.fullmatch(data_side or "") and typed_id_ok(data_side)):
+        errors.append(f"resolved-no-data-side: {rs} data-side source {data_side!r} is not one manifest: or doc: id")
+    ids = split_ids(rec.get("evidence sources (typed ids)"))
+    if not ids or not all(typed_id_ok(i) for i in ids):
+        errors.append(f"resolved-source-invalid: {rs} evidence sources {rec.get('evidence sources (typed ids)')!r}")
+    need = _RC1_ROUTE_SOURCES.get(rec.get("route"))
+    if need is None:
+        errors.append(f"resolved-route-invalid: {rs} route {rec.get('route')!r}")
+    elif not all(any(i.startswith(t + ":") for i in ids) for t in need):
+        errors.append(f"resolved-source-missing: {rs} route {rec['route']} needs {' and '.join(need)} typed ids")
+    if pair in _RC1_PALINDROMIC and not _rc1_evidence_holds(rec, effect, pair, th):
+        errors.append(f"resolved-evidence-fails: {rs} the evidence side (A) does not hold")
+    return errors
+
+
+def _rc1_resolved_ok(row, resolutions, th):
+    return resolutions is not None and not strand_resolution_errors(row, resolutions, th)
+
+
+def check_build(header, t1_rows, resolutions=None, thresholds=None):
     errors = []
+    th = None if resolutions is None else (thresholds or rc1_thresholds_from_contract())
     if header.get("genome_build") != "GRCh37":
         errors.append(f"build-header: genome_build {header.get('genome_build')!r}")
     if header.get("strand") != "forward":
@@ -480,22 +586,43 @@ def check_build(header, t1_rows):
         base, _, flag = cell.partition(";")
         if r["decision"] == "excluded" and cell == "-":
             continue
+        if base == "GRCh37/forward" and flag == "strand-resolved" and _rc1_resolved_ok(r, resolutions, th):
+            continue
         if base != "GRCh37/forward" or flag not in ("", "strand-ambiguous"):
             errors.append(f"build-cell: {r['rsID']} {cell!r}")
     return _result(errors, len(t1_rows))
 
 
-def check_strand(t1_rows, entries):
+def check_strand(t1_rows, entries, resolutions=None, thresholds=None):
     errors = []
+    th = None if resolutions is None else (thresholds or rc1_thresholds_from_contract())
     for r in t1_rows:
         flagged = r["build/strand"].partition(";")[2] == "strand-ambiguous"
         if flagged and r["decision"] in ("included", "reserve"):
             errors.append(f"ambiguous-kept: {r['rsID']} is {r['decision']} and strand-ambiguous")
         elif flagged and r["decision"] == "excluded" and r["reason code"] != "palindromic":
             errors.append(f"ambiguous-code: {r['rsID']} excluded with {r['reason code']!r}, not palindromic")
+    resolved = {}
+    if resolutions is not None:
+        for r in t1_rows:
+            if r["build/strand"].partition(";")[2] == "strand-resolved":
+                errs = strand_resolution_errors(r, resolutions, th)
+                errors.extend(errs)
+                resolved[r["rsID"]] = not errs
+        for rec in resolutions:
+            if rec.get("rsID") not in resolved:
+                errors.append(f"resolution-orphan: {rec.get('rsID')} has a strand resolution row but no "
+                              f"strand-resolved T1 row")
     for e in entries:
-        if "strand" in e and e["strand"] != "forward":
-            errors.append(f"entry-strand: {e.get('rsid')} strand {e['strand']!r}")
+        if "strand" not in e:
+            continue
+        rs, strand = e.get("rsid"), e["strand"]
+        if resolutions is not None and strand == "resolved" and resolved.get(rs) is True:
+            continue
+        if resolutions is not None and strand == "forward" and rs in resolved:
+            errors.append(f"entry-strand: {rs} strand 'forward' on a strand-resolved row")
+        elif strand != "forward":
+            errors.append(f"entry-strand: {rs} strand {strand!r}")
     return _result(errors, len(t1_rows) + len(entries))
 
 
@@ -2588,9 +2715,11 @@ def _run_real(attempt):
         ("R1B.targets_bijection_with_included_rows", lambda x, t, g: check_bijection(t["T1"], _entries(g))),
         ("R1B.doc_row_matches_targets_fields", lambda x, t, g: check_row_matches_entries(t["T1"], _entries(g))),
         ("R1B.reserves_not_in_targets", lambda x, t, g: check_reserves_not_in_targets(t["T1"], _entries(g))),
-        ("R1B.genome_build_grch37", lambda x, t, g: check_build(g if isinstance(g, dict) else {}, t["T1"])),
+        ("R1B.genome_build_grch37", lambda x, t, g: check_build(g if isinstance(g, dict) else {}, t["T1"],
+                                                                 resolutions=strand_resolution_rows(x))),
         ("R1B.effect_allele_valid", lambda x, t, g: check_effect_alleles(t["T1"], _entries(g))),
-        ("R1B.strand_ambiguous_flagged_or_absent", lambda x, t, g: check_strand(t["T1"], _entries(g))),
+        ("R1B.strand_ambiguous_flagged_or_absent",
+         lambda x, t, g: check_strand(t["T1"], _entries(g), resolutions=strand_resolution_rows(x))),
         ("R1B.every_exclusion_has_reason", lambda x, t, g: check_decisions(t["T1"])),
         ("R1B.included_have_typed_ids_and_date", lambda x, t, g: check_provenance(t["T1"])),
         ("R1B.included_health_rows_have_eligible_pair", lambda x, t, g: check_health_rows(t["T1"], t["T2"], t["T3"])),
@@ -3006,7 +3135,9 @@ RESERVE_BOUND = 3
 # was e503d8f03099fcd4023c930fb07e5ab39d7e103cbe74f0493b12e5761dcd853e.
 # Re-pinned by v0.5.0 S2 BUILD #4 (RC-3, RC-0.4): the Inheritance gate section states the source precedence, the
 # states and precedence tokens and the unresolved cases; was 163f2bbe1c2fb22c4f6b901db7cf7bff697fe5a5bef445eab056981e3aa04e7d.
-METHOD_HASH_1BA = "72c09ee421e6144e4e47e76b9384e3ece2ce56ff9b6878c73b160b68c1a4afff"
+# Re-pinned by v0.5.0 S2 BUILD #5 (RC-1, RC-0.4): criterion 4 of the Criteria section states the palindromic resolution
+# and the Typed ids section adds `doc:`; was 72c09ee421e6144e4e47e76b9384e3ece2ce56ff9b6878c73b160b68c1a4afff.
+METHOD_HASH_1BA = "c924e2fe538e0582b94ca9fa88b7c47b9587616ea304d8c751872583eaa165b5"
 PACK_IDS = ("N0a", "N0b", "N0c", "N0d")
 
 
@@ -3119,7 +3250,7 @@ def check_1bb_included_has_evidence_rows(t1_rows, t2_rows, t3_rows, t4_rows):
     return errors
 
 
-def check_1bb_evidence_index_ids(t1_rows, t2_rows, t3_rows, t4_rows, t5_rows):
+def check_1bb_evidence_index_ids(t1_rows, t2_rows, t3_rows, t4_rows, t5_rows, resolutions=()):
     pack_index = {r["rsID"]: set(split_ids(r["pack file index id"])) for r in t5_rows}
     bad = []
 
@@ -3139,6 +3270,8 @@ def check_1bb_evidence_index_ids(t1_rows, t2_rows, t3_rows, t4_rows, t5_rows):
         check(r["rsID"], t3_typed_ids(r["inheritance sources (typed ids)"]))
     for r in t4_rows:
         check(r["rsID"], [r["orientation source"], r["cohort source"]])
+    for r in resolutions:  # RC-1.2: the strand resolution sources are typed sources in the pack
+        check(r["rsID"], split_ids(r["evidence sources (typed ids)"]) + split_ids(r["data-side source"]))
     return bad
 
 
@@ -3178,7 +3311,8 @@ def _run_1b_b(attempt):
     gate("R1B.every_included_has_t2_t3_or_t4_row",
          lambda x, t: check_1bb_included_has_evidence_rows(t["T1"], t["T2"], t["T3"], t["T4"]))
     gate("R1B.evidence_index_ids_resolvable",
-         lambda x, t: check_1bb_evidence_index_ids(t["T1"], t["T2"], t["T3"], t["T4"], t["T5"]))
+         lambda x, t: check_1bb_evidence_index_ids(t["T1"], t["T2"], t["T3"], t["T4"], t["T5"],
+                                                   strand_resolution_rows(x)))
 
 
 # --- invented fixtures for the 1B-B gates (ticket r52, O-6). Each family proves

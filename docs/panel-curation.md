@@ -48,7 +48,26 @@ Every criterion must be satisfied from a captured primary source.
    genotype raises or lowers the phenotype, or marks carrier status) is recorded.
 4. Strand: palindromic sites (A/T and C/G) are excluded by default with reason
    code `palindromic`; the curator flag `strand-ambiguous` may only mark an
-   excluded row.
+   excluded row. A palindromic marker may be included or kept as a reserve only
+   when both orientation questions of docs/rule-changes.md RC-1 are answered by
+   typed sources in the pack and recorded in one row of the Strand resolution
+   table: (A) the evidence side, either the dbSNP and ClinVar alleles agree
+   (same `REF>ALT`, with the effect letter one of the two; route `alleles`,
+   citing a `dbsnp:` and a `clinvar:` id) or the frequency rule holds (route
+   `frequency`, citing a `gwas:` and a `gnomad:` id: the risk-allele frequency
+   and the gnomAD v2.1.1 frequency of the same letter both lie strictly outside
+   the band 0.5 plus or minus `T-BAND`, differ by at most `T-AGREE`, and the
+   complement letter's frequency differs from the risk-allele frequency by more
+   than `T-COMPLEMENT`, compared as exact decimals with the values of the
+   `rc1-thresholds` block); and (B) the data side, one `manifest:` or `doc:` id
+   for a public source stating that the array reports every probe on the forward
+   strand of the stated build. Such a row has the build/strand cell
+   `GRCh37/forward;strand-resolved`, its targets entry has `strand` `resolved`,
+   and the report carries the caveat `strand_resolved`. `strand-resolved` never
+   marks an excluded row, and an entry `strand` of `ambiguous` is rejected. No
+   marker is resolved on a chromosome other than 1 to 22, for a
+   `disease_association`, or at an indel; without a data-side source no
+   palindromic marker is resolved (owner decision Q-8).
 5. Assayability is recorded (section Assayability). It is not a verified
    inclusion criterion unless a public array manifest is in the evidence pack.
 6. Evidence threshold. Health-related entries: a ClinVar pair that is eligible
@@ -391,10 +410,12 @@ The `counted` cell of T4 is a claim the checker recomputes.
 Evidence is cited by typed id, `<type>:<id>`, separated by `;`. Types:
 `dbsnp:rs<digits>`, `clinvar:vcv:<digits>`, `clinvar:rcv:RCV<digits>`,
 `gwas:GCST<digits>`, `pmid:<digits>`, `genereviews:NBK<digits>`,
-`medgen:<id>`, `clingen:<id>`, `manifest:<id>`, and
+`medgen:<id>`, `clingen:<id>`, `manifest:<id>`,
 `gnomad:<chrom>-<pos>-<ref>-<alt>` (grammar `[0-9XY]+-\d+-[ACGT]+-[ACGT]+`
 after the prefix; the gnomAD answer behind a recorded allele frequency,
-contract C-50). Dates are ISO calendar dates
+contract C-50), and `doc:<id>` (grammar `[a-z0-9][a-z0-9-]{1,60}` after the
+prefix; a public vendor document, the data-side source of a strand
+resolution, RC-1). Dates are ISO calendar dates
 (`YYYY-MM-DD`, UTC). An id without a type, with an unknown type, or an invalid
 date is an error on any included or reserve row.
 
@@ -899,6 +920,20 @@ Copied by the curator from the frozen pack index; ids are public identifiers.
 The `pack file index id` cell holds the typed ids that identify the pack files
 for the rsID; together they form the set of evidence ids the replication check
 accepts.
+
+### Strand resolution table
+
+One row per palindromic T1 row whose build/strand cell is
+`GRCh37/forward;strand-resolved` (criterion 4, docs/rule-changes.md RC-1), and no
+other row. `allele pair` is the two letters of the site (`A/T` or `C/G`); `route`
+is `alleles` or `frequency`; the two allele cells hold `REF>ALT` on the `alleles`
+route and `-` otherwise; the three frequency cells hold decimals from 0 to 1 on
+the `frequency` route and `-` otherwise; every typed id is in the T5 pack file
+index cell of the rsID. No palindromic marker is resolved in this release, so the
+table has no row (owner decision Q-8; a curation decision of S3).
+
+| rsID | allele pair | route | dbSNP alleles | ClinVar alleles | risk-allele frequency | gnomAD frequency | complement frequency | evidence sources (typed ids) | data-side source |
+|---|---|---|---|---|---|---|---|---|---|
 
 ## Reserves and goals
 

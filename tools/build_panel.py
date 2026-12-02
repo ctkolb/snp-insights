@@ -346,6 +346,30 @@ def refuse_draft(targets):
                          "must curate it and remove the draft marker before build-panel will use it")
 
 
+# RC-1.2 (v0.5.0 S2 BUILD #5): the strand of a release-format entry. `ambiguous` is never built; `resolved` marks a
+# palindromic marker whose orientation the curation document resolved (its evidence side and data side are checked
+# against the strand resolution table of docs/panel-curation.md, which the build does not read); the build refuses
+# what it can see: a non-SNP, a chromosome outside 1 to 22, a disease association, a pair that is not palindromic
+# or that does not hold the effect allele, or no dbSNP record.
+ENTRY_STRANDS = ("forward", "resolved")
+_AUTOSOMES = tuple(str(n) for n in range(1, 23))
+_PALINDROMIC_PAIRS = (frozenset("AT"), frozenset("CG"))
+
+
+def refuse_entry_strand(t, v, label):
+    strand = t.get("strand", "forward")
+    if strand not in ENTRY_STRANDS:
+        raise ValueError(f"strand {strand!r} of {label} is not 'forward' or 'resolved'")
+    if strand == "resolved":
+        ref, alts = v.get("reference_allele"), v.get("alternate_alleles") or []
+        pair = frozenset((ref, alts[0])) if ref and len(alts) == 1 else None
+        if (t.get("assayability") != "snp" or t.get("result_type") == "disease_association"
+                or v.get("chromosome") not in _AUTOSOMES or pair not in _PALINDROMIC_PAIRS
+                or t.get("effect_allele") not in pair):
+            raise ValueError(f"resolved strand of {label} requires a palindromic SNP on chromosome 1 to 22 whose "
+                             f"dbSNP alleles hold the effect allele")
+
+
 def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, snpedia=None, merges=None, aliases=None, curated=None):
     refuse_draft(targets)
     clinvar = clinvar or {}
@@ -426,6 +450,9 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
                 v["alternate_allele"] = alts[0]
             else:
                 v["alternate_allele"] = rec["alternate_allele"] if rec else None
+
+        if "result_type" in t:
+            refuse_entry_strand(t, v, rsid or t.get("gene"))
 
         entry = curated.get(rsid) if rsid else None
         if entry is not None:

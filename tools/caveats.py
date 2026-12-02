@@ -13,6 +13,8 @@ CAVEAT_REGISTRY = {
     "not_assayable": "This locus cannot be assessed from SNP-array data.",
     "uninterpretable": "This position was measured, but the reported alleles do not match the known reference or alternate allele, so the genotype cannot be interpreted.",
     "strand_ambiguous": "Palindromic site: allele orientation cannot be resolved from array data alone.",
+    "strand_resolved": ("This marker is a palindromic base pair. Its orientation was set from public frequency "
+                        "and reference data, not from the array."),
     "rare_ppv": "Rare array calls can be inaccurate; a rare result should be confirmed by a clinical-grade test.",
 }
 
