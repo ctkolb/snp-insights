@@ -6235,6 +6235,23 @@ def _dpack(w):
     return ids
 
 
+def disease_c16_legacy_p_value_semantics():
+    """r204-F4 (RC-0.6, disease C-16): the reserved disease evaluator keeps the float behavior of v0.4.0 (an underflowing
+    value is p-malformed and the status stays single-study; a value one unit above 5e-8 in the 17th digit rounds onto the
+    boundary). It passes on the pre-RC-4 base; the exact parser serves the existing pairs and the two new pairs only."""
+    for cell, expected in (("1e-400", ("single-study", "p-malformed")),
+                           ("6e-22136", ("single-study", "p-malformed")),
+                           ("5.00000000000000001e-8", ("replicated", None)),
+                           ("4e-8", ("replicated", None)), ("6e-8", ("not-significant", None))):
+        w = disease_world()
+        w["t4"][1]["p-value"] = cell
+        status, _, drops = evaluate_disease(w["t4"], "A", _D_LABEL, {}, _dpack(w))
+        _require(f"C-16 {cell}: {status}, {drops['d2']}", (status, drops["d2"]) == expected)
+    _require("the exact parser still serves the existing pairs: 1e-400 parses",
+             _parse_p("1e-400") == (Decimal("1e-400"), None))
+    return True
+
+
 def _dcheck(w, pack=None):
     pack = _dpack(w) if pack is None else pack
     return check_disease_table(w["t1"], w["t2"], w["t3"], w["t4"], w["aliases"], pack)
@@ -6385,6 +6402,7 @@ def _run_disease(attempt):
         _require(f"functional {drops} {status}", drops["f1"] == "functional-not-counted" and status == "single-study")
         return True
     attempt("DA.syn_disease_functional_never_counts", functional_never_counts)
+    attempt("DA.c16_legacy_p_value_semantics", disease_c16_legacy_p_value_semantics)
 
     # C-15 item 3 (R158-F3): unlisted meta-analyses cluster by default.
     def two_metas(w):
