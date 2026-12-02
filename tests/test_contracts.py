@@ -1447,8 +1447,13 @@ def _dp8_every_known_result_type_has_a_section():
 # and compares the rest to its unchanged 1.2.0 digest. This pin fixes the additions themselves:
 # sha256 of the canonical JSON of schema_additions().
 S2_SCHEMA_DEFS = ("carries_new_type", "gene_symbol", "rsid", "star_allele", "typed_source_id", "prompt", "pgx")
-S2_SCHEMA_ADDITIONS_SHA256 = "35822b24ec695d99ab01f666c5dfc9a1998d89c55d7022e697b323a9ce61589f"  # moved r203-F2
+S2_SCHEMA_ADDITIONS_SHA256 = "a97d601f53e9b18c41afeea29a57b9c625eea5f928f5a381da32e9d56b2ed882"  # moved r203-F2, r203-F7
 SCHEMA_VERSIONS = ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]
+# r203-F7: the end-of-input construction appended to each identifier pattern. `$` alone
+# also matches before a final line feed under Python's re.search, which jsonschema uses;
+# the negative lookahead `(?![\s\S])` holds only at the end of the input, in both the
+# ECMA-262 and the Python dialects.
+END_OF_INPUT = r"(?![\s\S])"
 SCHEMA_RESULT_TYPES = ["trait", "carrier_status", "risk_association", "discussion_prompt", "pgx_gene"]
 # B-2: gene maxLength 20 and star allele maxLength 5 (derived from DP-21 step 3); rsID has none.
 SCHEMA_GRAMMAR_DEFS = {"gene": ("gene_symbol", 20), "star": ("star_allele", 5), "rsid": ("rsid", None)}
@@ -1511,7 +1516,10 @@ def _dp_schema_1_3_0_structure():
     # DP-21 step 3 grammars, anchored, with the B-2 length bounds.
     for kind, (name, max_len) in SCHEMA_GRAMMAR_DEFS.items():
         d = defs[name]
-        _require("%s pattern is the DP-21 grammar: %r" % (name, d.get("pattern")), d.get("pattern") == "^%s$" % IDENT_GRAMMAR[kind])
+        # r203-F7: the B-2 anchors plus an end-of-input lookahead, so `$` cannot match
+        # before a final line feed under JSON Schema search semantics.
+        _require("%s pattern is the DP-21 grammar: %r" % (name, d.get("pattern")),
+                 d.get("pattern") == "^%s$%s" % (IDENT_GRAMMAR[kind], END_OF_INPUT))
         _require("%s maxLength is %r: %r" % (name, max_len, d.get("maxLength")), d.get("maxLength") == max_len)
         _require("%s is a string" % name, d.get("type") == "string")
         good, bad = GRAMMAR_SAMPLES[kind]
@@ -1836,6 +1844,55 @@ def _r203_f2_schema_rejects_a_tier_on_new_types():
         one = json.loads(json.dumps(legacy))
         one["findings"][4]["evidence"]["association"] = tier
         _require("a 1.2.0 finding with association %r is valid" % tier, validator.is_valid(one))
+    return True
+
+
+LINE_TERMINATOR_CASES = (("LF", "{}\n"), ("CRLF", "{}\r\n"), ("CR", "{}\r"), ("trailing space", "{} "),
+                         ("leading LF", "\n{}"), ("LS", "{}\u2028"))
+EMBEDDED = {"gene_symbol": "TES\nTG1", "rsid": "rs900\n0001", "star_allele": "*1\n2"}
+IDENT_GOOD = {"gene_symbol": "TESTG1", "rsid": "rs9000001", "star_allele": "*12"}
+
+
+def _r203_f7_identifier_patterns_reject_line_terminators():
+    """DP-21 step 3: an identifier matches the whole stored string; a final newline is not
+    accepted under JSON Schema search semantics (re.search, as jsonschema evaluates it)."""
+    defs = _schema()["$defs"]
+    kinds = {"gene_symbol": "gene", "rsid": "rsid", "star_allele": "star"}
+    for name, good in IDENT_GOOD.items():
+        d = defs[name]
+        _require("%s accepts %r" % (name, good), _grammar_ok(d, good))
+        bad = [(label, form.format(good)) for label, form in LINE_TERMINATOR_CASES] + [("embedded LF", EMBEDDED[name])]
+        for label, value in bad:
+            _require("%s pattern rejects %s %r under search semantics" % (name, label, value),
+                     re.search(d["pattern"], value) is None)
+            _require("%s identifier helper rejects %s" % (name, label), not identifier_ok(kinds[name], value))
+    _require("B-2 bounds unchanged", defs["gene_symbol"].get("maxLength") == 20
+             and defs["star_allele"].get("maxLength") == 5 and "maxLength" not in defs["rsid"])
+    _require("no rsID upper bound: a 60-digit rsID matches", re.search(defs["rsid"]["pattern"], "rs" + "9" * 60) is not None)
+    return True
+
+
+def _r203_f7_jsonschema_rejects_line_terminators():
+    import jsonschema
+    schema = _schema()
+    for name, good in IDENT_GOOD.items():
+        v = jsonschema.Draft202012Validator(dict(schema["$defs"][name]))
+        _require("jsonschema accepts %s %r" % (name, good), v.is_valid(good))
+        for label, form in LINE_TERMINATOR_CASES:
+            _require("jsonschema rejects %s %s" % (name, label), not v.is_valid(form.format(good)))
+        _require("jsonschema rejects %s with an embedded LF" % name, not v.is_valid(EMBEDDED[name]))
+    validator = jsonschema.Draft202012Validator(schema)
+    edits = (("finding gene", "test", F5 + ("gene",), "TESTG1\n"),
+             ("prompt rsid", "test", F5 + ("rsid",), "rs9000001\n"),
+             ("pgx gene", "drug", F5 + ("pgx", "gene"), "TESTG1\n"),
+             ("marker rsid", "drug", F5 + ("pgx", "defining_markers", 0, "rsid"), "rs9000001\r\n"),
+             ("allele_name", "drug", F5 + ("pgx", "defining_markers", 0, "allele_name"), "*2\n"),
+             ("alleles_detected", "drug", F5 + ("pgx", "alleles_detected"), ["*2\n"]),
+             ("detected_markers", "drug", F5 + ("pgx", "detected_markers"), ["rs9000001\n"]))
+    for label, kind, path, value in edits:
+        doc = new_type_doc(kind)
+        _set(path, value)(doc)
+        _require("a 1.3.0 document with a final newline in %s is rejected" % label, not validator.is_valid(doc))
     return True
 
 
@@ -3308,12 +3365,15 @@ def run(check):
     attempt("DP.s2_cited_gene_must_be_in_the_registry", _requirement4_cited_gene_in_registry)
     attempt("DP.dp7_new_sections_render_only_with_a_finding", _dp7_new_sections_render_only_with_a_finding)
     attempt("DP.r203_f2_conditional_requires_association_none", _r203_f2_conditional_requires_association_none)
+    attempt("DP.r203_f7_identifier_patterns_reject_line_terminators", _r203_f7_identifier_patterns_reject_line_terminators)
     try:
         import jsonschema  # noqa: F401
     except ImportError:
         print("  SKIP DP.r203_f2_schema_rejects_a_tier_on_new_types: jsonschema not installed")
+        print("  SKIP DP.r203_f7_jsonschema_rejects_line_terminators: jsonschema not installed")
     else:
         attempt("DP.r203_f2_schema_rejects_a_tier_on_new_types", _r203_f2_schema_rejects_a_tier_on_new_types)
+        attempt("DP.r203_f7_jsonschema_rejects_line_terminators", _r203_f7_jsonschema_rejects_line_terminators)
     for name, fn in RULE_GATES:
         attempt(name, fn)
     for name, fn in S2_GATES:
