@@ -4457,6 +4457,11 @@ def _s2r5_normalize_function_in_evidence():
     _require("an E-MAX deletion maps and one more base is complex",
              ev.map_indel(_w(1, "TA" + "CG" * 25 + "C" + "TTT"), _r(2, "A" + "CG" * 25, "A"), _r(2, "A" + "CG" * 25, "A"), e_max) == ("D", None)
              and ev.map_indel(_w(1, "TA" + "CG" * 25 + "C" + "TTT"), _r(2, "A" + "CG" * 25 + "C", "A"), _r(2, "A" + "CG" * 25 + "C", "A"), e_max) == ("?", "complex"))
+    big = _w(1, "TA" + "CG" * 25 + "C" + "TTT")
+    _require("canonical_indel bounds the event itself: E-MAX + 1 bases are complex, E-MAX bases normalize",
+             ev.canonical_indel(big, _r(2, "A" + "CG" * 25 + "C", "A"), e_max) == ("?", "complex")
+             and ev.canonical_indel(big, _r(2, "A" + "CG" * 25, "A"), e_max) == ("ok", ("deletion", 3, "CG" * 25))
+             and ev.canonical_indel(big, _r(2, "A", "A" + "CG" * 25 + "C"), e_max) == ("?", "complex"))
     _require("the default bound is E-MAX", ev.map_indel(_w(1, "TA" + "CG" * 25 + "C" + "TTT"), _r(2, "A" + "CG" * 25 + "C", "A"),
                                                            _r(2, "A" + "CG" * 25 + "C", "A")) == ("?", "complex"))
     src = _read(os.path.join(ROOT, "tools", "evidence.py"))
