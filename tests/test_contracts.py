@@ -4009,6 +4009,216 @@ def _s2_rc1_panel_curation_sections():
     return True
 
 
+# --- RC-2: chromosome X for the two new result types (S2 BUILD #5, r206) --------------------------------------
+RC2_LABEL = "Example level marker"
+RC2_SINGLE = "%s (TESTG1): the effect allele G was detected on the single X chromosome copy." % RC2_LABEL
+RC2_ONE = "%s (TESTG1): one copy of the effect allele G was detected." % RC2_LABEL
+RC2_TWO = "%s (TESTG1): two copies of the effect allele G were detected." % RC2_LABEL
+RC2_NEUTRAL = ("%s (TESTG1): the effect allele G was detected; this report does not interpret the number of copies "
+               "for this call." % RC2_LABEL)
+RC2_SEX_WORDS = re.compile(r"\b(male|female|males|females|man|woman|men|women|sex|sexes|boy|girl|his|hers?|xy|xx)\b", re.I)
+RC2_PHENOTYPE_WORDS = re.compile(r"\b(deficien\w*|metaboli[sz]er\w*|function\w*|activity|affected|disease|diagnos\w*)\b", re.I)
+
+
+def _rc2_t1(chrom, decision, result_type, code="-"):
+    return {"rsID": "rs9000701", "chrom (GRCh37)": chrom, "decision": decision, "reason code": code, "result type": result_type}
+
+
+@s2_gate("RC.s2_check_chromosomes_x_exception")
+def _s2_rc2_check_chromosomes_x_exception():
+    """RC-2.2: check_chromosomes accepts chromosome X (exact token) on a T1 row and an entry of result type
+    discussion_prompt or pgx_gene, whatever the decision; every other pair on X keeps the AUTO-1 rejection."""
+    trp = _trp()
+    for rt in NEW_TYPES:
+        for dec, code in (("included", "-"), ("reserve", "-"), ("excluded", "non-autosomal-out-of-scope"),
+                          ("excluded", "palindromic")):
+            res = trp.check_chromosomes([_rc2_t1("X", dec, rt, code)], [])
+            _require("X %s %s/%s is accepted: %r" % (rt, dec, code, list(res)), list(res) == [])
+        res = trp.check_chromosomes([], [{"rsid": "rs9000702", "chromosome": "X", "result_type": rt}])
+        _require("an X %s entry is accepted: %r" % (rt, list(res)), list(res) == [])
+    for rt in ("trait", "carrier_status", "risk_association", "disease_association", None, "Discussion_prompt", "pgx"):
+        _require("X %r included stays rejected" % rt, any(e.startswith("non-autosomal-kept") for e in
+                 trp.check_chromosomes([_rc2_t1("X", "included", rt)], [])))
+        _require("an X %r entry stays rejected" % rt, any(e.startswith("entry-chrom-not-autosomal") for e in
+                 trp.check_chromosomes([], [{"rsid": "rs9000702", "chromosome": "X", "result_type": rt}])))
+    return True
+
+
+@s2_gate("RC.s2_y_par_mt_stay_excluded")
+def _s2_rc2_y_par_mt_stay_excluded():
+    """RC-2.3: Y, PAR and MT stay out for every result type, the two new ones included; a malformed X token stays
+    malformed; the shipped X rows stay excluded (RC-2.6)."""
+    trp = _trp()
+    for chrom in ("Y", "PAR", "MT"):
+        for rt in NEW_TYPES + ("trait",):
+            _require("%s %s included is rejected" % (chrom, rt), any(e.startswith("non-autosomal-kept") for e in
+                     trp.check_chromosomes([_rc2_t1(chrom, "included", rt)], [])))
+            _require("%s %s excluded with another code is rejected" % (chrom, rt), any(e.startswith("non-autosomal-code")
+                     for e in trp.check_chromosomes([_rc2_t1(chrom, "excluded", rt, "palindromic")], [])))
+            _require("a %s %s entry is rejected" % (chrom, rt), any(e.startswith("entry-chrom-not-autosomal") for e in
+                     trp.check_chromosomes([], [{"rsid": "rs9000703", "chromosome": chrom, "result_type": rt}])))
+    for tok in ("x", "chrX", "X ", "23"):
+        _require("%r stays malformed for a new type" % tok, any(e.startswith("chrom-malformed") for e in
+                 trp.check_chromosomes([_rc2_t1(tok, "included", "pgx_gene")], [])))
+    _require("the shipped X rows stay excluded", not trp.check_1bb_non_autosomal_excluded(trp.doc_tables(trp.read_doc())["T1"]))
+    return True
+
+
+def _rc2_finding(zyg, a1, a2, result_type="discussion_prompt", chrom="X", state="detected"):
+    f = {"finding_id": "f_rc2_" + (zyg or "none"), "rsid": "rs9000711", "gene": "TESTG1", "chromosome": chrom,
+         "position": 100, "condition": RC2_LABEL, "result_type": result_type, "effect_allele": "G", "state": state,
+         "call": {"state": "called", "allele1": a1, "allele2": a2, "zygosity": zyg, "strand": "forward"},
+         "evidence": {"association": "none"}, "confidence": {}}
+    if result_type == "pgx_gene":
+        f["pgx"] = {"alleles_detected": ["*2"], "detected_markers": ["rs9000711"]}
+    return f
+
+
+@s2_gate("RC.s2_hemizygous_frame")
+def _s2_rc2_hemizygous_frame():
+    """RC-2.2, RC-2.3: the claim of a detected new-type finding on X is chosen by call.zygosity and never names the
+    sex: hemizygous (an inferred male, both letters equal) is the single-copy frame; het and hom_alt in an inferred
+    female read as for an autosome; every other case, an unknown or missing sex above all, is the neutral frame. An
+    autosomal finding and the existing types are unchanged."""
+    stage3 = importlib.import_module("run")
+    _require("readable_claim takes the inferred sex", "inferred_sex" in inspect.signature(stage3.readable_claim).parameters)
+    cases = [("hemizygous", "G", "G", "male", RC2_SINGLE), ("het", "A", "G", "female", RC2_ONE),
+             ("hom_alt", "G", "G", "female", RC2_TWO), ("hom_alt", "G", "G", "unknown", RC2_NEUTRAL),
+             ("het", "A", "G", "unknown", RC2_NEUTRAL), ("hemizygous", "G", "G", "unknown", RC2_NEUTRAL),
+             ("hemizygous", "G", "G", None, RC2_NEUTRAL), ("hemizygous", "A", "G", "male", RC2_NEUTRAL),
+             ("hemizygous", "G", "G", "female", RC2_NEUTRAL), ("het", "A", "G", "male", RC2_NEUTRAL),
+             ("hom_alt", "G", "G", "male", RC2_NEUTRAL), ("unknown", "G", "G", "male", RC2_NEUTRAL),
+             ("unknown", "G", "G", "female", RC2_NEUTRAL)]
+    for rt in NEW_TYPES:
+        for zyg, a1, a2, sex, want in cases:
+            got = stage3.readable_claim(_rc2_finding(zyg, a1, a2, rt), inferred_sex=sex)["text"]
+            _require("%s X %s %s%s sex %r: %r" % (rt, zyg, a1, a2, sex, got), got == want)
+            _require("no sex word in %r" % got, not RC2_SEX_WORDS.search(got))
+            _require("no phenotype term in %r" % got, not RC2_PHENOTYPE_WORDS.search(got))
+    _require("a hemizygous claim is never produced for an unknown sex",
+             all("single X chromosome copy" not in stage3.readable_claim(_rc2_finding(z, "G", "G", rt), inferred_sex="unknown")["text"]
+                 for z in ("hemizygous", "het", "hom_alt", "unknown") for rt in NEW_TYPES))
+    for sex in ("male", "female", "unknown", None):
+        auto = stage3.readable_claim(_rc2_finding("hom_alt", "G", "G", chrom="7"), inferred_sex=sex)["text"]
+        _require("an autosomal claim is unchanged for sex %r: %r" % (sex, auto), auto == RC2_TWO)
+        legacy = stage3.readable_claim(dict(_rc2_finding("hemizygous", "G", "G"), result_type="trait",
+                                            evidence={"association": "single_study"}), inferred_sex=sex)["text"]
+        _require("an X trait claim keeps the existing neutral wording", legacy.startswith(
+            RC2_LABEL + " (TESTG1): the effect allele was detected; this report does not interpret"))
+    marker_only = _rc2_finding("hemizygous", "G", "G", "pgx_gene")
+    marker_only["pgx"] = {"alleles_detected": [], "detected_markers": ["rs9000711"]}
+    _require("a marker-only pgx claim on X gives no copy statement",
+             "single X chromosome copy" not in stage3.readable_claim(marker_only, inferred_sex="male")["text"])
+    return True
+
+
+def _rc2_raw(tmp, name, rows):
+    path = os.path.join(tmp, name)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("#AncestryDNA raw data download\n#using human reference build 37.1 coordinates.\n")
+        fh.write("rsid\tchromosome\tposition\tallele1\tallele2\n")
+        for r in rows:
+            fh.write("\t".join(str(c) for c in r) + "\n")
+    return path
+
+
+RC2_MARKER = ("rs9000721", "23", 5000000)
+
+
+def _rc2_file_rows(kind, state):
+    """Rows of one invented raw file: male-like (a Y call), female-like (twenty X calls, three heterozygous), unknown
+    (too few X calls, none heterozygous, no Y call) or conflicting (a Y call and a heterozygous X marker)."""
+    rows = [("rs9000790", "1", 1000, "A", "G")]
+    if kind in ("male", "conflicting"):
+        rows.append(("rs9000791", "24", 2000, "T", "T"))
+    if kind == "female":
+        rows += [("rs90008%02d" % i, "23", 6000000 + i, *(("A", "G") if i < 3 else ("A", "A"))) for i in range(20)]
+    marker = {"male": ("G", "G"), "female": ("A", "G"), "unknown": ("G", "G"), "conflicting": ("A", "G")}[kind]
+    if state == "detected":
+        rows.append(RC2_MARKER + marker)
+    elif state == "no_call":
+        rows.append(RC2_MARKER + ("0", "0"))
+    return rows
+
+
+RC2_FIXTURE_EXPECT = {  # (file kind, state) -> (inferred sex, finding state, zygosity, claim)
+    ("male", "detected"): ("male", "detected", "hemizygous", RC2_SINGLE),
+    ("female", "detected"): ("female", "detected", "het", RC2_ONE),
+    ("unknown", "detected"): ("unknown", "detected", "hom_alt", RC2_NEUTRAL),
+    ("conflicting", "detected"): ("male", "detected", "hemizygous", RC2_NEUTRAL),
+}
+
+
+@s2_gate("RC.s2_x_sex_fixtures")
+def _s2_rc2_x_sex_fixtures():
+    """RC-2.4: an invented X discussion_prompt marker in a male-like, a female-like (het and hom_alt), an unknown-sex
+    and a conflicting file, each detected, not covered and no call: the annotator's zygosity and the template claim,
+    with no sex word in any section claim; the Provenance line is the only place the inferred sex is printed."""
+    import tempfile
+    annotate = importlib.import_module("annotate")
+    stage3 = importlib.import_module("run")
+    render_report = importlib.import_module("render_report")
+    variant = {"rsid": RC2_MARKER[0], "gene": "TESTG1", "condition": RC2_LABEL, "category": "prompt",
+               "result_type": "discussion_prompt", "effect_allele": "G", "assayability": "snp", "strand": "forward",
+               "chromosome": "X", "position": RC2_MARKER[2], "reference_allele": "A", "alternate_allele": "G",
+               "alternate_alleles": ["G"], "gnomad_af": None, "clinvar": None, "snpedia": None, "association": "none"}
+    panel = {"panel_version": "0.0.0", "genome_build": "GRCh37", "strand": "forward", "merges": {}, "sources": [],
+             "variants": [variant]}
+    tmp = tempfile.mkdtemp(prefix="rc2x-")
+    seen = 0
+    try:
+        for kind in ("male", "female", "unknown", "conflicting"):
+            for state in ("detected", "not_covered", "no_call"):
+                raw = _rc2_raw(tmp, "raw.rc2.%s.%s.synthetic.txt" % (kind, state), _rc2_file_rows(kind, state))
+                doc = annotate.build_findings(raw, panel, {})
+                sex = doc["provenance"]["inferred_sex"]
+                f = doc["findings"][0]
+                ir = stage3.template_ir(doc, "0" * 64)
+                sec = [s for s in ir["sections"] if s["section_id"] == "s_discussion_prompts"]
+                _require("%s/%s: one discussion prompt section" % (kind, state), len(sec) == 1)
+                text = " ".join(c["text"] for s in ir["sections"] for c in s["claims"])
+                _require("%s/%s: no sex word in a claim: %r" % (kind, state, text), not RC2_SEX_WORDS.search(text))
+                claim = sec[0]["claims"][0]["text"]
+                if state == "detected":
+                    want_sex, want_state, want_zyg, want_claim = RC2_FIXTURE_EXPECT[(kind, state)]
+                    _require("%s: inferred sex %s, got %s" % (kind, want_sex, sex), sex == want_sex)
+                    _require("%s: %s %s, got %s %s" % (kind, want_state, want_zyg, f["state"], f["call"].get("zygosity")),
+                             f["state"] == want_state and f["call"].get("zygosity") == want_zyg)
+                    _require("%s detected claim %r" % (kind, claim), claim == want_claim)
+                else:
+                    want = {"not_covered": "not_covered", "no_call": "covered_nocall"}[state]
+                    _require("%s/%s: state %s, got %s" % (kind, state, want, f["state"]), f["state"] == want)
+                    _require("%s/%s: the A7 sentence %r" % (kind, state, claim), claim == stage3.coverage_sentence(f))
+                md = render_report.render(doc, ir)
+                _require("%s/%s: the Provenance line states the inferred sex" % (kind, state), "- Inferred sex: %s" % sex in md)
+                _require("%s/%s: the sex is printed once, in Provenance" % (kind, state),
+                         len(RC2_SEX_WORDS.findall(md.replace("- Inferred sex: %s" % sex, ""))) == 0)
+                seen += 1
+        rows = _rc2_file_rows("female", "detected")[:-1] + [RC2_MARKER + ("G", "G")]
+        doc = annotate.build_findings(_rc2_raw(tmp, "raw.rc2.female.homalt.synthetic.txt", rows), panel, {})
+        claim = [s for s in stage3.template_ir(doc, "0" * 64)["sections"] if s["section_id"] == "s_discussion_prompts"][0]["claims"][0]["text"]
+        _require("female-like hom_alt: two copies, got %r" % claim, doc["provenance"]["inferred_sex"] == "female" and claim == RC2_TWO)
+    finally:
+        for name in os.listdir(tmp):
+            os.unlink(os.path.join(tmp, name))
+        os.rmdir(tmp)
+    _require("twelve file and state fixtures ran", seen == 12)
+    return True
+
+
+@s2_gate("RC.s2_rc2_auto1_section")
+def _s2_rc2_auto1_section():
+    """RC-0.4, RC-2.2: the Exclusion rule AUTO-1 section states the X exception for the two new result types only,
+    keeps Y, PAR and MT out, and chooses wording by zygosity, never by sex."""
+    trp = _trp()
+    body = " ".join(trp.section_body(trp.read_doc(), "Exclusion rule AUTO-1").split())
+    _require("AUTO-1 keeps the autosomal rule", "The release panel is autosomal only" in body)
+    _require("AUTO-1 states the X exception", "chromosome `X` only, never `Y`, `PAR` or `MT`" in body
+             and "`discussion_prompt` or `pgx_gene`" in body and "docs/rule-changes.md RC-2" in body)
+    _require("AUTO-1 states the wording rule", "chosen by the call's zygosity, never by naming the reader's sex" in body)
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
