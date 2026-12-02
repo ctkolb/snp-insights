@@ -314,19 +314,30 @@ def chrom_class(token):
     return "malformed"
 
 
+# RC-2.2 (v0.5.0 S2 BUILD #5): AUTO-1 gains one exception, chromosome X only and only for these result types.
+X_RESULT_TYPES = ("discussion_prompt", "pgx_gene")
+
+
+def x_exception(chrom, result_type):
+    return chrom == "X" and result_type in X_RESULT_TYPES
+
+
 def check_chromosomes(t1_rows, entries):
     errors = []
     for r in t1_rows:
         rs, cls, dec = r.get("rsID"), chrom_class(r.get("chrom (GRCh37)")), r.get("decision")
         if cls == "malformed":
             errors.append(f"chrom-malformed: {rs} chromosome cell {r.get('chrom (GRCh37)')!r}")
+        elif cls == "non_autosomal" and x_exception(r.get("chrom (GRCh37)"), r.get("result type")):
+            continue
         elif cls == "non_autosomal":
             if dec in ("included", "reserve"):
                 errors.append(f"non-autosomal-kept: {rs} is {dec} on {r.get('chrom (GRCh37)')}")
             elif dec == "excluded" and r.get("reason code") != "non-autosomal-out-of-scope":
                 errors.append(f"non-autosomal-code: {rs} excluded with code {r.get('reason code')!r}")
     for e in entries:
-        if "chromosome" in e and chrom_class(e["chromosome"]) != "autosomal":
+        if "chromosome" in e and chrom_class(e["chromosome"]) != "autosomal" \
+                and not x_exception(e["chromosome"], e.get("result_type")):
             errors.append(f"entry-chrom-not-autosomal: {e.get('rsid')} chromosome {e['chromosome']!r}")
     return _result(errors, len(t1_rows) + len(entries))
 
@@ -3137,7 +3148,9 @@ RESERVE_BOUND = 3
 # states and precedence tokens and the unresolved cases; was 163f2bbe1c2fb22c4f6b901db7cf7bff697fe5a5bef445eab056981e3aa04e7d.
 # Re-pinned by v0.5.0 S2 BUILD #5 (RC-1, RC-0.4): criterion 4 of the Criteria section states the palindromic resolution
 # and the Typed ids section adds `doc:`; was 72c09ee421e6144e4e47e76b9384e3ece2ce56ff9b6878c73b160b68c1a4afff.
-METHOD_HASH_1BA = "c924e2fe538e0582b94ca9fa88b7c47b9587616ea304d8c751872583eaa165b5"
+# Re-pinned by v0.5.0 S2 BUILD #5 (RC-2, RC-0.4): the Exclusion rule AUTO-1 section states the X exception for the two
+# new result types; was c924e2fe538e0582b94ca9fa88b7c47b9587616ea304d8c751872583eaa165b5.
+METHOD_HASH_1BA = "5910cdf6ce5bc57af69f2a199eb42e24b175bc82f5db73ed7d10ac83c20a435b"
 PACK_IDS = ("N0a", "N0b", "N0c", "N0d")
 
 

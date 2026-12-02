@@ -154,6 +154,18 @@ entry exercises it. Such a row is recorded as excluded with reason code
 | `X`, `Y`, `PAR`, `MT` (exact upper case) | recognized non-autosomal | decision must be excluded with the code above |
 | anything else (empty, `0`, `01`, `23` to `26`, `M`, `XY`, `chr1`, lower case, padded) | malformed | checker error for the whole table |
 
+Exception (docs/rule-changes.md RC-2): a marker on chromosome `X` only, never `Y`,
+`PAR` or `MT`, may be included or kept as a reserve when its result type is
+`discussion_prompt` or `pgx_gene`; carrier, risk, trait and disease markers on X
+stay excluded with the code above. Its wording is chosen by the call's zygosity,
+never by naming the reader's sex: a `hemizygous` call (an inferred male file whose
+two letters agree) uses the single-copy wording, `het` and `hom_alt` in an inferred
+female file read as for an autosome, and every other call, including any call in a
+file whose sex cannot be inferred, uses the neutral wording. An X result states
+allele counts only, with no phenotype term; the report's Provenance line is the
+only place the inferred sex is printed. A palindromic marker on X is never
+resolved (criterion 4).
+
 ## ClinVar pair rule
 
 The clinical assertion for a health entry is evaluated per (allele, condition)

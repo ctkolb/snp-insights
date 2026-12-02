@@ -361,7 +361,25 @@ def _plain_citations(f):
     return [_citation(f["finding_id"], p) for p in paths]
 
 
-def new_type_claim(f):
+def _x_detected_core(f, inferred_sex):
+    """RC-2.2, RC-2.3: the detected core sentence of a new-type finding on chromosome X, chosen by call.zygosity and
+    never naming the sex. The single-copy frame (DPF-03, AS-2) only for a hemizygous call in an inferred male whose two
+    letters agree; het and hom_alt in an inferred female read as for an autosome; every other case, an unknown or
+    missing inferred sex above all, is the neutral frame (DPF-04), so no hemizygous claim rests on a guessed sex."""
+    label, gene = _label(f), _gene_seg(f)
+    call = f.get("call") or {}
+    zygosity = call.get("zygosity")
+    allele = f.get("effect_allele")
+    effect = f"the effect allele {allele}" if allele else "the effect allele"
+    if zygosity == "hemizygous" and inferred_sex == "male" and call.get("allele1") \
+            and call.get("allele1") == call.get("allele2"):
+        return f"{label}{gene}: {effect} was detected on the single X chromosome copy."
+    if zygosity in ("het", "hom_alt") and inferred_sex == "female":
+        return _detected_core(f)
+    return f"{label}{gene}: {effect} was detected; this report does not interpret the number of copies for this call."
+
+
+def new_type_claim(f, inferred_sex=None):
     """Foundation claim for a finding of a new result type (DP-7, DP-8).
 
     It shows the finding in its own section instead of omitting it: the A7 sentence
@@ -383,15 +401,16 @@ def new_type_claim(f):
                               ("state", "result_type", "gene", "pgx.detected_markers",
                                "pgx.alleles_detected")]}
     if f["state"] == "detected":
-        return {"claim_id": "cl_" + f["finding_id"][2:], "text": _detected_core(f),
+        core = _x_detected_core(f, inferred_sex) if f.get("chromosome") == "X" else _detected_core(f)
+        return {"claim_id": "cl_" + f["finding_id"][2:], "text": core,
                 "citations": _detected_citations(f)}
     return {"claim_id": "cl_" + f["finding_id"][2:], "text": coverage_sentence(f),
             "citations": _plain_citations(f)}
 
 
-def readable_claim(f):
+def readable_claim(f, inferred_sex=None):
     if f.get("result_type") in NEW_RESULT_TYPES:
-        return new_type_claim(f)
+        return new_type_claim(f, inferred_sex)
     if f["state"] == "detected":
         text = _detected_core(f) + " " + evidence_clause(f)
         if f.get("result_type") in ("risk_association", "trait"):
@@ -526,7 +545,7 @@ def _release_sections(findings):
         sections.append({
             "section_id": section_id,
             "title": title,
-            "claims": [readable_claim(f) for f in group],
+            "claims": [readable_claim(f, (findings.get("provenance") or {}).get("inferred_sex")) for f in group],
             "caveat_ids": required_caveats(group),
         })
     sections += _legacy_sections([f for f in fs if "result_type" not in f])
