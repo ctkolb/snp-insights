@@ -548,7 +548,7 @@ def _accepted_limits_rows_append_only():
         _require("%s differs from the approved text" % rid, _sha(new[rid]) == digest)
     appended = raw[LIMITS_BASE_BYTES:].decode("utf-8").split("\n")
     appended = [l for l in appended if l.strip()]
-    _require("only the approved rows AL-014..AL-057 were appended",
+    _require("only the approved rows AL-014..AL-059 were appended",
              [l[2:8] for l in appended]
              == sorted(NEW_ROW_SHA256) + sorted(CLOSURE_ROWS) + sorted(APPENDED_ROWS))
     return True
@@ -1747,6 +1747,33 @@ AL_057_ROW = (
     'digits. |'
 )
 
+AL_058_ROW = (
+    '| AL-058 | S2 | RC-1 supersedes AL-014. A palindromic (A/T or C/G) marker may be included or kept as a reserve'
+    ' when the Strand resolution table of docs/panel-curation.md records the evidence side (the dbSNP and ClinVar a'
+    'lleles agree, or the frequency rule with T-BAND 0.15, T-AGREE 0.10 and T-COMPLEMENT 0.30 compared as exact dec'
+    'imals) and one `manifest:` or `doc:` data-side source. The checker verifies the presence and type of the data-'
+    'side source, not what it says, and the panel build checks only what it can see (a palindromic SNP on chromosom'
+    'e 1 to 22 holding the effect allele), not the table. No public data-side source is in the pack, so no palindro'
+    'mic marker is resolved in this release and rs334, rs1799945 and rs11887534 stay excluded as `palindromic`. The'
+    ' thresholds are owner-accepted proposals, and the gnomAD v2.1.1 groups are not the ancestry of the study. | LO'
+    'W | Owner decisions D3, Q-8, Q-14 and Q-18 (v0.5.0 S2 BUILD #5): the rule lands as tooling with its own tests '
+    'and review; curation stays an S3 decision. | 2026-12-02 | S3 curates a palindromic entry, a data-side source i'
+    's captured, or a review finds that a cited data-side source does not state forward-strand reporting. |'
+)
+
+AL_059_ROW = (
+    '| AL-059 | S2 | RC-2 supersedes AUTO-1 for chromosome X: an X marker may be included or kept as a reserve only'
+    ' for the result types discussion_prompt and pgx_gene; Y, PAR and MT, and carrier, risk, trait and disease mark'
+    'ers on X, stay excluded. The template words a new-type X result by the call: the single-copy frame only for a '
+    'hemizygous call in an inferred male whose two letters agree, the autosome wording for het and hom_alt in an in'
+    'ferred female, and the neutral frame otherwise. The sex inference (Y calls and X heterozygosity) can be wrong '
+    'for a file with few X calls or a mosaic sample, and a wrong male inference with two equal letters gives the si'
+    'ngle-copy frame. No X entry is curated in this release, and the annotator marks every X call in an inferred ma'
+    'le hemizygous, as before. | LOW | Owner decisions D3 and Q-14 (v0.5.0 S2 BUILD #5): the rule lands with its ow'
+    'n tests and review; curation stays an S3 decision. | 2026-12-02 | S3 curates an X entry (G6PD in the starting '
+    'set), or a file with a wrong sex inference produces a single-copy claim. |'
+)
+
 APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-033": AL_033_ROW,
                  "AL-034": AL_034_ROW,
@@ -1772,7 +1799,9 @@ APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-054": AL_054_ROW,
                  "AL-055": AL_055_ROW,
                  "AL-056": AL_056_ROW,
-                 "AL-057": AL_057_ROW}
+                 "AL-057": AL_057_ROW,
+                 "AL-058": AL_058_ROW,
+                 "AL-059": AL_059_ROW}
 NARRATION_NOT_VERIFIED = "not verified against a live model"
 FAILURE_EXAMPLE = (
     "template IR failed validation (bug):",
@@ -1901,18 +1930,20 @@ def _r6_template_failure_example_is_real():
 def _r6_accepted_limits_al031_al032_verbatim():
     text = _read(LIMITS)
     found = _rows(text, set(APPENDED_ROWS))
-    _require("AL-031..AL-057 all present", sorted(found) == sorted(APPENDED_ROWS))
+    _require("AL-031..AL-059 all present", sorted(found) == sorted(APPENDED_ROWS))
     for rid, row in APPENDED_ROWS.items():
         _require("%s differs from the approved text" % rid, found[rid] == row)
         _require("%s appears once" % rid, text.count(row) == 1)
     order = [l[2:8] for l in text.split("\n") if re.match(r"\| AL-\d{3} \|", l)]
     tail = len(APPENDED_ROWS)
-    _require("AL-031 starts the appended rows, which end the register in order at AL-057",
+    _require("AL-031 starts the appended rows, which end the register in order at AL-059",
              order == sorted(order) and order[-tail:] == sorted(APPENDED_ROWS)
              and order[-tail:][:2] == ["AL-031", "AL-032"])
     _require("AL-030 sits directly before AL-031", order[-tail - 1] == "AL-030")
-    _require("AL-055, AL-056 and AL-057 end the register in order (RC-0.5, Q-14)", order[-3:] == ["AL-055", "AL-056", "AL-057"])
-    _require("nothing follows the AL-057 row", text.endswith(AL_057_ROW + "\n"))
+    # pin move (RC-0.5, Q-14, S2 BUILD #5): AL-058 (RC-1) and AL-059 (RC-2) follow AL-057
+    _require("AL-055 to AL-059 end the register in order (RC-0.5, Q-14)",
+             order[-5:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059"])
+    _require("nothing follows the AL-059 row", text.endswith(AL_059_ROW + "\n"))
     return True
 
 
@@ -2715,6 +2746,17 @@ LOOP_SPEC_S2R4_LINES = (
     '- **Exact-tail pin (build r200).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
 )
 
+LOOP_SPEC_S2R5_HEADING = '## v0.5.0 run: S2 BUILD #5 (RC-1, RC-2)'
+LOOP_SPEC_S2R5_LINES = (
+    '- **S2 BUILD #5 (build r206, 2026-12-02).** Landed: RC-1 (palindromic resolution: `check_strand` and `check_build` accept `GRCh37/forward;strand-resolved` and an entry strand `resolved` only when the Strand resolution table shows the evidence side (A), dbSNP and ClinVar agreement or the frequency rule with the `rc1-thresholds` values compared as exact decimals, and the data side (B), one `manifest:` or `doc:` id; never on a chromosome other than 1 to 22, for a `disease_association` or at an indel; the caveat `strand_resolved`; the build refuses a release entry strand outside `forward` and `resolved`) and RC-2 (`check_chromosomes` accepts X only for `discussion_prompt` and `pgx_gene`; the template words a new-type X result by `call.zygosity` and never names the sex). Each rule has its own tests-only red commit, its own green commit and its own mutants, after one characterization commit. No palindromic or X entry is curated, and the nine findings and the raw.sex.txt outputs are byte-identical.',
+    '- **Structural choices (build r206).** The resolution evidence is a new Strand resolution table under Tables in docs/panel-curation.md (no T-number: T6 and T7 are named by DP-13 and PGX-22), empty in this release (Q-8); `doc:<id>` is a typed id; `check_strand` and `check_build` take the table as an optional argument and behave as before without it; the X single-copy frame also needs equal letters, and a missing or unknown inferred sex gives the neutral frame; stage2/annotate.py is unchanged, because it already passes `resolved` through and marks the hemizygous call.',
+    '- **Pin moves (build r206; RC-0.2, RC-0.4, RC-0.5).** The method-sections hash moves once per rule (Criteria and Typed ids for RC-1, Exclusion rule AUTO-1 for RC-2); the six checker characterization pins are unchanged. The register pins end at AL-059 (`R4B.accepted_limits_rows_append_only`, `R4B.accepted_limits_rows_028_to_030_present`, `R6.accepted_limits_al031_al032_verbatim` with its nothing-follows check, `RC.contract_text_is_final_and_generic`, `RC.s2_last_row_pin_moves`). The document gates `R1B.genome_build_grch37`, `R1B.strand_ambiguous_flagged_or_absent` and `R1B.evidence_index_ids_resolvable` read the Strand resolution table.',
+    '- **Register (build r206; Q-14).** AL-058 (RC-1 supersedes AL-014) and AL-059 (RC-2 supersedes AUTO-1) are appended after AL-057; AL-014 stays in the register unedited.',
+    '- **r186-scope clauses (build r206).** Closed: none (RC-1 and RC-2 are rule-change clauses; DP-28 and PGX-7 cite RC-1 but need the evidence tables of the later builds). Remaining for S2 BUILD #6 and #7: DP-4, DP-12, DP-13, DP-14, DP-28, DP-32, PGX-4, PGX-7, PGX-15, PGX-16, PGX-17 and PGX-22.',
+    '- **S2 gates closed (build r206).** RC.s2_checkers_accept_strand_resolved, RC.s2_strand_resolved_caveat_registered, RC.s2_resolved_genotype_read_as_stated and RC.s2_t1_palindromic_rows_pinned (RC-1); RC.s2_check_chromosomes_x_exception, RC.s2_hemizygous_frame, RC.s2_y_par_mt_stay_excluded, RC.s2_x_sex_fixtures and RC.s2_raw_sex_outputs_byte_identical (RC-2). Remaining: the S2 gates of RC-5 and RC-6.',
+    '- **Exact-tail pin (build r206).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
 LOOP_SPEC_S2F_HEADING = '## v0.5.0 run: S2 foundation'
 LOOP_SPEC_S2F_LINES = (
     '- **S2 foundation (build r198, 2026-11-30).** Landed: the DP-8 refusal (an unknown `result_type` raises in the template and is an R7 error in the validator, and a release finding cited only by the Summary is an R7 error); findings schema 1.3.0 for `discussion_prompt` and `pgx_gene`, with the two-way DP-6 gate and the DP-21 step 3 grammars on the gene, rsID and star-allele fields; the two DP-3 pairs in `tools/build_panel.py` and the checker tables; `tools/prompts.py` with the closed prompt-kind vocabulary, the closed gene registry and empty phrase registries; the sections `s_discussion_prompts` and `s_pgx`, rendered only when a finding of the type exists. The nine-entry document and report are byte-identical and still declare 1.2.0.',
@@ -2745,10 +2787,12 @@ def _v050p_loop_spec_part_p():
     want_s2r4 = "\n" + LOOP_SPEC_S2R4_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2R4_LINES) + "\n"
     want_s2c1 = "\n" + LOOP_SPEC_S2C1_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2C1_LINES) + "\n"
     want_s2c2 = "\n" + LOOP_SPEC_S2C2_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2C2_LINES) + "\n"
+    want_s2r5 = "\n" + LOOP_SPEC_S2R5_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2R5_LINES) + "\n"
     _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes, S1 code review, "
-             "S1 confirm review, S2 foundation, S2 BUILD #4 and the two S2 code review 1 fix records, is not exactly the pinned text (a line was removed, "
+             "S1 confirm review, S2 foundation, S2 BUILD #4, the two S2 code review 1 fix and the S2 BUILD #5 records, is not exactly the pinned text (a line was removed, "
              "changed, added or continued): %r" % tail[:200],
-             tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d + want_s1n + want_s2f + want_s2r4 + want_s2c1 + want_s2c2)
+             tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d + want_s1n + want_s2f + want_s2r4 + want_s2c1 + want_s2c2
+             + want_s2r5)
     _require("one Part P heading", raw.decode("utf-8").count(LOOP_SPEC_PARTP_HEADING) == 1)
     return True
 
@@ -3654,6 +3698,28 @@ def _v050s2r4_loop_spec_section():
     return True
 
 
+def _v050s2r5_loop_spec_section():
+    """The S2 BUILD #5 record (build r206) is one section of docs/loop-spec.md; it closes no r186-scope clause and
+    lists the twelve that remain, the same as the S2 foundation record (the Part P pin fixes the exact bytes)."""
+    text = _read(LOOP_SPEC)
+    _require("one S2 BUILD #5 heading", text.count(LOOP_SPEC_S2R5_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S2R5_HEADING):].splitlines()
+    for line in LOOP_SPEC_S2R5_LINES:
+        _require("S2 BUILD #5 record lacks %r" % line[:60], line in section)
+    scope = next(ln for ln in LOOP_SPEC_S2R5_LINES if ln.startswith("- **r186-scope clauses "))
+    closed, remaining = scope.split("Remaining", 1)
+    ids = lambda part: re.findall(r"\b(?:DP|PGX)-\d+\b", part)
+    first = next(ln for ln in LOOP_SPEC_S2F_LINES if ln.startswith("- **r186-scope clauses ")).split("Remaining", 1)[1]
+    _require("no r186-scope clause is closed by RC-1 and RC-2", "Closed: none" in closed
+             and ids(closed) == ["DP-28", "PGX-7"] and "need the evidence tables" in closed)
+    _require("the twelve remaining clauses are those of the S2 foundation record", ids(remaining) == ids(first)
+             and len(ids(remaining)) == 12)
+    register = next(ln for ln in LOOP_SPEC_S2R5_LINES if ln.startswith("- **Register "))
+    _require("the record names both supersessions", "AL-058 (RC-1 supersedes AL-014)" in register
+             and "AL-059 (RC-2 supersedes AUTO-1)" in register)
+    return True
+
+
 def _v050s1r_loop_spec_section():
     """The S1 rule-changes record is one section of docs/loop-spec.md, one line each (the Part P pin fixes the
     exact bytes)."""
@@ -3807,6 +3873,7 @@ def run(check):
     attempt("V050S1N.dp21_identifier_grammar_and_record", _v050s1n_dp21_identifier_grammar)
     attempt("V050S2F.loop_spec_s2_foundation_record", _v050s2f_loop_spec_section)
     attempt("V050S2R4.loop_spec_s2_build4_record", _v050s2r4_loop_spec_section)
+    attempt("V050S2R5.loop_spec_s2_build5_record", _v050s2r5_loop_spec_section)
 
 
 def main():

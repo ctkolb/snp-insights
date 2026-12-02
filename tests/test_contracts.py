@@ -3081,8 +3081,10 @@ def _rc_text_is_final_and_generic():
              beyond == ["AL-056"] and "AL-056" in _rc_sub(text, "RC-0.5"))
     rows = re.findall(r"^\| (AL-\d{3}) \| ([^|]*?) \|", _read(os.path.join(DOCS, "accepted-limits.md")), re.M)
     # pin move (RC-0.5, Q-14, S2 BUILD #4): AL-057, the RC-4 supersession row, follows AL-056
-    _require("the register ends at AL-056 (the only S1 row, owner-accepted S1-R194-N01) and AL-057 (S2): %r" % rows[-3:],
-             [r[0] for r in rows[-3:]] == ["AL-055", "AL-056", "AL-057"] and rows[-2][1] == "S1" and rows[-1][1] == "S2")
+    # pin move (RC-0.5, Q-14, S2 BUILD #5): AL-058 (RC-1) and AL-059 (RC-2) follow AL-057
+    _require("the register ends at AL-056 (the only S1 row, owner-accepted S1-R194-N01), then AL-057 to AL-059 (S2): %r"
+             % rows[-5:], [r[0] for r in rows[-5:]] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059"]
+             and rows[-4][1] == "S1" and [r[1] for r in rows[-3:]] == ["S2", "S2", "S2"])
     _require("Q-8 fallback sentence present", "no palindromic entry without a public data-side forward-strand statement" in _flat(text))
     return True
 
@@ -3532,17 +3534,22 @@ def _s2_rc4_s3_pending_map_pinned():
 
 @s2_gate("RC.s2_last_row_pin_moves")
 def _s2_last_row_pin_moves():
-    """RC-0.5, Q-14: the S2 BUILD that lands RC-4 appends AL-057 after the last row; it names the supersession."""
+    """RC-0.5, Q-14: each S2 BUILD that lands a superseding rule appends its row after the last row and names the
+    supersession: AL-057 (RC-4, BUILD #4), then AL-058 (RC-1) and AL-059 (RC-2, BUILD #5)."""
     text = _read(os.path.join(DOCS, "accepted-limits.md"))
     rows = [ln for ln in text.split("\n") if re.match(r"\| AL-\d{3} \|", ln)]
     ids = [r[2:8] for r in rows]
-    _require("the register is in order and ends AL-055, AL-056, AL-057: %r" % ids[-3:],
-             ids == sorted(ids) and ids[-3:] == ["AL-055", "AL-056", "AL-057"])
-    cells = [c.strip() for c in rows[-1].strip().strip("|").split("|")]
-    _require("AL-057 has the seven cells of the register: %d" % len(cells), len(cells) == 7)
-    _require("AL-057 is the S2 row of RC-4, naming AL-021 and AL-048", cells[1] == "S2" and "RC-4 supersedes AL-021 and AL-048" in cells[2])
-    _require("AL-057 is LOW with a dated owner decision", cells[3] == "LOW" and "Q-14" in cells[4] and re.fullmatch(r"\d{4}-\d{2}-\d{2}", cells[5]))
-    for rid in ("AL-021", "AL-048"):
+    # pin move (RC-0.5, S2 BUILD #5): the register now ends at AL-059
+    _require("the register is in order and ends AL-055 to AL-059: %r" % ids[-5:],
+             ids == sorted(ids) and ids[-5:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059"])
+    for row, rule, old in ((rows[-3], "RC-4", "AL-021 and AL-048"), (rows[-2], "RC-1", "AL-014"), (rows[-1], "RC-2", "AUTO-1")):
+        cells = [c.strip() for c in row.strip().strip("|").split("|")]
+        _require("%s has the seven cells of the register: %d" % (cells[0], len(cells)), len(cells) == 7)
+        _require("%s is the S2 row of %s, naming %s" % (cells[0], rule, old), cells[1] == "S2"
+                 and cells[2].startswith("%s supersedes %s" % (rule, old)))
+        _require("%s is LOW with a dated owner decision" % cells[0], cells[3] == "LOW" and "Q-14" in cells[4]
+                 and re.fullmatch(r"\d{4}-\d{2}-\d{2}", cells[5]))
+    for rid in ("AL-014", "AL-021", "AL-048"):
         _require("%s stays in the register (append-only)" % rid, rid in ids)
     _require("the contract text names no accepted-limits row beyond AL-056 (RC-0.5)",
              re.findall(r"\bAL-0(?:5[7-9]|[6-9]\d)\b", _rc_text()) == [])
@@ -4203,6 +4210,15 @@ def _s2_rc2_x_sex_fixtures():
             os.unlink(os.path.join(tmp, name))
         os.rmdir(tmp)
     _require("twelve file and state fixtures ran", seen == 12)
+    return True
+
+
+@s2_gate("RC.s2_rc1_rc2_gates_built")
+def _s2_rc1_rc2_gates_built():
+    """RC-1.8, RC-2.8: every S2 gate the contract names for RC-1 and RC-2 is built in the S2 registry."""
+    built = {name for name, _ in S2_GATES}
+    want = {g for c, k, st, g in _rc_rows(_rc_text()) if st == "S2" and c.startswith(("RC-1.", "RC-2."))}
+    _require("the RC-1 and RC-2 S2 gates are built: missing %r" % sorted(want - built), want and want <= built)
     return True
 
 
