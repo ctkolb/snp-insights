@@ -3369,6 +3369,37 @@ def _s2_t3_precedence_checker():
     return True
 
 
+def _s2_t3_row(model, sources, decision, code="-"):
+    """The errors of check_inheritance_table for one invented row with an explicit T1 decision and reason code."""
+    t1 = [{"rsID": "rs9000091", "decision": decision, "reason code": code, "result type": S2_T3_TYPES.get(model, "carrier_status")}]
+    t3 = [{"rsID": "rs9000091", "model": model, "inheritance sources (typed ids)": sources,
+           "one-copy meaning": "-", "two-copy meaning": "-"}]
+    return list(_trp().check_inheritance_table(t1, t3))
+
+
+@s2_gate("RC.s2_unranked_source_cannot_state_model")
+def _s2_unranked_source_cannot_state_model():
+    """r204-F8 (RC-3.2, Q-4): only the four ranked source types can state a model; any other typed id (a dbSNP id, for
+    example) that does is a diagnosed error, never an exception that interrupts the whole gate."""
+    base = "genereviews:NBK1;medgen:C9000001;dbsnp:rs9000091;states:genereviews:NBK1=AR;states:medgen:C9000001=AD-IP;"
+    token = "precedence:genereviews>medgen=expert"
+
+    def errors(model, cell):
+        try:
+            return _s2_t3(model, cell)
+        except ValueError as exc:  # the defect: SOURCE_RANK.index on an unranked type
+            return ["raised ValueError: %s" % exc]
+    errs = errors("AR", base + "states:dbsnp:rs9000091=AD;" + token)
+    _require("an unranked source stating a model is a diagnosed error: %r" % errs, _s2_has(errs, "statement-source-unranked"))
+    errs = errors("AR", base + "states:dbsnp:rs9000091=MIXED;" + token)
+    _require("an unranked source stating MIXED is a diagnosed error: %r" % errs, _s2_has(errs, "statement-source-unranked"))
+    errs = errors("AR", base + token)
+    _require("the same row without the unranked statement passes: %r" % errs, errs == [])
+    errs = errors("AR", base + "states:dbsnp:rs9000091=AD;" + token)
+    _require("the unranked statement decides nothing: the row's other errors are unchanged", not _s2_has(errs, "precedence-not-highest"))
+    return True
+
+
 @s2_gate("RC.s2_t3_precedence_limits")
 def _s2_t3_precedence_limits():
     """RC-3.3: MIXED never decides, MedGen ranks last, a source not in the pack never wins."""
