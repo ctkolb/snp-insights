@@ -3569,6 +3569,137 @@ def _s2_method_sections_hash_moves():
     return True
 
 
+# --- S2 BUILD #5 characterization (r206 cut point a): RC-1.6 and RC-2.6 no-change pins -------------------
+# CHARACTERIZATION: these pass on the base 4ad63b1 and are never edited by the RC-1 and RC-2 commits that follow.
+# A row hash is sha256 of the T1 cells in T1_HEADER order joined by U+001F.
+S2C5_PALINDROMIC_ROWS_SHA256 = {
+    "rs334": "4ae5a6a52a0271dcd2b0a1aaa325d1de9182985147e50158fe46d7efa0bed3db",
+    "rs1799945": "95acbec1a18fa1c5c78ab7af87947b371bd02f1a25061e84bbdb1532db2c182f",
+    "rs11887534": "bd7d0e67cf64b66f27ed45c60096d374c9f1d85dd74adab6a0c04c8c323334ca"}
+S2C5_X_ROWS_SHA256 = {
+    "rs1050828": "52e15e1d5651e7b7bca79501a2b7e84c9c315161effc8e6a0c2f5470850f4d7e",
+    "rs6152": "5d799d55270b37043b4ef48c0dc5f9f8c905106578f0d591d8ff4aa441a7382e"}
+# Invented rows whose checker outcome RC-1 and RC-2 must not change: X, Y, PAR and MT on the three existing pairs and
+# on the disease pair, Y, PAR and MT on the two new types, and strand-resolved without a resolution table.
+S2C5_T1_CHROM = [{"rsID": "rs9000501", "chrom (GRCh37)": c, "decision": d, "reason code": r, "result type": t}
+                 for c, d, r, t in (("X", "included", "-", "trait"), ("X", "reserve", "-", "carrier_status"),
+                                    ("X", "included", "-", "risk_association"), ("X", "included", "-", "disease_association"),
+                                    ("X", "excluded", "palindromic", "trait"), ("X", "excluded", "non-autosomal-out-of-scope", "trait"),
+                                    ("Y", "included", "-", "discussion_prompt"), ("Y", "excluded", "palindromic", "pgx_gene"),
+                                    ("PAR", "reserve", "-", "pgx_gene"), ("MT", "included", "-", "discussion_prompt"),
+                                    ("MT", "excluded", "non-autosomal-out-of-scope", "pgx_gene"), ("chrX", "included", "-", "pgx_gene"),
+                                    ("x", "included", "-", "discussion_prompt"), ("7", "included", "-", "pgx_gene"))]
+S2C5_ENTRIES_CHROM = [{"rsid": "rs9000502", "chromosome": c, "result_type": t}
+                      for c, t in (("X", "trait"), ("X", "carrier_status"), ("X", "risk_association"), ("Y", "pgx_gene"),
+                                   ("PAR", "discussion_prompt"), ("MT", "pgx_gene"), ("chrX", "discussion_prompt"),
+                                   ("X", None), ("12", "pgx_gene"))]
+S2C5_T1_STRAND = [
+    {"rsID": "rs9000511", "build/strand": "GRCh37/forward;strand-resolved", "decision": "reserve", "reason code": "-"},
+    {"rsID": "rs9000512", "build/strand": "GRCh37/forward;strand-resolved", "decision": "excluded", "reason code": "palindromic"},
+    {"rsID": "rs9000513", "build/strand": "GRCh37/reverse;strand-resolved", "decision": "included", "reason code": "-"},
+    {"rsID": "rs9000514", "build/strand": "GRCh37/forward;strand-ambiguous", "decision": "excluded", "reason code": "palindromic"},
+    {"rsID": "rs9000515", "build/strand": "GRCh37/forward;strand-resolved;strand-ambiguous", "decision": "included", "reason code": "-"}]
+S2C5_ENTRIES_STRAND = [{"rsid": "rs9000511", "strand": "resolved"}, {"rsid": "rs9000516", "strand": "ambiguous"},
+                       {"rsid": "rs9000517", "strand": "reverse"}, {"rsid": "rs9000518", "strand": "forward"}]
+S2C5_CHECKERS_SHA256 = "148100d6b7e5dae4b7877f77ee68e02fe9f7710e675fec39f6bdf7d6e05a09b6"
+# raw.sex.txt (RC-2.6): findings document (generated_at fixed), template IR (findings_hash fixed) and rendered
+# Markdown, for the sex-chromosome panel of tests/test_pipeline.py and for the nine-entry release panel.
+S2C5_RAW_SEX_DIGESTS = {
+    "sex_panel": {"doc": "55b56c8d15fc35808243d85272417e2cbc27a15a955863ce9b2f8911aec22892", "ir": "b85733144a75d8ee67c9035ef7f2c2a5ea86db7f60da037264de2f974266a08d", "md": "988ef35205f43a51ab20a7308ddbf78ac7ff935fe040d01c377713477d5343b4"},
+    "release_panel": {"doc": "be8e25d1ed52c593c20bfcd0102c94767d15c1c86edc5a8fff4fafa0f0140c41", "ir": "570b28cfeebb770e73da99060b27cf00ad18a017f2a4eada215c395ba85fada2", "md": "d38e2939f7d7c8e218de0aace27834a56c09e600ce9acd1ebf40a995e3df83f5"}}
+
+
+def _s2c5_row_sha(trp, row):
+    return hashlib.sha256("\x1f".join(row[h] for h in trp.T1_HEADER).encode("utf-8")).hexdigest()
+
+
+def s2c5_checker_outputs():
+    trp = _trp()
+    hdr = {"genome_build": "GRCh37", "strand": "forward"}
+    return {"check_chromosomes": _result_obj(trp.check_chromosomes(S2C5_T1_CHROM, S2C5_ENTRIES_CHROM)),
+            "check_strand": _result_obj(trp.check_strand(S2C5_T1_STRAND, S2C5_ENTRIES_STRAND)),
+            "check_build": _result_obj(trp.check_build(hdr, [dict(r) for r in S2C5_T1_STRAND]))}
+
+
+def _s2c5_sex_panel():
+    def v(rsid, chrom, pos, ref, alt):
+        return {"rsid": rsid, "chromosome": chrom, "position": pos, "gene": "G", "condition": None,
+                "assayability": "snp", "reference_allele": ref, "alternate_allele": alt,
+                "cls": "risk", "association": "none", "clinvar": None, "snpedia": None}
+    return {"merges": {}, "variants": [v("rsX1", "X", 1000000, "G", "A"), v("rsY1", "Y", 3000000, "T", "C"),
+                                       v("rsMT1", "MT", 4000000, "C", "T")]}
+
+
+def s2c5_raw_sex_artifacts():
+    annotate = importlib.import_module("annotate")
+    stage3 = importlib.import_module("run")
+    render_report = importlib.import_module("render_report")
+    with open(CHAR9_PANEL, encoding="utf-8") as fh:
+        release = json.load(fh)
+    out = {}
+    for name, panel in (("sex_panel", _s2c5_sex_panel()), ("release_panel", release)):
+        doc = annotate.build_findings(os.path.join(ROOT, "fixtures", "raw.sex.txt"), panel, {})
+        doc["provenance"]["generated_at"] = CHAR9_FIXED_AT
+        ir = stage3.template_ir(doc, "0" * 64)
+        out[name] = {"doc": _canon_sha(doc), "ir": _canon_sha(ir),
+                     "md": hashlib.sha256(render_report.render(doc, ir).encode("utf-8")).hexdigest()}
+    return out
+
+
+@s2_gate("RC.s2_t1_palindromic_rows_pinned")
+def _s2c5_t1_palindromic_rows_pinned():
+    """RC-1.6 (CHARACTERIZATION): the three shipped palindromic rows keep every cell, reason `palindromic` and the
+    `strand-ambiguous` flag; no other T1 row carries a strand flag. Passes on the base."""
+    trp = _trp()
+    t1 = trp.doc_tables(trp.read_doc())["T1"]
+    by = {r["rsID"]: r for r in t1}
+    for rs, digest in S2C5_PALINDROMIC_ROWS_SHA256.items():
+        row = by[rs]
+        _require("%s: excluded palindromic with strand-ambiguous" % rs, row["decision"] == "excluded"
+                 and row["reason code"] == "palindromic" and row["build/strand"] == "GRCh37/forward;strand-ambiguous")
+        _require("%s: a cell changed" % rs, _s2c5_row_sha(trp, row) == digest)
+    flagged = sorted(r["rsID"] for r in t1 if r["build/strand"].partition(";")[2])
+    _require("only the three rows carry a strand flag: %r" % flagged, flagged == sorted(S2C5_PALINDROMIC_ROWS_SHA256))
+    return True
+
+
+@s2_gate("RC.s2_t1_x_rows_pinned")
+def _s2c5_t1_x_rows_pinned():
+    """RC-2.6 (CHARACTERIZATION): the two shipped X rows keep every cell and stay excluded with
+    `non-autosomal-out-of-scope`; no T1 row is on Y, PAR or MT; every included row is autosomal. Passes on the base."""
+    trp = _trp()
+    t1 = trp.doc_tables(trp.read_doc())["T1"]
+    by = {r["rsID"]: r for r in t1}
+    for rs, digest in S2C5_X_ROWS_SHA256.items():
+        row = by[rs]
+        _require("%s: excluded non-autosomal on X" % rs, row["chrom (GRCh37)"] == "X" and row["decision"] == "excluded"
+                 and row["reason code"] == "non-autosomal-out-of-scope")
+        _require("%s: a cell changed" % rs, _s2c5_row_sha(trp, row) == digest)
+    non_auto = sorted(r["rsID"] for r in t1 if r["chrom (GRCh37)"] not in [str(n) for n in range(1, 23)])
+    _require("the only non-autosomal T1 rows are the two X rows: %r" % non_auto, non_auto == sorted(S2C5_X_ROWS_SHA256))
+    return True
+
+
+@s2_gate("RC.s2_checker_outcomes_kept_on_invented_rows")
+def _s2c5_checker_outcomes_kept():
+    """RC-1.6, RC-2.6 (CHARACTERIZATION): check_chromosomes, check_strand and check_build keep their base output on
+    invented rows that RC-1 and RC-2 do not admit. Passes on the base."""
+    out = s2c5_checker_outputs()
+    _require("the checker outputs changed: %r" % out, _s2_sha(out) == S2C5_CHECKERS_SHA256)
+    chrom = list(_trp().check_chromosomes(S2C5_T1_CHROM, S2C5_ENTRIES_CHROM))
+    _require("eleven invented rows and eight entries are reported: %d" % len(chrom), len(chrom) == 19)
+    return True
+
+
+@s2_gate("RC.s2_raw_sex_outputs_byte_identical")
+def _s2c5_raw_sex_outputs_byte_identical():
+    """RC-2.6 (CHARACTERIZATION): the raw.sex.txt findings, template IR and report are byte-identical for the
+    sex-chromosome panel and for the nine-entry release panel. Passes on the base."""
+    got = s2c5_raw_sex_artifacts()
+    _require("a raw.sex.txt output changed: %r" % got, got == S2C5_RAW_SEX_DIGESTS)
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
