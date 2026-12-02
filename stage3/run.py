@@ -366,7 +366,20 @@ def new_type_claim(f):
     of its state, or the detected core sentence, which is the first sentence of the
     DPF-01 to DPF-04 frames. No evidence tier and no prompt sentence: the closed frames
     are rendered in S4, and until then no new-type finding is in a shipped panel (DP-33).
+
+    PGX-8: a detected pgx_gene finding with no confirmed named allele (an empty
+    `pgx.alleles_detected`) is marker-only. Its text states that tested marker alleles
+    were detected and never a copy count of an effect allele (the PGF-02m sense); the
+    per-marker detected core is used only when a named allele is confirmed.
     """
+    if f["state"] == "detected" and f.get("result_type") == "pgx_gene" \
+            and not (f.get("pgx") or {}).get("alleles_detected"):
+        return {"claim_id": "cl_" + f["finding_id"][2:],
+                "text": f"{_label(f)}: tested marker alleles were detected, but no named allele "
+                        f"can be established from these calls.",
+                "citations": [_citation(f["finding_id"], p) for p in
+                              ("state", "result_type", "gene", "pgx.detected_markers",
+                               "pgx.alleles_detected")]}
     if f["state"] == "detected":
         return {"claim_id": "cl_" + f["finding_id"][2:], "text": _detected_core(f),
                 "citations": _detected_citations(f)}
