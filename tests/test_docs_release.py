@@ -2757,6 +2757,18 @@ LOOP_SPEC_S2R5_LINES = (
     '- **Exact-tail pin (build r206).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
 )
 
+LOOP_SPEC_S2R6_HEADING = '## v0.5.0 run: S2 BUILD #6 (RC-5, RC-6)'
+LOOP_SPEC_S2R6_LINES = (
+    '- **S2 BUILD #6 (build r208, 2026-12-02).** Landed: RC-5 (indel normalization: `tools/evidence.py` holds the pure functions `trim_indel`, `canonical_indel`, `map_indel` and `parse_window` and the bound `E_MAX`, which agree with the S1 reference implementation and its brute-force corpus; `map_placement` takes the pack\'s typed `refseq:<accession>:<start>-<end>` window, trims and left-aligns two indel placements before comparing them, checks the window\'s accession, span and stop base against the placements, and reports `no-reference-window` or `normalization-mismatch`; nothing is fetched) and RC-6 (the non-GWAS route: the T6 table with its header, cell grammar, bar per category, independence by the cluster rule and limits; `check_trait_table` accepts T6 rows as a second way to meet the trait bar and never as a mix; `derive_association` takes `route` and `groups`; `tools/build_panel.py` reads `route` and `non_gwas_groups` of a trait target; the findings schema gains the optional `evidence.route` enum; `stage3/run.py` words a non-GWAS trait clause as `Evidence tier: <tier>, from published clinical and functional studies.`), and the owner-approved bound change T-1 (TMP11 peak bound 30 MB to 36 MB). Each rule has its own tests-only red commit, its own green commit and its own mutants, after one characterization commit. No entry is curated, nothing uses the route, and the nine findings and the report bytes are unchanged.',
+    '- **Structural choices (build r208).** `map_placement(rec, dbsnp)` with two arguments is the base rule and keeps every pinned outcome; `map_placement(rec, dbsnp, window=...)` applies RC-5, with `None` meaning the pack holds no window, so a missing window is `no-reference-window` and never a default or a fetch. A window record is `{"id": "refseq:<accession>:<start>-<end>", "sequence": ...}`; a placement may carry the RefSeq `accession`; the `refseq:` id is parsed by `parse_window` only and the T1 typed-id grammar is not widened. The T6 header and cell grammar are fixed in tests/test_release_panel.py with their own source-id grammar by kind. The trait route is the GWAS replication or the non-GWAS bar, never a sum of the two. The route reaches the findings schema as an optional `evidence.route` with no `schema_version` rule; the S3F strip list gains one deletion.',
+    '- **Pin moves (build r208; RC-0.2, RC-0.4, T-1).** The method-sections hash moves once per rule (Allele mapping for RC-5, Replication for RC-6; the cited sentence `No normalization is performed` stays); `S2_SCHEMA_ADDITIONS_SHA256` and `schema_additions()` gain `evidence_route`; the S3F schema strip deletes `evidence.route`; `PEAK_LIVE_BYTES` of tests/test_tmp_hygiene.py moves from 30 MB to 36 MB (owner ruling T-1: measured peaks of 23.9 to 30.7 MB on one tree) with a pinned assertion. The characterization pins of RC-5.6 and RC-6.6, the six checker pins and the nine-entry digests are unchanged.',
+    '- **Register (build r208).** No accepted-limits row is added: RC-0.5 names RC-1, RC-2 and RC-4 only, and no pinned clause of RC-5 or RC-6 demands one.',
+    '- **r186-scope clauses (build r208).** Closed: DP-13 (the T6 header and cell grammar are fixed and checked by `check_t6_cells`, `evaluate_t6` and `check_t6_table`). Remaining for S2 BUILD #7: DP-4, DP-12, DP-14, DP-28, DP-32, PGX-4, PGX-7, PGX-15, PGX-16, PGX-17 and PGX-22.',
+    '- **S2 gates closed (build r208).** RC.s2_map_placement_normalizes, RC.s2_normalize_function_in_evidence, RC.s2_map_placement_fixtures, RC.s2_indel_free_outcomes_pinned and RC.s2_checker_verifies_window_accession (RC-5); RC.s2_t6_grammar_and_checker, RC.s2_derive_association_route, RC.s2_t6_limits, RC.s2_t6_fixtures and RC.s2_derive_association_outputs_pinned (RC-6). Remaining: the S2 gates of the haplotype caller.',
+    '- **Open item (build r208).** A panel variant `route` reaches a finding only after `stage2/annotate.py` passes it into `evidence`; that one-line change is outside this build (stage2 belongs to S2 BUILD #7), and nothing curated uses the route, so no shipped output is affected.',
+    '- **Exact-tail pin (build r208).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
 LOOP_SPEC_S2F_HEADING = '## v0.5.0 run: S2 foundation'
 LOOP_SPEC_S2F_LINES = (
     '- **S2 foundation (build r198, 2026-11-30).** Landed: the DP-8 refusal (an unknown `result_type` raises in the template and is an R7 error in the validator, and a release finding cited only by the Summary is an R7 error); findings schema 1.3.0 for `discussion_prompt` and `pgx_gene`, with the two-way DP-6 gate and the DP-21 step 3 grammars on the gene, rsID and star-allele fields; the two DP-3 pairs in `tools/build_panel.py` and the checker tables; `tools/prompts.py` with the closed prompt-kind vocabulary, the closed gene registry and empty phrase registries; the sections `s_discussion_prompts` and `s_pgx`, rendered only when a finding of the type exists. The nine-entry document and report are byte-identical and still declare 1.2.0.',
@@ -2788,11 +2800,12 @@ def _v050p_loop_spec_part_p():
     want_s2c1 = "\n" + LOOP_SPEC_S2C1_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2C1_LINES) + "\n"
     want_s2c2 = "\n" + LOOP_SPEC_S2C2_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2C2_LINES) + "\n"
     want_s2r5 = "\n" + LOOP_SPEC_S2R5_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2R5_LINES) + "\n"
+    want_s2r6 = "\n" + LOOP_SPEC_S2R6_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2R6_LINES) + "\n"
     _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes, S1 code review, "
-             "S1 confirm review, S2 foundation, S2 BUILD #4, the two S2 code review 1 fix and the S2 BUILD #5 records, is not exactly the pinned text (a line was removed, "
+             "S1 confirm review, S2 foundation, S2 BUILD #4, the two S2 code review 1 fix, the S2 BUILD #5 and the S2 BUILD #6 records, is not exactly the pinned text (a line was removed, "
              "changed, added or continued): %r" % tail[:200],
              tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d + want_s1n + want_s2f + want_s2r4 + want_s2c1 + want_s2c2
-             + want_s2r5)
+             + want_s2r5 + want_s2r6)
     _require("one Part P heading", raw.decode("utf-8").count(LOOP_SPEC_PARTP_HEADING) == 1)
     return True
 
@@ -3720,6 +3733,28 @@ def _v050s2r5_loop_spec_section():
     return True
 
 
+def _v050s2r6_loop_spec_section():
+    """The S2 BUILD #6 record (build r208) is one section of docs/loop-spec.md; it closes DP-13 and lists the eleven
+    r186-scope clauses that remain for BUILD #7 (the Part P pin fixes the exact bytes)."""
+    text = _read(LOOP_SPEC)
+    _require("one S2 BUILD #6 heading", text.count(LOOP_SPEC_S2R6_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S2R6_HEADING):].splitlines()
+    for line in LOOP_SPEC_S2R6_LINES:
+        _require("S2 BUILD #6 record lacks %r" % line[:60], line in section)
+    scope = next(ln for ln in LOOP_SPEC_S2R6_LINES if ln.startswith("- **r186-scope clauses "))
+    closed, remaining = scope.split("Remaining", 1)
+    ids = lambda part: re.findall(r"\b(?:DP|PGX)-\d+\b", part)
+    first = next(ln for ln in LOOP_SPEC_S2F_LINES if ln.startswith("- **r186-scope clauses ")).split("Remaining", 1)[1]
+    _require("DP-13 is the one clause closed: %r" % ids(closed), ids(closed) == ["DP-13"])
+    _require("the eleven remaining clauses are the twelve of the S2 foundation record without DP-13",
+             ids(remaining) == [i for i in ids(first) if i != "DP-13"] and len(ids(remaining)) == 11)
+    register = next(ln for ln in LOOP_SPEC_S2R6_LINES if ln.startswith("- **Register "))
+    _require("no accepted-limits row is added", "No accepted-limits row is added" in register)
+    moves = next(ln for ln in LOOP_SPEC_S2R6_LINES if ln.startswith("- **Pin moves "))
+    _require("the pin moves name the T-1 bound and the schema pin", "30 MB to 36 MB" in moves and "S2_SCHEMA_ADDITIONS_SHA256" in moves)
+    return True
+
+
 def _v050s1r_loop_spec_section():
     """The S1 rule-changes record is one section of docs/loop-spec.md, one line each (the Part P pin fixes the
     exact bytes)."""
@@ -3874,6 +3909,7 @@ def run(check):
     attempt("V050S2F.loop_spec_s2_foundation_record", _v050s2f_loop_spec_section)
     attempt("V050S2R4.loop_spec_s2_build4_record", _v050s2r4_loop_spec_section)
     attempt("V050S2R5.loop_spec_s2_build5_record", _v050s2r5_loop_spec_section)
+    attempt("V050S2R6.loop_spec_s2_build6_record", _v050s2r6_loop_spec_section)
 
 
 def main():
