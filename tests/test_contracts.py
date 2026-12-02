@@ -18,6 +18,7 @@ fails only that check.
 import ast
 import hashlib
 import importlib
+import inspect
 import itertools
 import json
 import os
@@ -3697,6 +3698,314 @@ def _s2c5_raw_sex_outputs_byte_identical():
     sex-chromosome panel and for the nine-entry release panel. Passes on the base."""
     got = s2c5_raw_sex_artifacts()
     _require("a raw.sex.txt output changed: %r" % got, got == S2C5_RAW_SEX_DIGESTS)
+    return True
+
+
+# --- RC-1: palindromic (A/T, C/G) resolution in the S2 checkers (S2 BUILD #5, r206) ---------------------------
+RC1_STRAND_RESOLVED_TEXT = ("This marker is a palindromic base pair. Its orientation was set from public frequency "
+                            "and reference data, not from the array.")
+RC1_RES_HEADER = ["rsID", "allele pair", "route", "dbSNP alleles", "ClinVar alleles", "risk-allele frequency",
+                  "gnomAD frequency", "complement frequency", "evidence sources (typed ids)", "data-side source"]
+
+
+def _rc1_t1(rs, chrom="6", decision="included", result_type="trait", effect="A", flag="strand-resolved", code="-"):
+    trp = _trp()
+    row = {h: "-" for h in trp.T1_HEADER}
+    cat = {"trait": "trait", "carrier_status": "carrier", "risk_association": "carrier",
+           "disease_association": "disease", "discussion_prompt": "prompt", "pgx_gene": "pgx"}[result_type]
+    row.update({"rsID": rs, "gene": "TESTG1", "chrom (GRCh37)": chrom, "label used in report": "Invented label",
+                "result type": result_type, "category": cat, "effect allele (fwd, GRCh37)": effect,
+                "build/strand": "GRCh37/forward" + (";" + flag if flag else ""), "decision": decision,
+                "reason code": code, "sources (typed ids)": "dbsnp:%s" % rs})
+    return row
+
+
+def _rc1_res(rs, route="frequency", pair="A/T", dbsnp="-", clinvar="-", risk="-", gnomad="-", comp="-",
+             sources=None, data_side="doc:example-vendor-note"):
+    if sources is None:
+        sources = ("gwas:GCST9000001;gnomad:6-100-A-T" if route == "frequency"
+                   else "dbsnp:%s;clinvar:vcv:9000001" % rs)
+    return dict(zip(RC1_RES_HEADER, [rs, pair, route, dbsnp, clinvar, risk, gnomad, comp, sources, data_side]))
+
+
+def _rc1_fixture_rows():
+    """RC-1.4 fixtures a to h as (T1 row, resolution row, expected accepted)."""
+    return {
+        "RC1-a": (_rc1_t1("rs9000601"), _rc1_res("rs9000601", risk="0.80", gnomad="0.78", comp="0.22"), True),
+        "RC1-b": (_rc1_t1("rs9000602"), _rc1_res("rs9000602", risk="0.55", gnomad="0.52", comp="0.48"), False),
+        "RC1-c": (_rc1_t1("rs9000603"), _rc1_res("rs9000603", risk="0.90", gnomad="0.75", comp="0.10"), False),
+        "RC1-d": (_rc1_t1("rs9000604"), _rc1_res("rs9000604", route="alleles", dbsnp="A>T", clinvar="A>T"), True),
+        "RC1-e": (_rc1_t1("rs9000605"), _rc1_res("rs9000605", route="alleles", dbsnp="A>T", clinvar="A>T", data_side="-"), False),
+        "RC1-f": (_rc1_t1("rs9000606"), _rc1_res("rs9000606", risk="0.80", gnomad="-", comp="0.22"), False),
+        "RC1-h": (_rc1_t1("rs9000608", chrom="X"), _rc1_res("rs9000608", risk="0.80", gnomad="0.78", comp="0.22"), False),
+        "RC1-h-disease": (_rc1_t1("rs9000609", result_type="disease_association"),
+                          _rc1_res("rs9000609", risk="0.80", gnomad="0.78", comp="0.22"), False),
+    }
+
+
+def _rc1_has_resolution_api(trp):
+    for fn in ("check_strand", "check_build"):
+        _require("%s takes the strand resolution table (RC-1.2)" % fn,
+                 "resolutions" in inspect.signature(getattr(trp, fn)).parameters)
+    _require("the checker module reads the strand resolution table of the document (RC-1.2)",
+             callable(getattr(trp, "strand_resolution_rows", None)))
+
+
+def _rc1_accepts(trp, row, res_rows, entry_strand=None):
+    hdr = {"genome_build": "GRCh37", "strand": "forward"}
+    entries = [] if entry_strand is None else [{"rsid": row["rsID"], "strand": entry_strand}]
+    errs = list(trp.check_strand([row], entries, resolutions=res_rows)) + list(trp.check_build(hdr, [row], resolutions=res_rows))
+    return errs
+
+
+@s2_gate("RC.s2_checkers_accept_strand_resolved")
+def _s2_rc1_checkers_accept_strand_resolved():
+    """RC-1.2, RC-1.4: check_strand and check_build accept `strand-resolved` and an entry `resolved` exactly when (A)
+    and (B) hold on the resolution row; the outcome agrees with the S1 reference decision on fixtures a to h."""
+    trp = _trp()
+    _rc1_has_resolution_api(trp)
+    th = rc1_thresholds()
+    for fid, (row, res, want) in _rc1_fixture_rows().items():
+        errs = _rc1_accepts(trp, row, [res], entry_strand="resolved")
+        _require("%s: accepted %s, errors %r" % (fid, want, errs), (not errs) is want)
+        ref = RC1_FIXTURES.get(fid)
+        if ref is not None:
+            _require("%s agrees with the S1 reference decision" % fid, (rc1_decide(ref, th) == "resolved") is want)
+    row, res, _ = _rc1_fixture_rows()["RC1-a"]
+    _require("an entry `forward` on a strand-resolved row is rejected",
+             any("entry-strand" in e for e in _rc1_accepts(trp, row, [res], entry_strand="forward")))
+    _require("an entry `ambiguous` is rejected", any("entry-strand" in e for e in _rc1_accepts(trp, row, [res], entry_strand="ambiguous")))
+    _require("an entry `resolved` without a resolved row is rejected", any("entry-strand" in e for e in
+             _rc1_accepts(trp, _rc1_t1("rs9000610", flag=""), [], entry_strand="resolved")))
+    # RC1-g: the cell grammar
+    for dec, code, flag, want in (("included", "-", "strand-ambiguous", False), ("reserve", "-", "strand-resolved", True),
+                                  ("excluded", "palindromic", "strand-resolved", False),
+                                  ("excluded", "palindromic", "strand-ambiguous", True)):
+        r = _rc1_t1("rs9000611", decision=dec, code=code, flag=flag)
+        errs = _rc1_accepts(trp, r, [_rc1_res("rs9000611", risk="0.80", gnomad="0.78", comp="0.22")] if flag == "strand-resolved" else [])
+        _require("RC1-g %s/%s/%s accepted %s: %r" % (dec, code, flag, want, errs), (not errs) is want)
+        _require("RC1-g agrees with the S1 cell grammar", rc1_cell_ok(r["build/strand"], dec, code) is want or not want)
+    _require("the shipped document has the strand resolution table with its header",
+             trp.find_table(trp.parse_tables(trp.read_doc()), RC1_RES_HEADER)["header"] == RC1_RES_HEADER)
+    _require("no palindromic entry is curated in this build: the table is empty (Q-8, S3 decides)",
+             trp.strand_resolution_rows(trp.read_doc()) == [])
+    return True
+
+
+@s2_gate("RC.s2_rc1_thresholds_exact")
+def _s2_rc1_thresholds_exact():
+    """RC-1.2: the checker reads T-BAND, T-AGREE and T-COMPLEMENT from the contract block and compares exact decimals:
+    outside the band is strict, within T-AGREE inclusive, more than T-COMPLEMENT strict; a missing value fails."""
+    trp = _trp()
+    _rc1_has_resolution_api(trp)
+    _require("the checker's thresholds are the contract block", trp.rc1_thresholds_from_contract() == rc1_thresholds()
+             and {k: str(v) for k, v in trp.rc1_thresholds_from_contract().items()} == RC_THRESHOLDS)
+    cases = [("0.65", "0.66", "0.30", False), ("0.6501", "0.66", "0.30", True), ("0.35", "0.34", "0.70", False),
+             ("0.3499", "0.34", "0.70", True), ("0.80", "0.70", "0.22", True), ("0.80", "0.6999", "0.22", False),
+             ("0.80", "0.80", "0.50", False), ("0.80", "0.80", "0.4999", True), ("0.20", "0.22", "0.78", True),
+             ("0.80", "0.65", "0.22", False), ("0.80", "0.6501", "0.22", False), ("0.7501", "0.6501", "0.22", True),
+             ("0.80", "0.78", "-", False), ("-", "0.78", "0.22", False), ("0.80", "", "0.22", False),
+             ("0.8O", "0.78", "0.22", False), ("1.5", "0.78", "0.22", False), ("0.80", "0.78", "-0.22", False),
+             ("0.1e1", "0.78", "0.22", False), ("0.80", "0.78", "0.22 ", False)]
+    for risk, gn, comp, want in cases:
+        row = _rc1_t1("rs9000621")
+        errs = _rc1_accepts(trp, row, [_rc1_res("rs9000621", risk=risk, gnomad=gn, comp=comp)])
+        _require("risk %r gnomAD %r complement %r accepted %s: %r" % (risk, gn, comp, want, errs), (not errs) is want)
+        if all(re.fullmatch(r"0\.\d+", v) for v in (risk, gn, comp)):
+            ref = rc1_decide(_rc1(freq=_freq(risk, gn, comp)))
+            _require("the checker agrees with the S1 reference on %r" % ((risk, gn, comp),), (ref == "resolved") is want)
+    return True
+
+
+@s2_gate("RC.s2_rc1_limits_in_checker")
+def _s2_rc1_limits_in_checker():
+    """RC-1.3, RC-1.7: no resolution on X or another non-autosome, for a disease association, for an indel or a
+    non-palindromic pair; (B) needs one `manifest:` or `doc:` typed id; each route needs its typed sources; one
+    resolution row per resolved row and none without one; every typed id of a resolution row is in the pack (T5)."""
+    trp = _trp()
+    _rc1_has_resolution_api(trp)
+    ok = dict(risk="0.80", gnomad="0.78", comp="0.22")
+    _require("the positive row is accepted", not _rc1_accepts(trp, _rc1_t1("rs9000631"), [_rc1_res("rs9000631", **ok)]))
+    bad = [
+        ("X", _rc1_t1("rs9000631", chrom="X"), [_rc1_res("rs9000631", **ok)]),
+        ("Y", _rc1_t1("rs9000631", chrom="Y"), [_rc1_res("rs9000631", **ok)]),
+        ("MT", _rc1_t1("rs9000631", chrom="MT"), [_rc1_res("rs9000631", **ok)]),
+        ("disease", _rc1_t1("rs9000631", result_type="disease_association"), [_rc1_res("rs9000631", **ok)]),
+        ("indel pair", _rc1_t1("rs9000631", effect="I"), [_rc1_res("rs9000631", pair="I/D", **ok)]),
+        ("non-palindromic pair", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", pair="A/G", **ok)]),
+        ("effect outside the pair", _rc1_t1("rs9000631", effect="C"), [_rc1_res("rs9000631", **ok)]),
+        ("pair grammar", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", pair="AT", **ok)]),
+        ("data side not typed", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", data_side="example-note", **ok)]),
+        ("data side of another type", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", data_side="gwas:GCST9000001", **ok)]),
+        ("data side missing", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", data_side="-", **ok)]),
+        ("two data-side ids", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", data_side="doc:a-note;doc:b-note", **ok)]),
+        ("frequency route without gnomad", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", sources="gwas:GCST9000001", **ok)]),
+        ("frequency route without gwas", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", sources="gnomad:6-100-A-T", **ok)]),
+        ("frequency route with allele cells", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", dbsnp="A>T", **ok)]),
+        ("invalid typed id", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", sources="gwas:GCST9000001;gnomad:6-100-A-T;foo:1", **ok)]),
+        ("alleles disagree", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", route="alleles", dbsnp="A>T", clinvar="T>A")]),
+        ("alleles route without clinvar", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", route="alleles", dbsnp="A>T", clinvar="A>T", sources="dbsnp:rs9000631")]),
+        ("alleles route effect outside", _rc1_t1("rs9000631", effect="G"), [_rc1_res("rs9000631", route="alleles", pair="C/G", dbsnp="A>T", clinvar="A>T")]),
+        ("alleles route with frequencies", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", route="alleles", dbsnp="A>T", clinvar="A>T", risk="0.80")]),
+        ("unknown route", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", route="guess", **ok)]),
+        ("no resolution row", _rc1_t1("rs9000631"), []),
+        ("two resolution rows", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", **ok), _rc1_res("rs9000631", **ok)]),
+        ("excluded row", _rc1_t1("rs9000631", decision="excluded", code="palindromic"), [_rc1_res("rs9000631", **ok)]),
+    ]
+    for why, row, res in bad:
+        errs = _rc1_accepts(trp, row, res, entry_strand="resolved")
+        _require("%s: rejected, got %r" % (why, errs), any("entry-strand" in e for e in errs)
+                 and any(e.startswith(("resolved-", "build-cell")) for e in errs))
+        _require("%s: check_build rejects the cell" % why, any(e.startswith("build-cell") for e in
+                 trp.check_build({"genome_build": "GRCh37", "strand": "forward"}, [row], resolutions=res)))
+    _require("C/G resolves by the alleles route", not _rc1_accepts(trp, _rc1_t1("rs9000632", effect="C"), [_rc1_res(
+        "rs9000632", route="alleles", pair="C/G", dbsnp="C>G", clinvar="C>G")], entry_strand="resolved"))
+    _require("manifest: is a data-side type", not _rc1_accepts(trp, _rc1_t1("rs9000633"), [_rc1_res("rs9000633", data_side="manifest:example-array-v2", **ok)]))
+    orphan = list(trp.check_strand([_rc1_t1("rs9000634", flag="")], [], resolutions=[_rc1_res("rs9000634", **ok)]))
+    _require("a resolution row without a strand-resolved T1 row is an error: %r" % orphan, any("resolution-orphan" in e for e in orphan))
+    _require("`doc:` is a typed id (RC-1.2)", trp.typed_id_ok("doc:example-vendor-note") and not trp.typed_id_ok("doc:")
+             and not trp.typed_id_ok("doc:Example") and not trp.typed_id_ok("doc:-a"))
+    t5 = [{"rsID": "rs9000631", "ClinVar VariationIDs in pack (all assemblies)": "-",
+           "pack file index id": "gwas:GCST9000001;gnomad:6-100-A-T;doc:example-vendor-note"}]
+    res = [_rc1_res("rs9000631", **ok)]
+    _require("the resolution typed ids are in the pack", not trp.check_1bb_evidence_index_ids([], [], [], [], t5, res))
+    for missing in ("doc:example-vendor-note", "gnomad:6-100-A-T"):
+        t5b = [dict(t5[0], **{"pack file index id": t5[0]["pack file index id"].replace(missing, "pmid:1")})]
+        errs = trp.check_1bb_evidence_index_ids([], [], [], [], t5b, res)
+        _require("%s outside the pack is reported: %r" % (missing, errs), any(missing in e for e in errs))
+    _require("without a resolution table the evidence index gate is unchanged",
+             trp.check_1bb_evidence_index_ids([], [], [], [], t5) == [])
+    return True
+
+
+@s2_gate("RC.s2_strand_resolved_caveat_registered")
+def _s2_rc1_caveat_registered():
+    """RC-1.2: the caveat `strand_resolved` carries the exact contract text, and the template emits it for a finding
+    whose call.strand is `resolved` (and only then)."""
+    caveats = importlib.import_module("caveats")
+    stage3 = importlib.import_module("run")
+    _require("strand_resolved is registered with the RC-1.2 text",
+             caveats.CAVEAT_REGISTRY.get("strand_resolved") == RC1_STRAND_RESOLVED_TEXT)
+    _require("the text is the contract's", RC1_STRAND_RESOLVED_TEXT in _flat(_rc_sub(_rc_text(), "RC-1.2")))
+    f = {"state": "detected", "call": {"strand": "resolved"}, "confidence": {}}
+    _require("a resolved finding requires strand_resolved", "strand_resolved" in stage3.required_caveats([f]))
+    for strand in ("forward", "ambiguous", None):
+        g = {"state": "detected", "call": {"strand": strand}, "confidence": {}}
+        _require("strand %r does not get strand_resolved" % strand, "strand_resolved" not in stage3.required_caveats([g]))
+    return True
+
+
+def _rc1_raw(tmp, rows):
+    path = os.path.join(tmp, "raw.rc1.synthetic.txt")
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("#AncestryDNA raw data download\n#using human reference build 37.1 coordinates.\n")
+        fh.write("rsid\tchromosome\tposition\tallele1\tallele2\n")
+        for rs, chrom, pos, a1, a2 in rows:
+            fh.write("%s\t%s\t%d\t%s\t%s\n" % (rs, chrom, pos, a1, a2))
+    return path
+
+
+def _rc1_variant(rs, pos, ref, alt, effect, strand):
+    return {"rsid": rs, "gene": "TESTG1", "condition": "Invented trait", "category": "trait", "result_type": "trait",
+            "effect_allele": effect, "assayability": "snp", "strand": strand, "chromosome": "6", "position": pos,
+            "reference_allele": ref, "alternate_allele": alt, "alternate_alleles": [alt], "gnomad_af": None,
+            "clinvar": None, "snpedia": None, "association": "single_study"}
+
+
+@s2_gate("RC.s2_resolved_genotype_read_as_stated")
+def _s2_rc1_resolved_genotype_read_as_stated():
+    """RC-1.4 RC1-i: a resolved palindromic genotype is read as stated (never complemented), carries call.strand
+    `resolved`, and its report section carries the `strand_resolved` caveat; a reversed non-palindromic genotype
+    stays uninterpretable (the safety net the palindromic marker lacks)."""
+    import tempfile
+    annotate = importlib.import_module("annotate")
+    stage3 = importlib.import_module("run")
+    render_report = importlib.import_module("render_report")
+    caveats = importlib.import_module("caveats")
+    tmp = tempfile.mkdtemp(prefix="rc1i-")
+    try:
+        cases = [("rs9000641", 100, "A", "T", "T", "A", "T", "detected", "het"),
+                 ("rs9000642", 200, "A", "T", "T", "T", "T", "detected", "hom_alt"),
+                 ("rs9000643", 300, "A", "T", "T", "A", "A", "covered_reference", "hom_ref"),
+                 ("rs9000644", 400, "C", "G", "C", "G", "G", "covered_reference", "hom_ref"),
+                 ("rs9000645", 500, "A", "G", "G", "T", "C", "covered_uninterpretable", None)]
+        raw = _rc1_raw(tmp, [(c[0], "6", c[1], c[5], c[6]) for c in cases])
+        panel = {"panel_version": "0.0.0", "genome_build": "GRCh37", "strand": "forward", "merges": {}, "sources": [],
+                 "variants": [_rc1_variant(c[0], c[1], c[2], c[3], c[4], "forward" if c[0] == "rs9000645" else "resolved")
+                              for c in cases]}
+        doc = annotate.build_findings(raw, panel, {})
+        by = {f["rsid"]: f for f in doc["findings"]}
+        for rs, _, ref, alt, eff, a1, a2, state, zyg in cases:
+            f = by[rs]
+            _require("%s: state %s, got %s" % (rs, state, f["state"]), f["state"] == state)
+            if zyg is not None:
+                _require("%s: read as stated %s%s -> %s" % (rs, a1, a2, zyg), f["call"].get("zygosity") == zyg
+                         and (f["call"].get("allele1"), f["call"].get("allele2")) == (a1, a2))
+        _require("a resolved call carries call.strand resolved",
+                 all(by[c[0]]["call"]["strand"] == "resolved" for c in cases[:4]))
+        doc["provenance"]["generated_at"] = CHAR9_FIXED_AT
+        ir = stage3.template_ir(doc, "0" * 64)
+        sec = [s for s in ir["sections"] if s["section_id"] == "s_traits"][0]
+        _require("the traits section carries strand_resolved: %r" % sec["caveat_ids"], "strand_resolved" in sec["caveat_ids"]
+                 and "strand_ambiguous" not in sec["caveat_ids"])
+        md = render_report.render(doc, ir)
+        _require("the report prints the caveat text", caveats.CAVEAT_REGISTRY["strand_resolved"] in md)
+    finally:
+        for name in os.listdir(tmp):
+            os.unlink(os.path.join(tmp, name))
+        os.rmdir(tmp)
+    return True
+
+
+@s2_gate("RC.s2_build_panel_strand")
+def _s2_rc1_build_panel_strand():
+    """RC-1.2: tools/build_panel.py refuses a release-format entry whose strand is not `forward` or `resolved`; a
+    `resolved` entry must be a SNP on chromosome 1 to 22 whose dbSNP alleles are a palindromic pair holding the effect
+    allele. Legacy entries without result_type are unchanged."""
+    build_panel = importlib.import_module("build_panel")
+
+    def entry(strand, effect="T", assay="snp"):
+        return {"rsid": "rs9000651", "gene": "TESTG1", "condition": "Invented trait", "category": "trait",
+                "result_type": "trait", "effect_allele": effect, "assayability": assay, "strand": strand}
+
+    def dbsnp(chrom="6", ref="A", alt="T"):
+        return {"rs9000651": {"chromosome": chrom, "position": 100, "reference_allele": ref, "alternate_allele": alt}}
+
+    def refused(target, db):
+        try:
+            build_panel.build({"variants": [target]}, sources=[], dbsnp=db)
+        except ValueError as exc:
+            return str(exc)
+        return None
+
+    out = build_panel.build({"variants": [entry("resolved")]}, sources=[], dbsnp=dbsnp())["variants"][0]
+    _require("a resolved palindromic autosomal SNP builds and keeps its strand", out["strand"] == "resolved")
+    _require("a forward entry builds", refused(entry("forward"), dbsnp("6", "A", "G")) is None)
+    for why, target, db in (("ambiguous", entry("ambiguous"), dbsnp()), ("reverse", entry("reverse"), dbsnp()),
+                            ("empty", entry(""), dbsnp()), ("non-palindromic", entry("resolved", effect="G"), dbsnp("6", "A", "G")),
+                            ("X", entry("resolved"), dbsnp("X")), ("MT", entry("resolved"), dbsnp("MT")),
+                            ("indel", entry("resolved", effect="I", assay="indel"), dbsnp()),
+                            ("effect outside", entry("resolved", effect="C"), dbsnp()),
+                            ("no dbSNP record", entry("resolved"), {}), ("no dbSNP map", entry("resolved"), None)):
+        msg = refused(target, db)
+        _require("%s: refused, got %r" % (why, msg), msg is not None and "strand" in msg)
+    legacy = build_panel.build({"variants": [{"rsid": "rs9000652", "gene": "G", "strand": "ambiguous"}]}, sources=[])
+    _require("a legacy entry keeps its strand as before", legacy["variants"][0]["strand"] == "ambiguous")
+    return True
+
+
+@s2_gate("RC.s2_rc1_panel_curation_sections")
+def _s2_rc1_panel_curation_sections():
+    """RC-0.4, RC-1.2: the Criteria section states the resolution (criterion 4), the Typed ids section lists `doc:`,
+    and the Tables section holds the strand resolution table."""
+    trp = _trp()
+    text = trp.read_doc()
+    crit = " ".join(trp.section_body(text, "Criteria").split())
+    _require("criterion 4 names both sides and the table", "(A) the evidence side" in crit and "(B) the data side" in crit
+             and "Strand resolution table" in crit and "`strand-resolved`" in crit and "`rc1-thresholds`" in crit)
+    _require("criterion 4 keeps the default exclusion", "excluded by default with reason code `palindromic`" in crit)
+    typed = " ".join(trp.section_body(text, "Typed ids").split())
+    _require("the Typed ids section lists doc:", "`doc:<id>`" in typed)
     return True
 
 
