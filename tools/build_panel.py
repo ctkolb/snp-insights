@@ -51,6 +51,8 @@ VALID_RESULT_PAIRS = (("trait", "trait"), ("carrier", "carrier_status"),
 CATEGORIES = tuple(dict.fromkeys(c for c, _rt in VALID_RESULT_PAIRS))
 # DP-3/DP-5: the result types whose evidence is a named guideline or a CPIC pair, never a tier.
 NEW_RESULT_TYPES = ("discussion_prompt", "pgx_gene")
+# The categories of the new pairs; an entry of one always declares its result_type.
+NEW_CATEGORIES = tuple(c for c, rt in VALID_RESULT_PAIRS if rt in NEW_RESULT_TYPES)
 
 
 def open_any(path):
@@ -361,6 +363,12 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
             label = t.get("rsid") or t.get("gene")
             raise ValueError(f"invalid category {category!r} for {label}")
         result_type = t.get("result_type")
+        if "result_type" not in t and category in NEW_CATEGORIES:
+            # DP-3/AL-056: the legacy missing-key path is for the three historical
+            # categories only; a new category must declare its paired result type, so
+            # the pair and gene-registry checks below always run for it.
+            label = t.get("rsid") or t.get("gene")
+            raise ValueError(f"category {category!r} of {label} requires its result_type")
         if "result_type" in t:
             label = t.get("rsid") or t.get("gene")
             if result_type not in RESULT_TYPES:
