@@ -3426,6 +3426,42 @@ def _s2_mixed_only_cannot_keep_carrier():
     return True
 
 
+@s2_gate("RC.s2_excluded_t3_tokens_are_checked")
+def _s2_excluded_t3_tokens_are_checked():
+    """r204-F6 (RC-3.2, Q-4): the states and precedence tokens of an AD or UNRESOLVED row are as well formed and
+    consistent as those of a kept row; an AD exclusion needs support for AD; an unresolved row cannot record a decision."""
+    def ad(cell):
+        return _s2_t3_row("AD", cell, "excluded", "inheritance-out-of-scope")
+
+    def unresolved(cell):
+        return _s2_t3_row("UNRESOLVED", cell, "excluded", "inheritance-unresolved")
+    ids = "genereviews:NBK1;medgen:C9000001;"
+    errs = ad(ids + "states:genereviews:NBK1=AR;states:medgen:C9000001=AD;precedence:genereviews>medgen=expert")
+    _require("an AD exclusion with a contrary GeneReviews winner is an error: %r" % errs, _s2_has(errs, "precedence-model-differs"))
+    errs = ad(ids + "states:genereviews:NBK1=AR;states:medgen:C9000001=AD")
+    _require("an AD exclusion with a contrary source and no token is an error: %r" % errs, _s2_has(errs, "precedence-missing"))
+    errs = ad(ids + "states:genereviews:NBK1=MIXED")
+    _require("an AD exclusion whose only source says MIXED is an error: %r" % errs, _s2_has(errs, "precedence-mixed-higher"))
+    errs = ad(ids + "states:genereviews:NBK1=AD;states:medgen:C9000001=AR;precedence:genereviews>medgen=expert")
+    _require("an AD exclusion supported by the winner passes: %r" % errs, errs == [])
+    _require("an AD exclusion without tokens still passes (the shipped shape)", ad("genereviews:NBK1;medgen:C0000001") == [])
+    errs = unresolved("genereviews:NBK1;precedence:genereviews>medgen=")
+    _require("a malformed precedence token on an unresolved row is an error: %r" % errs, _s2_has(errs, "precedence-malformed"))
+    errs = unresolved("genereviews:NBK1;states:genereviews:NBK1=BOGUS")
+    _require("a malformed statement on an unresolved row is an error: %r" % errs, _s2_has(errs, "statement-malformed"))
+    errs = unresolved(ids + "states:genereviews:NBK1=AR;states:medgen:C9000001=AD-IP;precedence:genereviews>medgen=expert")
+    _require("an unresolved row cannot record a successful resolution: %r" % errs, _s2_has(errs, "precedence-on-unresolved"))
+    errs = unresolved("medgen:C9000001;states:genereviews:NBK1=AR")
+    _require("a statement by a source not in the pack on an unresolved row is an error: %r" % errs,
+             _s2_has(errs, "statement-source-not-in-pack"))
+    errs = unresolved("genereviews:NBK1;dbsnp:rs9000091;states:dbsnp:rs9000091=AD")
+    _require("an unranked statement on an unresolved row is an error: %r" % errs, _s2_has(errs, "statement-source-unranked"))
+    errs = unresolved("genereviews:NBK1;genereviews:NBK2;states:genereviews:NBK1=AR;states:genereviews:NBK2=AD-IP")
+    _require("a same-rank tie stays unresolved without error: %r" % errs, errs == [])
+    _require("an unresolved row without tokens still passes (the shipped shape)", unresolved("medgen:C0031069") == [])
+    return True
+
+
 @s2_gate("RC.s2_t3_precedence_limits")
 def _s2_t3_precedence_limits():
     """RC-3.3: MIXED never decides, MedGen ranks last, a source not in the pack never wins."""
