@@ -1896,6 +1896,87 @@ def _r203_f7_jsonschema_rejects_line_terminators():
     return True
 
 
+def _r203_f5_new_type_finding_needs_its_named_section():
+    """DP-7/DP-8: a new-type finding is cited by its own named section in template, model and
+    unlabeled reports; a renamed or other section does not count; Summary-only stays refused."""
+    stage3 = importlib.import_module("run")
+    for kind, named in (("test", "s_discussion_prompts"), ("drug", "s_pgx")):
+        doc = new_type_doc(kind)
+        f = doc["findings"][4]
+        fid = f["finding_id"]
+        base = stage3.template_ir(doc, "0" * 64)
+        for generated in ("template", "model", None):
+            ir = json.loads(json.dumps(base))
+            if generated is None:
+                ir.pop("generated_by", None)
+            else:
+                ir["generated_by"] = generated
+            _require("%s/%s control is clean: %r" % (kind, generated, _validate(doc, ir)[:3]), not _validate(doc, ir))
+            # (a) the named section renamed
+            renamed = json.loads(json.dumps(ir))
+            next(s for s in renamed["sections"] if s["section_id"] == named)["section_id"] = "s_other"
+            # (b) the claim moved to another result section
+            moved = json.loads(json.dumps(ir))
+            sec = next(s for s in moved["sections"] if s["section_id"] == named)
+            moved["sections"].remove(sec)
+            next(s for s in moved["sections"] if s["section_id"] == "s_traits")["claims"] += sec["claims"]
+            for label, bad in (("renamed section", renamed), ("other section", moved)):
+                errors = _validate(doc, bad)
+                hits = [m for code, m in errors if code == "R7" and fid in m and named in m]
+                _require("%s/%s %s: R7 names %s: %r" % (kind, generated, label, named, errors[:4]), len(hits) == 1)
+            # (c) Summary only
+            only = json.loads(json.dumps(ir))
+            only["sections"] = [s for s in only["sections"] if s["section_id"] != named]
+            errors = _validate(doc, only)
+            hits = [m for code, m in errors if code == "R7" and fid in m]
+            _require("%s/%s Summary only: one R7: %r" % (kind, generated, errors[:4]), len(hits) == 1)
+            if generated == "template":
+                _require("the template Summary-only message is unchanged", "cited only by the Summary" in hits[0])
+            # (d) an explicit omission is the recorded exemption
+            omit = json.loads(json.dumps(only))
+            for s in omit["sections"]:
+                for cl in s["claims"]:
+                    cl["citations"] = [c for c in cl["citations"] if c["finding_id"] != fid]
+                s["claims"] = [cl for cl in s["claims"] if cl["citations"]]
+            omit.setdefault("omitted_findings", []).append({"finding_id": fid, "reason": "invented omission"})
+            errors = [m for code, m in _validate(doc, omit) if code == "R7" and fid in m]
+            _require("%s/%s omitted: no R7 for it: %r" % (kind, generated, errors), not errors)
+    validate_report = importlib.import_module("validate_report")
+    _require("the validator's section table is stage3's for the new types",
+             getattr(validate_report, "NEW_TYPE_SECTIONS", None)
+             == {rt: sid for rt, _t, sid in stage3.RESULT_TYPE_SECTIONS if rt in NEW_TYPES})
+    return True
+
+
+def _r203_f5_existing_types_unchanged():
+    """Characterization: for the three existing types the section rule is template-only."""
+    doc = char9_artifacts("raw.release.synthetic.txt")[0]
+    stage3 = importlib.import_module("run")
+    base = stage3.template_ir(doc, "0" * 64)
+    for victim in (0, 4, 8):
+        vid = doc["findings"][victim]["finding_id"]
+        for generated in ("model", None):
+            cut = json.loads(json.dumps(base))
+            if generated is None:
+                cut.pop("generated_by", None)
+            else:
+                cut["generated_by"] = generated
+            for s in cut["sections"]:
+                if s["section_id"] != "s_summary":
+                    s["claims"] = [cl for cl in s["claims"] if vid not in {c["finding_id"] for c in cl["citations"]}]
+            r7 = [m for code, m in _validate(doc, cut) if code == "R7" and vid in m]
+            _require("%s %s: an existing type cited only by the Summary is not an R7 error here: %r"
+                     % (vid, generated, r7), not r7)
+            renamed = json.loads(json.dumps(base))
+            renamed["generated_by"] = generated or "model"
+            for s in renamed["sections"]:
+                if s["section_id"] != "s_summary":
+                    s["section_id"] = "s_renamed_" + s["section_id"]
+            r7 = [m for code, m in _validate(doc, renamed) if code == "R7"]
+            _require("renamed existing sections give no R7 in a %s report: %r" % (generated, r7), not r7)
+    return True
+
+
 def _module_has_no_network_imports():
     tree = ast.parse(_read(os.path.abspath(__file__)))
     names = set()
@@ -3366,6 +3447,8 @@ def run(check):
     attempt("DP.dp7_new_sections_render_only_with_a_finding", _dp7_new_sections_render_only_with_a_finding)
     attempt("DP.r203_f2_conditional_requires_association_none", _r203_f2_conditional_requires_association_none)
     attempt("DP.r203_f7_identifier_patterns_reject_line_terminators", _r203_f7_identifier_patterns_reject_line_terminators)
+    attempt("DP.r203_f5_new_type_finding_needs_its_named_section", _r203_f5_new_type_finding_needs_its_named_section)
+    attempt("DP.r203_f5_existing_types_unchanged", _r203_f5_existing_types_unchanged)
     try:
         import jsonschema  # noqa: F401
     except ImportError:
