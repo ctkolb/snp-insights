@@ -4347,6 +4347,240 @@ def _s2r6_derive_association_outputs_pinned():
     return True
 
 
+# --- RC-5: indel normalization in tools/evidence.py and map_placement (S2 BUILD #6, r208) -----------------------
+S2R5_ACC = "NC_000007.13"
+S2R5_NO_WINDOW = object()
+
+
+def _s2r5_win(start, seq, acc=S2R5_ACC):
+    """A window record of the pack: the typed refseq id and the captured sequence."""
+    return {"id": "refseq:%s:%d-%d" % (acc, start, start + len(seq) - 1), "sequence": seq}
+
+
+def _s2r5_p(pos, ref, alt, acc=S2R5_ACC, chrom="7"):
+    p = {"chrom": chrom, "pos": pos, "ref": ref, "alt": alt}
+    if acc is not None:
+        p["accession"] = acc
+    return p
+
+
+def _s2r5_map(rec, db, window):
+    trp = _trp()
+    if window is S2R5_NO_WINDOW:
+        return trp.map_placement(rec, db)
+    return trp.map_placement(rec, db, window=window)
+
+
+def _s2r5_cases():
+    """(name, window start and sequence or None, record, dbSNP placement, expected outcome); the window is the
+    S1 reference window (G C A T C G T T T T A G C C G A from 100) on an NC accession."""
+    L, M, R = (105, "GT", "G"), (107, "TT", "T"), (108, "TT", "T")
+    P1, P2 = (104, "CGT", "CG"), (105, "GTT", "GT")
+    IL, IR = (105, "G", "GT"), (109, "T", "TT")
+    w, none = (100, RC5_SEQ), None
+    D, I = ("D", None), ("I", None)
+    miss, mism = ("?", "no-reference-window"), ("?", "normalization-mismatch")
+    rows = [
+        ("two representations of one deletion are equal", w, L, R, D),
+        ("left against middle representation", w, L, M, D),
+        ("padded form against trimmed form", w, P1, L, D),
+        ("suffix padded form against right-shifted form", w, P2, R, D),
+        ("an insertion in a repeat has two representations", w, IL, IR, I),
+        ("a deletion against an insertion", w, L, IL, ("?", "kind-mismatch")),
+        ("a different event in a usable window", w, L, (109, "TA", "T"), mism),
+        ("a reference allele that differs from the window", w, L, (105, "GA", "G"), mism),
+        ("no window at all: a pair that differs as written", none, L, R, miss),
+        ("no window: the padded form needs one", none, P1, L, miss),
+        ("a window on another accession is missing", (100, RC5_SEQ, "NC_000009.11"), L, R, miss),
+        ("a pair equal as written and anchored needs no window", none, L, L, D),
+        ("a pair equal as written but suffix-anchored needs a window", none, (101, "AC", "C"), (101, "AC", "C"), miss),
+        ("the same suffix-only pair with a usable window", (100, "GACT"), (101, "AC", "C"), (101, "AC", "C"), D),
+        ("a delins is complex", w, (101, "CA", "GA"), (101, "CA", "GA"), ("?", "complex")),
+        # RC-5.9: accession, span coverage, stop base, edge
+        ("a window that starts at the stop base is usable", (105, RC5_SEQ[5:]), L, R, D),
+        ("a record outside the window is missing", (106, RC5_SEQ[6:]), L, R, miss),
+        ("a window truncated inside the run is missing", (107, RC5_SEQ[7:]), R, (107, "TT", "T"), miss),
+        ("a window truncated at the reference edge is missing", (1, "TTTAC"), (2, "TT", "T"), (3, "TT", "T"), miss),
+        ("no right flank is required", (100, RC5_SEQ[:10]), L, R, D),
+        ("a window that ends inside a record span is missing", (100, RC5_SEQ[:9]), L, R, miss),
+        ("an event that would shift past the first base is missing", (100, RC5_SEQ), (100, "GC", "C"), (100, "GC", "C"), miss),
+    ]
+    out = []
+    for name, win, a, b, want in rows:
+        out.append((name, win, a, b, want))
+    return out
+
+
+def _s2r5_window_arg(win):
+    if win is None:
+        return None
+    return _s2r5_win(win[0], win[1], win[2] if len(win) > 2 else S2R5_ACC)
+
+
+@s2_gate("RC.s2_normalize_function_in_evidence")
+def _s2r5_normalize_function_in_evidence():
+    """RC-5.2 (CODE): the pure normalization function of tools/evidence.py agrees with the S1 reference on its
+    brute-force corpus and on the RC-5.4 and RC-5.9 fixtures, E-MAX is the contract block, and nothing is fetched."""
+    ev = importlib.import_module("evidence")
+    for name in ("E_MAX", "trim_indel", "canonical_indel", "map_indel", "parse_window"):
+        _require("tools/evidence.py defines %s" % name, getattr(ev, name, None) is not None)
+    for name in ("trim_indel", "canonical_indel", "map_indel", "parse_window"):
+        _require("%s is a function" % name, callable(getattr(ev, name, None)))
+    e_max = rc5_e_max()
+    _require("E_MAX equals the contract block %d: %r" % (e_max, ev.E_MAX), ev.E_MAX == e_max)
+    win = _w(1000, RC5_BRUTE_SEQ)
+    edits = _rc5_brute_force_edits(RC5_BRUTE_SEQ, 1000)
+    for kind, _, result, rec in edits:
+        _require("trim agrees on %r" % (rec,), ev.trim_indel(rec["ref"], rec["alt"], rec["pos"]) == rc5_trim(rec["ref"], rec["alt"], rec["pos"]))
+        _require("canonical form agrees on %r" % (rec,), ev.canonical_indel(win, rec, e_max) == rc5_canon(win, rec, e_max))
+    groups = {}
+    for kind, _, result, rec in edits:
+        groups.setdefault(result, []).append(rec)
+    pairs = 0
+    for recs in groups.values():
+        for a in recs:
+            for b in recs:
+                _require("map agrees on %r and %r" % (a, b), ev.map_indel(win, a, b, e_max) == rc5_map(win, a, b, e_max))
+                pairs += 1
+    recs = [e[3] for e in edits]
+    for i in range(0, len(recs), 7):
+        for j in range(3, len(recs), 53):
+            _require("map agrees on a cross pair %r %r" % (recs[i], recs[j]),
+                     ev.map_indel(win, recs[i], recs[j], e_max) == rc5_map(win, recs[i], recs[j], e_max))
+    _require("the corpus has equal-result pairs: %d" % pairs, pairs > len(edits))
+    w = _w(100, RC5_SEQ)
+    for _, wi, a, b, _want in _s2r5_cases():
+        ww = None if wi is None else _w(wi[0], wi[1], wi[2] if len(wi) > 2 else RC5_ACC)
+        ra, rb = _r(a[0], a[1], a[2]), _r(b[0], b[1], b[2])
+        _require("map agrees on a fixture", ev.map_indel(ww, ra, rb, e_max) == rc5_map(ww, ra, rb, e_max))
+    _require("an E-MAX deletion maps and one more base is complex",
+             ev.map_indel(_w(1, "TA" + "CG" * 25 + "C" + "TTT"), _r(2, "A" + "CG" * 25, "A"), _r(2, "A" + "CG" * 25, "A"), e_max) == ("D", None)
+             and ev.map_indel(_w(1, "TA" + "CG" * 25 + "C" + "TTT"), _r(2, "A" + "CG" * 25 + "C", "A"), _r(2, "A" + "CG" * 25 + "C", "A"), e_max) == ("?", "complex"))
+    _require("the default bound is E-MAX", ev.map_indel(_w(1, "TA" + "CG" * 25 + "C" + "TTT"), _r(2, "A" + "CG" * 25 + "C", "A"),
+                                                           _r(2, "A" + "CG" * 25 + "C", "A")) == ("?", "complex"))
+    src = _read(os.path.join(ROOT, "tools", "evidence.py"))
+    for banned in ("urllib", "socket", "requests", "http.client", "subprocess"):
+        _require("evidence.py never imports %s (no sequence is fetched)" % banned, ("import " + banned) not in src and ("from " + banned) not in src)
+    return True
+
+
+@s2_gate("RC.s2_checker_verifies_window_accession")
+def _s2r5_checker_verifies_window_accession():
+    """RC-5.7, RC-5.9: the pack window is typed and checked against the dbSNP placement: the id grammar, the length,
+    the accession of both records and the coordinates; anything else is a missing window."""
+    ev = importlib.import_module("evidence")
+    _require("parse_window exists", callable(getattr(ev, "parse_window", None)))
+    good = _s2r5_win(100, RC5_SEQ)
+    _require("a typed window parses: %r" % ev.parse_window(good), ev.parse_window(good) == {"accession": S2R5_ACC, "start": 100, "seq": RC5_SEQ})
+    bad = [None, "refseq:NC_000007.13:100-115", [], {}, {"id": good["id"]}, {"sequence": RC5_SEQ},
+           dict(good, id="refseq:NC_000007.13:100-114"), dict(good, id="refseq:NC_000007.13:115-100"),
+           dict(good, id="refseq:NC_000007.13:0-15"), dict(good, id="refseq:NC_TEST.1:100-115"),
+           dict(good, id="refseq:nc_000007.13:100-115"), dict(good, id="refseq:NC_000007.13:100-115\n"),
+           dict(good, id=" refseq:NC_000007.13:100-115"), dict(good, id="dbsnp:rs9000001"),
+           dict(good, sequence=RC5_SEQ.lower()), dict(good, sequence=RC5_SEQ[:-1] + "N"), dict(good, sequence=""),
+           dict(good, sequence=RC5_SEQ + "\n"), dict(good, sequence=5)]
+    for b in bad:
+        _require("an unusable window record is None: %r" % (b,), ev.parse_window(b) is None)
+    trp = _trp()
+    L, R = _s2r5_p(105, "GT", "G"), _s2r5_p(108, "TT", "T")
+    miss = ("?", "no-reference-window")
+    _require("the usable window maps the pair", _s2r5_map(L, R, good) == ("D", None))
+    _require("the window of another accession is missing", _s2r5_map(L, R, _s2r5_win(100, RC5_SEQ, "NC_000009.11")) == miss)
+    _require("a record without an accession cannot show the window is its own",
+             _s2r5_map(_s2r5_p(105, "GT", "G", acc=None), R, good) == miss)
+    _require("a dbSNP placement on another accession is missing",
+             _s2r5_map(L, _s2r5_p(108, "TT", "T", acc="NC_000009.11"), good) == miss)
+    _require("a window that does not cover the dbSNP span is missing", _s2r5_map(L, _s2r5_p(108, "TT", "T"), _s2r5_win(100, RC5_SEQ[:8])) == miss)
+    _require("a window record with a wrong length is missing", _s2r5_map(L, R, dict(good, sequence=RC5_SEQ[:-1])) == miss)
+    _require("a window of an unusable shape is missing", _s2r5_map(L, R, "refseq:NC_000007.13:100-115") == miss)
+    _require("the chromosome is checked before the window", _s2r5_map(L, _s2r5_p(108, "TT", "T", chrom="8"), good) == ("?", "position-or-ref-mismatch"))
+    socket = importlib.import_module("socket")  # patched, never imported by name: DP.module_has_no_network_imports
+    real = socket.socket
+
+    def refuse(*a, **k):
+        raise AssertionError("the checker opened a socket")
+    socket.socket = refuse
+    try:
+        _require("the checker reads no network", _s2r5_map(L, R, good) == ("D", None))
+    finally:
+        socket.socket = real
+    return True
+
+
+@s2_gate("RC.s2_map_placement_normalizes")
+def _s2r5_map_placement_normalizes():
+    """RC-5.2, RC-5.3: map_placement takes the pack's typed window and normalizes before comparing; the kind must
+    agree; E-MAX bounds the event; a SNV is mapped as before; the two-argument call is the base behavior."""
+    import inspect
+    trp = _trp()
+    params = inspect.signature(trp.map_placement).parameters
+    _require("map_placement takes a window argument: %r" % list(params), "window" in params)
+    got = _s2r5_map(_s2r5_p(105, "GT", "G"), _s2r5_p(108, "TT", "T"), _s2r5_win(100, RC5_SEQ))
+    _require("two representations of one deletion are equal (the base reports %r)" % (trp.map_placement(_s2r5_p(105, "GT", "G"), _s2r5_p(108, "TT", "T")),),
+             got == ("D", None))
+    _require("without the window argument the base outcome is kept",
+             trp.map_placement(_s2r5_p(105, "GT", "G"), _s2r5_p(108, "TT", "T")) == ("?", "position-or-ref-mismatch"))
+    snv = _s2r5_p(100, "A", "G")
+    for window in (None, _s2r5_win(100, RC5_SEQ)):
+        _require("a SNV is mapped as today", _s2r5_map(snv, snv, window) == ("G", None))
+        _require("a SNV mismatch is as today", _s2r5_map(dict(snv, pos=101), snv, window) == ("?", "position-or-ref-mismatch"))
+        _require("a SNV against a deletion is a kind mismatch", _s2r5_map(snv, _s2r5_p(105, "GT", "G"), window) == ("?", "kind-mismatch"))
+    for name, win, a, b, want in _s2r5_cases():
+        got = _s2r5_map(_s2r5_p(*a), _s2r5_p(*b), _s2r5_window_arg(win))
+        _require("%s: expected %r, got %r" % (name, want, got), got == want)
+        ref = rc5_map(None if win is None else _w(win[0], win[1], win[2] if len(win) > 2 else S2R5_ACC),
+                      _r(a[0], a[1], a[2], S2R5_ACC), _r(b[0], b[1], b[2], S2R5_ACC), rc5_e_max())
+        if name != "a window on another accession is missing":
+            _require("%s: the S1 reference gives %r, got %r" % (name, ref, got), ref == got)
+    e_max = rc5_e_max()
+    unit = "CG" * (e_max // 2)
+    pack = _s2r5_win(1, "TA" + unit + "C" + "TTT")
+    for name, rec, want in (("deletion of E-MAX bases", _s2r5_p(2, "A" + unit, "A"), ("D", None)),
+                            ("deletion of E-MAX + 1 bases", _s2r5_p(2, "A" + unit + "C", "A"), ("?", "complex")),
+                            ("insertion of E-MAX bases", _s2r5_p(2, "A", "A" + unit), ("I", None)),
+                            ("insertion of E-MAX + 1 bases", _s2r5_p(2, "A", "A" + unit + "C"), ("?", "complex"))):
+        got = _s2r5_map(rec, dict(rec), pack)
+        _require("%s: expected %r, got %r" % (name, want, got), got == want)
+    _require("a deletion against an insertion of the same sequence is a kind mismatch",
+             _s2r5_map(_s2r5_p(2, "A" + unit, "A"), _s2r5_p(2, "A", "A" + unit), pack) == ("?", "kind-mismatch"))
+    bp = importlib.import_module("build_panel")
+    try:
+        bp.refuse_entry_strand({"strand": "resolved", "assayability": "indel", "effect_allele": "D"},
+                               {"reference_allele": "AC", "alternate_alleles": ["A"], "chromosome": "7"}, "x")
+    except ValueError:
+        pass
+    else:
+        _require("an indel is never palindromic (RC-5.7)", False)
+    return True
+
+
+@s2_gate("RC.s2_map_placement_fixtures")
+def _s2r5_map_placement_fixtures():
+    """RC-5.4: the fixture list is complete (two representations plus a padded form, an insertion, a deletion against
+    an insertion, a missing window, a window of the wrong accession, an event beyond the bound, the RC-5.9 cases)."""
+    names = " | ".join(n for n, *_ in _s2r5_cases())
+    for phrase in ("two representations", "padded form", "an insertion", "a deletion against an insertion", "no window",
+                   "another accession", "starts at the stop base", "a record outside the window", "truncated inside the run",
+                   "truncated at the reference edge", "no right flank", "ends inside a record span"):
+        _require("the fixture list lacks %r" % phrase, phrase in names)
+    return True
+
+
+@s2_gate("RC.s2_rc5_allele_mapping_section")
+def _s2r5_allele_mapping_section():
+    """RC-0.4, RC-5.2: the Allele mapping section states the normalization, the typed reference window, E-MAX and
+    the two new reasons, and keeps the cited sentence (CIT-19) and the closed legacy reasons."""
+    trp = _trp()
+    body = " ".join(trp.section_body(trp.read_doc(), "Allele mapping").split())
+    for phrase in ("No normalization is performed", "trimmed", "left-aligned", "typed `refseq:<accession>:<start>-<end>`",
+                   "never fetched", "`no-reference-window`", "`normalization-mismatch`", "`E-MAX`",
+                   "docs/rule-changes.md RC-5", "treated as missing", "the kind must agree", "an indel is never palindromic",
+                   "`no-grch37-placement`", "`position-or-ref-mismatch`", "`kind-mismatch`", "`span-mismatch`",
+                   "`complex`", "`malformed`", "`notation-only`"):
+        _require("Allele mapping lacks %r" % phrase, phrase in body)
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
