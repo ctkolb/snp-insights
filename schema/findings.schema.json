@@ -301,7 +301,7 @@
         {
           "description": "DP-5: the prompt object belongs to the two new result types only, and the pgx object to pgx_gene only; their gene uses the DP-21 step 3 grammar.",
           "if": { "properties": { "result_type": { "enum": ["discussion_prompt", "pgx_gene"] } }, "required": ["result_type"] },
-          "then": { "required": ["prompt", "gene"], "properties": { "gene": { "$ref": "#/$defs/gene_symbol" } } },
+          "then": { "required": ["prompt", "gene"], "properties": { "gene": { "$ref": "#/$defs/gene_symbol" }, "evidence": { "properties": { "association": { "const": "none" } } } } },
           "else": { "not": { "anyOf": [{ "required": ["prompt"] }, { "required": ["pgx"] }] } }
         },
         {
