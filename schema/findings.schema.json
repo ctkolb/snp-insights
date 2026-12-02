@@ -41,15 +41,15 @@
     },
     "gene_symbol": {
       "description": "DP-21 step 3 gene-symbol grammar: one token of ASCII upper-case letters, digits and hyphens that starts with a letter, at most 20 characters.",
-      "type": "string", "pattern": "^[A-Z][A-Z0-9-]{0,19}$", "maxLength": 20
+      "type": "string", "pattern": "^[A-Z][A-Z0-9-]{0,19}$(?![\\s\\S])", "maxLength": 20
     },
     "rsid": {
       "description": "DP-21 step 3 rsID grammar: rs followed by ASCII digits only.",
-      "type": "string", "pattern": "^rs[0-9]+$"
+      "type": "string", "pattern": "^rs[0-9]+$(?![\\s\\S])"
     },
     "star_allele": {
       "description": "DP-21 step 3 star-allele grammar: an asterisk, one to three ASCII digits and at most one ASCII upper-case letter.",
-      "type": "string", "pattern": "^\\*[0-9]{1,3}[A-Z]?$", "maxLength": 5
+      "type": "string", "pattern": "^\\*[0-9]{1,3}[A-Z]?$(?![\\s\\S])", "maxLength": 5
     },
     "typed_source_id": {
       "description": "DP-12 typed public source ids of the new result types.",
