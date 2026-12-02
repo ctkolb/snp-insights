@@ -7287,6 +7287,50 @@ def _run_s2_pairs(attempt):
         return True
     attempt("S2F.new_type_entry_has_no_association_tier", pgx_pair_builds_without_a_tier)
 
+    # r203-F3 (S2-R202-F3, DP-3/AL-056). Characterization first: the legacy missing-key path
+    # of the three historical categories (and of no category) is unchanged.
+    def legacy_missing_result_type_unchanged():
+        rows = [{"rsid": "rs9000101", "gene": "TESTG1"},
+                {"rsid": "rs9000102", "gene": "TESTG2", "category": "carrier"},
+                {"rsid": "rs9000103", "gene": "TESTG3", "category": "trait"},
+                {"rsid": "rs9000104", "gene": "TESTG4", "category": "trait", "association": "replicated"}]
+        out = build_panel.build({"variants": rows}, sources=[], gwas={"rs9000103": 3})
+        got = [(v["rsid"], v.get("category"), v.get("association"), "result_type" in v) for v in out["variants"]]
+        _require("legacy rows build as before: %r" % got, got == [
+            ("rs9000101", None, "unknown", False), ("rs9000102", "carrier", "unknown", False),
+            ("rs9000103", "trait", "replicated", False), ("rs9000104", "trait", "replicated", False)])
+        for category in ("disease", "Prompt", "PGX", "", "pgx_gene"):
+            try:
+                build_panel.build({"variants": [{"rsid": "rs9000105", "gene": "TESTG1", "category": category}]}, sources=[])
+            except ValueError as exc:
+                _require("an unknown category is still refused as before: %s" % exc, "invalid category" in str(exc))
+            else:
+                raise AssertionError("category %r built" % category)
+        return True
+    attempt("S2F.r203_legacy_missing_result_type_unchanged", legacy_missing_result_type_unchanged)
+
+    def new_categories_require_result_type():
+        """A pgx or prompt entry without result_type is an error; the missing-key branch never
+        bypasses the pair and gene-registry checks (a registered gene does not help)."""
+        for category in ("pgx", "prompt"):
+            for gene in ("TESTG1", "CYP2C19"):
+                for sibling in ([], [{"rsid": "rs9000107", "gene": "TESTG7", "category": "trait", "result_type": "trait"}]):
+                    targets = {"variants": [{"rsid": "rs9000106", "gene": gene, "category": category}] + sibling}
+                    before = json.dumps(targets, sort_keys=True)
+                    try:
+                        build_panel.build(targets, sources=[])
+                    except ValueError as exc:
+                        _require("the refusal names the category and result_type: %s" % exc,
+                                 repr(category) in str(exc) and "result_type" in str(exc))
+                    else:
+                        raise AssertionError("%s entry (gene %s, %d siblings) without result_type built"
+                                             % (category, gene, len(sibling)))
+                    _require("the refusal leaves the targets unchanged", json.dumps(targets, sort_keys=True) == before)
+        _require("the categories that need a result_type are the new pairs' categories: %r"
+                 % (build_panel.NEW_CATEGORIES,), tuple(build_panel.NEW_CATEGORIES) == ("prompt", "pgx"))
+        return True
+    attempt("S2F.r203_new_categories_require_result_type", new_categories_require_result_type)
+
 
 def run(check):
     def attempt(name, fn):
