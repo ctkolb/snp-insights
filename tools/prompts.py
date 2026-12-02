@@ -15,6 +15,7 @@ The narrator never authors or selects this text, and the model-facing prompt nev
 contains it (DP-25).
 """
 import re
+import unicodedata
 
 # DP-2: the three prompt kinds and the result type each belongs to. A fourth kind
 # needs a new owner decision.
@@ -87,7 +88,12 @@ def registry_phrases():
 
 def phrase_problems(phrase, patterns):
     """DP-18/IV-8: a registry phrase is digit-free and matches none of `patterns`
-    (the DP-21 list, compiled case-insensitive). Returns the problems found."""
+    (the DP-21 list, compiled case-insensitive). Returns the problems found.
+
+    The scan runs on the reader-text normal form of DP-21 step 0 (Unicode NFKC, then
+    whitespace collapsed to single spaces), so a superscript digit or a full-width
+    forbidden word is caught as the reader would see it."""
+    phrase = " ".join(unicodedata.normalize("NFKC", phrase).split())
     problems = []
     if DIGIT_RE.search(phrase):
         problems.append("digit")
