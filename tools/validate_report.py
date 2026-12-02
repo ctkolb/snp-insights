@@ -105,20 +105,39 @@ def unknown_result_type_violations(findings):
             for f in findings.get("findings", []) if "result_type" in f and f["result_type"] not in known]
 
 
-def section_only_violations(report, findings_by_id):
+# DP-7: the named result section of each new result type (stage3/run.py
+# RESULT_TYPE_SECTIONS; a test keeps the two tables equal).
+NEW_TYPE_SECTIONS = {"discussion_prompt": "s_discussion_prompts", "pgx_gene": "s_pgx"}
+
+
+def section_only_violations(report, findings_by_id, template=True):
     """DP-8 (C-34): in a template release report the Summary's citation does not count as
-    a section; a finding with a result_type must be cited by a result section."""
+    a section; a finding with a result_type must be cited by a result section.
+
+    DP-7/DP-8: a finding of a new result type must be cited by its own named section
+    (NEW_TYPE_SECTIONS), in every report, template, model or unlabeled; a citation in
+    a renamed or any other section does not count. Omitted findings are exempt."""
     omitted = {o.get("finding_id") for o in report.get("omitted_findings", [])}
-    in_sections = set()
+    where = {}
     for section in report.get("sections", []):
-        if section.get("section_id") == "s_summary":
+        sid = section.get("section_id")
+        if sid == "s_summary":
             continue
         for claim in section.get("claims", []):
-            in_sections |= {c.get("finding_id") for c in claim.get("citations", [])}
-    return [("R7", f"finding {fid} ({f['result_type']}) is cited only by the Summary, not by a "
-                   f"result section")
-            for fid, f in findings_by_id.items()
-            if "result_type" in f and fid not in in_sections and fid not in omitted]
+            for c in claim.get("citations", []):
+                where.setdefault(c.get("finding_id"), set()).add(sid)
+    out = []
+    for fid, f in findings_by_id.items():
+        if "result_type" not in f or fid in omitted:
+            continue
+        named = NEW_TYPE_SECTIONS.get(f["result_type"])
+        if template and fid not in where:
+            out.append(("R7", f"finding {fid} ({f['result_type']}) is cited only by the Summary, "
+                              f"not by a result section"))
+        elif named is not None and named not in where.get(fid, ()):
+            out.append(("R7", f"finding {fid} ({f['result_type']}) is not cited by its section "
+                              f"{named}"))
+    return out
 
 
 def release_template_violations(report, findings_by_id):
@@ -325,6 +344,11 @@ def check(findings_path, report, findings=None):
         for code, msg in release_template_violations(report, findings_by_id):
             err(code, msg)
         for code, msg in section_only_violations(report, findings_by_id):
+            err(code, msg)
+    else:
+        # DP-7/DP-8 for model and unlabeled reports: only the named-section rule of the
+        # new result types applies; the three existing types keep their behavior.
+        for code, msg in section_only_violations(report, findings_by_id, template=False):
             err(code, msg)
 
     for cid in sorted(contradiction_ids - reported_contradictions):
