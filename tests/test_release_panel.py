@@ -1050,14 +1050,30 @@ def placement_kind(p):
     return "complex"
 
 
-def map_placement(rec, dbsnp):
-    """(letter, reason): the forward GRCh37 letter of a ClinVar record against the dbSNP placement."""
+_NO_WINDOW = object()
+
+
+def map_placement(rec, dbsnp, window=_NO_WINDOW):
+    """(letter, reason): the forward GRCh37 letter of a ClinVar record against the dbSNP placement.
+
+    Called with two arguments it is the base rule: no normalization is performed (docs/panel-curation.md, Allele
+    mapping). Called with `window=` (RC-5), the pack's typed reference window record
+    {"id": "refseq:<accession>:<start>-<end>", "sequence": ...} or None when the pack holds none, two indel placements
+    are normalized (trim, then left-align) before they are compared; the placements then carry the RefSeq `accession`
+    of the window, and a missing, unusable or non-covering window gives `no-reference-window` and a canonical
+    difference gives `normalization-mismatch`. A SNV is mapped exactly as in the base rule, with or without a window.
+    Nothing is fetched."""
     if isinstance(rec, dict) and "chrom" not in rec and rec.get("notation"):
         return "?", "notation-only"
     if not rec or not dbsnp:
         return "?", "no-grch37-placement"
     if not (_placement_valid(rec) and _placement_valid(dbsnp)):
         return "?", "malformed"
+    if window is not _NO_WINDOW and not (len(rec["ref"]) == len(rec["alt"]) == 1 or len(dbsnp["ref"]) == len(dbsnp["alt"]) == 1):
+        import evidence
+        if rec["chrom"] != dbsnp["chrom"]:
+            return "?", "position-or-ref-mismatch"
+        return evidence.map_indel(evidence.parse_window(window), rec, dbsnp)
     kind = placement_kind(rec)
     if kind == "complex":
         return "?", "complex"
@@ -3150,7 +3166,9 @@ RESERVE_BOUND = 3
 # and the Typed ids section adds `doc:`; was 72c09ee421e6144e4e47e76b9384e3ece2ce56ff9b6878c73b160b68c1a4afff.
 # Re-pinned by v0.5.0 S2 BUILD #5 (RC-2, RC-0.4): the Exclusion rule AUTO-1 section states the X exception for the two
 # new result types; was c924e2fe538e0582b94ca9fa88b7c47b9587616ea304d8c751872583eaa165b5.
-METHOD_HASH_1BA = "5910cdf6ce5bc57af69f2a199eb42e24b175bc82f5db73ed7d10ac83c20a435b"
+# Re-pinned by v0.5.0 S2 BUILD #6 (RC-5, RC-0.4): the Allele mapping section states the normalization against a typed
+# reference window, the two new reasons and E-MAX; was 5910cdf6ce5bc57af69f2a199eb42e24b175bc82f5db73ed7d10ac83c20a435b.
+METHOD_HASH_1BA = "2d437b9fbd15488cea1ebcd6a05952629a19f17ad81406987dea817b53e5af46"
 PACK_IDS = ("N0a", "N0b", "N0c", "N0d")
 
 

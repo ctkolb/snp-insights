@@ -213,6 +213,110 @@ def derive_association(category, cv, gwas_n, cv_matched, result_type=None):
     return cv_tier or gwas_tier(n) or "unknown"
 
 
+# --- RC-5: indel normalization (docs/rule-changes.md RC-5; pure, no network, no genome read) -----------
+# The event-length bound is the rc5-bounds block of docs/rule-changes.md (an owner-accepted proposal, Q-18);
+# tests/test_contracts.py pins the equality.
+E_MAX = 50
+_WINDOW_ID_RE = re.compile(r"refseq:([A-Z]{2}_[0-9]{6,9}\.[0-9]{1,3}):([1-9][0-9]*)-([1-9][0-9]*)")
+
+
+def parse_window(record):
+    """A pack window record {"id": "refseq:<accession>:<start>-<end>", "sequence": "<ACGT>"} as the window
+    {"accession", "start", "seq"}, or None when it is not usable: a malformed id or sequence, or a sequence whose
+    length is not end - start + 1. The sequence is only ever read from the pack, never fetched."""
+    if not isinstance(record, dict):
+        return None
+    rid, seq = record.get("id"), record.get("sequence")
+    if not isinstance(rid, str) or not isinstance(seq, str):
+        return None
+    m = _WINDOW_ID_RE.fullmatch(rid)
+    if m is None or re.fullmatch(r"[ACGT]+", seq) is None:
+        return None
+    start, end = int(m.group(2)), int(m.group(3))
+    if end < start or len(seq) != end - start + 1:
+        return None
+    return {"accession": m.group(1), "start": start, "seq": seq}
+
+
+def trim_indel(ref, alt, pos):
+    """The parsimonious form: trim the shared suffix, then the shared prefix (the position moves with the prefix)."""
+    while ref and alt and ref[-1] == alt[-1]:
+        ref, alt = ref[:-1], alt[:-1]
+    while ref and alt and ref[0] == alt[0]:
+        ref, alt, pos = ref[1:], alt[1:], pos + 1
+    return ref, alt, pos
+
+
+def canonical_indel(window, rec, e_max=E_MAX):
+    """("ok", (kind, start, sequence)) or ("?", reason) for one record: trim, then left-align inside the window.
+
+    `rec` has accession, pos, ref, alt; `window` is the parse_window shape. A window that fails RC-5.9 (the
+    accession, the span of the record, a stop base inside it) is "no-reference-window"; a record whose reference
+    allele differs from the window is "normalization-mismatch"; a delins or an event longer than `e_max` is "complex"."""
+    if not window or window.get("accession") != rec.get("accession"):
+        return "?", "no-reference-window"
+    i0 = rec["pos"] - window["start"]
+    if i0 < 0 or i0 + len(rec["ref"]) > len(window["seq"]):
+        return "?", "no-reference-window"
+    if window["seq"][i0:i0 + len(rec["ref"])] != rec["ref"]:
+        return "?", "normalization-mismatch"
+    ref, alt, pos = trim_indel(rec["ref"], rec["alt"], rec["pos"])
+    if bool(ref) == bool(alt):
+        return "?", "complex"
+    kind, seq_s = ("deletion", ref) if ref else ("insertion", alt)
+    if len(seq_s) > e_max:
+        return "?", "complex"
+    i, seq = pos - window["start"], window["seq"]
+    while True:
+        if i == 0:  # no stop base inside the window: it may be truncated, so it counts as missing
+            return "?", "no-reference-window"
+        if seq[i - 1] != seq_s[-1]:
+            break
+        i -= 1
+        seq_s = seq[i] + seq_s[:-1]
+    return "ok", (kind, window["start"] + i, seq_s)
+
+
+def _anchored_kind(rec):
+    """The base placement rule: a record is a deletion or insertion only when it is left-anchored."""
+    ref, alt = rec["ref"], rec["alt"]
+    if len(ref) == 1 and len(alt) == 1:
+        return "snv"
+    if len(ref) > len(alt) >= 1 and ref.startswith(alt):
+        return "deletion"
+    if len(alt) > len(ref) >= 1 and alt.startswith(ref):
+        return "insertion"
+    return "complex"
+
+
+def map_indel(window, rec, dbs, e_max=E_MAX):
+    """(letter, reason) for two indel records of one marker: "D" or "I", or "?" with a reason.
+
+    A pair equal as written and left-anchored by the base rule needs no window; any other pair is normalized
+    against the window and must agree in kind and canonical form. SNV records are not an RC-5 case."""
+    ta, tb = trim_indel(rec["ref"], rec["alt"], rec["pos"]), trim_indel(dbs["ref"], dbs["alt"], dbs["pos"])
+    if len(rec["ref"]) == len(rec["alt"]) == 1 and len(dbs["ref"]) == len(dbs["alt"]) == 1:
+        return "?", "not-an-indel"
+    kinds = []
+    for ref, alt, _ in (ta, tb):
+        if bool(ref) == bool(alt) or len(ref or alt) > e_max:
+            return "?", "complex"
+        kinds.append("deletion" if ref else "insertion")
+    if kinds[0] != kinds[1]:
+        return "?", "kind-mismatch"
+    letter = "D" if kinds[0] == "deletion" else "I"
+    key = lambda r: (r.get("accession"), r["pos"], r["ref"], r["alt"])  # noqa: E731
+    if key(rec) == key(dbs) and _anchored_kind(rec) in ("deletion", "insertion"):
+        return letter, None
+    ca, cb = canonical_indel(window, rec, e_max), canonical_indel(window, dbs, e_max)
+    reasons = [c[1] for c in (ca, cb) if c[0] == "?"]
+    if "no-reference-window" in reasons:
+        return "?", "no-reference-window"
+    if reasons:
+        return "?", reasons[0]
+    return (letter, None) if ca[1] == cb[1] else ("?", "normalization-mismatch")
+
+
 def count_matching_studies(pairs, condition, aliases):
     """Distinct study ids whose trait matches `condition`.
 

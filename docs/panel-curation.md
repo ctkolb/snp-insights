@@ -188,8 +188,8 @@ For each considered record the alternate allele is derived on the forward
 GRCh37 strand from the captured genomic placement (position, reference,
 alternate in VCF style) and cross-checked against the captured dbSNP placement.
 A letter is never taken from coding-strand notation or from a display name.
-No normalization is performed: a representation that is not left-anchored is
-complex.
+No normalization is performed without a typed reference window from the pack: a
+representation that is not left-anchored is complex.
 
 | record kind | requires (the dbSNP placement of the same rsID) | letter |
 |---|---|---|
@@ -202,6 +202,24 @@ The reasons for `?` are a closed list: `no-grch37-placement`,
 `position-or-ref-mismatch`, `kind-mismatch`, `span-mismatch`, `complex`,
 `malformed`, `notation-only`. An ambiguous indel is rejected explicitly as `?`,
 never matched silently.
+
+With a typed reference window (docs/rule-changes.md RC-5) two indel placements
+are put in one canonical form before they are compared: both are trimmed (the
+shared suffix, then the shared prefix) and then left-aligned against the window,
+a typed `refseq:<accession>:<start>-<end>` record of the pack with its captured
+sequence, never fetched while checking. If the two canonical forms are equal the
+letter is `D` for a deletion or `I` for an insertion; the kind must agree. A pair
+equal as written that the rule above accepts as left-anchored needs no window.
+The window is usable only if its accession is the accession of both placements,
+it covers the span of each, and the left alignment of each ends at a stop base
+inside it; a window that fails this, or is truncated at the reference edge, is
+treated as missing. Two reasons are added to the closed list:
+`no-reference-window` (normalization is needed and no usable window is in the
+pack) and `normalization-mismatch` (a usable window shows a different canonical
+form, or a reference allele that differs from a placement). The event length, the
+longer of the deleted and the inserted sequence after trimming, is at most
+`E-MAX` (50) bases; a longer or complex event `E-MAX` (50) bases; a longer or complex event stays `complex`, and an indel is never
+palindromic. A SNV is mapped exactly as above.
 
 ### Qualifying record
 
