@@ -951,6 +951,21 @@ def _parse_p(cell):
     return (value, None) if 0 < value <= 1 else (None, "p-malformed")
 
 
+# r204-F4 (RC-0.6, disease C-16): the reserved disease evaluator keeps the float behavior of v0.4.0 (an underflowing
+# value is p-malformed; the threshold is compared as a float); the exact parser above serves the existing pairs and
+# the two new pairs only.
+DISEASE_P_THRESHOLD = 5e-8
+
+
+def _parse_disease_p(cell):
+    if cell == "-":
+        return None, "p-missing"
+    if not re.fullmatch(r"(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", cell):
+        return None, "p-malformed"
+    value = float(cell)
+    return (value, None) if 0 < value <= 1 else (None, "p-malformed")
+
+
 def row_kind(row):
     if re.fullmatch(r"GCST\d+", row["study accession"]):
         return "gwas"
@@ -959,8 +974,10 @@ def row_kind(row):
     return None
 
 
-def evaluate_replication(rows, effect_allele, label, aliases, pack_ids):
+def evaluate_replication(rows, effect_allele, label, aliases, pack_ids, *, parse_p=None, threshold=None):
     """Returns (status, groups, per_row_drop_code). One implementation for fixtures and the real file."""
+    parse_p = _parse_p if parse_p is None else parse_p
+    threshold = P_THRESHOLD if threshold is None else threshold
     drops, info = {}, {}
     for r in rows:
         rid, kind, p, code = r["row id"], row_kind(r), None, None
@@ -977,7 +994,7 @@ def evaluate_replication(rows, effect_allele, label, aliases, pack_ids):
         elif r["direction"] not in ("up", "down"):
             code = "direction-missing"
         elif kind == "gwas":
-            p, code = _parse_p(r["p-value"])
+            p, code = parse_p(r["p-value"])
         elif r["p-value"] != "-":
             code = "p-malformed"
         direction_eligible = code is None
@@ -1019,7 +1036,7 @@ def evaluate_replication(rows, effect_allele, label, aliases, pack_ids):
         status = "no-counted-evidence"
     elif len(groups) < MIN_GROUPS:
         status = "single-study"
-    elif not any(info[r]["kind"] == "gwas" and info[r]["p"] is not None and info[r]["p"] <= P_THRESHOLD
+    elif not any(info[r]["kind"] == "gwas" and info[r]["p"] is not None and info[r]["p"] <= threshold
                  for r in eligible):
         status = "not-significant"
     else:
@@ -5926,7 +5943,8 @@ def evaluate_disease(rows, effect_allele, label, aliases, pack_ids, separated=fr
             matched.append(dict(r, **{"trait (reported)": label}))
         else:
             drops[r["row id"]] = "trait-mismatch"
-    base_status, _, base = evaluate_replication(matched, effect_allele, label, aliases, pack_ids) \
+    base_status, _, base = evaluate_replication(matched, effect_allele, label, aliases, pack_ids,
+                                               parse_p=_parse_disease_p, threshold=DISEASE_P_THRESHOLD) \
         if matched else ("no-counted-evidence", [], {})
     info = {}
     for r in matched:
@@ -5965,8 +5983,8 @@ def evaluate_disease(rows, effect_allele, label, aliases, pack_ids, separated=fr
         clusters.setdefault(find(rid), []).append(rid)
     groups = sorted(sorted(c) for c in clusters.values())
     significant = [g for g in groups
-                   if any(_parse_p(info[r]["p-value"])[0] is not None
-                          and _parse_p(info[r]["p-value"])[0] <= P_THRESHOLD for r in g)]
+                   if any(value is not None and value <= DISEASE_P_THRESHOLD
+                          for value, _ in (_parse_disease_p(info[r]["p-value"]) for r in g))]
     counted_dirs = {info[rid]["direction"] for rid in eligible}  # R161-06: counted rows only
     if {"up", "down"} <= counted_dirs:
         status = "conflicting-evidence"
@@ -6052,8 +6070,8 @@ def _check_disease_tokens(base, rows, groups, drops, word, aliases, pack_ids, af
             errors.append(f"disease-alias-review-missing: {rs} {rid} uses {r['trait (reported)']!r}")
     derived = set()
     for rid, r in by_id.items():
-        p = _parse_p(r["p-value"])[0]
-        if drops.get(rid) is None and p is not None and p <= P_THRESHOLD:
+        p = _parse_disease_p(r["p-value"])[0]
+        if drops.get(rid) is None and p is not None and p <= DISEASE_P_THRESHOLD:
             derived.update(disease_stage(r)[1] or ())
     want = "ancestry-scope:" + ",".join(c for c in ANCESTRY_CODES if c in derived)
     scopes = [i for i in _items(limits) if i.startswith("ancestry-scope:")]
