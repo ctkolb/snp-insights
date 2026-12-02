@@ -4235,6 +4235,118 @@ def _s2_rc2_auto1_section():
     return True
 
 
+# --- S2 BUILD #6 (r208) characterization: RC-5.6 and RC-6.6 (cut point a). Pass on the base and are never edited by
+# the RC-5 and RC-6 commits that follow: the two-argument `map_placement` and `derive_association` without a route
+# keep every outcome, and the carrier build path keeps its bytes. ---------------------------------------------
+S2R6_PLACEMENTS = [
+    # (record, dbSNP placement): SNV outcomes, base-anchored indels, every reason of the closed list
+    ({"chrom": "1", "pos": 100, "ref": "A", "alt": "G"}, {"chrom": "1", "pos": 100, "ref": "A", "alt": "G"}),
+    ({"chrom": "1", "pos": 100, "ref": "A", "alt": "C"}, {"chrom": "1", "pos": 100, "ref": "A", "alt": "G"}),
+    ({"chrom": "1", "pos": 101, "ref": "A", "alt": "G"}, {"chrom": "1", "pos": 100, "ref": "A", "alt": "G"}),
+    ({"chrom": "1", "pos": 100, "ref": "C", "alt": "G"}, {"chrom": "1", "pos": 100, "ref": "A", "alt": "G"}),
+    ({"chrom": "2", "pos": 100, "ref": "A", "alt": "G"}, {"chrom": "1", "pos": 100, "ref": "A", "alt": "G"}),
+    ({"chrom": "7", "pos": 200, "ref": "TCTT", "alt": "T"}, {"chrom": "7", "pos": 200, "ref": "TCTT", "alt": "T"}),
+    ({"chrom": "7", "pos": 200, "ref": "TCTT", "alt": "TC"}, {"chrom": "7", "pos": 200, "ref": "TCTT", "alt": "T"}),
+    ({"chrom": "7", "pos": 200, "ref": "T", "alt": "TA"}, {"chrom": "7", "pos": 200, "ref": "TCTT", "alt": "T"}),
+    ({"chrom": "3", "pos": 300, "ref": "G", "alt": "GAC"}, {"chrom": "3", "pos": 300, "ref": "G", "alt": "GAC"}),
+    ({"chrom": "3", "pos": 300, "ref": "G", "alt": "GTT"}, {"chrom": "3", "pos": 300, "ref": "G", "alt": "GAC"}),
+    ({"chrom": "1", "pos": 100, "ref": "AC", "alt": "GT"}, {"chrom": "1", "pos": 100, "ref": "A", "alt": "G"}),
+    ({"chrom": "1", "pos": 100, "ref": "A", "alt": "N"}, {"chrom": "1", "pos": 100, "ref": "A", "alt": "G"}),
+    ({"chrom": "1", "pos": 100, "ref": "A", "alt": "G"}, {"chrom": "1", "pos": "100", "ref": "A", "alt": "G"}),
+    ({"notation": "c.100G>A"}, {"chrom": "1", "pos": 100, "ref": "A", "alt": "G"}),
+    (None, {"chrom": "1", "pos": 100, "ref": "A", "alt": "G"}),
+    ({"chrom": "1", "pos": 100, "ref": "A", "alt": "G"}, None),
+    # an indel that is not left-anchored or is shifted: the base calls it complex or a mismatch
+    ({"chrom": "1", "pos": 101, "ref": "AC", "alt": "C"}, {"chrom": "1", "pos": 101, "ref": "AC", "alt": "C"}),
+    ({"chrom": "1", "pos": 108, "ref": "TT", "alt": "T"}, {"chrom": "1", "pos": 105, "ref": "GT", "alt": "G"}),
+]
+S2R6_PLACEMENT_OUTCOMES = [
+    ["G", None], ["C", None], ["?", "position-or-ref-mismatch"], ["?", "position-or-ref-mismatch"],
+    ["?", "position-or-ref-mismatch"], ["D", None], ["?", "span-mismatch"], ["?", "kind-mismatch"], ["I", None],
+    ["?", "span-mismatch"], ["?", "complex"], ["?", "malformed"], ["?", "malformed"], ["?", "notation-only"],
+    ["?", "no-grch37-placement"], ["?", "no-grch37-placement"], ["?", "complex"], ["?", "position-or-ref-mismatch"],
+]
+S2R6_REASONS = ["complex", "kind-mismatch", "malformed", "no-grch37-placement", "notation-only",
+                "position-or-ref-mismatch", "span-mismatch"]
+
+
+@s2_gate("RC.s2_indel_free_outcomes_pinned")
+def _s2r6_indel_free_outcomes_pinned():
+    """RC-5.6 (CHARACTERIZATION): the two-argument map_placement keeps every outcome on invented SNV and indel
+    placements, and its reasons stay the closed legacy list. Passes on the base."""
+    trp = _trp()
+    got = [list(trp.map_placement(a, b)) for a, b in S2R6_PLACEMENTS]
+    _require("a map_placement outcome changed: %r" % got, got == S2R6_PLACEMENT_OUTCOMES)
+    reasons = sorted({r for _, r in got if r})
+    _require("the legacy reason list changed: %r" % reasons, reasons == S2R6_REASONS)
+    return True
+
+
+S2R6_CV = [None] + [{"significance": sig, "review_stars": st} for sig in
+                    ("Pathogenic", "Likely pathogenic", "Conflicting classifications of pathogenicity", "Risk factor",
+                     "Benign", "drug response", "association", "Uncertain significance")
+                    for st in (0, 1, 2, 3, 4)]
+S2R6_ASSOC_GRID_SHA256 = "46a68cacd53dbe5d0d0e325f1282ed9c3dcf74e3f2f5cf8b3a2cd6d89b9c6147"
+S2R6_NINE_ASSOCIATIONS_SHA256 = "e6348708f58bfff30f43bd3c9bf169ae8f69e51b784860426f794b3c05b717db"
+S2R6_CARRIER_BUILD_SHA256 = "aacb3e644b686bb92a0c0e191c041f7db368878486cbb028f090aa62fecec196"
+
+
+def s2r6_assoc_grid():
+    ev = importlib.import_module("evidence")
+    out = []
+    for category in (None, "carrier", "trait", "other"):
+        for cv in S2R6_CV:
+            for n in (None, 0, 1, 2, 5):
+                for matched in (False, True):
+                    for rt in (None, "trait", "carrier_status", "risk_association"):
+                        out.append(ev.derive_association(category, cv, n, matched, rt))
+    return out
+
+
+def s2r6_nine_associations():
+    ev = importlib.import_module("evidence")
+    with open(CHAR9_PANEL, encoding="utf-8") as fh:
+        panel = json.load(fh)
+    out = []
+    for v in panel["variants"]:
+        n = 2 if v["category"] == "trait" else None
+        got = ev.derive_association(v["category"], v["clinvar"], n, v["category"] == "carrier" or v["clinvar"] is not None,
+                                    v["result_type"])
+        out.append([v["rsid"], v["association"], got])
+    return out
+
+
+def s2r6_carrier_build():
+    bp = importlib.import_module("build_panel")
+    targets = [{"rsid": "rs9000701", "gene": "TESTG1", "condition": "Example condition one", "category": "carrier",
+                "result_type": "carrier_status", "effect_allele": "A", "assayability": "snp", "strand": "forward"},
+               {"rsid": "rs9000702", "gene": "TESTG2", "condition": "Example trait one", "category": "trait",
+                "result_type": "trait", "effect_allele": "C", "assayability": "snp", "strand": "forward"}]
+    curated = {"rs9000701": {"significance": "Pathogenic", "review_stars": 2,
+                             "review_status": "criteria provided, multiple submitters, no conflicts",
+                             "clinvar_record": "clinvar:rcv:RCV900001", "condition": "Example condition one"}}
+    gwas = {"rs9000702": [("GCST9000001", "Example trait one"), ("GCST9000002", "Example trait one")]}
+    return bp.build({"variants": targets}, sources=[], gwas=gwas, aliases={}, curated=curated)
+
+
+@s2_gate("RC.s2_derive_association_outputs_pinned")
+def _s2r6_derive_association_outputs_pinned():
+    """RC-6.6 (CHARACTERIZATION): derive_association without a route keeps its output on the legacy grid and on the
+    nine shipped entries, and the build keeps its bytes for a carrier and a GWAS trait entry. Passes on the base."""
+    grid = s2r6_assoc_grid()
+    _require("the derive_association grid changed (%d cells): %s" % (len(grid), _s2_sha(grid)),
+             _s2_sha(grid) == S2R6_ASSOC_GRID_SHA256)
+    nine = s2r6_nine_associations()
+    _require("nine entries: %d" % len(nine), len(nine) == 9)
+    _require("a shipped association no longer equals its derivation: %r" % [r for r in nine if r[1] != r[2]],
+             all(r[1] == r[2] for r in nine))
+    _require("the nine derivations changed: %s" % _s2_sha(nine), _s2_sha(nine) == S2R6_NINE_ASSOCIATIONS_SHA256)
+    built = s2r6_carrier_build()
+    _require("the carrier and trait build bytes changed: %s" % _s2_sha(built), _s2_sha(built) == S2R6_CARRIER_BUILD_SHA256)
+    _require("no variant carries a route", all("route" not in v for v in built["variants"]))
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
