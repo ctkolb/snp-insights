@@ -525,6 +525,32 @@ def _run_behavior(attempt):
         return True
     attempt("R4A.evidence_clause_clinvar_review_level", evidence_clause_clinvar_review_level)
 
+    def evidence_clause_non_gwas_route():
+        # RC-6.2 (S2 BUILD #6): a trait finding on the non-GWAS route says so; an absent or `gwas` route keeps the
+        # GWAS Catalog clause, so no existing report changes.
+        doc = _release_doc("raw.release.synthetic.txt")
+        gwas = "Evidence tier: replicated, from the GWAS Catalog association count."
+        new = "Evidence tier: replicated, from published clinical and functional studies."
+        ir, errors = _report(doc)
+        _require(f"unexpected validation errors: {errors}", not errors)
+        before = [t for t in _texts(ir, "s_traits").values() if gwas in t]
+        _require("the control report has a GWAS clause", before)
+        routed = json.loads(json.dumps(doc))
+        for f in routed["findings"]:
+            if f.get("result_type") == "trait":
+                f["evidence"]["route"] = "non_gwas"
+        ir, errors = _report(routed)
+        _require(f"unexpected validation errors: {errors}", not errors)
+        texts = list(_texts(ir, "s_traits").values())
+        _require(f"the route clause is missing: {texts}", any(new in t for t in texts) and not any(gwas in t for t in texts))
+        for f in routed["findings"]:
+            if f.get("result_type") == "trait":
+                f["evidence"]["route"] = "gwas"
+        ir, errors = _report(routed)
+        _require("the gwas route keeps the GWAS clause", not errors and any(gwas in t for t in _texts(ir, "s_traits").values()))
+        return True
+    attempt("R4A.evidence_clause_non_gwas_route", evidence_clause_non_gwas_route)
+
     def risk_association_all_zygosities_have_association_sentence():
         fs, n = [], 1
         for zygosity in ("het", "hom_alt", "hemizygous", "homoplasmic", "unknown"):

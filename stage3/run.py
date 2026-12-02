@@ -319,6 +319,8 @@ def evidence_clause(f):
         return "No evidence tier is recorded for this marker."
     tier = TIER_WORDS.get(association, association)
     if f.get("result_type") == "trait":
+        if evidence.get("route") == "non_gwas":  # RC-6.2: the non-GWAS route says so
+            return f"Evidence tier: {tier}, from published clinical and functional studies."
         return f"Evidence tier: {tier}, from the GWAS Catalog association count."
     return f"Evidence tier: {tier}."
 

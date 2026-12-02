@@ -239,7 +239,8 @@
             "source_version": { "type": "string" }
           }
         },
-        "association": { "enum": ["established", "replicated", "single_study", "conflicting", "none", "unknown"] }
+        "association": { "enum": ["established", "replicated", "single_study", "conflicting", "none", "unknown"] },
+        "route": { "enum": ["gwas", "non_gwas"] }
       }
     },
     "finding": {

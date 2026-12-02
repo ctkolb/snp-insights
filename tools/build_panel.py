@@ -356,6 +356,25 @@ _AUTOSOMES = tuple(str(n) for n in range(1, 23))
 _PALINDROMIC_PAIRS = (frozenset("AT"), frozenset("CG"))
 
 
+def refuse_entry_route(t, label):
+    """RC-6.2: the optional evidence route of a trait entry. `route` is `gwas` or `non_gwas`; `non_gwas` carries the
+    number of independent non-GWAS groups of the T6 checker as `non_gwas_groups`; nothing else carries it."""
+    route, groups = t.get("route"), t.get("non_gwas_groups")
+    if route is None:
+        if "route" in t or "non_gwas_groups" in t:
+            raise ValueError(f"{label}: route and non_gwas_groups need a route of 'gwas' or 'non_gwas'")
+        return
+    if route not in evidence.ROUTES:
+        raise ValueError(f"route {route!r} of {label} is not 'gwas' or 'non_gwas'")
+    if t.get("category") != "trait" or t.get("result_type") != "trait":
+        raise ValueError(f"the {route} route of {label} is for a trait entry")
+    if route == "non_gwas":
+        if isinstance(groups, bool) or not isinstance(groups, int) or groups < 0:
+            raise ValueError(f"the non_gwas route of {label} needs a non_gwas_groups count of zero or more")
+    elif "non_gwas_groups" in t:
+        raise ValueError(f"non_gwas_groups of {label} belongs to the non_gwas route")
+
+
 def refuse_entry_strand(t, v, label):
     strand = t.get("strand", "forward")
     if strand not in ENTRY_STRANDS:
@@ -453,6 +472,8 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
 
         if "result_type" in t:
             refuse_entry_strand(t, v, rsid or t.get("gene"))
+        refuse_entry_route(t, rsid or t.get("gene"))
+        v.pop("non_gwas_groups", None)  # the count feeds the tier only; the panel keeps the route
 
         entry = curated.get(rsid) if rsid else None
         if entry is not None:
@@ -491,7 +512,8 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
                 n = g
             category = t.get("category")
             # 'none' means assessed with no known link; 'unknown' means not assessed.
-            assoc = evidence.derive_association(category, cv, n, cv_matched, t.get("result_type"))
+            assoc = evidence.derive_association(category, cv, n, cv_matched, t.get("result_type"),
+                                                 t.get("route"), t.get("non_gwas_groups"))
             if category is None:
                 print(f"  warning: {rsid or v.get('gene')}: no category; derived association "
                       f"with the legacy rule", file=sys.stderr)

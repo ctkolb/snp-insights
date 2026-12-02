@@ -191,7 +191,12 @@ def significance_group(term):
     return "AP"
 
 
-def derive_association(category, cv, gwas_n, cv_matched, result_type=None):
+# RC-6: the evidence route of a trait entry. `gwas` is the existing rule; `non_gwas` is the second way to meet
+# the trait bar (docs/panel-curation.md, Replication) and is never mixed with it.
+ROUTES = ("gwas", "non_gwas")
+
+
+def derive_association(category, cv, gwas_n, cv_matched, result_type=None, route=None, groups=None):
     """Association tier per category (decision D-B).
 
     `cv` is the chosen ClinVar record (or None), `gwas_n` the matching GWAS
@@ -199,7 +204,21 @@ def derive_association(category, cv, gwas_n, cv_matched, result_type=None):
     phenotype matches the curated condition. `result_type` scopes the ClinVar
     tier rule (A-3). `category` of None is the legacy rule; `carrier` ignores
     GWAS; `trait` prefers GWAS and only falls back to a matched ClinVar record.
+
+    `route` (RC-6) is None for every existing entry, which is the rule above
+    unchanged. `gwas` (trait only) is that rule for a trait and ignores `groups`;
+    `non_gwas` (trait only) derives the tier from `groups`, the number of
+    independent non-GWAS groups of the T6 checker (two or more is replicated, one
+    is single_study, none is unknown), and never reads GWAS or ClinVar. Any other
+    route, or a route on another category, is a ValueError.
     """
+    if route is not None:
+        if route not in ROUTES:
+            raise ValueError(f"unknown evidence route {route!r}")
+        if category != "trait":
+            raise ValueError(f"the {route} route is for the trait category, not {category!r}")
+        if route == "non_gwas":
+            return gwas_tier(groups) or "unknown"
     cv_tier = clinvar_tier(cv.get("significance"), cv.get("review_stars"), result_type) if cv else None
     n = gwas_n or 0
     if category == "carrier":

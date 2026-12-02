@@ -64,7 +64,7 @@ VALID_PAIRS = (("trait", "trait"), ("carrier", "carrier_status"), ("carrier", "r
 # The targets-entry checker (pair_ok / check_pairs) keeps VALID_PAIRS and rejects it until S3.
 DOC_VALID_PAIRS = VALID_PAIRS + (("disease", "disease_association"),)
 TARGETS_ALLOWED_KEYS = frozenset(("rsid", "gene", "condition", "category", "result_type",
-                                  "effect_allele", "assayability", "strand"))
+                                  "effect_allele", "assayability", "strand", "route", "non_gwas_groups"))
 DECISIONS = ("included", "excluded", "reserve")
 REASON_CODES = (
     "conflicting-evidence", "single-study", "palindromic", "unclear-allele", "not-assayable",
@@ -659,6 +659,8 @@ def check_targets_shape(obj):
             errors.append(f"shape: variants[{i}] lacks {missing}")
         if not re.fullmatch(r"rs\d+", str(v.get("rsid"))):
             errors.append(f"shape: variants[{i}] rsid {v.get('rsid')!r}")
+        if "route" in v and v["route"] not in ("gwas", "non_gwas"):
+            errors.append(f"shape: variants[{i}] route {v['route']!r}")
     return _result(errors, len(variants))
 
 
@@ -1232,8 +1234,21 @@ def check_t4_cells(rows):
     return errors
 
 
-def check_trait_table(t1_rows, t4_rows, aliases, pack_ids):
+def _t6_passes(base, rows, aliases, pack_ids):
+    """True when the T6 rows of a T1 trait row meet the non-GWAS trait bar (RC-6.2)."""
+    if not rows:
+        return False
+    return evaluate_t6("trait", rows, base["label used in report"], base["effect allele (fwd, GRCh37)"], aliases, pack_ids,
+                       orientation_ok="strand-ambiguous" not in base["build/strand"])[0] == "passed"
+
+
+def check_trait_table(t1_rows, t4_rows, aliases, pack_ids, t6_rows=None):
+    """The trait bar: GWAS replication (T4) or, as a second way and never a mix of the two, the non-GWAS bar over the
+    optional T6 rows (RC-6). Without T6 rows the result is the one of v0.4.0."""
     errors, t1 = [], {r["rsID"]: r for r in t1_rows}
+    t6_by = {}
+    for r in t6_rows or []:
+        t6_by.setdefault(r["rsID or gene"], []).append(r)
     errors += check_t4_cells(t4_rows)
     by_rs = {}
     for r in t4_rows:
@@ -1252,12 +1267,200 @@ def check_trait_table(t1_rows, t4_rows, aliases, pack_ids):
             want = "yes" if drops[r["row id"]] is None else f"no:{drops[r['row id']]}"
             if r["counted"] != want:
                 errors.append(f"t4-counted-claim: {r['row id']} claims {r['counted']!r}, computed {want!r}")
-        if base in live and status != "replicated":
+        if base in live and status != "replicated" and not _t6_passes(base, t6_by.get(base["rsID"]), aliases, pack_ids):
             errors.append(f"trait-not-replicated: {base['rsID']} is {status}")
     for base in live:
         if not by_rs.get(base["rsID"]):
-            errors.append(f"trait-without-t4: {base['rsID']} has no evidence rows")
-    return _result(errors, len(t4_rows) + len(live))
+            if not t6_by.get(base["rsID"]):
+                errors.append(f"trait-without-t4: {base['rsID']} has no evidence rows")
+            elif not _t6_passes(base, t6_by[base["rsID"]], aliases, pack_ids):
+                errors.append(f"trait-not-replicated: {base['rsID']} does not meet the non-GWAS bar")
+    return _result(errors, len(t4_rows) + len(t6_rows or []) + len(live))
+
+
+# --- T6: typed evidence rows and the non-GWAS route (RC-6; docs/rule-changes.md; DP-13) ---------------------------
+T6_HEADER = ["row id", "rsID or gene", "category", "kind", "source id", "source kind", "level", "design", "statement",
+             "population scope", "retrieved", "phenotype (reported)", "effect allele (fwd, GRCh37)", "orientation",
+             "orientation source", "direction", "cohort id", "overlap with"]
+T6_CATEGORIES = ("prompt", "pgx", "trait")
+T6_KINDS = {"prompt": ("test", "deeper"), "pgx": ("drug",), "trait": ("-",)}
+T6_SOURCE_KINDS = ("clinvar", "pharmgkb", "cpic", "guideline", "functional")
+_T6_ID_RES = {"clinvar": r"clinvar:(?:vcv:\d+|rcv:RCV\d+)", "pharmgkb": r"pharmgkb:[A-Za-z0-9]+",
+              "cpic": r"cpic:[a-z0-9]+-[a-z][a-z-]*", "guideline": r"guideline:[a-z][a-z0-9-]{2,60}",
+              "functional": r"pmid:\d+"}
+T6_LEVELS = {"cpic": ("A", "B", "C", "D"), "pharmgkb": ("1A", "1B", "2A", "2B", "3", "4")}  # every other kind: `-`
+T6_CPIC_BAR = ("A", "B")  # DP-9, PGX-3: the exact level strings A and B
+T6_PHARMGKB_BAR = ("1A", "1B")  # RC-6.2: a PharmGKB clinical annotation of level 1A or 1B
+T6_DESIGNS = ("clinical-study", "functional-readout", "candidate-gene", "ld-proxy", "eqtl", "expression-only", "-")
+T6_COUNTING_DESIGNS = ("clinical-study", "functional-readout")  # RC-6.3: nothing else counts
+_T6_P_VALUE_RE = re.compile(r"(?i)p-value|\bp\s*value|\bp\s*[<>=]")  # RC-6.3: no p-value on a non-GWAS row
+
+
+def t6_rows(text):
+    return find_table(parse_tables(text), T6_HEADER)["rows"]
+
+
+def _t6_typed_ok(value):
+    return typed_id_ok(value) or any(re.fullmatch(rx, value or "") for rx in _T6_ID_RES.values())
+
+
+def check_t6_cells(rows, pack_ids=None):
+    errors, ids = [], [r["row id"] for r in rows]
+    for rid in sorted({i for i in ids if ids.count(i) > 1}):
+        errors.append(f"row-id-duplicate: {rid}")
+    for r in rows:
+        rid, skind, category = r["row id"], r["source kind"], r["category"]
+        if category not in T6_CATEGORIES:
+            errors.append(f"t6-category: {rid} {category!r}")
+        elif r["kind"] not in T6_KINDS[category]:
+            errors.append(f"t6-kind: {rid} {r['kind']!r} for {category}")
+        if skind not in T6_SOURCE_KINDS:
+            errors.append(f"t6-source-kind: {rid} {skind!r}")
+        elif not re.fullmatch(_T6_ID_RES[skind], r["source id"]):
+            errors.append(f"t6-source-id: {rid} {r['source id']!r} is not a {skind} id")
+        want = T6_LEVELS.get(skind)
+        if (r["level"] not in want) if want else (r["level"] != "-"):
+            errors.append(f"t6-level: {rid} {r['level']!r} for {skind}")
+        if r["design"] not in T6_DESIGNS:
+            errors.append(f"t6-design: {rid} {r['design']!r}")
+        if not r["statement"].strip() or r["statement"] == "-":
+            errors.append(f"t6-statement: {rid} is empty")
+        elif _T6_P_VALUE_RE.search(r["statement"]):
+            errors.append(f"t6-p-value: {rid} carries a p-value; a non-GWAS row has none")
+        if not date_ok(r["retrieved"]):
+            errors.append(f"t6-retrieved: {rid} {r['retrieved']!r}")
+        if r["orientation"] not in ("verified", "unverified", "-"):
+            errors.append(f"t6-orientation: {rid} {r['orientation']!r}")
+        if r["orientation source"] != "-" and not _t6_typed_ok(r["orientation source"]):
+            errors.append(f"t6-source: {rid} orientation source {r['orientation source']!r}")
+        if r["direction"] not in ("up", "down", "-"):
+            errors.append(f"t6-direction: {rid} {r['direction']!r}")
+        if not (r["cohort id"] in ("-", "unknown") or re.fullmatch(r"[a-z0-9-]+", r["cohort id"])):
+            errors.append(f"t6-cohort: {rid} {r['cohort id']!r}")
+        if not re.fullmatch(r"rs\d+|[A-Z][A-Z0-9-]{0,19}", r["rsID or gene"]):
+            errors.append(f"t6-subject: {rid} {r['rsID or gene']!r}")
+        for o in split_ids(r["overlap with"]):
+            if o not in ids:
+                errors.append(f"t6-overlap: {rid} names unknown row {o!r}")
+        if pack_ids is not None:
+            for col in ("source id", "orientation source"):
+                if r[col] != "-" and r[col] not in pack_ids:
+                    errors.append(f"t6-not-in-pack: {rid} {col} {r[col]!r}")
+    return errors
+
+
+def evaluate_t6(category, rows, label, effect_allele, aliases, pack_ids, *, orientation_ok=True):
+    """Returns (status, groups, per_row_drop_code) for the T6 rows of one entry (RC-6.2).
+
+    `prompt` and `pgx`: a `guideline` row, or a `cpic` row of level A or B, counts; `pharmgkb`, `clinvar` and
+    `functional` rows are context. Status is `passed`, `no-guideline` or `cpic-level-below-bar`. `trait`: a `functional`
+    row (a published study of the exact phenotype) or a `pharmgkb` row of level 1A or 1B counts, with a counting design,
+    the entry's effect allele, verified orientation (and `orientation_ok`, false for an unresolved palindromic marker),
+    its sources in the pack, a direction and a known cohort; independent groups come from the cluster rule of T4 (same
+    source id, same cohort id or a declared overlap). Status is `passed` (two or more groups, at least one a published
+    study), `single-study`, `no-published-study`, `conflicting-evidence` or `no-counted-evidence`. A GWAS row is never
+    a T6 row, so the two routes are never added together."""
+    drops = {}
+    for r in rows:
+        rid, skind, code = r["row id"], r["source kind"], None
+        if r["category"] != category or skind not in T6_SOURCE_KINDS \
+                or not re.fullmatch(_T6_ID_RES[skind], r["source id"]):
+            code = "malformed-row"
+        elif category in ("prompt", "pgx"):
+            if skind == "cpic":
+                code = None if r["level"] in T6_CPIC_BAR else "cpic-level-below-bar"
+            elif skind != "guideline":
+                code = "context-only"
+            if code is None and r["source id"] not in pack_ids:
+                code = "evidence-not-in-pack"
+        elif skind not in ("functional", "pharmgkb"):
+            code = "context-only"
+        elif r["design"] not in T6_COUNTING_DESIGNS:
+            code = "design-not-counted"
+        elif skind == "pharmgkb" and r["level"] not in T6_PHARMGKB_BAR:
+            code = "level-below-bar"
+        elif not trait_matches(r["phenotype (reported)"], label, aliases):
+            code = "trait-mismatch"
+        elif r["effect allele (fwd, GRCh37)"] != effect_allele:
+            code = "allele-mismatch"
+        elif r["orientation"] != "verified" or not orientation_ok:
+            code = "orientation-unverified"
+        elif r["source id"] not in pack_ids or r["orientation source"] not in pack_ids:
+            code = "evidence-not-in-pack"
+        elif r["direction"] not in ("up", "down"):
+            code = "direction-missing"
+        elif not re.fullmatch(r"[a-z0-9-]+", r["cohort id"]) or r["cohort id"] == "unknown":
+            code = "cohort-unknown"
+        drops[rid] = code
+    eligible = [r for r in rows if drops[r["row id"]] is None]
+    if category in ("prompt", "pgx"):
+        if eligible:
+            return "passed", sorted(r["row id"] for r in eligible), drops
+        below = "cpic-level-below-bar" in drops.values()
+        return ("cpic-level-below-bar" if below else "no-guideline"), [], drops
+    parent = {r["row id"]: r["row id"] for r in eligible}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for a, b in itertools.combinations(eligible, 2):
+        linked = a["source id"] == b["source id"] or a["cohort id"] == b["cohort id"] \
+            or b["row id"] in split_ids(a["overlap with"]) or a["row id"] in split_ids(b["overlap with"])
+        if linked:
+            parent[find(a["row id"])] = find(b["row id"])
+    clusters = {}
+    for r in eligible:
+        clusters.setdefault(find(r["row id"]), []).append(r["row id"])
+    groups = sorted(sorted(c) for c in clusters.values())
+    kinds = {r["row id"]: r["source kind"] for r in eligible}
+    if {r["direction"] for r in eligible} >= {"up", "down"}:
+        status = "conflicting-evidence"
+    elif not groups:
+        status = "no-counted-evidence"
+    elif len(groups) < MIN_GROUPS:
+        status = "single-study"
+    elif not any(kinds[i] == "functional" for g in groups for i in g):
+        status = "no-published-study"
+    else:
+        status = "passed"
+    return status, groups, drops
+
+
+def check_t6_table(t1_rows, t6_rows, entries, aliases, pack_ids):
+    """The T6 table against T1 and the release entries: cells, the bar of each live entry, and the route fields
+    (`route`, `non_gwas_groups`) of a trait entry agreeing with the checker's own group count."""
+    errors = check_t6_cells(t6_rows, pack_ids)
+    by_subject = {}
+    for r in t6_rows:
+        by_subject.setdefault(r["rsID or gene"], []).append(r)
+    t1 = {}
+    for r in t1_rows:
+        t1.setdefault(r["rsID"], r)
+        t1.setdefault(r["gene"], r)
+    entry_of = {e.get("rsid") or e.get("gene"): e for e in entries}
+    for subject, rows in sorted(by_subject.items()):
+        base = t1.get(subject)
+        if base is None:
+            errors.append(f"t6-without-t1: {subject}")
+            continue
+        category = base["category"]
+        if category not in T6_CATEGORIES or {r["category"] for r in rows} != {category}:
+            errors.append(f"t6-category-mismatch: {subject} T1 category {category!r}")
+            continue
+        status, groups, _ = evaluate_t6(category, rows, base["label used in report"], base["effect allele (fwd, GRCh37)"],
+                                        aliases, pack_ids, orientation_ok="strand-ambiguous" not in base["build/strand"])
+        if base["decision"] in ("included", "reserve") and status != "passed":
+            errors.append(f"{category}-not-passed: {subject} is {status}")
+        entry = entry_of.get(subject)
+        if category == "trait" and entry is not None and status == "passed":
+            if entry.get("route") is None:
+                errors.append(f"route-missing: {subject} has passing T6 rows but its entry names no route")
+            elif entry["route"] == "non_gwas" and entry.get("non_gwas_groups") != len(groups):
+                errors.append(f"groups-mismatch: {subject} entry {entry.get('non_gwas_groups')!r}, checker {len(groups)}")
+    return errors
 
 
 # --- document-level checks ------------------------------------------------------------------
@@ -3168,7 +3371,9 @@ RESERVE_BOUND = 3
 # new result types; was c924e2fe538e0582b94ca9fa88b7c47b9587616ea304d8c751872583eaa165b5.
 # Re-pinned by v0.5.0 S2 BUILD #6 (RC-5, RC-0.4): the Allele mapping section states the normalization against a typed
 # reference window, the two new reasons and E-MAX; was 5910cdf6ce5bc57af69f2a199eb42e24b175bc82f5db73ed7d10ac83c20a435b.
-METHOD_HASH_1BA = "2d437b9fbd15488cea1ebcd6a05952629a19f17ad81406987dea817b53e5af46"
+# Re-pinned again by v0.5.0 S2 BUILD #6 (RC-6, RC-0.4): the Replication section states the non-GWAS route;
+# was 2d437b9fbd15488cea1ebcd6a05952629a19f17ad81406987dea817b53e5af46.
+METHOD_HASH_1BA = "0eb0e4093510b191db4399054abbfbaaebb37e117bf4f62efba45812e03ebacf"
 PACK_IDS = ("N0a", "N0b", "N0c", "N0d")
 
 
@@ -5623,6 +5828,7 @@ def _run_v030_s3_fix(attempt):
             del schema["$defs"][key]
         for key in ("prompt", "pgx"):
             del finding_def["properties"][key]
+        del schema["$defs"]["evidence"]["properties"]["route"]  # RC-6 (S2 BUILD #6): the optional evidence route
         for key in ("discussion_prompt", "pgx_gene"):
             finding_def["properties"]["result_type"]["enum"].remove(key)
         del finding_def["allOf"]

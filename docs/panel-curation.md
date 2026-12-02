@@ -435,6 +435,33 @@ applies only when the status is `no-counted-evidence` and some rows were dropped
 for unverified orientation, unknown cohort or missing evidence.
 The `counted` cell of T4 is a claim the checker recomputes.
 
+### Non-GWAS route
+
+A trait entry meets the trait bar in one of two ways, never a mix of the two: the
+GWAS replication above, or the non-GWAS route (docs/rule-changes.md RC-6), a
+second way to meet the trait bar that is evaluated over table T6. A GWAS group and
+a non-GWAS row are never added together, so one GWAS group with one weak non-GWAS
+row is single-study and excluded. The non-GWAS route needs at least two
+independent groups, derived by the same cluster rule (the same source id, the same
+cohort id or a declared overlap), and at least one group is a published study (a
+`functional` row, source kind `pmid`). A row counts only as a `functional` row (a
+peer-reviewed study of the exact phenotype) or a `pharmgkb` row (a PharmGKB
+clinical annotation of level `1A` or `1B`), with the exact label or an alias-file
+equivalent (no proxy phenotype), the entry's effect allele, verified orientation
+(a palindromic marker needs its strand resolved, RC-1), its sources in the pack, a
+direction and a known cohort. A `clinvar`, `cpic` or `guideline` row is context
+for a trait. For `prompt` and `pgx` entries a `guideline` row, or a `cpic` row of
+level A or B, is the bar; `pharmgkb`, `clinvar` and `functional` rows are context.
+No p-value is recorded on a non-GWAS row, and a row whose design is `ld-proxy`,
+`eqtl`, `expression-only` or `candidate-gene` (a candidate-gene study without a
+functional readout) never counts; only `clinical-study` and `functional-readout`
+do. A ClinVar `drug response` or `association` record is `clinvar` context only.
+An entry that meets the bar by this route carries `route` `non_gwas` and the
+checker's own group count `non_gwas_groups` in its targets entry; the finding then
+carries `evidence.route`, and its evidence clause reads `Evidence tier: <tier>,
+from published clinical and functional studies.` An entry on the GWAS route
+carries no route.
+
 ## Typed ids
 
 Evidence is cited by typed id, `<type>:<id>`, separated by `;`. Types:
@@ -964,6 +991,27 @@ table has no row (owner decision Q-8; a curation decision of S3).
 
 | rsID | allele pair | route | dbSNP alleles | ClinVar alleles | risk-allele frequency | gnomAD frequency | complement frequency | evidence sources (typed ids) | data-side source |
 |---|---|---|---|---|---|---|---|---|---|
+
+### T6 Evidence rows table
+
+One row per typed evidence item of a `prompt`, `pgx` or non-GWAS `trait` entry
+(docs/discussion-prompts.md DP-13; docs/rule-changes.md RC-6). `category` is
+`prompt`, `pgx` or `trait`; `kind` is `test` or `deeper` for a prompt, `drug` for
+a pgx entry and `-` for a trait; `source kind` is `clinvar`, `pharmgkb`, `cpic`,
+`guideline` or `functional`, and `source id` is the typed id of that kind
+(`clinvar:vcv:<digits>` or `clinvar:rcv:RCV<digits>`, `pharmgkb:<accession>`,
+`cpic:<gene>-<drug>`, `guideline:<id>`, `pmid:<digits>`); `level` is the CPIC
+level (`A` to `D`) or the PharmGKB level (`1A` to `4`) and `-` for every other
+kind; `design` is `clinical-study`, `functional-readout`, `candidate-gene`,
+`ld-proxy`, `eqtl`, `expression-only` or `-`; `statement` is one line naming the
+topic, with no p-value and no quoted source text. The trait columns (`phenotype
+(reported)`, `effect allele`, `orientation`, `orientation source`, `direction`,
+`cohort id`, `overlap with`) follow T4 and are `-` for a prompt or a pgx entry.
+Every typed id is in the T5 pack file index cell of the rsID or gene. No entry
+uses the non-GWAS route in this release, so the table has no row.
+
+| row id | rsID or gene | category | kind | source id | source kind | level | design | statement | population scope | retrieved | phenotype (reported) | effect allele (fwd, GRCh37) | orientation | orientation source | direction | cohort id | overlap with |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 
 ## Reserves and goals
 

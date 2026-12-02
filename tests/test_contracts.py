@@ -1448,7 +1448,7 @@ def _dp8_every_known_result_type_has_a_section():
 # and compares the rest to its unchanged 1.2.0 digest. This pin fixes the additions themselves:
 # sha256 of the canonical JSON of schema_additions().
 S2_SCHEMA_DEFS = ("carries_new_type", "gene_symbol", "rsid", "star_allele", "typed_source_id", "prompt", "pgx")
-S2_SCHEMA_ADDITIONS_SHA256 = "a97d601f53e9b18c41afeea29a57b9c625eea5f928f5a381da32e9d56b2ed882"  # moved r203-F2, r203-F7
+S2_SCHEMA_ADDITIONS_SHA256 = "52e1d39529d6a785eabe401d7544ea302d76d818db5754159c868890ee3df187"  # moved r203-F2, r203-F7, r208 (evidence.route, RC-6)
 SCHEMA_VERSIONS = ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]
 # r203-F7: the end-of-input construction appended to each identifier pattern. `$` alone
 # also matches before a final line feed under Python's re.search, which jsonschema uses;
@@ -1482,6 +1482,7 @@ def schema_additions(schema):
         "defs": {k: schema["$defs"].get(k) for k in S2_SCHEMA_DEFS},
         "finding_properties": {k: finding["properties"].get(k) for k in ("prompt", "pgx", "result_type")},
         "finding_conditionals": finding.get("allOf"),
+        "evidence_route": schema["$defs"]["evidence"]["properties"].get("route"),
     }
 
 
