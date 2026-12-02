@@ -2693,6 +2693,17 @@ LOOP_SPEC_S2C1_LINES = (
     '- **Exact-tail pin (fix r203).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
 )
 
+LOOP_SPEC_S2C2_HEADING = '## v0.5.0 run: S2 code review 1 fixes (BUILD #4 areas)'
+LOOP_SPEC_S2C2_LINES = (
+    '- **S2 code review 1 fixes, BUILD #4 areas (fix r204, 2026-12-01).** Findings S2-R202-F1 (= S2-R201-F1), F4, F6 and F8 of the code reviews r201 and r202, under the owner decision of 2026-12-01 (fix all). Each finding has its own tests-only red commit and its own green commit, on top of fix r203. The code is the checker in tests/test_release_panel.py; no production file changed.',
+    '- **F8 (RC-3.2, Q-4).** A `states:` token on a source type outside genereviews, clingen, pmid and medgen is the diagnosed error `statement-source-unranked` and is left out of the deciding set, so `SOURCE_RANK.index` is never called on another type.',
+    '- **F1 (RC-3.3, Q-4).** For a resolved row, a MIXED statement of a ranked source in the pack of the row that outranks the highest explicit stating source, or that stands alone, is `precedence-mixed-higher`: MIXED never decides and a lower source cannot resolve the row past it. An UNRESOLVED row may say MIXED.',
+    '- **F6 (RC-3.2, Q-4).** The tokens of an AD row get the full precedence check against the model AD, and those of an UNRESOLVED row get the statement checks and cannot carry a `precedence:` token (`precedence-on-unresolved`); malformed tokens are errors on every row. The shipped T3 rows carry no token and are unchanged.',
+    '- **F4 (RC-0.6, disease C-16).** The reserved disease evaluator keeps the float parser and the float threshold of v0.4.0: `evaluate_replication` takes optional `parse_p` and `threshold` arguments whose defaults are the exact RC-4 parser and the Decimal threshold, and `evaluate_disease` passes `_parse_disease_p` and `DISEASE_P_THRESHOLD`. `DA.c16_legacy_p_value_semantics` pins the behavior and passes on the pre-RC-4 base.',
+    '- **Pin moves and limits (fix r204).** `RC.s2_t3_precedence_limits`: the assertion that genereviews MIXED with medgen AR gave no error now expects `precedence-mixed-higher` and still no `precedence-missing` (F1). No accepted-limits row is added and no contract clause is amended. AL-057 states that RC-4 supersedes AL-021 and AL-048 without naming the disease exception; docs/accepted-limits.md is outside this fix, so the qualification the review r202 proposes is left to the orchestrator.',
+    '- **Exact-tail pin (fix r204).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
 LOOP_SPEC_S2R4_HEADING = '## v0.5.0 run: S2 BUILD #4 (RC-4, RC-3)'
 LOOP_SPEC_S2R4_LINES = (
     '- **S2 BUILD #4 (build r200, 2026-12-01).** Landed: RC-4 (the exact decimal p-value parse in `_parse_p`: X-MAX 7 and P-THRESHOLD 5e-8 from the `rc4-grammar` block, underflowing values parse, the 17-digit boundary is exact; the five T4 `counted` cells move to `yes`; the computed statuses of rs10455872 and rs3798220 change; T1 and the nine findings are unchanged) and RC-3 (source precedence in `check_inheritance_table`: genereviews, clingen, pmid, medgen; `states:` and `precedence:` tokens in the T3 sources cell; the shipped T3 rows and outcomes are unchanged). Each rule has its own tests-only red commit, its own green commit and its own mutants. No p-value parse exists in tools/ or stage2/, so no production file changed.',
@@ -2733,10 +2744,11 @@ def _v050p_loop_spec_part_p():
     want_s2f = "\n" + LOOP_SPEC_S2F_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2F_LINES) + "\n"
     want_s2r4 = "\n" + LOOP_SPEC_S2R4_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2R4_LINES) + "\n"
     want_s2c1 = "\n" + LOOP_SPEC_S2C1_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2C1_LINES) + "\n"
+    want_s2c2 = "\n" + LOOP_SPEC_S2C2_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2C2_LINES) + "\n"
     _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes, S1 code review, "
-             "S1 confirm review, S2 foundation, S2 BUILD #4 and S2 code review 1 fix records, is not exactly the pinned text (a line was removed, "
+             "S1 confirm review, S2 foundation, S2 BUILD #4 and the two S2 code review 1 fix records, is not exactly the pinned text (a line was removed, "
              "changed, added or continued): %r" % tail[:200],
-             tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d + want_s1n + want_s2f + want_s2r4 + want_s2c1)
+             tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d + want_s1n + want_s2f + want_s2r4 + want_s2c1 + want_s2c2)
     _require("one Part P heading", raw.decode("utf-8").count(LOOP_SPEC_PARTP_HEADING) == 1)
     return True
 
