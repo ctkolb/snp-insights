@@ -5308,6 +5308,30 @@ def _r212_f8_edge_window_is_missing_before_reference_mismatch():
     return True
 
 
+# --- S2 FIX r212 F9 (RC-5.7, RC-5.9): the reference comparison is gated even when both records trim to one event ---
+@s2_gate("RC.r212_f9_wrong_reference_cannot_match_the_same_trimmed_event")
+def _r212_f9_wrong_reference_cannot_match_the_same_trimmed_event():
+    """RC-5.7, RC-5.9: in the window GTTTC, GT to G and AT to A trim to one deletion, yet the second record's
+    reference (AT) differs from the window (GT), so the pair is normalization-mismatch, not D. Removing the reference
+    comparison from canonical_indel must fail this gate (r210 F9; mutation_gap.py)."""
+    ev = importlib.import_module("evidence")
+    mism = ("?", "normalization-mismatch")
+    a, b = (301, "GT", "G"), (301, "AT", "A")
+    for first, second in ((a, b), (b, a)):
+        got = _s2r5_map(_s2r5_p(*first), _s2r5_p(*second), _s2r5_win(301, "GTTTC"))
+        _require("a wrong reference with the same trimmed event is not D: %r" % (got,), got == mism)
+    window = {"accession": S2R5_ACC, "start": 301, "seq": "GTTTC"}
+    right = {"accession": S2R5_ACC, "pos": 301, "ref": "GT", "alt": "G"}
+    _require("the reference of the right record agrees: %r" % (ev.canonical_indel(window, right),),
+             ev.canonical_indel(window, right) == ("ok", ("deletion", 302, "T")))
+    _require("canonical_indel refuses the wrong reference itself: %r" % (ev.canonical_indel(window, dict(right, ref="AT", alt="A")),),
+             ev.canonical_indel(window, dict(right, ref="AT", alt="A")) == mism)
+    oracle = rc5_map({"accession": S2R5_ACC, "start": 301, "seq": "GTTTC"},
+                     dict(right, chrom="7"), dict(right, chrom="7", ref="AT", alt="A"), rc5_e_max())
+    _require("the S1 reference agrees: %r" % (oracle,), oracle == mism)
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
