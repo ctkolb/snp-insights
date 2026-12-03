@@ -4986,6 +4986,108 @@ def _s2_rc5_rc6_gates_built():
     return True
 
 
+# --- S2 FIX r212 F4 (RC-6.2, RC-6.4, DP-13): the release verification checks the real T6 rows ---------------------
+def _r212_kw(fn, **kw):
+    """Only the keywords the function accepts, so a missing new keyword is a behavioral failure, not a TypeError."""
+    names = inspect.signature(fn).parameters
+    return {k: v for k, v in kw.items() if k in names}
+
+
+def _r212_prompt_row(rid, rs, sid="guideline:example-test-guide"):
+    return _s2r6_row(rid, sid=sid, skind="guideline", category="prompt", kind="test", design="-", pheno="-", effect="-",
+                     orient="-", direction="-", cohort="-", rs=rs)
+
+
+@s2_gate("RC.r212_f4_release_checks_validate_t6")
+def _r212_f4_release_checks_validate_t6():
+    """The registered release checks run the T6 checker on the real rows: a malformed invented row is caught, and the
+    trait gate hands the real T6 rows to the trait check (r210 F4; probes.py gate-entrypoint)."""
+    from unittest.mock import patch
+    checks = _trp()
+    doc, tables, targets = checks._real_world()
+    header = "| " + " | ".join(checks.T6_HEADER) + " |"
+    before, after = doc.split(header, 1)
+    lines = after.splitlines(keepends=True)
+    bad = _s2r6_row("t6review", sid="untyped-source")
+    modified = before + header + "".join(lines[:2]) + "| " + " | ".join(bad.values()) + " |\n" + "".join(lines[2:])
+    gates, seen = {}, {}
+    real_trait = checks.check_trait_table
+
+    def spy(*args, **kwargs):
+        seen["t6"] = kwargs.get("t6_rows")
+        return real_trait(*args, **kwargs)
+    with patch.object(checks, "_real_world", return_value=(modified, tables, targets)), \
+            patch.object(checks, "check_trait_table", spy):
+        checks._run_real(gates.__setitem__)
+        _require("the T6 release check is registered: %r" % sorted(gates), "R1B.real_t6_evidence_valid" in gates)
+        caught = []
+        for name, attempt in gates.items():
+            try:
+                attempt()
+            except AssertionError as exc:
+                if "t6-" in str(exc):
+                    caught.append(name)
+        _require("a malformed T6 source is caught by a registered release check: %r" % caught,
+                 "R1B.real_t6_evidence_valid" in caught)
+    _require("the trait gate hands the real T6 rows to the trait check: %r" % (seen,),
+             bool(seen.get("t6")) and any(r["row id"] == "t6review" for r in seen["t6"]))
+    return True
+
+
+@s2_gate("RC.r212_f4_presence_binding_and_or")
+def _r212_f4_presence_binding_and_or():
+    """A live prompt needs its own T6 evidence; a pack id binds to its own marker; a trait qualifies through an
+    independently valid T4 or T6 (r210 F4; probes.py t6-missing, t6-or, t6-same-subject)."""
+    checks = _trp()
+    rs_a, rs_b = "rs9000811", "rs9000812"
+    row_a = _s2r6_t1(rs=rs_a, category="prompt", result_type="discussion_prompt")
+    row_b = _s2r6_t1(rs=rs_b, category="prompt", result_type="discussion_prompt", gene="TESTG2")
+    good = _r212_prompt_row("t6g", rs_a)
+    pack = _s2r6_pack(good)
+    errors = checks.check_t6_table([row_a], [good], [], {}, pack)
+    _require("control: a live prompt with its own guideline is clean: %r" % errors, not errors)
+    errors = checks.check_t6_table([row_a], [], [], {}, set())
+    _require("a live prompt without any T6 evidence fails: %r" % errors, any("t6-missing" in e for e in errors))
+    pgx = _s2r6_t1(rs="rs9000813", category="pgx", result_type="pgx_gene", gene="TESTG3")
+    errors = checks.check_t6_table([pgx], [], [], {}, set())
+    _require("a live pgx entry without any T6 evidence fails: %r" % errors, any("t6-missing" in e for e in errors))
+    excluded = _s2r6_t1(rs="rs9000814", category="prompt", result_type="discussion_prompt", decision="excluded", code="E-MAX")
+    _require("an excluded prompt needs no evidence", not checks.check_t6_table([excluded], [], [], {}, set()))
+    # a pack id binds to its own marker: a guideline indexed only for the other marker does not count
+    index_other = {rs_a: {"dbsnp:" + rs_a}, rs_b: {good["source id"]}}
+    index_own = {rs_a: {good["source id"], "dbsnp:" + rs_a}, rs_b: {"dbsnp:" + rs_b}}
+    aggregate = set().union(*index_other.values())
+    kw = _r212_kw(checks.check_t6_table, pack_index=index_other)
+    errors = checks.check_t6_table([row_a, row_b], [good], [], {}, aggregate, **kw)
+    _require("a guideline indexed only for another marker does not count: %r" % errors,
+             any("t6-not-in-pack" in e or "no-guideline" in e for e in errors))
+    kw = _r212_kw(checks.check_t6_table, pack_index=index_own)
+    errors = checks.check_t6_table([row_a, row_b], [good], [], {}, aggregate | {good["source id"]}, **kw)
+    _require("the same guideline indexed for its own marker is clean: %r" % errors, not errors)
+    # a trait qualifies through T4 or T6, independently
+    trait = _s2r6_t1()
+    t4 = [checks._t4("w%d" % i, "GCST900390%d" % i, "900390%d" % i, "A", "verified", "pmid:9003199", "up", "3e-9",
+                     "gc-%d" % i, "pmid:9003199", rs=S2R6_RS, trait=S2R6_LABEL) for i in (1, 2)]
+    weak = _s2r6_row("t6w")
+    pack = _s2r6_pack(weak) | {"pmid:9003199"}
+    errors = checks.check_trait_table([trait], t4, {}, pack, t6_rows=[weak])
+    _require("two GWAS groups qualify beside one weak T6 row: %r" % list(errors), not errors)
+    errors = checks.check_t6_table([trait], [weak], [], {}, pack)
+    _require("a weak T6 row beside a replicated T4 trait is not an error of its own: %r" % errors, not errors)
+    two = [_s2r6_row("t6a"), _s2r6_row("t6b", sid="pmid:9003102", cohort="cohort-b")]
+    errors = checks.check_trait_table([trait], [], {}, _s2r6_pack(*two), t6_rows=two)
+    _require("two independent T6 groups qualify without T4: %r" % list(errors), not errors)
+    errors = checks.check_1bb_included_has_evidence_rows([trait], [], [], [], **_r212_kw(checks.check_1bb_included_has_evidence_rows, t6_rows=two))
+    _require("a trait with only T6 rows has evidence rows: %r" % errors, not errors)
+    errors = checks.check_1bb_included_has_evidence_rows([trait], [], [], [], **_r212_kw(checks.check_1bb_included_has_evidence_rows, t6_rows=[]))
+    _require("a trait with neither T4 nor T6 rows is refused and keeps the old wording: %r" % errors,
+             any("has no T4 row" in e for e in errors))
+    # the declared route: a non-GWAS entry must pass the T6 bar
+    errors = checks.check_t6_table([trait], [weak], [{"rsid": S2R6_RS, "route": "non_gwas", "non_gwas_groups": 1}], {}, pack)
+    _require("a non_gwas entry with a weak T6 group fails: %r" % errors, any("trait-not-passed" in e for e in errors))
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
