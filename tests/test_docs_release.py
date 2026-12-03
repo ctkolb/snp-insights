@@ -2769,6 +2769,15 @@ LOOP_SPEC_S2R6_LINES = (
     '- **Exact-tail pin (build r208).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
 )
 
+LOOP_SPEC_S2C3A_HEADING = '## v0.5.0 run: S2 code review 2 fixes A (BUILD #5 areas)'
+LOOP_SPEC_S2C3A_LINES = (
+    "- **S2 code review 2 fixes A (build r211, 2026-12-02).** Fixed the three BUILD #5 findings of the code-review pair r209 and r210 (owner decision 2026-12-02, ruling R-1): S2-R210-F1 (RC-2.3, RC-2.4: a Y call together with a heterozygous X call anywhere in the file infers `unknown`, so no X call is hemizygous and the neutral frame is used; the one change in `stage2/annotate.py` is the male return of `infer_sex`), S2-R210-F2 = S2-R209-F1 (RC-1.2: on the `frequency` route both frequencies name one continental group of `AFR`, `AMR`, `EAS`, `EUR` or `SAS` and the evidence sources hold exactly one `gnomad:` record on the row's chromosome with the two letters of the pair; the data side has one grammar, the typed-id grammar of `manifest:` and `doc:`) and S2-R210-F3 (RC-1.2, RC-1.3: `tools/build_panel.py` refuses a release entry whose read dbSNP pair is A/T or C/G unless its strand is `resolved`). Each finding has its own tests-only red commit and its own green commit.",
+    '- **Pin moves (build r211; RC-0.4).** The method-sections hash moves for Criteria item 4; the strand resolution header (`STRAND_RES_HEADER`, `RC1_RES_HEADER`) gains `gwas continental group` and `gnomAD continental group`; the S1 data-side grammar accepts `manifest:Upper` and rejects `manifest:a b` in its place; the RC-2.4 conflicting fixture moves from male, hemizygous to unknown, het and the fixture count from twelve to fifteen. The thresholds and their exact decimal edges, the raw.sex.txt outputs and the nine-entry digests are unchanged.',
+    '- **Limits (build r211).** The curation document holds no GRCh37 position, so the checker binds the gnomAD record to the marker by chromosome, pair, uniqueness and the T5 pack index of the rsID; review checks the position. A male-like file with a stray heterozygous X call now reads `unknown`, the conservative direction of RC-2.3.',
+    '- **Register (build r211).** No accepted-limits row is added.',
+    '- **Exact-tail pin (build r211).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
 LOOP_SPEC_S2F_HEADING = '## v0.5.0 run: S2 foundation'
 LOOP_SPEC_S2F_LINES = (
     '- **S2 foundation (build r198, 2026-11-30).** Landed: the DP-8 refusal (an unknown `result_type` raises in the template and is an R7 error in the validator, and a release finding cited only by the Summary is an R7 error); findings schema 1.3.0 for `discussion_prompt` and `pgx_gene`, with the two-way DP-6 gate and the DP-21 step 3 grammars on the gene, rsID and star-allele fields; the two DP-3 pairs in `tools/build_panel.py` and the checker tables; `tools/prompts.py` with the closed prompt-kind vocabulary, the closed gene registry and empty phrase registries; the sections `s_discussion_prompts` and `s_pgx`, rendered only when a finding of the type exists. The nine-entry document and report are byte-identical and still declare 1.2.0.',
@@ -2801,11 +2810,12 @@ def _v050p_loop_spec_part_p():
     want_s2c2 = "\n" + LOOP_SPEC_S2C2_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2C2_LINES) + "\n"
     want_s2r5 = "\n" + LOOP_SPEC_S2R5_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2R5_LINES) + "\n"
     want_s2r6 = "\n" + LOOP_SPEC_S2R6_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2R6_LINES) + "\n"
+    want_s2c3a = "\n" + LOOP_SPEC_S2C3A_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2C3A_LINES) + "\n"
     _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes, S1 code review, "
-             "S1 confirm review, S2 foundation, S2 BUILD #4, the two S2 code review 1 fix, the S2 BUILD #5 and the S2 BUILD #6 records, is not exactly the pinned text (a line was removed, "
+             "S1 confirm review, S2 foundation, S2 BUILD #4, the two S2 code review 1 fix, the S2 BUILD #5, the S2 BUILD #6 and the S2 code review 2 fixes A records, is not exactly the pinned text (a line was removed, "
              "changed, added or continued): %r" % tail[:200],
              tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d + want_s1n + want_s2f + want_s2r4 + want_s2c1 + want_s2c2
-             + want_s2r5 + want_s2r6)
+             + want_s2r5 + want_s2r6 + want_s2c3a)
     _require("one Part P heading", raw.decode("utf-8").count(LOOP_SPEC_PARTP_HEADING) == 1)
     return True
 
@@ -3733,6 +3743,21 @@ def _v050s2r5_loop_spec_section():
     return True
 
 
+def _v050s2c3a_loop_spec_section():
+    """The S2 code review 2 fixes A record (build r211) is one section of docs/loop-spec.md; it names the three fixed
+    findings and adds no accepted-limits row (the Part P pin fixes the exact bytes)."""
+    text = _read(LOOP_SPEC)
+    _require("one S2 code review 2 fixes A heading", text.count(LOOP_SPEC_S2C3A_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S2C3A_HEADING):].splitlines()
+    for line in LOOP_SPEC_S2C3A_LINES:
+        _require("S2 code review 2 fixes A record lacks %r" % line[:60], line in section)
+    head = LOOP_SPEC_S2C3A_LINES[0]
+    _require("the three findings are named", all(f in head for f in ("S2-R210-F1", "S2-R210-F2 = S2-R209-F1", "S2-R210-F3")))
+    _require("no accepted-limits row is added", "No accepted-limits row is added" in LOOP_SPEC_S2C3A_LINES[3])
+    _require("the record is the last section", [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_S2C3A_HEADING)
+    return True
+
+
 def _v050s2r6_loop_spec_section():
     """The S2 BUILD #6 record (build r208) is one section of docs/loop-spec.md; it closes DP-13 and lists the eleven
     r186-scope clauses that remain for BUILD #7 (the Part P pin fixes the exact bytes)."""
@@ -3910,6 +3935,7 @@ def run(check):
     attempt("V050S2R4.loop_spec_s2_build4_record", _v050s2r4_loop_spec_section)
     attempt("V050S2R5.loop_spec_s2_build5_record", _v050s2r5_loop_spec_section)
     attempt("V050S2R6.loop_spec_s2_build6_record", _v050s2r6_loop_spec_section)
+    attempt("V050S2C3A.loop_spec_s2_code_review2_fixes_a_record", _v050s2c3a_loop_spec_section)
 
 
 def main():
