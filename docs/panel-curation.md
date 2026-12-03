@@ -54,14 +54,17 @@ Every criterion must be satisfied from a captured primary source.
    table: (A) the evidence side, either the dbSNP and ClinVar alleles agree
    (same `REF>ALT`, with the effect letter one of the two; route `alleles`,
    citing a `dbsnp:` and a `clinvar:` id) or the frequency rule holds (route
-   `frequency`, citing a `gwas:` and a `gnomad:` id: the risk-allele frequency
-   and the gnomAD v2.1.1 frequency of the same letter both lie strictly outside
+   `frequency`, citing a `gwas:` id and exactly one `gnomad:` record of the same
+   marker, on the row's chromosome with the two letters of the pair: the
+   risk-allele frequency and the gnomAD v2.1.1 frequency of the same letter, both
+   in the same continental group (`AFR`, `AMR`, `EAS`, `EUR` or `SAS`, recorded
+   for each frequency), both lie strictly outside
    the band 0.5 plus or minus `T-BAND`, differ by at most `T-AGREE`, and the
    complement letter's frequency differs from the risk-allele frequency by more
    than `T-COMPLEMENT`, compared as exact decimals with the values of the
-   `rc1-thresholds` block); and (B) the data side, one `manifest:` or `doc:` id
-   for a public source stating that the array reports every probe on the forward
-   strand of the stated build. Such a row has the build/strand cell
+   `rc1-thresholds` block); and (B) the data side, one `manifest:` or `doc:` id,
+   in the typed-id grammar of its type, for a public source stating that the
+   array reports every probe on the forward strand of the stated build. Such a row has the build/strand cell
    `GRCh37/forward;strand-resolved`, its targets entry has `strand` `resolved`,
    and the report carries the caveat `strand_resolved`. `strand-resolved` never
    marks an excluded row, and an entry `strand` of `ambiguous` is rejected. No
@@ -985,12 +988,16 @@ One row per palindromic T1 row whose build/strand cell is
 other row. `allele pair` is the two letters of the site (`A/T` or `C/G`); `route`
 is `alleles` or `frequency`; the two allele cells hold `REF>ALT` on the `alleles`
 route and `-` otherwise; the three frequency cells hold decimals from 0 to 1 on
-the `frequency` route and `-` otherwise; every typed id is in the T5 pack file
-index cell of the rsID. No palindromic marker is resolved in this release, so the
+the `frequency` route and `-` otherwise; the two continental group cells name
+the one group (`AFR`, `AMR`, `EAS`, `EUR` or `SAS`) of the risk-allele and the
+gnomAD frequency on the `frequency` route and hold `-` otherwise; on the
+`frequency` route the evidence sources hold exactly one `gnomad:` record, on the
+row's chromosome with the two letters of the pair; every typed id is in the T5
+pack file index cell of the rsID. No palindromic marker is resolved in this release, so the
 table has no row (owner decision Q-8; a curation decision of S3).
 
-| rsID | allele pair | route | dbSNP alleles | ClinVar alleles | risk-allele frequency | gnomAD frequency | complement frequency | evidence sources (typed ids) | data-side source |
-|---|---|---|---|---|---|---|---|---|---|
+| rsID | allele pair | route | dbSNP alleles | ClinVar alleles | risk-allele frequency | gnomAD frequency | complement frequency | evidence sources (typed ids) | data-side source | gwas continental group | gnomAD continental group |
+|---|---|---|---|---|---|---|---|---|---|---|---|
 
 ### T6 Evidence rows table
 

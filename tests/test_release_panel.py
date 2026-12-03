@@ -488,11 +488,18 @@ def check_effect_alleles(t1_rows, entries):
 # and (B) the data side (docs/rule-changes.md RC-1.2). The thresholds are read from the contract's machine-read
 # `rc1-thresholds` block and compared as exact decimals. With `resolutions=None` (no table supplied) the two
 # checkers behave exactly as before RC-1 and reject `strand-resolved`.
+# S2 FIX r211 F2: the frequency route records the continental group of each frequency (RC-1.2 A, "in the matching
+# continental group"); the one gnomAD record of the evidence sources binds the marker's chromosome and its pair.
 STRAND_RES_HEADER = ["rsID", "allele pair", "route", "dbSNP alleles", "ClinVar alleles", "risk-allele frequency",
-                     "gnomAD frequency", "complement frequency", "evidence sources (typed ids)", "data-side source"]
+                     "gnomAD frequency", "complement frequency", "evidence sources (typed ids)", "data-side source",
+                     "gwas continental group", "gnomAD continental group"]
 RC_DOC_PATH = os.path.join(ROOT, "docs", "rule-changes.md")
 RC1_THRESHOLD_NAMES = ("T-BAND", "T-AGREE", "T-COMPLEMENT")
-RC1_DATA_SIDE = re.compile(r"(?:manifest|doc):[a-z0-9][a-z0-9-]{1,60}")
+RC1_GROUPS = ("AFR", "AMR", "EAS", "EUR", "SAS")
+RC1_GROUP_CELLS = ("gwas continental group", "gnomAD continental group")
+# One source grammar (S2 FIX r211 F2): the data side is a `manifest:` or `doc:` id in exactly the typed-id grammar.
+RC1_DATA_SIDE = re.compile("|".join(f"{t}:(?:{_TYPED_RES[t]})" for t in ("manifest", "doc")))
+_RC1_GNOMAD_SNV = re.compile(r"gnomad:([0-9XY]+)-(\d+)-([ACGT])-([ACGT])")
 _RC1_PAIR = re.compile(r"([ACGT])/([ACGT])")
 _RC1_ALLELES = re.compile(r"([ACGT])>([ACGT])")
 _RC1_FREQ = re.compile(r"(?:0\.[0-9]{1,9}|1\.0{1,9}|0|1)")
@@ -576,6 +583,19 @@ def strand_resolution_errors(row, resolutions, th):
         errors.append(f"resolved-route-invalid: {rs} route {rec.get('route')!r}")
     elif not all(any(i.startswith(t + ":") for i in ids) for t in need):
         errors.append(f"resolved-source-missing: {rs} route {rec['route']} needs {' and '.join(need)} typed ids")
+    groups = [rec.get(c) for c in RC1_GROUP_CELLS]
+    if rec.get("route") == "frequency":
+        # (A) the same letter at the same marker in the matching continental group
+        if groups[0] not in RC1_GROUPS or groups[0] != groups[1]:
+            errors.append(f"resolved-group: {rs} GWAS group {groups[0]!r} and gnomAD group {groups[1]!r} are not "
+                          f"one continental group of {', '.join(RC1_GROUPS)}")
+        records = [i for i in ids if i.startswith("gnomad:")]
+        m = _RC1_GNOMAD_SNV.fullmatch(records[0]) if len(records) == 1 else None
+        if not (m and m.group(1) == row.get("chrom (GRCh37)") and frozenset(m.group(3, 4)) == pair):
+            errors.append(f"resolved-gnomad-record: {rs} needs one gnomAD record on chromosome "
+                          f"{row.get('chrom (GRCh37)')} with the pair {rec.get('allele pair')}, got {records!r}")
+    elif any(g != "-" for g in groups):
+        errors.append(f"resolved-group: {rs} route {rec.get('route')!r} has continental group cells")
     if pair in _RC1_PALINDROMIC and not _rc1_evidence_holds(rec, effect, pair, th):
         errors.append(f"resolved-evidence-fails: {rs} the evidence side (A) does not hold")
     return errors
@@ -3373,7 +3393,10 @@ RESERVE_BOUND = 3
 # reference window, the two new reasons and E-MAX; was 5910cdf6ce5bc57af69f2a199eb42e24b175bc82f5db73ed7d10ac83c20a435b.
 # Re-pinned again by v0.5.0 S2 BUILD #6 (RC-6, RC-0.4): the Replication section states the non-GWAS route;
 # was 2d437b9fbd15488cea1ebcd6a05952629a19f17ad81406987dea817b53e5af46.
-METHOD_HASH_1BA = "0eb0e4093510b191db4399054abbfbaaebb37e117bf4f62efba45812e03ebacf"
+# Re-pinned by v0.5.0 S2 FIX r211 (F2, RC-1, RC-0.4): Criteria item 4 binds the frequency rule to one gnomAD record of
+# the marker, the same continental group on both sides and the typed-id grammar of the data side;
+# was 0eb0e4093510b191db4399054abbfbaaebb37e117bf4f62efba45812e03ebacf.
+METHOD_HASH_1BA = "70092d928afb9464d69dab5d81ea5ce16bb1d5898b1506ca79cc1bb9e53d3e17"
 PACK_IDS = ("N0a", "N0b", "N0c", "N0d")
 
 
