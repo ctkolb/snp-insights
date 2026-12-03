@@ -5305,6 +5305,19 @@ def _r212_f8_edge_window_is_missing_before_reference_mismatch():
     got, oracle = both(301, "GCTTTAC", (301, "GC", "C"), (301, "GC", "C"))
     _require("the edge window with the right reference is missing as before: %r %r" % (got, oracle),
              got == miss and oracle == miss)
+    # the order of the other outcomes is kept: a differing reference wins over a delins and over an event past E-MAX
+    ev = importlib.import_module("evidence")
+    window = {"accession": S2R5_ACC, "start": 301, "seq": "G" + "T" * (e_max + 2)}
+    for name, rec in (("a delins", {"accession": S2R5_ACC, "pos": 303, "ref": "CA", "alt": "GA"}),
+                      ("an event past E-MAX", {"accession": S2R5_ACC, "pos": 301, "ref": "A" + "T" * (e_max + 1), "alt": "A"})):
+        _require("%s with a differing reference is normalization-mismatch (production): %r" % (name, ev.canonical_indel(window, rec)),
+                 ev.canonical_indel(window, rec) == mism)
+        _require("%s with a differing reference is normalization-mismatch (S1 reference)" % name,
+                 rc5_canon({"accession": S2R5_ACC, "start": 301, "seq": window["seq"]}, rec, e_max) == mism)
+    right = {"accession": S2R5_ACC, "pos": 301, "ref": "G" + "T" * (e_max + 1), "alt": "G"}
+    _require("an event past E-MAX with the right reference is complex",
+             ev.canonical_indel(window, right) == ("?", "complex")
+             and rc5_canon({"accession": S2R5_ACC, "start": 301, "seq": window["seq"]}, right, e_max) == ("?", "complex"))
     return True
 
 
