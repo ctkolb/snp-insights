@@ -30,6 +30,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -1330,7 +1331,9 @@ T6_CPIC_BAR = ("A", "B")  # DP-9, PGX-3: the exact level strings A and B
 T6_PHARMGKB_BAR = ("1A", "1B")  # RC-6.2: a PharmGKB clinical annotation of level 1A or 1B
 T6_DESIGNS = ("clinical-study", "functional-readout", "candidate-gene", "ld-proxy", "eqtl", "expression-only", "-")
 T6_COUNTING_DESIGNS = ("clinical-study", "functional-readout")  # RC-6.3: nothing else counts
-_T6_P_VALUE_RE = re.compile(r"(?i)p-value|\bp\s*value|\bp\s*[<>=]")  # RC-6.3: no p-value on a non-GWAS row
+# RC-6.3: no p-value on a non-GWAS row; matched on the NFKC form of the statement (fullwidth letters and signs)
+# and with the Unicode comparison signs that NFKC keeps (r212 F5)
+_T6_P_VALUE_RE = re.compile(r"(?i)p-value|\bp\s*value|\bp\s*[<>=\u2264\u2265\u2260\u2266\u2267\u226e\u226f]")
 
 
 def t6_rows(text):
@@ -1362,8 +1365,10 @@ def check_t6_cells(rows, pack_ids=None):
             errors.append(f"t6-design: {rid} {r['design']!r}")
         if not r["statement"].strip() or r["statement"] == "-":
             errors.append(f"t6-statement: {rid} is empty")
-        elif _T6_P_VALUE_RE.search(r["statement"]):
+        elif _T6_P_VALUE_RE.search(unicodedata.normalize("NFKC", r["statement"])):
             errors.append(f"t6-p-value: {rid} carries a p-value; a non-GWAS row has none")
+        if not r["population scope"].strip() or r["population scope"] == "-":
+            errors.append(f"t6-population: {rid} names no population")
         if not date_ok(r["retrieved"]):
             errors.append(f"t6-retrieved: {rid} {r['retrieved']!r}")
         if r["orientation"] not in ("verified", "unverified", "-"):
@@ -1389,8 +1394,11 @@ def check_t6_cells(rows, pack_ids=None):
 def evaluate_t6(category, rows, label, effect_allele, aliases, pack_ids, *, orientation_ok=True):
     """Returns (status, groups, per_row_drop_code) for the T6 rows of one entry (RC-6.2).
 
-    `prompt` and `pgx`: a `guideline` row, or a `cpic` row of level A or B, counts; `pharmgkb`, `clinvar` and
-    `functional` rows are context. Status is `passed`, `no-guideline` or `cpic-level-below-bar`. `trait`: a `functional`
+    `prompt`: a `guideline` row of kind `test` or `deeper` counts (DP-9); `pgx`: a `cpic` row of kind `drug` and level
+    A or B counts (PGX-3, Q-9; the gene-drug pair is bound to the entry's gene in `check_t6_table`). Nothing else counts
+    for either (a guideline never passes a pgx entry, CPIC alone never passes a prompt; `pharmgkb`, `clinvar` and
+    `functional` rows are context), and a row with a proxy, eQTL or other non-counting design never counts. Status is
+    `passed`, `no-guideline` or `cpic-level-below-bar`. `trait`: a `functional`
     row (a published study of the exact phenotype) or a `pharmgkb` row of level 1A or 1B counts, with a counting design,
     the entry's effect allele, verified orientation (and `orientation_ok`, false for an unresolved palindromic marker),
     its sources in the pack, a direction and a known cohort; independent groups come from the cluster rule of T4 (same
@@ -1404,9 +1412,13 @@ def evaluate_t6(category, rows, label, effect_allele, aliases, pack_ids, *, orie
                 or not re.fullmatch(_T6_ID_RES[skind], r["source id"]):
             code = "malformed-row"
         elif category in ("prompt", "pgx"):
-            if skind == "cpic":
-                code = None if r["level"] in T6_CPIC_BAR else "cpic-level-below-bar"
-            elif skind != "guideline":
+            if r["design"] not in ("-",) + T6_COUNTING_DESIGNS:
+                code = "design-not-counted"  # RC-6.3: a proxy or an eQTL design never counts
+            elif category == "pgx" and r["kind"] == "drug" and skind == "cpic":
+                code = None if r["level"] in T6_CPIC_BAR else "cpic-level-below-bar"  # PGX-3, Q-9: CPIC A or B alone
+            elif category == "prompt" and r["kind"] in ("test", "deeper") and skind == "guideline":
+                code = None  # DP-9: a test or deeper prompt rests on a named guideline
+            else:
                 code = "context-only"
             if code is None and r["source id"] not in pack_ids:
                 code = "evidence-not-in-pack"
@@ -1497,6 +1509,14 @@ def check_t6_table(t1_rows, t6_rows, entries, aliases, pack_ids, pack_index=None
                 for col in ("source id", "orientation source"):
                     if r[col] != "-" and r[col] not in subject_pack:
                         errors.append(f"t6-not-in-pack: {r['row id']} {col} {r[col]!r} is not in the pack index of {subject}")
+        if category == "pgx":  # PGX-3: the CPIC pair names the entry's own gene; a pair of another gene never counts
+            own = []
+            for r in rows:
+                if r["source kind"] == "cpic" and r["source id"].partition(":")[2].partition("-")[0] != base["gene"].lower():
+                    errors.append(f"t6-pair-gene: {r['row id']} {r['source id']!r} is not a pair of the gene {base['gene']}")
+                else:
+                    own.append(r)
+            rows = own
         status, groups, _ = evaluate_t6(category, rows, base["label used in report"], base["effect allele (fwd, GRCh37)"],
                                         aliases, subject_pack, orientation_ok="strand-ambiguous" not in base["build/strand"])
         entry = entry_of.get(subject)
