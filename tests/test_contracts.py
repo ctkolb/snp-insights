@@ -4056,6 +4056,34 @@ def _s2_rc1_build_panel_strand():
         _require("%s: refused, got %r" % (why, msg), msg is not None and "strand" in msg)
     legacy = build_panel.build({"variants": [{"rsid": "rs9000652", "gene": "G", "strand": "ambiguous"}]}, sources=[])
     _require("a legacy entry keeps its strand as before", legacy["variants"][0]["strand"] == "ambiguous")
+    # S2 FIX r211 F3 (RC-1.2, RC-1.3, Q-8): a release entry whose dbSNP placement reads as a palindromic pair (the
+    # reference letter with the alternate the entry reads) builds only as `resolved`; `forward`, stated or by
+    # default, is refused, whatever the effect letter.
+    def multi(ref, alts):
+        return {"rs9000651": {"chromosome": "6", "position": 100, "reference_allele": ref, "alternate_alleles": alts}}
+    for why, target, db in (("forward T/A", entry("forward", effect="A"), dbsnp("6", "T", "A")),
+                            ("forward A/T", entry("forward"), dbsnp("6", "A", "T")),
+                            ("forward C/G", entry("forward", effect="G"), dbsnp("6", "C", "G")),
+                            ("forward G/C, effect the reference", entry("forward", effect="G"), dbsnp("6", "G", "C")),
+                            ("forward on chromosome X", entry("forward", effect="T"), dbsnp("X", "A", "T")),
+                            ("strand by default", {k: v for k, v in entry("forward").items() if k != "strand"},
+                             dbsnp("6", "A", "T")),
+                            ("multi-allelic, the read pair A/T", entry("forward", effect="T"), multi("A", ["G", "T"])),
+                            ("multi-allelic, effect the reference, first alternate T", entry("forward", effect="A"),
+                             multi("A", ["T", "G"]))):
+        msg = refused(target, db)
+        _require("%s: refused, got %r" % (why, msg), msg is not None and "palindromic" in msg and "resolved" in msg)
+    for why, target, db in (("forward A/G", entry("forward", effect="G"), dbsnp("6", "A", "G")),
+                            ("multi-allelic T>C,A,G with effect T (the first alternate C is read)", entry("forward"),
+                             multi("T", ["C", "A", "G"])),
+                            ("multi-allelic G>A,T with effect A", entry("forward", effect="A"), multi("G", ["A", "T"])),
+                            ("forward without a dbSNP map", entry("forward"), None),
+                            ("forward without a dbSNP record", entry("forward"), {})):
+        _require("%s: builds, got %r" % (why, refused(target, db)), refused(target, db) is None)
+    pal_legacy = build_panel.build({"variants": [{"rsid": "rs9000651", "gene": "G", "effect_allele": "A"}]}, sources=[],
+                                   dbsnp=dbsnp("6", "T", "A"))
+    _require("a legacy entry with a palindromic placement builds as before",
+             pal_legacy["variants"][0]["reference_allele"] == "T" and "strand" not in pal_legacy["variants"][0])
     return True
 
 

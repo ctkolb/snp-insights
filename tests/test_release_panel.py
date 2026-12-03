@@ -4894,6 +4894,32 @@ def _run_r67_identity(attempt):
     attempt("R67.panel_source_labels_match", panel_source_labels_match)
 
 
+def _run_r211_f3(attempt):
+    """S2 FIX r211 F3 (RC-1.2, RC-1.3, Q-8): the release builder refuses a palindromic dbSNP placement unless the entry
+    is `resolved`. CHARACTERIZATION first: the nine shipped release targets, built on their reviewed N1 placements,
+    are not palindromic, build `forward` and keep every placement field of the committed release panel."""
+    def shipped_release_targets_build_unchanged():
+        import build_panel
+        targets = read_targets()
+        dbsnp = {rs: dict(o, alternate_allele=o["alternate_alleles"][0]) for rs, o in N1_DBSNP_ORACLE.items()}
+        with open(os.path.join(DATA, "targets.release-evidence.json"), encoding="utf-8") as fh:
+            curated = {e["rsid"]: e for e in json.load(fh).get("entries", [])}
+        built = {v["rsid"]: v for v in build_panel.build(targets, sources=[], dbsnp=dbsnp, curated=curated)["variants"]}
+        shipped = {v["rsid"]: v for v in read_panel()["variants"]}
+        _require("the nine shipped targets build: %r" % sorted(built), sorted(built) == sorted(shipped)
+                 and len(built) == 9)
+        for rs, v in built.items():
+            pair = frozenset((v["reference_allele"], v["alternate_allele"]))
+            _require(f"{rs} is not palindromic: {sorted(pair)}", pair not in (frozenset("AT"), frozenset("CG")))
+            _require(f"{rs} builds forward", v["strand"] == "forward" and shipped[rs].get("strand", "forward") == "forward")
+            for key in ("chromosome", "position", "reference_allele", "alternate_allele", "alternate_alleles",
+                        "effect_allele", "result_type", "category"):
+                _require(f"{rs} {key} {v.get(key)!r} != shipped {shipped[rs].get(key)!r}",
+                         str(v.get(key)) == str(shipped[rs].get(key)))
+        return True
+    attempt("R211.shipped_release_targets_build_unchanged", shipped_release_targets_build_unchanged)
+
+
 def _run_r67_report_safety(attempt):
     """D-67-3: the generated template report never calls a risk_association
     claim a carrier result (contract r31 2.2 / docs/panel-curation.md)."""
@@ -7840,6 +7866,7 @@ def run(check):
     _run_disease_fix(attempt)
     _run_disease_s2(attempt)
     _run_s2_pairs(attempt)
+    _run_r211_f3(attempt)
 
 
 def main():
