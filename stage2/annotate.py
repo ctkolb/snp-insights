@@ -354,6 +354,10 @@ def annotate_variant(variant, raw, merges=None, sex="unknown", panel_build=SUPPO
                                      chrom, pos, ref, gnomad_link_allele(variant, release_format),
                                      variant["assayability"]),
     }
+    # RC-6.2 (r212 F6): the evidence route of the panel variant, only when the variant carries one; an entry without a
+    # route emits no route key, so every existing finding is byte-identical.
+    if variant.get("route") is not None:
+        finding["evidence"]["route"] = variant["route"]
     # Release format (ticket 2D): copy the curated report fields the panel
     # variant carries. Absent in the panel -> absent in the finding (no null, no
     # default); legacy panels carry none of them, so their output is unchanged.

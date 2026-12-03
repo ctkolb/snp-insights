@@ -343,6 +343,8 @@ def _detected_citations(f):
     evidence = f.get("evidence") or {}
     if evidence.get("association") is not None:
         paths.append("evidence.association")
+    if f.get("result_type") == "trait" and evidence.get("route") == "non_gwas" and not _tier_clinvar(f):
+        paths.append("evidence.route")  # RC-6.2: the route selects the published-studies clause, so the claim cites it
     clinvar = _tier_clinvar(f)
     if clinvar:
         for key in ("significance", "review_stars", "review_status_text"):
