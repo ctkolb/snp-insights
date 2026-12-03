@@ -167,7 +167,10 @@ def is_no_call(a1, a2):
 
 
 def infer_sex(raw):
-    """Infer sex from Y calls and X heterozygosity. Returns male/female/unknown."""
+    """Infer sex from Y calls and X heterozygosity. Returns male/female/unknown.
+
+    A Y call together with a heterozygous X call anywhere in the file is conflicting evidence and
+    gives `unknown`, so no X call is read as hemizygous (RC-2.3, S2 FIX r211 F1)."""
     y_calls = x_calls = x_het = 0
     for r in raw["rows"].values():
         a1, a2 = r["allele1"], r["allele2"]
@@ -180,7 +183,7 @@ def infer_sex(raw):
             if a1 != a2:
                 x_het += 1
     if y_calls >= 1:
-        return "male"
+        return "unknown" if x_het else "male"
     if x_calls >= 20:
         return "female" if (x_het / x_calls) > 0.05 else "male"
     if x_calls > 0 and x_het > 0:
