@@ -2238,7 +2238,10 @@ def rc1_thresholds(text=None):
     return out
 
 
-RC1_DATA_SIDE = re.compile(r"(?:manifest|doc):[a-z0-9][a-z0-9-]{1,60}")
+# S2 FIX r211 F2 (RC-1.2 B): one source grammar. The data side is a `manifest:` or `doc:` typed id with exactly the
+# typed-id grammar of the two types (manifest `[A-Za-z0-9._-]+`, doc `[a-z0-9][a-z0-9-]{1,60}`); the earlier narrower
+# pattern `(?:manifest|doc):[a-z0-9][a-z0-9-]{1,60}` rejected valid manifest ids such as `manifest:array.v1`.
+RC1_DATA_SIDE = re.compile(r"manifest:[A-Za-z0-9._-]+|doc:[a-z0-9][a-z0-9-]{1,60}")
 
 
 def rc1_is_palindromic(alleles):
@@ -2665,10 +2668,13 @@ def _rc_rc1_limits_and_fallback():
     records = [_rc1(rs="rs9000101", **ok_a), _rc1(rs="rs9000102", alleles=("C", "G"), effect="C",
                dbsnp={"ref": "C", "alt": "G"}, clinvar={"ref": "C", "alt": "G"})]
     for sources in ([], ["gwas:GCST000001"], ["pmid:12345"], ["dbsnp:rs9000101"], ["clinvar:vcv:1"],
-                    ["manifest:"], ["doc:"], ["doc:X"], ["manifest:Upper"], ["doc:a"], ["docs:vendor-note"]):
+                    ["manifest:"], ["doc:"], ["doc:X"], ["manifest:a b"], ["doc:a"], ["docs:vendor-note"]):
         out = [rc1_decide(dict(r, data_side=sources), th) for r in records]
         _require("no data-side statement %r: nothing resolves: %r" % (sources, out), out == ["palindromic", "palindromic"])
-    for sources in (["doc:vendor-array-note"], ["manifest:array-content-v1"], ["gwas:GCST000001", "doc:vendor-note"]):
+    # S2 FIX r211 F2 pin move: `manifest:Upper` moved from the rejected list to this one (a valid manifest typed id under
+    # the one grammar); `manifest:a b` takes its place among the rejected ids; `manifest:array.v1` is added.
+    for sources in (["doc:vendor-array-note"], ["manifest:array-content-v1"], ["gwas:GCST000001", "doc:vendor-note"],
+                    ["manifest:Upper"], ["manifest:array.v1"]):
         out = [rc1_decide(dict(r, data_side=sources), th) for r in records]
         _require("a typed data-side source %r lets both resolve: %r" % (sources, out), out == ["resolved", "resolved"])
     flat = _flat(_rc_sub(text, "RC-1.2") + _rc_sub(text, "RC-1.3"))
@@ -3712,8 +3718,10 @@ def _s2c5_raw_sex_outputs_byte_identical():
 # --- RC-1: palindromic (A/T, C/G) resolution in the S2 checkers (S2 BUILD #5, r206) ---------------------------
 RC1_STRAND_RESOLVED_TEXT = ("This marker is a palindromic base pair. Its orientation was set from public frequency "
                             "and reference data, not from the array.")
+# S2 FIX r211 F2 pin move: the two continental group cells are added (RC-1.2 A, the matching continental group).
 RC1_RES_HEADER = ["rsID", "allele pair", "route", "dbSNP alleles", "ClinVar alleles", "risk-allele frequency",
-                  "gnomAD frequency", "complement frequency", "evidence sources (typed ids)", "data-side source"]
+                  "gnomAD frequency", "complement frequency", "evidence sources (typed ids)", "data-side source",
+                  "gwas continental group", "gnomAD continental group"]
 
 
 def _rc1_t1(rs, chrom="6", decision="included", result_type="trait", effect="A", flag="strand-resolved", code="-"):
@@ -3729,11 +3737,15 @@ def _rc1_t1(rs, chrom="6", decision="included", result_type="trait", effect="A",
 
 
 def _rc1_res(rs, route="frequency", pair="A/T", dbsnp="-", clinvar="-", risk="-", gnomad="-", comp="-",
-             sources=None, data_side="doc:example-vendor-note"):
+             sources=None, data_side="doc:example-vendor-note", gwas_group=None, gnomad_group=None):
     if sources is None:
         sources = ("gwas:GCST9000001;gnomad:6-100-A-T" if route == "frequency"
                    else "dbsnp:%s;clinvar:vcv:9000001" % rs)
-    return dict(zip(RC1_RES_HEADER, [rs, pair, route, dbsnp, clinvar, risk, gnomad, comp, sources, data_side]))
+    default_group = "EUR" if route == "frequency" else "-"
+    gwas_group = default_group if gwas_group is None else gwas_group
+    gnomad_group = default_group if gnomad_group is None else gnomad_group
+    return dict(zip(RC1_RES_HEADER, [rs, pair, route, dbsnp, clinvar, risk, gnomad, comp, sources, data_side,
+                                     gwas_group, gnomad_group]))
 
 
 def _rc1_fixture_rows():
@@ -3859,6 +3871,27 @@ def _s2_rc1_limits_in_checker():
         ("no resolution row", _rc1_t1("rs9000631"), []),
         ("two resolution rows", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", **ok), _rc1_res("rs9000631", **ok)]),
         ("excluded row", _rc1_t1("rs9000631", decision="excluded", code="palindromic"), [_rc1_res("rs9000631", **ok)]),
+        # S2 FIX r211 F2 (RC-1.2 A): the same letter at the same marker in the matching continental group
+        ("AFR versus EUR", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", gwas_group="AFR", **ok)]),
+        ("EUR versus AFR", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", gnomad_group="AFR", **ok)]),
+        ("group missing", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", gwas_group="-", gnomad_group="-", **ok)]),
+        ("group outside the vocabulary", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", gwas_group="NFE", gnomad_group="NFE", **ok)]),
+        ("group in lower case", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", gwas_group="eur", gnomad_group="eur", **ok)]),
+        ("gnomAD record on another chromosome", _rc1_t1("rs9000631"),
+         [_rc1_res("rs9000631", sources="gwas:GCST9000001;gnomad:7-100-A-T", **ok)]),
+        ("gnomAD record of another letter", _rc1_t1("rs9000631"),
+         [_rc1_res("rs9000631", sources="gwas:GCST9000001;gnomad:6-100-A-G", **ok)]),
+        ("gnomAD record of the other palindromic pair", _rc1_t1("rs9000631"),
+         [_rc1_res("rs9000631", sources="gwas:GCST9000001;gnomad:6-100-C-G", **ok)]),
+        ("gnomAD record of a longer allele", _rc1_t1("rs9000631"),
+         [_rc1_res("rs9000631", sources="gwas:GCST9000001;gnomad:6-100-AT-T", **ok)]),
+        ("two gnomAD records", _rc1_t1("rs9000631"),
+         [_rc1_res("rs9000631", sources="gwas:GCST9000001;gnomad:6-100-A-T;gnomad:6-200-A-T", **ok)]),
+        ("alleles route with group cells", _rc1_t1("rs9000631"),
+         [_rc1_res("rs9000631", route="alleles", dbsnp="A>T", clinvar="A>T", gwas_group="EUR", gnomad_group="EUR")]),
+        ("data side of an invalid manifest id", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", data_side="manifest:a b", **ok)]),
+        ("data side of an empty manifest id", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", data_side="manifest:", **ok)]),
+        ("data side of an upper-case doc id", _rc1_t1("rs9000631"), [_rc1_res("rs9000631", data_side="doc:Vendor-note", **ok)]),
     ]
     for why, row, res in bad:
         errs = _rc1_accepts(trp, row, res, entry_strand="resolved")
@@ -3869,6 +3902,30 @@ def _s2_rc1_limits_in_checker():
     _require("C/G resolves by the alleles route", not _rc1_accepts(trp, _rc1_t1("rs9000632", effect="C"), [_rc1_res(
         "rs9000632", route="alleles", pair="C/G", dbsnp="C>G", clinvar="C>G")], entry_strand="resolved"))
     _require("manifest: is a data-side type", not _rc1_accepts(trp, _rc1_t1("rs9000633"), [_rc1_res("rs9000633", data_side="manifest:example-array-v2", **ok)]))
+    # S2 FIX r211 F2: one source grammar. Every manifest: or doc: id the typed-id check accepts is a data side, and an
+    # id it rejects is not; the same group passes in each of the five continental groups, both letters of the pair
+    # in either order.
+    for ds in ("manifest:array.v1", "manifest:Upper_Case-2.0", "manifest:example-array-v2", "doc:vendor-note"):
+        _require("%s is accepted by the typed-id check and as the data side" % ds, trp.typed_id_ok(ds) and not
+                 _rc1_accepts(trp, _rc1_t1("rs9000633"), [_rc1_res("rs9000633", data_side=ds, **ok)]))
+        _require("%s agrees with the S1 data-side grammar" % ds, rc1_data_side_ok([ds]))
+    for ds in ("manifest:a b", "manifest:", "doc:Vendor-note", "doc:-a", "docs:vendor-note", "manifest:a;b"):
+        _require("%s is rejected by the typed-id check, the S1 grammar and as the data side" % ds,
+                 not (trp.typed_id_ok(ds) and ds.startswith(("manifest:", "doc:"))) and not rc1_data_side_ok([ds])
+                 and _rc1_accepts(trp, _rc1_t1("rs9000633"), [_rc1_res("rs9000633", data_side=ds, **ok)]))
+    for group in ("AFR", "AMR", "EAS", "EUR", "SAS"):
+        _require("the same group %s on both sides passes" % group, not _rc1_accepts(trp, _rc1_t1("rs9000635"), [_rc1_res(
+            "rs9000635", gwas_group=group, gnomad_group=group, **ok)], entry_strand="resolved"))
+    _require("the gnomAD record may name the pair in either order", not _rc1_accepts(trp, _rc1_t1("rs9000636"), [_rc1_res(
+        "rs9000636", sources="gwas:GCST9000001;gnomad:6-100-T-A", **ok)], entry_strand="resolved"))
+    _require("a C/G frequency row binds a C/G gnomAD record", not _rc1_accepts(trp, _rc1_t1("rs9000637", effect="C"), [_rc1_res(
+        "rs9000637", pair="C/G", sources="gwas:GCST9000001;gnomad:6-100-C-G", **ok)], entry_strand="resolved"))
+    _require("a chromosome 11 row binds a chromosome 11 gnomAD record", not _rc1_accepts(trp, _rc1_t1("rs9000638", chrom="11"), [
+        _rc1_res("rs9000638", sources="gwas:GCST9000001;gnomad:11-100-A-T", **ok)], entry_strand="resolved"))
+    _require("the error names the group", any(e.startswith("resolved-group") for e in _rc1_accepts(
+        trp, _rc1_t1("rs9000631"), [_rc1_res("rs9000631", gwas_group="AFR", **ok)])))
+    _require("the error names the gnomAD record", any(e.startswith("resolved-gnomad-record") for e in _rc1_accepts(
+        trp, _rc1_t1("rs9000631"), [_rc1_res("rs9000631", sources="gwas:GCST9000001;gnomad:6-100-C-G", **ok)])))
     orphan = list(trp.check_strand([_rc1_t1("rs9000634", flag="")], [], resolutions=[_rc1_res("rs9000634", **ok)]))
     _require("a resolution row without a strand-resolved T1 row is an error: %r" % orphan, any("resolution-orphan" in e for e in orphan))
     _require("`doc:` is a typed id (RC-1.2)", trp.typed_id_ok("doc:example-vendor-note") and not trp.typed_id_ok("doc:")
