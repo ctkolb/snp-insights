@@ -379,6 +379,13 @@ def refuse_entry_strand(t, v, label):
     strand = t.get("strand", "forward")
     if strand not in ENTRY_STRANDS:
         raise ValueError(f"strand {strand!r} of {label} is not 'forward' or 'resolved'")
+    # S2 FIX r211 F3 (RC-1.2, RC-1.3, Q-8): the pair the entry reads at its dbSNP placement (the reference letter with
+    # the alternate the entry reads) decides; a palindromic pair builds only as `resolved`, whose evidence side and
+    # data side the curation checker verifies in the Strand resolution table.
+    read_pair = frozenset((v.get("reference_allele"), v.get("alternate_allele")))
+    if strand == "forward" and read_pair in _PALINDROMIC_PAIRS:
+        raise ValueError(f"palindromic placement {'/'.join(sorted(read_pair))} of {label} builds only with strand "
+                         f"'resolved' and a strand resolution row recording both RC-1 gates, not 'forward'")
     if strand == "resolved":
         ref, alts = v.get("reference_allele"), v.get("alternate_alleles") or []
         pair = frozenset((ref, alts[0])) if ref and len(alts) == 1 else None
