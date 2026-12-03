@@ -5176,6 +5176,49 @@ def _r212_f5_pgx_cpic_pair_names_the_entry_gene():
     return True
 
 
+# --- S2 FIX r212 F6 (RC-6.2, V3): the annotator carries evidence.route -------------------------------------------
+def _r212_route_doc(route):
+    """The annotated document of one invented detected trait whose panel variant carries `route` (None: no key)."""
+    import tempfile
+    annotate = importlib.import_module("annotate")
+    variant = _rc1_variant("rs9907001", 302, "C", "A", "A", "forward")
+    variant.update(chromosome="7", association="replicated")
+    if route is not None:
+        variant["route"] = route
+    panel = {"panel_version": "0.4.0", "genome_build": "GRCh37", "strand": "forward", "sources": [], "merges": {},
+             "variants": [variant]}
+    tmp = tempfile.mkdtemp(prefix="r212f6-")
+    try:
+        raw = _rc2_raw(tmp, "example", [("rs9907001", "7", 302, "C", "A")])
+        doc = annotate.build_findings(raw, panel, {})
+    finally:
+        for name in os.listdir(tmp):
+            os.unlink(os.path.join(tmp, name))
+        os.rmdir(tmp)
+    doc["provenance"]["generated_at"] = "2026-01-01T00:00:00Z"
+    return doc
+
+
+def _r212_citation_paths(ir):
+    return {c["field_path"] for s in ir["sections"] for cl in s.get("claims", []) for c in cl["citations"]}
+
+
+@s2_gate("RC.r212_f6_existing_entries_emit_no_route")
+def _r212_f6_existing_entries_emit_no_route():
+    """CHARACTERIZATION (passes on the base): a panel variant without a route gives a finding whose evidence holds
+    exactly the three legacy keys and whose claim cites no route; the clause is the GWAS one."""
+    stage3 = importlib.import_module("run")
+    doc = _r212_route_doc(None)
+    finding = doc["findings"][0]
+    _require("a detected trait finding", finding["state"] == "detected" and finding["result_type"] == "trait")
+    _require("the evidence keys are the legacy three: %r" % sorted(finding["evidence"]),
+             sorted(finding["evidence"]) == ["association", "clinvar", "snpedia"])
+    _require("the GWAS clause", stage3.evidence_clause(finding) == "Evidence tier: replicated, from the GWAS Catalog association count.")
+    ir = stage3.template_ir(doc, "0" * 64)
+    _require("no claim cites a route", "evidence.route" not in _r212_citation_paths(ir))
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
