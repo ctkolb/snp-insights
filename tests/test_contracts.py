@@ -5219,6 +5219,30 @@ def _r212_f6_existing_entries_emit_no_route():
     return True
 
 
+@s2_gate("RC.r212_f6_annotator_carries_route_to_the_narration")
+def _r212_f6_annotator_carries_route_to_the_narration():
+    """RC-6.2, V3 (r210 F6 = r209 F3): a panel route reaches the finding only when present; a non_gwas trait is
+    attributed to published studies, never the GWAS Catalog, the claim cites evidence.route, and the document validates."""
+    stage3 = importlib.import_module("run")
+    render_report = importlib.import_module("render_report")
+    gwas = "Evidence tier: replicated, from the GWAS Catalog association count."
+    new = "Evidence tier: replicated, from published clinical and functional studies."
+    doc = _r212_route_doc("non_gwas")
+    finding = doc["findings"][0]
+    _require("the annotation keeps the route: %r" % finding["evidence"], finding["evidence"].get("route") == "non_gwas")
+    _require("the evidence keys are the legacy three and the route", sorted(finding["evidence"]) == ["association", "clinvar", "route", "snpedia"])
+    ir = stage3.template_ir(doc, "0" * 64)
+    text = render_report.render(doc, ir)
+    _require("the report attributes the trait to published studies, not the GWAS Catalog", new in text and gwas not in text)
+    _require("the claim cites the route that selects the clause", "evidence.route" in _r212_citation_paths(ir))
+    _require("the document validates clean: %r" % _validate(doc, ir)[:3], not _validate(doc, ir))
+    gdoc = _r212_route_doc("gwas")
+    _require("an explicit gwas route is carried and keeps the GWAS clause",
+             gdoc["findings"][0]["evidence"].get("route") == "gwas" and stage3.evidence_clause(gdoc["findings"][0]) == gwas)
+    _require("an explicit gwas route cites no route", "evidence.route" not in _r212_citation_paths(stage3.template_ir(gdoc, "0" * 64)))
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
