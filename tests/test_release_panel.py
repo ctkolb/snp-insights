@@ -1254,15 +1254,32 @@ def check_t4_cells(rows):
     return errors
 
 
-def _t6_passes(base, rows, aliases, pack_ids):
+def t5_pack_index(t5_rows):
+    """rsID -> the typed ids of its T5 pack file index cell (every id, whatever its kind)."""
+    return {r["rsID"]: set(split_ids(r["pack file index id"])) for r in t5_rows}
+
+
+def _t6_subject_pack(markers, subject, pack_ids, pack_index):
+    """The pack ids a T6 row of `subject` may cite. Without an index, the global set (v0.4.0 callers); with one, only
+    the T5 pack file index cells of the subject's own markers (DP-13: every typed id is in the cell of its rsID or gene)."""
+    if pack_index is None:
+        return pack_ids
+    pack = set(pack_index.get(subject, ()))
+    for m in markers:
+        pack |= pack_index.get(m["rsID"], set())
+    return pack
+
+
+def _t6_passes(base, rows, aliases, pack_ids, pack_index=None):
     """True when the T6 rows of a T1 trait row meet the non-GWAS trait bar (RC-6.2)."""
     if not rows:
         return False
+    pack_ids = _t6_subject_pack([base], base["rsID"], pack_ids, pack_index)
     return evaluate_t6("trait", rows, base["label used in report"], base["effect allele (fwd, GRCh37)"], aliases, pack_ids,
                        orientation_ok="strand-ambiguous" not in base["build/strand"])[0] == "passed"
 
 
-def check_trait_table(t1_rows, t4_rows, aliases, pack_ids, t6_rows=None):
+def check_trait_table(t1_rows, t4_rows, aliases, pack_ids, t6_rows=None, pack_index=None):
     """The trait bar: GWAS replication (T4) or, as a second way and never a mix of the two, the non-GWAS bar over the
     optional T6 rows (RC-6). Without T6 rows the result is the one of v0.4.0."""
     errors, t1 = [], {r["rsID"]: r for r in t1_rows}
@@ -1287,13 +1304,13 @@ def check_trait_table(t1_rows, t4_rows, aliases, pack_ids, t6_rows=None):
             want = "yes" if drops[r["row id"]] is None else f"no:{drops[r['row id']]}"
             if r["counted"] != want:
                 errors.append(f"t4-counted-claim: {r['row id']} claims {r['counted']!r}, computed {want!r}")
-        if base in live and status != "replicated" and not _t6_passes(base, t6_by.get(base["rsID"]), aliases, pack_ids):
+        if base in live and status != "replicated" and not _t6_passes(base, t6_by.get(base["rsID"]), aliases, pack_ids, pack_index):
             errors.append(f"trait-not-replicated: {base['rsID']} is {status}")
     for base in live:
         if not by_rs.get(base["rsID"]):
             if not t6_by.get(base["rsID"]):
                 errors.append(f"trait-without-t4: {base['rsID']} has no evidence rows")
-            elif not _t6_passes(base, t6_by[base["rsID"]], aliases, pack_ids):
+            elif not _t6_passes(base, t6_by[base["rsID"]], aliases, pack_ids, pack_index):
                 errors.append(f"trait-not-replicated: {base['rsID']} does not meet the non-GWAS bar")
     return _result(errors, len(t4_rows) + len(t6_rows or []) + len(live))
 
@@ -1449,10 +1466,13 @@ def evaluate_t6(category, rows, label, effect_allele, aliases, pack_ids, *, orie
     return status, groups, drops
 
 
-def check_t6_table(t1_rows, t6_rows, entries, aliases, pack_ids):
+def check_t6_table(t1_rows, t6_rows, entries, aliases, pack_ids, pack_index=None):
     """The T6 table against T1 and the release entries: cells, the bar of each live entry, and the route fields
-    (`route`, `non_gwas_groups`) of a trait entry agreeing with the checker's own group count."""
-    errors = check_t6_cells(t6_rows, pack_ids)
+    (`route`, `non_gwas_groups`) of a trait entry agreeing with the checker's own group count. A live `prompt` or `pgx`
+    entry needs T6 evidence of its own (DP-13); a trait entry needs it only when it names the non-GWAS route, since a
+    trait also qualifies through T4 (`check_trait_table`). With `pack_index` (rsID -> T5 pack file index ids) every
+    typed id must be in the cell of the subject's own marker; without it the global set `pack_ids` is used."""
+    errors = check_t6_cells(t6_rows, pack_ids if pack_index is None else None)
     by_subject = {}
     for r in t6_rows:
         by_subject.setdefault(r["rsID or gene"], []).append(r)
@@ -1470,16 +1490,27 @@ def check_t6_table(t1_rows, t6_rows, entries, aliases, pack_ids):
         if category not in T6_CATEGORIES or {r["category"] for r in rows} != {category}:
             errors.append(f"t6-category-mismatch: {subject} T1 category {category!r}")
             continue
+        subject_pack = _t6_subject_pack([m for m in t1_rows if subject in (m["rsID"], m["gene"])], subject, pack_ids,
+                                        pack_index)
+        if pack_index is not None:
+            for r in rows:
+                for col in ("source id", "orientation source"):
+                    if r[col] != "-" and r[col] not in subject_pack:
+                        errors.append(f"t6-not-in-pack: {r['row id']} {col} {r[col]!r} is not in the pack index of {subject}")
         status, groups, _ = evaluate_t6(category, rows, base["label used in report"], base["effect allele (fwd, GRCh37)"],
-                                        aliases, pack_ids, orientation_ok="strand-ambiguous" not in base["build/strand"])
-        if base["decision"] in ("included", "reserve") and status != "passed":
-            errors.append(f"{category}-not-passed: {subject} is {status}")
+                                        aliases, subject_pack, orientation_ok="strand-ambiguous" not in base["build/strand"])
         entry = entry_of.get(subject)
+        requires_t6 = category != "trait" or (entry is not None and entry.get("route") == "non_gwas")
+        if base["decision"] in ("included", "reserve") and requires_t6 and status != "passed":
+            errors.append(f"{category}-not-passed: {subject} is {status}")
         if category == "trait" and entry is not None and status == "passed":
             if entry.get("route") is None:
                 errors.append(f"route-missing: {subject} has passing T6 rows but its entry names no route")
             elif entry["route"] == "non_gwas" and entry.get("non_gwas_groups") != len(groups):
                 errors.append(f"groups-mismatch: {subject} entry {entry.get('non_gwas_groups')!r}, checker {len(groups)}")
+    for base in _live(t1_rows, "included", "reserve"):
+        if base["category"] in ("prompt", "pgx") and not (by_subject.get(base["rsID"]) or by_subject.get(base["gene"])):
+            errors.append(f"t6-missing: {base['rsID']} ({base['category']}) has no T6 evidence row of its own")
     return errors
 
 
@@ -2957,7 +2988,15 @@ def _run_real(attempt):
     def prov_block(text, t, targets):
         return _result(check_provenance_block(text, len(t["T1"])), len(t["T1"]))
 
+    def t6_real(text, t, targets):
+        rows = t6_rows(text)
+        index = t5_pack_index(t["T5"])
+        every = set().union(*index.values()) if index else set()
+        return _result(check_t6_table(t["T1"], rows, _entries(targets), aliases(), every, pack_index=index),
+                       len(t["T1"]) + len(rows))
+
     real = [
+        ("R1B.real_t6_evidence_valid", t6_real),
         ("R1B.release_targets_shape_valid", lambda x, t, g: check_targets_shape(g)),
         ("R1B.targets_pairs_valid", lambda x, t, g: check_pairs(_entries(g))),
         ("R1B.category_and_result_type_valid", lambda x, t, g: check_pairs(_entries(g))),
@@ -2977,7 +3016,8 @@ def _run_real(attempt):
         ("R1B.real_chromosomes_autosomal", lambda x, t, g: check_chromosomes(t["T1"], _entries(g))),
         ("R1B.no_unresolved_marker_in_targets", lambda x, t, g: check_no_unresolved_markers(t["T1"], _entries(g))),
         ("R1B.included_trait_rows_have_replication",
-         lambda x, t, g: check_trait_table(t["T1"], t["T4"], aliases(), pack_ids_from_inventory(t["T5"]))),
+         lambda x, t, g: check_trait_table(t["T1"], t["T4"], aliases(), pack_ids_from_inventory(t["T5"]),
+                                           t6_rows=t6_rows(x), pack_index=t5_pack_index(t["T5"]))),
         ("R1B.real_clinvar_table_valid", lambda x, t, g: check_clinvar_table(t["T1"], t["T2"], t["T5"])),
         ("R1B.real_inheritance_table_valid", lambda x, t, g: check_inheritance_table(t["T1"], t["T3"])),
         ("R1B.real_assayability_valid", assay),
@@ -3491,10 +3531,11 @@ def check_1bb_provenance_block(text):
     return errors
 
 
-def check_1bb_included_has_evidence_rows(t1_rows, t2_rows, t3_rows, t4_rows):
+def check_1bb_included_has_evidence_rows(t1_rows, t2_rows, t3_rows, t4_rows, t6_rows=()):
     t2_rs = {r["rsID"] for r in t2_rows}
     t3_rs = {r["rsID"] for r in t3_rows}
     t4_rs = {r["rsID"] for r in t4_rows}
+    t6_rs = {r["rsID or gene"] for r in t6_rows}
     errors = []
     for r in _live(t1_rows, "included", "reserve"):
         rs, cat = r["rsID"], r["category"]
@@ -3504,8 +3545,8 @@ def check_1bb_included_has_evidence_rows(t1_rows, t2_rows, t3_rows, t4_rows):
             if rs not in t3_rs:
                 errors.append(f"{rs} health {r['decision']} has no T3 row")
         elif cat == "trait":
-            if rs not in t4_rs:
-                errors.append(f"{rs} trait {r['decision']} has no T4 row")
+            if rs not in t4_rs and rs not in t6_rs:
+                errors.append(f"{rs} trait {r['decision']} has no T4 row and no T6 row")
     return errors
 
 
@@ -3568,7 +3609,7 @@ def _run_1b_b(attempt):
     gate("R1B.reserves_per_group_bound", lambda x, t: check_1bb_reserves_per_group_bound(t["T1"]))
     gate("R1B.provenance_block_complete", lambda x, t: check_1bb_provenance_block(x))
     gate("R1B.every_included_has_t2_t3_or_t4_row",
-         lambda x, t: check_1bb_included_has_evidence_rows(t["T1"], t["T2"], t["T3"], t["T4"]))
+         lambda x, t: check_1bb_included_has_evidence_rows(t["T1"], t["T2"], t["T3"], t["T4"], t6_rows(x)))
     gate("R1B.evidence_index_ids_resolvable",
          lambda x, t: check_1bb_evidence_index_ids(t["T1"], t["T2"], t["T3"], t["T4"], t["T5"],
                                                    strand_resolution_rows(x)))

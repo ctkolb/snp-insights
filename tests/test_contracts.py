@@ -5041,7 +5041,7 @@ def _r212_f4_presence_binding_and_or():
     checks = _trp()
     rs_a, rs_b = "rs9000811", "rs9000812"
     row_a = _s2r6_t1(rs=rs_a, category="prompt", result_type="discussion_prompt")
-    row_b = _s2r6_t1(rs=rs_b, category="prompt", result_type="discussion_prompt", gene="TESTG2")
+    row_b = _s2r6_t1(rs=rs_b, category="prompt", result_type="discussion_prompt", gene="TESTG2", decision="excluded", code="E-MAX")
     good = _r212_prompt_row("t6g", rs_a)
     pack = _s2r6_pack(good)
     errors = checks.check_t6_table([row_a], [good], [], {}, pack)
