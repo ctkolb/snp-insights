@@ -5243,6 +5243,40 @@ def _r212_f6_annotator_carries_route_to_the_narration():
     return True
 
 
+# --- S2 FIX r212 F7 (RC-6.2, Q-11): an asserted tier cannot override the checked non-GWAS count -------------------
+@s2_gate("RC.r212_f7_asserted_tier_cannot_override_the_group_count")
+def _r212_f7_asserted_tier_cannot_override_the_group_count():
+    """A non_gwas entry's tier is derived from its checked group count; a contradicting association assertion is
+    refused (never a replicated entry from one group), a consistent one is accepted, and the legacy override of an
+    entry without the non_gwas route is untouched (r210 F7; probes.py route-bar)."""
+    bp = importlib.import_module("build_panel")
+    base = {"rsid": "rs9907001", "gene": "TESTG1", "condition": "Invented trait", "category": "trait", "result_type": "trait",
+            "assayability": "snp", "effect_allele": "A"}
+
+    def build(**extra):
+        return bp.build({"variants": [dict(base, **extra)]}, [], aliases={})["variants"][0]
+
+    for groups, asserted in ((1, "replicated"), (0, "replicated"), (2, "single_study"), (2, "unknown"), (1, "unknown")):
+        try:
+            out = build(route="non_gwas", non_gwas_groups=groups, association=asserted)
+        except ValueError as exc:
+            _require("the refusal names the contradiction: %s" % exc, "association" in str(exc) and "non_gwas" in str(exc))
+        else:
+            raise AssertionError("%d group(s) asserted %s built as %r" % (groups, asserted, out["association"]))
+    _require("two groups asserted replicated agree with the derived tier",
+             build(route="non_gwas", non_gwas_groups=2, association="replicated")["association"] == "replicated")
+    _require("one group asserted single_study agrees with the derived tier",
+             build(route="non_gwas", non_gwas_groups=1, association="single_study")["association"] == "single_study")
+    _require("no assertion derives the tier from the count",
+             build(route="non_gwas", non_gwas_groups=1)["association"] == "single_study")
+    _require("an empty assertion derives the tier from the count",
+             build(route="non_gwas", non_gwas_groups=1, association="")["association"] == "single_study")
+    _require("the legacy override without a route is honored", build(association="replicated")["association"] == "replicated")
+    _require("the legacy override on the gwas route is honored",
+             build(route="gwas", association="replicated")["association"] == "replicated")
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
