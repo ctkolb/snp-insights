@@ -2382,14 +2382,13 @@ def rc5_canon(win, rec, e_max):
     i0 = rec["pos"] - win["start"]
     if i0 < 0 or i0 + len(rec["ref"]) > len(win["seq"]):
         return "?", "no-reference-window"
-    if win["seq"][i0:i0 + len(rec["ref"])] != rec["ref"]:
-        return "?", "normalization-mismatch"
+    differs = win["seq"][i0:i0 + len(rec["ref"])] != rec["ref"]  # r212 F8: read after the stop base (RC-5.9 iii)
     ref, alt, pos = rc5_trim(rec["ref"], rec["alt"], rec["pos"])
     if bool(ref) == bool(alt):
-        return "?", "complex"
+        return "?", "normalization-mismatch" if differs else "complex"
     kind, seq_s = ("deletion", ref) if ref else ("insertion", alt)
     if len(seq_s) > e_max:
-        return "?", "complex"
+        return "?", "normalization-mismatch" if differs else "complex"
     i, seq = pos - win["start"], win["seq"]
     while True:
         if i == 0:  # no stop base inside the window: the window may be truncated
@@ -2398,6 +2397,8 @@ def rc5_canon(win, rec, e_max):
             break
         i -= 1
         seq_s = seq[i] + seq_s[:-1]
+    if differs:
+        return "?", "normalization-mismatch"
     return "ok", (kind, win["start"] + i, seq_s)
 
 

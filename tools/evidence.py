@@ -277,14 +277,15 @@ def canonical_indel(window, rec, e_max=E_MAX):
     i0 = rec["pos"] - window["start"]
     if i0 < 0 or i0 + len(rec["ref"]) > len(window["seq"]):
         return "?", "no-reference-window"
-    if window["seq"][i0:i0 + len(rec["ref"])] != rec["ref"]:
-        return "?", "normalization-mismatch"
+    # RC-5.9 (iii): the stop base is read before the reference allele is compared, so an edge-truncated window is
+    # missing even when the record's reference differs; the other outcomes keep their order (r212 F8)
+    differs = window["seq"][i0:i0 + len(rec["ref"])] != rec["ref"]
     ref, alt, pos = trim_indel(rec["ref"], rec["alt"], rec["pos"])
     if bool(ref) == bool(alt):
-        return "?", "complex"
+        return "?", "normalization-mismatch" if differs else "complex"
     kind, seq_s = ("deletion", ref) if ref else ("insertion", alt)
     if len(seq_s) > e_max:
-        return "?", "complex"
+        return "?", "normalization-mismatch" if differs else "complex"
     i, seq = pos - window["start"], window["seq"]
     while True:
         if i == 0:  # no stop base inside the window: it may be truncated, so it counts as missing
@@ -293,6 +294,8 @@ def canonical_indel(window, rec, e_max=E_MAX):
             break
         i -= 1
         seq_s = seq[i] + seq_s[:-1]
+    if differs:
+        return "?", "normalization-mismatch"
     return "ok", (kind, window["start"] + i, seq_s)
 
 
