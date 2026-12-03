@@ -4135,13 +4135,17 @@ RC2_MARKER = ("rs9000721", "23", 5000000)
 
 def _rc2_file_rows(kind, state):
     """Rows of one invented raw file: male-like (a Y call), female-like (twenty X calls, three heterozygous), unknown
-    (too few X calls, none heterozygous, no Y call) or conflicting (a Y call and a heterozygous X marker)."""
+    (too few X calls, none heterozygous, no Y call), conflicting (a Y call and a heterozygous X marker) or
+    conflicting-other (a Y call and a heterozygous call at a different X probe, the marker itself G/G; S2 FIX r211 F1)."""
     rows = [("rs9000790", "1", 1000, "A", "G")]
-    if kind in ("male", "conflicting"):
+    if kind in ("male", "conflicting", "conflicting-other"):
         rows.append(("rs9000791", "24", 2000, "T", "T"))
     if kind == "female":
         rows += [("rs90008%02d" % i, "23", 6000000 + i, *(("A", "G") if i < 3 else ("A", "A"))) for i in range(20)]
-    marker = {"male": ("G", "G"), "female": ("A", "G"), "unknown": ("G", "G"), "conflicting": ("A", "G")}[kind]
+    if kind == "conflicting-other":
+        rows.append(("rs9000792", "23", 5100000, "A", "G"))
+    marker = {"male": ("G", "G"), "female": ("A", "G"), "unknown": ("G", "G"), "conflicting": ("A", "G"),
+              "conflicting-other": ("G", "G")}[kind]
     if state == "detected":
         rows.append(RC2_MARKER + marker)
     elif state == "no_call":
@@ -4153,8 +4157,14 @@ RC2_FIXTURE_EXPECT = {  # (file kind, state) -> (inferred sex, finding state, zy
     ("male", "detected"): ("male", "detected", "hemizygous", RC2_SINGLE),
     ("female", "detected"): ("female", "detected", "het", RC2_ONE),
     ("unknown", "detected"): ("unknown", "detected", "hom_alt", RC2_NEUTRAL),
-    ("conflicting", "detected"): ("male", "detected", "hemizygous", RC2_NEUTRAL),
+    # S2 FIX r211 F1 (RC-2.3, RC-2.4): conflicting sex evidence infers `unknown`, so no X call is hemizygous; the pin
+    # moved from ("male", "detected", "hemizygous", RC2_NEUTRAL).
+    ("conflicting", "detected"): ("unknown", "detected", "het", RC2_NEUTRAL),
+    ("conflicting-other", "detected"): ("unknown", "detected", "hom_alt", RC2_NEUTRAL),
 }
+RC2_KIND_SEX = {"male": "male", "female": "female", "unknown": "unknown", "conflicting": "unknown",
+                "conflicting-other": "unknown"}  # (kind) -> inferred sex in the detected state
+RC2_KIND_SEX_ABSENT = dict(RC2_KIND_SEX, conflicting="male")  # the conflicting kind's only X call is the marker
 
 
 @s2_gate("RC.s2_x_sex_fixtures")
@@ -4175,12 +4185,16 @@ def _s2_rc2_x_sex_fixtures():
     tmp = tempfile.mkdtemp(prefix="rc2x-")
     seen = 0
     try:
-        for kind in ("male", "female", "unknown", "conflicting"):
+        for kind in ("male", "female", "unknown", "conflicting", "conflicting-other"):
             for state in ("detected", "not_covered", "no_call"):
                 raw = _rc2_raw(tmp, "raw.rc2.%s.%s.synthetic.txt" % (kind, state), _rc2_file_rows(kind, state))
                 doc = annotate.build_findings(raw, panel, {})
                 sex = doc["provenance"]["inferred_sex"]
                 f = doc["findings"][0]
+                want_kind_sex = (RC2_KIND_SEX if state == "detected" else RC2_KIND_SEX_ABSENT)[kind]
+                _require("%s/%s: inferred sex %s, got %s" % (kind, state, want_kind_sex, sex), sex == want_kind_sex)
+                _require("%s/%s: no hemizygous claim in the report" % (kind, state), kind in ("male",)
+                         or "single X chromosome copy" not in " ".join(c["text"] for s in stage3.template_ir(doc, "0" * 64)["sections"] for c in s["claims"]))
                 ir = stage3.template_ir(doc, "0" * 64)
                 sec = [s for s in ir["sections"] if s["section_id"] == "s_discussion_prompts"]
                 _require("%s/%s: one discussion prompt section" % (kind, state), len(sec) == 1)
@@ -4206,11 +4220,24 @@ def _s2_rc2_x_sex_fixtures():
         doc = annotate.build_findings(_rc2_raw(tmp, "raw.rc2.female.homalt.synthetic.txt", rows), panel, {})
         claim = [s for s in stage3.template_ir(doc, "0" * 64)["sections"] if s["section_id"] == "s_discussion_prompts"][0]["claims"][0]["text"]
         _require("female-like hom_alt: two copies, got %r" % claim, doc["provenance"]["inferred_sex"] == "female" and claim == RC2_TWO)
+        # S2 FIX r211 F1: the sex inference itself. A Y call together with any heterozygous X call anywhere in the
+        # file is conflicting evidence and infers `unknown`; every non-conflicting file keeps its earlier inference.
+        def _sex(calls):
+            return annotate.infer_sex({"rows": {"rs%d" % (9000900 + i): {"chromosome": c, "allele1": a, "allele2": b}
+                                                for i, (c, a, b) in enumerate(calls)}})
+        hom_x, het_x, y = ("X", "A", "A"), ("X", "A", "G"), ("Y", "T", "T")
+        for calls, want in (([y, het_x], "unknown"), ([y] + [hom_x] * 40 + [het_x], "unknown"),
+                            ([y, hom_x], "male"), ([y], "male"), ([y, ("X", "A", "0")], "male"),
+                            ([hom_x] * 19 + [het_x], "male"), ([hom_x] * 18 + [het_x] * 2, "female"),
+                            ([het_x], "female"), ([hom_x], "unknown"), ([], "unknown"),
+                            ([("Y", "0", "0"), het_x], "female")):
+            _require("infer_sex %r is %s, got %s" % (calls, want, _sex(calls)), _sex(calls) == want)
     finally:
         for name in os.listdir(tmp):
             os.unlink(os.path.join(tmp, name))
         os.rmdir(tmp)
-    _require("twelve file and state fixtures ran", seen == 12)
+    # S2 FIX r211 F1: the conflicting-other file kind adds three fixtures (the count moved from twelve).
+    _require("fifteen file and state fixtures ran", seen == 15)
     return True
 
 
