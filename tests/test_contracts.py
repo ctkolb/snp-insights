@@ -5088,6 +5088,94 @@ def _r212_f4_presence_binding_and_or():
     return True
 
 
+# --- S2 FIX r212 F5 (RC-6.2, RC-6.3, DP-9, PGX-3, Q-9; r210 F5 = r209 F2): the evidence kind and design bars ------
+def _r212_non_trait(rid, skind, sid, category, kind, level="-", **kw):
+    return _s2r6_row(rid, sid=sid, skind=skind, category=category, kind=kind, level=level, design=kw.pop("design", "-"),
+                     pheno="-", effect="-", orient="-", direction="-", cohort="-", **kw)
+
+
+def _r212_t6_corpus():
+    """The 32 combinations of the r210 reviewer corpus (probes.py rc6): (name, category, rows, pack ids or None,
+    orientation_ok, expected positive). Positive means: no cell error and the evaluator returns `passed`."""
+    a, b, c = _s2r6_row("t6a"), _s2r6_row("t6b", sid="pmid:9003102", cohort="cohort-b"), _s2r6_row("t6c", sid="pmid:9003103", cohort="cohort-c")
+    ph1 = _s2r6_row("t6p", sid="pharmgkb:PA9001", skind="pharmgkb", level="1A", design="clinical-study", cohort="cohort-p")
+    ph2 = _s2r6_row("t6q", sid="pharmgkb:PA9002", skind="pharmgkb", level="1B", design="clinical-study", cohort="cohort-q")
+    guide = lambda cat, kind, **kw: _r212_non_trait("t6g", "guideline", "guideline:example-test-guide", cat, kind, **kw)  # noqa: E731
+    cpic = lambda lv, cat, kind, **kw: _r212_non_trait("t6h", "cpic", "cpic:testg1-exampledrug", cat, kind, lv, **kw)  # noqa: E731
+    other = lambda skind, sid, lv="-": _r212_non_trait("t6o", skind, sid, "pgx", "drug", lv)  # noqa: E731
+    return [
+        ("two-published", "trait", [a, b], None, True, True),
+        ("published-plus-pharmgkb", "trait", [a, ph2], None, True, True),
+        ("only-pharmgkb", "trait", [ph1, ph2], None, True, False),
+        ("one-published", "trait", [a], None, True, False),
+        ("same-pmid", "trait", [a, dict(b, **{"source id": a["source id"]})], None, True, False),
+        ("same-cohort", "trait", [a, dict(b, **{"cohort id": a["cohort id"]})], None, True, False),
+        ("declared-overlap", "trait", [a, dict(b, **{"overlap with": "t6a"})], None, True, False),
+        ("transitive-overlap", "trait", [a, dict(b, **{"overlap with": "t6a"}), dict(c, **{"overlap with": "t6b"})], None, True, False),
+        ("proxy-label", "trait", [a, dict(b, **{"phenotype (reported)": "Example proxy"})], None, True, False),
+        ("wrong-allele", "trait", [a, dict(b, **{"effect allele (fwd, GRCh37)": "T"})], None, True, False),
+        ("unverified-orientation", "trait", [a, dict(b, orientation="unverified")], None, True, False),
+        ("unresolved-palindrome", "trait", [a, b], None, False, False),
+        ("unknown-cohort", "trait", [a, dict(b, **{"cohort id": "unknown"})], None, True, False),
+        ("missing-pack-source", "trait", [a, b], _s2r6_pack(a), True, False),
+        ("bad-design-ld", "trait", [a, dict(b, design="ld-proxy")], None, True, False),
+        ("bad-design-eqtl", "trait", [a, dict(b, design="eqtl")], None, True, False),
+        ("bad-design-expression", "trait", [a, dict(b, design="expression-only")], None, True, False),
+        ("candidate-gene-only", "trait", [a, dict(b, design="candidate-gene")], None, True, False),
+        ("unicode-p-value", "trait", [a, dict(b, statement="An invented result had p ≤ 0.05.")], None, True, False),
+        ("fullwidth-p-value", "trait", [a, dict(b, statement="An invented result had ｐ＝０．０５.")], None, True, False),
+        ("unnamed-population", "prompt", [dict(guide("prompt", "test"), **{"population scope": ""})], None, True, False),
+        ("test-guideline", "prompt", [guide("prompt", "test")], None, True, True),
+        ("deeper-guideline", "prompt", [guide("prompt", "deeper")], None, True, True),
+        ("test-cpic-has-no-guideline", "prompt", [cpic("A", "prompt", "test")], None, True, False),
+        ("pgx-guideline-has-no-cpic", "pgx", [guide("pgx", "drug")], None, True, False),
+        ("pgx-cpic-a", "pgx", [cpic("A", "pgx", "drug")], None, True, True),
+        ("pgx-cpic-b", "pgx", [cpic("B", "pgx", "drug")], None, True, True),
+        ("pgx-cpic-c", "pgx", [cpic("C", "pgx", "drug")], None, True, False),
+        ("pgx-clinvar-only", "pgx", [other("clinvar", "clinvar:vcv:9000001")], None, True, False),
+        ("pgx-pharmgkb-only", "pgx", [other("pharmgkb", "pharmgkb:PA9001", "1A")], None, True, False),
+        ("pgx-functional-only", "pgx", [other("functional", "pmid:9003101")], None, True, False),
+        ("pgx-proxy-cpic-a", "pgx", [cpic("A", "pgx", "drug", design="ld-proxy")], None, True, False),
+    ]
+
+
+@s2_gate("RC.r212_f5_t6_corpus_bars_by_category_and_kind")
+def _r212_f5_t6_corpus_bars_by_category_and_kind():
+    """RC-6.2/6.3, DP-9, PGX-3: a test or deeper prompt needs a guideline; a pgx drug needs CPIC level A or B; a proxy
+    design never counts; a blank population and any p-value form (Unicode or fullwidth included) fail the cells."""
+    checks = _trp()
+    corpus = _r212_t6_corpus()
+    _require("the corpus is the 32 combinations", len(corpus) == 32)
+    wrong = []
+    for name, category, rows, pack, orientation_ok, want in corpus:
+        pack = _s2r6_pack(*rows) if pack is None else pack
+        errors = checks.check_t6_cells(rows, pack)
+        status = checks.evaluate_t6(category, rows, S2R6_LABEL if category == "trait" else "-", "A" if category == "trait" else "-",
+                                    {}, pack, orientation_ok=orientation_ok)[0]
+        if (not errors and status == "passed") != want:
+            wrong.append((name, want, status, errors))
+    _require("combinations that disagree with the contract: %r" % wrong, not wrong)
+    ascii_clean = _s2r6_row("t6a", statement="The topic is p53 signaling and the gene is expressed in the pathway.")
+    _require("a statement with no p-value form is clean: %r" % checks.check_t6_cells([ascii_clean], _s2r6_pack(ascii_clean)),
+             not checks.check_t6_cells([ascii_clean], _s2r6_pack(ascii_clean)))
+    return True
+
+
+@s2_gate("RC.r212_f5_pgx_cpic_pair_names_the_entry_gene")
+def _r212_f5_pgx_cpic_pair_names_the_entry_gene():
+    """PGX-3: the CPIC pair of a pgx entry names the entry's own gene; a pair of another gene never counts."""
+    checks = _trp()
+    row = _s2r6_t1(rs="rs9000813", category="pgx", result_type="pgx_gene", gene="TESTG3")
+    own = _r212_non_trait("t6h", "cpic", "cpic:testg3-exampledrug", "pgx", "drug", "A", rs="TESTG3")
+    foreign = _r212_non_trait("t6h", "cpic", "cpic:testg4-exampledrug", "pgx", "drug", "A", rs="TESTG3")
+    errors = checks.check_t6_table([row], [own], [], {}, _s2r6_pack(own))
+    _require("a CPIC A pair of the entry's gene is clean: %r" % errors, not errors)
+    errors = checks.check_t6_table([row], [foreign], [], {}, _s2r6_pack(foreign))
+    _require("a CPIC A pair of another gene fails the entry: %r" % errors,
+             any("t6-pair-gene" in e for e in errors) and any("pgx-not-passed" in e for e in errors))
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
