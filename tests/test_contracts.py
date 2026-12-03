@@ -5277,6 +5277,36 @@ def _r212_f7_asserted_tier_cannot_override_the_group_count():
     return True
 
 
+# --- S2 FIX r212 F8 (RC-5.9 iii): an edge-truncated window is missing before the reference is compared -----------
+@s2_gate("RC.r212_f8_edge_window_is_missing_before_reference_mismatch")
+def _r212_f8_edge_window_is_missing_before_reference_mismatch():
+    """RC-5.9 (iii): a window whose captured sequence starts at the event has no stop base, so it is
+    `no-reference-window` even when the record's reference allele also differs; a usable window with a wrong reference
+    stays `normalization-mismatch`. Production and the S1 reference agree (r210 F8; probes.py ref-edge)."""
+    e_max = rc5_e_max()
+    miss, mism = ("?", "no-reference-window"), ("?", "normalization-mismatch")
+
+    def both(start, seq, a, b):
+        got = _s2r5_map(_s2r5_p(*a), _s2r5_p(*b), _s2r5_win(start, seq))
+        rec = lambda p: {"accession": S2R5_ACC, "chrom": "7", "pos": p[0], "ref": p[1], "alt": p[2]}  # noqa: E731
+        oracle = rc5_map({"accession": S2R5_ACC, "start": start, "seq": seq}, rec(a), rec(b), e_max)
+        return got, oracle
+    # the window GCTTTAC from 301: the first record starts at the window edge and its reference (AC) differs from GC
+    got, oracle = both(301, "GCTTTAC", (301, "AC", "C"), (304, "TT", "T"))
+    _require("an edge window with a differing reference is missing (production): %r" % (got,), got == miss)
+    _require("an edge window with a differing reference is missing (S1 reference): %r" % (oracle,), oracle == miss)
+    got, oracle = both(301, "GCTTTAC", (304, "TT", "T"), (301, "AC", "C"))
+    _require("the order of the pair does not matter: %r %r" % (got, oracle), got == miss and oracle == miss)
+    # controls: a wrong reference with a usable flank, and the edge window with the right reference
+    got, oracle = both(301, "GCTTTAC", (305, "CA", "C"), (304, "TT", "T"))
+    _require("a wrong reference with a usable flank stays normalization-mismatch: %r %r" % (got, oracle),
+             got == mism and oracle == mism)
+    got, oracle = both(301, "GCTTTAC", (301, "GC", "C"), (301, "GC", "C"))
+    _require("the edge window with the right reference is missing as before: %r %r" % (got, oracle),
+             got == miss and oracle == miss)
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
