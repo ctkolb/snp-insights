@@ -2778,6 +2778,15 @@ LOOP_SPEC_S2C3A_LINES = (
     '- **Exact-tail pin (build r211).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
 )
 
+LOOP_SPEC_S2C3B_HEADING = '## v0.5.0 run: S2 code review 2 fixes B (BUILD #6 areas)'
+LOOP_SPEC_S2C3B_LINES = (
+    "- **S2 code review 2 fixes B (build r212, 2026-12-03).** Fixed the six BUILD #6 findings of the code-review pair r209 and r210 (owner decision 2026-12-02, ruling R-1): S2-R210-F4 (RC-6.2, RC-6.4, DP-13: the release entry point registers `R1B.real_t6_evidence_valid`, which runs `check_t6_table` on the real T6 rows with every typed id bound to the T5 pack index of its own marker; the trait gate hands the T6 rows to `check_trait_table`, so a trait qualifies through an independently valid T4 or T6; a live prompt or pgx entry without its own T6 evidence fails), S2-R210-F5 = S2-R209-F2 (RC-6.2, RC-6.3, DP-9, PGX-3, Q-9: a test or deeper prompt counts a guideline row only, a pgx drug counts a CPIC level A or B row of the entry's own gene only, a proxy or other non-counting design never counts, a blank population and any p-value form on the NFKC text fail the cells), S2-R210-F6 = S2-R209-F3 (RC-6.2, V3: `stage2/annotate.py` copies the panel `route` into `evidence.route` only when present, so an entry without a route is byte-identical, and a non_gwas trait is attributed to published clinical and functional studies and cites `evidence.route`), S2-R210-F7 (RC-6.2, Q-11: `tools/build_panel.py` derives the tier of a non_gwas entry from its group count and refuses a contradicting association), S2-R210-F8 (RC-5.9 iii: an edge-truncated window with no stop base is `no-reference-window` before `normalization-mismatch`, in `tools/evidence.py` and in the S1 reference helper) and S2-R210-F9 (RC-5.7, RC-5.9: the window GTTTC with GT to G and AT to A is `normalization-mismatch`, and the gate fails when the reference comparison is removed). Each finding has its own tests-only red commit (F6 first has a characterization commit, F9 a test that fails on the mutant) and its own green commit.",
+    '- **Pin moves (build r212).** The `V050S2C3A` last-section assertion becomes the second-to-last section, because this record follows it, and the exact-tail assertion is extended by this record; the 1B-B evidence-row message keeps the old words (`has no T4 row`) and adds `and no T6 row`; the S1 reference `rc5_canon` reads the stop base before it reports a reference mismatch. The contract text (docs/rule-changes.md), `data/`, the nine findings and their report bytes, the panel and package versions and the thresholds are unchanged.',
+    "- **Limits (build r212).** The CPIC pair of a pgx entry is bound to the entry's gene; the binding to each drug the claim names waits for the drug registry and the T7 rows of BUILD #7, since an entry names no drug yet. The contract table of RC-6.2 still words the prompt and pgx rows as `a guideline, or CPIC level A or B`; the checkers enforce the stricter reading of DP-9 and PGX-3 (a guideline for a prompt, CPIC level A or B for a pgx drug), and the contract text stays as it is.",
+    '- **Register (build r212).** No accepted-limits row is added.',
+    '- **Exact-tail pin (build r212).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
 LOOP_SPEC_S2F_HEADING = '## v0.5.0 run: S2 foundation'
 LOOP_SPEC_S2F_LINES = (
     '- **S2 foundation (build r198, 2026-11-30).** Landed: the DP-8 refusal (an unknown `result_type` raises in the template and is an R7 error in the validator, and a release finding cited only by the Summary is an R7 error); findings schema 1.3.0 for `discussion_prompt` and `pgx_gene`, with the two-way DP-6 gate and the DP-21 step 3 grammars on the gene, rsID and star-allele fields; the two DP-3 pairs in `tools/build_panel.py` and the checker tables; `tools/prompts.py` with the closed prompt-kind vocabulary, the closed gene registry and empty phrase registries; the sections `s_discussion_prompts` and `s_pgx`, rendered only when a finding of the type exists. The nine-entry document and report are byte-identical and still declare 1.2.0.',
@@ -2811,11 +2820,12 @@ def _v050p_loop_spec_part_p():
     want_s2r5 = "\n" + LOOP_SPEC_S2R5_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2R5_LINES) + "\n"
     want_s2r6 = "\n" + LOOP_SPEC_S2R6_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2R6_LINES) + "\n"
     want_s2c3a = "\n" + LOOP_SPEC_S2C3A_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2C3A_LINES) + "\n"
+    want_s2c3b = "\n" + LOOP_SPEC_S2C3B_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2C3B_LINES) + "\n"
     _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes, S1 code review, "
-             "S1 confirm review, S2 foundation, S2 BUILD #4, the two S2 code review 1 fix, the S2 BUILD #5, the S2 BUILD #6 and the S2 code review 2 fixes A records, is not exactly the pinned text (a line was removed, "
+             "S1 confirm review, S2 foundation, S2 BUILD #4, the two S2 code review 1 fix, the S2 BUILD #5, the S2 BUILD #6, the S2 code review 2 fixes A and the S2 code review 2 fixes B records, is not exactly the pinned text (a line was removed, "
              "changed, added or continued): %r" % tail[:200],
              tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d + want_s1n + want_s2f + want_s2r4 + want_s2c1 + want_s2c2
-             + want_s2r5 + want_s2r6 + want_s2c3a)
+             + want_s2r5 + want_s2r6 + want_s2c3a + want_s2c3b)
     _require("one Part P heading", raw.decode("utf-8").count(LOOP_SPEC_PARTP_HEADING) == 1)
     return True
 
@@ -3754,7 +3764,24 @@ def _v050s2c3a_loop_spec_section():
     head = LOOP_SPEC_S2C3A_LINES[0]
     _require("the three findings are named", all(f in head for f in ("S2-R210-F1", "S2-R210-F2 = S2-R209-F1", "S2-R210-F3")))
     _require("no accepted-limits row is added", "No accepted-limits row is added" in LOOP_SPEC_S2C3A_LINES[3])
-    _require("the record is the last section", [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_S2C3A_HEADING)
+    _require("the record is followed only by the fixes B record",
+             [ln for _, ln in _headings(text)][-2:] == [LOOP_SPEC_S2C3A_HEADING, LOOP_SPEC_S2C3B_HEADING])
+    return True
+
+
+def _v050s2c3b_loop_spec_section():
+    """The S2 code review 2 fixes B record (build r212) is one section of docs/loop-spec.md; it names the six fixed
+    findings and adds no accepted-limits row (the Part P pin fixes the exact bytes)."""
+    text = _read(LOOP_SPEC)
+    _require("one S2 code review 2 fixes B heading", text.count(LOOP_SPEC_S2C3B_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S2C3B_HEADING):].splitlines()
+    for line in LOOP_SPEC_S2C3B_LINES:
+        _require("S2 code review 2 fixes B record lacks %r" % line[:60], line in section)
+    head = LOOP_SPEC_S2C3B_LINES[0]
+    _require("the six findings are named", all(f in head for f in (
+        "S2-R210-F4", "S2-R210-F5 = S2-R209-F2", "S2-R210-F6 = S2-R209-F3", "S2-R210-F7", "S2-R210-F8", "S2-R210-F9")))
+    _require("no accepted-limits row is added", "No accepted-limits row is added" in LOOP_SPEC_S2C3B_LINES[3])
+    _require("the record is the last section", [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_S2C3B_HEADING)
     return True
 
 
@@ -3936,6 +3963,7 @@ def run(check):
     attempt("V050S2R5.loop_spec_s2_build5_record", _v050s2r5_loop_spec_section)
     attempt("V050S2R6.loop_spec_s2_build6_record", _v050s2r6_loop_spec_section)
     attempt("V050S2C3A.loop_spec_s2_code_review2_fixes_a_record", _v050s2c3a_loop_spec_section)
+    attempt("V050S2C3B.loop_spec_s2_code_review2_fixes_b_record", _v050s2c3b_loop_spec_section)
 
 
 def main():
