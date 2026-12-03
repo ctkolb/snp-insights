@@ -509,6 +509,15 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
         assoc = t.get("association")
         if t.get("result_type") in NEW_RESULT_TYPES:
             assoc = "none"  # DP-5 item 4: no tier word for the new types
+        elif t.get("route") == "non_gwas":
+            # RC-6.2, Q-11: the tier of a non-GWAS entry is the one its checked group count derives; an asserted
+            # tier is validated against it, never an override (one group is single_study, whatever the target says)
+            derived = evidence.derive_association("trait", None, None, False, t.get("result_type"),
+                                                  "non_gwas", t.get("non_gwas_groups"))
+            if assoc and assoc != derived:
+                raise ValueError(f"association {assoc!r} of {rsid or v.get('gene')} contradicts the tier {derived!r} that its "
+                                 f"{t.get('non_gwas_groups')} non_gwas group(s) derive; drop the association or fix the count")
+            assoc = derived
         elif not assoc:
             # gwas is either {rsid: int} (legacy, used as is) or
             # {rsid: [(study, trait)]}; the pair form counts matching studies.
