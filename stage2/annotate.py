@@ -477,6 +477,10 @@ def pgx_tables(panel, pgx_variants):
     for gene, variants in by_gene.items():
         if gene not in GENE_REGISTRY["pgx_gene"]:
             raise ValueError("%s: not a member of the pgx_gene registry" % gene)
+        if tables[gene].get("copy_number"):
+            # PGX-15, PGX-24 (r217-F4): a gene whose function depends on copy number or hybrid alleles is out of
+            # scope; it is refused before assembly, never emitted as not_assayable over a measured result.
+            raise ValueError("%s: a copy-number or hybrid-allele gene is out of scope and is refused" % gene)
         for row in tables[gene].get("t8") or []:
             if not isinstance(row, dict) or row.get("gene") != gene:
                 raise ValueError("%s: a T8 row belongs to another gene or to none" % gene)  # r217-F2
@@ -530,7 +534,7 @@ def assemble_pgx_gene(gene, variants, marker_findings, table, manifest_source):
                             "strand": mf["call"].get("strand", v.get("strand", "forward"))}
     chrom = variants[0]["chromosome"]
     result = haplotype.call_gene(gene, GENE_REGISTRY["pgx_gene"][gene], table.get("t7") or [], calls,
-                                 table.get("t8") or [], chromosome=chrom, copy_number=bool(table.get("copy_number")))
+                                 table.get("t8") or [], chromosome=chrom)
     state, pgx = result["state"], result["pgx"]
     detected = {m["rsid"] for m in pgx["defining_markers"] if m["state"] == "detected"}
     rarities = [mf["confidence"]["array_reliability"]["rarity_class"]
