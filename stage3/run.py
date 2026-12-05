@@ -210,6 +210,8 @@ def reference_claim_provable(f):
     """
     if f.get("effect_allele_is_reference") is True:
         return False
+    if f.get("result_type") == "pgx_gene":
+        return False  # PGX-12 (r217-F1): a gene result has no single genotype to call the reference
     if not f.get("effect_allele"):
         return True
     reference = finding_reference_allele(f)
@@ -413,6 +415,15 @@ def new_type_claim(f, inferred_sex=None):
             citations = [c for c in citations if c["field_path"] != "call.zygosity"] + \
                 [_citation(f["finding_id"], "pgx.alleles_detected")]
         return {"claim_id": "cl_" + f["finding_id"][2:], "text": core, "citations": citations}
+    if f["state"] == "covered_reference" and f.get("result_type") == "pgx_gene" and f.get("pgx"):
+        # PGX-12, PGF-03 (r217-F1): none of the tested alleles, never a reference genotype for the gene.
+        return {"claim_id": "cl_" + f["finding_id"][2:],
+                "text": (f"{f['gene']}: all {words(f['pgx']['defining_total'])} defining markers were measured and "
+                         f"none showed a tested allele. This covers the tested markers only; other alleles and "
+                         f"copy-number changes were not assessed, so no statement about the gene's overall function "
+                         f"is made."),
+                "citations": [_citation(f["finding_id"], p) for p in
+                              ("state", "gene", "pgx.defining_total", "pgx.measured_count")]}
     return {"claim_id": "cl_" + f["finding_id"][2:], "text": coverage_sentence(f),
             "citations": _plain_citations(f)}
 

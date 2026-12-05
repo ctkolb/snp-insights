@@ -65,6 +65,9 @@ ABSOLUTE_PAT = re.compile(
 )
 
 
+REFERENCE_WORD = re.compile(r"\breference\b", re.IGNORECASE)
+
+
 def strong_wording_forbidden(fobj):
     """Strong wording is allowed only for 'established' evidence."""
     clin = fobj.get("evidence", {}).get("clinvar") or {}
@@ -337,6 +340,9 @@ def check(findings_path, report, findings=None):
                     err("R4", f"{sid}/{cid}: prescriptive language {p!r}")
             for problem in semantic_violations(text, cited_objs):
                 err("R2", f"{sid}/{cid}: {problem}")
+            if any(f.get("result_type") == "pgx_gene" for f in cited_objs) and REFERENCE_WORD.search(text):
+                # PGX-12 (r217-F1): a gene result is several markers; it never states a reference genotype.
+                err("R2", f"{sid}/{cid}: a gene result cannot state a reference genotype (PGX-12)")
 
     for code, msg in unknown_result_type_violations(findings):
         err(code, msg)
