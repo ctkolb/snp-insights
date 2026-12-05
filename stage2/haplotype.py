@@ -134,11 +134,18 @@ def allele_table(gene, t7_rows):
     """(markers in table order, {allele: frozenset(markers)}, {marker: effect letter}, source id) of one gene.
 
     Raises ValueError on a malformed or inconsistent table (PGX-22, PGX-7)."""
-    rows = [r for r in t7_rows if r.get("gene") == gene]
+    rows = list(t7_rows)
     if not rows:
         raise ValueError("%s: no T7 rows" % gene)
-    markers, defs, letters, sources = [], {}, {}, set()
+    markers, defs, letters, sources, keys = [], {}, {}, set(), set()
     for row in rows:
+        if not isinstance(row, dict) or row.get("gene") != gene:
+            # PGX-4, PGX-22 (r217-F2): a row of another gene, or of none, is an error, never skipped.
+            raise ValueError("%s: a T7 row belongs to another gene or to none" % gene)
+        key = (row.get("rsid"), row.get("allele_name"))
+        if key in keys:
+            raise ValueError("%s %s %s: a second T7 row for this marker and allele" % (gene, key[0], key[1]))
+        keys.add(key)
         problems = t7_row_problems(row)
         if problems:
             raise ValueError("%s %s %s: %s" % (gene, row.get("rsid"), row.get("allele_name"), ", ".join(problems)))
@@ -214,8 +221,8 @@ def call_gene(gene, gene_class, t7_rows, marker_calls, t8_rows=(), chromosome=No
         raise ValueError("%s: a single-marker gene has one defining marker and one allele (PGX-13)" % gene)
     t8 = {}
     for row in t8_rows:
-        if row.get("gene") != gene:
-            continue
+        if not isinstance(row, dict) or row.get("gene") != gene:
+            raise ValueError("%s: a T8 row belongs to another gene or to none" % gene)  # r217-F2
         problems = t8_row_problems(row)
         if problems or row["source_id"] != source:
             raise ValueError("%s T8 %r: %s" % (gene, row.get("alleles"), ", ".join(problems) or "t8-source-id"))
@@ -329,7 +336,9 @@ def claim_drugs(gene, t7_rows, alleles_detected, pairs):
     confirmed = set(alleles_detected)
     actionable = set()
     for row in t7_rows:
-        if row.get("gene") == gene and row.get("allele_name") in confirmed and row.get("actionable_drugs") != "-":
+        if not isinstance(row, dict) or row.get("gene") != gene:
+            raise ValueError("%s: a T7 row belongs to another gene or to none" % gene)  # r217-F2
+        if row.get("allele_name") in confirmed and row.get("actionable_drugs") != "-":
             actionable |= {d.strip() for d in str(row.get("actionable_drugs")).split(",")}
     own = [p for p in pairs if p.get("source_id") == "cpic:%s-%s" % (gene.lower(), p.get("drug"))
            and p.get("drug") in actionable]

@@ -476,6 +476,9 @@ def pgx_tables(panel, pgx_variants):
     for gene, variants in by_gene.items():
         if gene not in GENE_REGISTRY["pgx_gene"]:
             raise ValueError("%s: not a member of the pgx_gene registry" % gene)
+        for row in tables[gene].get("t8") or []:
+            if not isinstance(row, dict) or row.get("gene") != gene:
+                raise ValueError("%s: a T8 row belongs to another gene or to none" % gene)  # r217-F2
         markers, _defs, letters, _source = haplotype.allele_table(gene, tables[gene].get("t7") or [])
         rsids = [v["rsid"] for v in variants]
         if sorted(rsids) != sorted(markers) or len(set(rsids)) != len(rsids):
