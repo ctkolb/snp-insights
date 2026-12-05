@@ -5770,15 +5770,29 @@ class s2r7_registry:
     (the annotator checks registry membership, PGX-2; the shipped registry is never changed)."""
 
     def __enter__(self):
-        self.reg = importlib.import_module("prompts").GENE_REGISTRY["pgx_gene"]
-        self.saved = dict(self.reg)
-        self.reg.update(S2R7_REGISTRY["pgx_gene"])
+        prompts = importlib.import_module("prompts")
+        # r217-F3: the invented topic, drugs and CPIC pairs are registered for the block as well.
+        self.regs = [(prompts.GENE_REGISTRY["pgx_gene"], S2R7_REGISTRY["pgx_gene"]),
+                     (prompts.TOPICS, S2R7_TOPICS), (prompts.DRUGS, S2R7_DRUGS), (prompts.CPIC_PAIRS, s2r7_pairs())]
+        self.saved = [dict(reg) for reg, _add in self.regs]
+        for reg, add in self.regs:
+            reg.update(add)
         return self
 
     def __exit__(self, *exc):
-        self.reg.clear()
-        self.reg.update(self.saved)
+        for (reg, _add), saved in zip(self.regs, self.saved):
+            reg.clear()
+            reg.update(saved)
         return False
+
+
+S2R7_TOPICS = {"example-topic": {"kind": "drug", "phrase": "example topic"}}
+S2R7_DRUGS = {"otherdrug": {"display_name": "other medicine"}, "zetadrug": {"display_name": "zeta medicine"}}
+
+
+def s2r7_pairs():
+    return {"cpic:%s-%s" % (g.lower(), d): {"gene": g, "drug": d, "level": lvl}
+            for g in S2R7_REGISTRY["pgx_gene"] for d, lvl in (("otherdrug", "B"), ("zetadrug", "A"))}
 
 
 def s2r7_pgx_doc(genes, base=True):
@@ -6197,10 +6211,55 @@ def _s2r7f_f2_rows_belong_to_their_gene():
     return True
 
 
+def _s2r7f_f3_prompt_ids_are_registry_members():
+    """S2-R216-F3 (DP-5, DP-12, DP-18, PGX-16, Q-9): the topic, the drugs and the CPIC pairs of a gene prompt are
+    members of the registries of tools/prompts.py, a pair row matches its registry row exactly (gene, drug, level A or
+    B), and a duplicate pair row (an empty-level one among them) is an error; cpic_level comes from those rows."""
+    annotate = importlib.import_module("annotate")
+    prompts = importlib.import_module("prompts")
+    good = s2r7_scenario_genes("confirmed_term")
+    markers, table = good["TESTG1"]
+    f = _s2r7_gene(s2r7_pgx_doc(good), "TESTG1")
+    _require("registered: the prompt", f["prompt"]["topic_id"] == "example-topic" and f["prompt"]["cpic_level"] == "A")
+    pair = table["pairs"][0]
+    bad = {
+        "unregistered topic": dict(table, topic_id="made-up-topic"),
+        "unregistered drug and pair": dict(table, pairs=table["pairs"] + [
+            {"drug": "madeupdrug", "level": "A", "source_id": "cpic:testg1-madeupdrug"}]),
+        "level differs from the registry": dict(table, pairs=[dict(pair, level="A")] + table["pairs"][1:]),
+        "empty-level duplicate": dict(table, pairs=table["pairs"] + [dict(pair, level="")]),
+        "exact duplicate": dict(table, pairs=table["pairs"] + [dict(pair)]),
+        "another gene's pair": dict(table, pairs=table["pairs"] + [
+            {"drug": "otherdrug", "level": "B", "source_id": "cpic:testg2-otherdrug"}]),
+        "level outside A and B": dict(table, pairs=table["pairs"] + [
+            {"drug": "zetadrug", "level": "C", "source_id": "cpic:testg1-zetadrug"}]),
+    }
+    for name, t in bad.items():
+        try:
+            with s2r7_registry():
+                annotate.build_findings(os.path.join(ROOT, "fixtures", S2R7_PGX_RAW), s2r7_panel({"TESTG1": (markers, t)}), {})
+            refused = False
+        except getattr(annotate, "PanelRefused", ()):
+            refused = True
+        _require("%s is refused" % name, refused)
+    with s2r7_registry():
+        prompts.TOPICS["example-topic"] = {"kind": "test", "phrase": "example topic"}
+        try:
+            annotate.build_findings(os.path.join(ROOT, "fixtures", S2R7_PGX_RAW), s2r7_panel(good), {})
+            refused = False
+        except getattr(annotate, "PanelRefused", ()):
+            refused = True
+    _require("a topic of another kind is refused", refused)
+    _require("the shipped registries are restored", "example-topic" not in prompts.TOPICS and not prompts.DRUGS
+             and not prompts.CPIC_PAIRS)
+    return True
+
+
 S2R7F_GATES = [
     ("S2R7F.f1_no_reference_sentence_for_a_gene", _s2r7f_f1_no_reference_sentence_for_a_gene),
     ("S2R7F.f6_pgx_never_reaches_a_model", _s2r7f_f6_pgx_never_reaches_a_model),
     ("S2R7F.f2_rows_belong_to_their_gene", _s2r7f_f2_rows_belong_to_their_gene),
+    ("S2R7F.f3_prompt_ids_are_registry_members", _s2r7f_f3_prompt_ids_are_registry_members),
 ]
 S2R7F_SCHEMA_GATES = []
 
