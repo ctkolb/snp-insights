@@ -28,6 +28,10 @@ CAVEAT_REGISTRY = {
     "g6pd_scope": "G6PD deficiency has many causes, and this array tests only some of them.",
 }
 
+# The ids registered for the two new result types only (DP-22, PGX-21). They are never offered to a model: the
+# full-mode payload lists the other ids, as before the new types (r218 B-2).
+NEW_TYPE_CAVEAT_IDS = ("prompt_scope", "pgx_limits", "pgx_population", "g6pd_scope")
+
 # finding.state -> required caveat id
 STATE_CAVEAT = {
     "not_covered": "not_covered",
