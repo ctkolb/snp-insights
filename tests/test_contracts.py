@@ -6423,6 +6423,10 @@ def _s2r7f_b2_full_payload_of_existing_documents_as_at_base():
     """B-2: the full-mode payload of an existing 1.2.0 document is byte-identical to base 5a50d12: the Allowed
     caveat_ids list leaves out the ids the registry added for the new types."""
     prompt = importlib.import_module("prompt")
+    caveats = importlib.import_module("caveats")
+    _require("the new-type ids are exactly the registry's additions since base 5a50d12",
+             set(caveats.CAVEAT_REGISTRY) - set(caveats.NEW_TYPE_CAVEAT_IDS) == set(S2R7F_BASE_CAVEAT_IDS)
+             and set(caveats.NEW_TYPE_CAVEAT_IDS) <= set(caveats.CAVEAT_REGISTRY))
     for (raw, mode), want in S2R7F_BASE_PAYLOADS.items():
         doc = s2r7_annotator_doc("targets.release-panel.json", raw)
         _require("%s: a 1.2.0 document" % raw, doc["schema_version"] == "1.2.0")
