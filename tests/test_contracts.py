@@ -1448,7 +1448,7 @@ def _dp8_every_known_result_type_has_a_section():
 # and compares the rest to its unchanged 1.2.0 digest. This pin fixes the additions themselves:
 # sha256 of the canonical JSON of schema_additions().
 S2_SCHEMA_DEFS = ("carries_new_type", "gene_symbol", "rsid", "star_allele", "typed_source_id", "prompt", "pgx")
-S2_SCHEMA_ADDITIONS_SHA256 = "52e1d39529d6a785eabe401d7544ea302d76d818db5754159c868890ee3df187"  # moved r203-F2, r203-F7, r208 (evidence.route, RC-6)
+S2_SCHEMA_ADDITIONS_SHA256 = "e043fc70399421b6f3942cbbf11682c99102030c28c21b66bbd96bebe201a03d"  # moved r203-F2, r203-F7, r208 (evidence.route, RC-6), r217-F8 (pgx vocabulary, typed source, rare_ppv)
 SCHEMA_VERSIONS = ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]
 # r203-F7: the end-of-input construction appended to each identifier pattern. `$` alone
 # also matches before a final line feed under Python's re.search, which jsonschema uses;
@@ -1577,7 +1577,7 @@ def new_type_doc(kind):
                                           "state": "detected", "zygosity": "het"}],
                     "defining_total": 1, "measured_count": 1, "alleles_detected": ["*2"],
                     "detected_markers": ["rs9000001"], "completeness": "complete", "phasing": "not_needed",
-                    "phenotype_term": None, "function_source_id": "cpic:testg1-exampledrug"}
+                    "phenotype_term": None, "function_source_id": "guideline:cpic-testg1-alleles"}  # r217-F8
     return doc
 
 
@@ -5402,8 +5402,13 @@ def _hap():
     return importlib.import_module("haplotype")
 
 
+def s2r7_src(gene):
+    """r217-F8: the allele-definition record is a DP-12 typed id of the guideline kind."""
+    return "guideline:cpic-%s-alleles" % gene.lower()
+
+
 def s2r7_t7(gene, rsid, allele, drugs="-", **over):
-    src = "cpic-alleles:%s" % gene.lower()
+    src = s2r7_src(gene)
     row = {"gene": gene, "rsid": rsid, "allele_name": allele, "effect_allele": "A",
            "strand_reconciliation": "orientation:same;dbsnp:%s;%s" % (rsid, src), "function_term": "No function",
            "phenotype_contribution": "decreased", "actionable_drugs": drugs, "source_id": src,
@@ -5413,7 +5418,7 @@ def s2r7_t7(gene, rsid, allele, drugs="-", **over):
 
 
 def s2r7_t8(gene, alleles, term):
-    return {"gene": gene, "alleles": list(alleles), "term": term, "source_id": "cpic-alleles:%s" % gene.lower()}
+    return {"gene": gene, "alleles": list(alleles), "term": term, "source_id": s2r7_src(gene)}
 
 
 # The PGX-11 worked example: X needs M1 and M2, Y needs M1 alone, Z needs M2 alone.
@@ -6312,6 +6317,74 @@ def _s2r7f_f7_pgx_section_carries_the_finding_caveats():
     return True
 
 
+def _s2r7f_f8_typed_source_and_prompt_copy():
+    """S2-R216-F8 with S2-R215-F2 (DP-5, DP-6, DP-12, PGX-5): the allele-definition record is a DP-12 typed id of the
+    guideline kind (the token cpic-alleles:<gene> is refused), and a discussion_prompt entry emitted as 1.3.0 carries
+    its prompt object, copied by the annotator."""
+    hap = _hap()
+    annotate = importlib.import_module("annotate")
+    for src in ("cpic-alleles:testg1", "guideline:X", "pmid:123", "cpic:testg1-exampledrug"):
+        _require("%r is not an allele-definition id" % src,
+                 "t7-source-id" in hap.t7_row_problems(s2r7_t7("TESTG1", "rs9000801", "*2", source_id=src)))
+    _require("the typed id passes", hap.t7_row_problems(s2r7_t7("TESTG1", "rs9000801", "*2")) == [])
+    f = _s2r7_gene(s2r7_pgx_doc(s2r7_scenario_genes("confirmed_term")), "TESTG1")
+    _require("the finding names the typed id", f["pgx"]["function_source_id"] == "guideline:cpic-testg1-alleles")
+    prompt = {"kind": "test", "topic_id": "example-topic", "basis": "guideline",
+              "source_ids": ["guideline:example-guideline"]}
+    entry = dict(s2r7_marker("rs9000801", "TESTG1"), result_type="discussion_prompt", category="prompt", prompt=prompt)
+    panel = {"variants": [entry], "genome_build": "GRCh37"}
+    doc = annotate.build_findings(os.path.join(ROOT, "fixtures", S2R7_PGX_RAW), panel, {})
+    _require("a discussion prompt document is 1.3.0 and carries its prompt",
+             doc["schema_version"] == "1.3.0" and doc["findings"][0]["prompt"] == prompt
+             and doc["findings"][0]["prompt"] is not prompt)
+    return True
+
+
+def _s2r7f_f8_schema_neighbors():
+    """S2-R216-F8 (PGX-5, PGX-10, PGX-18): the schema rejects a phenotype term outside the closed vocabulary, an
+    untyped or other-kind allele-definition id, and a detected rare gene result without the rare_ppv caveat or note;
+    the vocabulary and the note are the code's own; the discussion-prompt document validates."""
+    import jsonschema
+    caveats = importlib.import_module("caveats")
+    schema = _schema()
+    validator = jsonschema.Draft202012Validator(schema)
+    _require("the schema vocabulary is the caller's", schema["$defs"]["pgx"]["properties"]["phenotype_term"]["enum"]
+             == list(_hap().PHENOTYPE_TERMS) + [None])
+    genes = s2r7_scenario_genes("confirmed_term")
+    genes["TESTG1"][0][0]["gnomad_af"] = 0.001
+    doc = s2r7_pgx_doc(genes)
+    f = _s2r7_gene(doc, "TESTG1")
+    _require("the rare document validates", f["confidence"]["array_reliability"]["rarity_class"] == "rare"
+             and validator.is_valid(doc))
+    ppv = caveats.CAVEAT_REGISTRY["rare_ppv"]
+    idx = doc["findings"].index(f)
+
+    def mutated(fn):
+        d = json.loads(json.dumps(doc))
+        fn(d["findings"][idx])
+        return d
+    bad = {
+        "non-vocabulary term": lambda g: g["pgx"].update(phenotype_term="normal metabolizer"),
+        "untyped source": lambda g: g["pgx"].update(function_source_id="invented phrase"),
+        "retired token": lambda g: g["pgx"].update(function_source_id="cpic-alleles:testg1"),
+        "other typed kind": lambda g: g["pgx"].update(function_source_id="pmid:123"),
+        "source with a final newline": lambda g: g["pgx"].update(function_source_id="guideline:cpic-testg1-alleles\n"),
+        "rare without rare_ppv caveat": lambda g: g.update(caveats=[c for c in g["caveats"] if c != ppv]),
+        "rare without ppv note": lambda g: g["confidence"]["array_reliability"].update(ppv_note=None),
+    }
+    for name, fn in bad.items():
+        _require("%s is rejected" % name, not validator.is_valid(mutated(fn)))
+    _require("a null term passes", validator.is_valid(mutated(lambda g: g["pgx"].update(phenotype_term=None))))
+    entry = dict(s2r7_marker("rs9000801", "TESTG1"), result_type="discussion_prompt", category="prompt",
+                 prompt={"kind": "test", "topic_id": "example-topic", "basis": "guideline",
+                         "source_ids": ["guideline:example-guideline"]})
+    dp = importlib.import_module("annotate").build_findings(
+        os.path.join(ROOT, "fixtures", S2R7_PGX_RAW), {"variants": [entry], "genome_build": "GRCh37"}, {})
+    _require("the discussion prompt document validates: %r" % [e.message for e in validator.iter_errors(dp)][:2],
+             validator.is_valid(dp))
+    return True
+
+
 S2R7F_GATES = [
     ("S2R7F.f1_no_reference_sentence_for_a_gene", _s2r7f_f1_no_reference_sentence_for_a_gene),
     ("S2R7F.f6_pgx_never_reaches_a_model", _s2r7f_f6_pgx_never_reaches_a_model),
@@ -6319,8 +6392,9 @@ S2R7F_GATES = [
     ("S2R7F.f3_prompt_ids_are_registry_members", _s2r7f_f3_prompt_ids_are_registry_members),
     ("S2R7F.f4_copy_number_gene_is_refused", _s2r7f_f4_copy_number_gene_is_refused),
     ("S2R7F.f7_pgx_section_carries_the_finding_caveats", _s2r7f_f7_pgx_section_carries_the_finding_caveats),
+    ("S2R7F.f8_typed_source_and_prompt_copy", _s2r7f_f8_typed_source_and_prompt_copy),
 ]
-S2R7F_SCHEMA_GATES = []
+S2R7F_SCHEMA_GATES = [("S2R7F.f8_schema_neighbors", _s2r7f_f8_schema_neighbors)]
 
 
 def run(check):
