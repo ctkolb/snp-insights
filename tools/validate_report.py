@@ -65,6 +65,7 @@ ABSOLUTE_PAT = re.compile(
 )
 
 
+CAVEAT_BY_TEXT = {text: key for key, text in CAVEAT_REGISTRY.items()}
 REFERENCE_WORD = re.compile(r"\breference\b", re.IGNORECASE)
 
 
@@ -322,6 +323,13 @@ def check(findings_path, report, findings=None):
                     err("R2", f"{sid}/{cid}: finding {fid} state={state} requires caveat_id {req!r} in section {sid}")
                 if fobj.get("call", {}).get("strand") == "ambiguous" and "strand_ambiguous" not in caveat_ids:
                     err("R2", f"{sid}/{cid}: finding {fid} strand ambiguous requires caveat_id 'strand_ambiguous'")
+                if NEW_TYPE_SECTIONS.get(fobj.get("result_type")) == sid:
+                    # PGX-21, DP-22 (r217-F7): the finding's own new-type section carries every registered caveat the
+                    # finding carries (the Summary only counts states).
+                    for ctext in fobj.get("caveats", ()):
+                        key = CAVEAT_BY_TEXT.get(ctext)
+                        if key and key not in caveat_ids:
+                            err("R6", f"{sid}/{cid}: finding {fid} carries caveat {key!r}, missing from section {sid}")
                 rarity = fobj.get("confidence", {}).get("array_reliability", {}).get("rarity_class")
                 if rarity in ("rare", "ultra_rare") and state == "detected" and "rare_ppv" not in caveat_ids:
                     err("R2", f"{sid}/{cid}: rare finding {fid} requires caveat_id 'rare_ppv'")

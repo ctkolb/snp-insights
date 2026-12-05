@@ -36,7 +36,7 @@ sys.path.insert(0, os.path.join(_HERE, "..", "tools"))
 import llm  # noqa: E402
 import prompt  # noqa: E402
 import validate_report  # noqa: E402
-from caveats import STATE_CAVEAT  # noqa: E402
+from caveats import CAVEAT_REGISTRY, STATE_CAVEAT  # noqa: E402
 from render_report import render  # noqa: E402
 
 SECTION_ORDER = [
@@ -563,11 +563,17 @@ def _release_sections(findings):
         if not group:
             continue
         group = sorted(group, key=lambda f: order.get(f["state"], len(order)))
+        caveat_ids = required_caveats(group)
+        if result_type in NEW_RESULT_TYPES:
+            # PGX-21, DP-22 (r217-F7): a new-type section carries every registered caveat its findings carry.
+            by_text = {text: key for key, text in CAVEAT_REGISTRY.items()}
+            caveat_ids = sorted(set(caveat_ids) | {by_text[c] for f in group for c in f.get("caveats", ())
+                                                   if c in by_text})
         sections.append({
             "section_id": section_id,
             "title": title,
             "claims": [readable_claim(f, (findings.get("provenance") or {}).get("inferred_sex")) for f in group],
-            "caveat_ids": required_caveats(group),
+            "caveat_ids": caveat_ids,
         })
     sections += _legacy_sections([f for f in fs if "result_type" not in f])
     sections += _contradiction_sections(findings)
