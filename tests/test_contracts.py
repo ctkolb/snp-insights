@@ -6406,6 +6406,75 @@ def _s2r7f_f5_identifiers_in_one_exact_form():
     return True
 
 
+# B-2 (owner ruling 2026-12-04): the full payload of an existing 1.2.0 document, computed at base 5a50d12 (before
+# BUILD #7) from a clone of that commit: sha256 of json.dumps(build_messages(doc, "0" * 64[, redacted]), sort_keys=True)
+# for the release panel and two raw fixtures, generation time fixed.
+S2R7F_BASE_PAYLOADS = {
+    ("raw.release.synthetic.txt", "local"): "de955c8edced833ff81bc3b3f731b059e942d066dacc0f2afcadb64065a5de2b",
+    ("raw.release.synthetic.txt", "online"): "036417efdd5df4da10501fe36a16b339318702bf14e8817aba1a53c2f108e6a2",
+    ("raw.release.synthetic.states.txt", "local"): "c3f6eda4803cc6ad13bdbf165538d36144253ccef041ccff8ba4a1fc8ffc765e",
+    ("raw.release.synthetic.states.txt", "online"): "8956fa0b56e73b42a3508ceb1589cd22fda2f992a331af7bf43cd9c8b1bd51c6",
+}
+S2R7F_BASE_CAVEAT_IDS = ("array_limits", "no_call", "not_assayable", "not_covered", "rare_ppv", "strand_ambiguous",
+                         "strand_resolved", "uninterpretable")
+
+
+def _s2r7f_b2_full_payload_of_existing_documents_as_at_base():
+    """B-2: the full-mode payload of an existing 1.2.0 document is byte-identical to base 5a50d12: the Allowed
+    caveat_ids list leaves out the ids the registry added for the new types."""
+    prompt = importlib.import_module("prompt")
+    for (raw, mode), want in S2R7F_BASE_PAYLOADS.items():
+        doc = s2r7_annotator_doc("targets.release-panel.json", raw)
+        _require("%s: a 1.2.0 document" % raw, doc["schema_version"] == "1.2.0")
+        kw = {"redact_alleles": True, "omit_input_hash": True} if mode == "online" else {}
+        msgs = prompt.build_messages(doc, "0" * 64, **kw)
+        got = hashlib.sha256(json.dumps(msgs, sort_keys=True).encode()).hexdigest()
+        _require("%s/%s: the payload differs from base 5a50d12: %s" % (raw, mode, got), got == want)
+        allowed = [ln for ln in msgs[1]["content"].splitlines() if ln.startswith("Allowed caveat_ids")][0]
+        _require("%s/%s: no new-type caveat id is offered" % (raw, mode),
+                 not any(k in allowed for k in ("prompt_scope", "pgx_limits", "pgx_population", "g6pd_scope")))
+    return True
+
+
+def _s2r7f_b1_build_messages_refuses_new_types():
+    """B-1 (S2-R216-F6, PGX-23): tools/prompt.py build_messages raises, before building any request, for a document
+    that carries a finding of a new result type; the tools/harness.py path (--live, llm.chat mocked) therefore makes
+    no request for such a document and still makes its request for a 1.2.0 document."""
+    import contextlib
+    import io
+    import tempfile
+    from unittest import mock
+    prompt = importlib.import_module("prompt")
+    harness = importlib.import_module("harness")
+    pgx_doc = s2r7_pgx_doc(s2r7_scenario_genes("confirmed_term"))
+    entry = dict(s2r7_marker("rs9000801", "TESTG1"), result_type="discussion_prompt", category="prompt",
+                 prompt={"kind": "test", "topic_id": "example-topic", "basis": "guideline",
+                         "source_ids": ["guideline:example-guideline"]})
+    dp_doc = importlib.import_module("annotate").build_findings(
+        os.path.join(ROOT, "fixtures", S2R7_PGX_RAW), {"variants": [entry], "genome_build": "GRCh37"}, {})
+    plain = s2r7_pgx_doc({})
+    for name, doc in (("pgx_gene", pgx_doc), ("discussion_prompt", dp_doc)):
+        for kw in ({}, {"redact_alleles": True, "omit_input_hash": True}):
+            _require("%s %r: build_messages refuses" % (name, kw), _raises(lambda: prompt.build_messages(doc, "0" * 64, **kw)))
+    with tempfile.TemporaryDirectory() as d:
+        config = os.path.join(d, "candidates.json")
+        with open(config, "w", encoding="utf-8") as fh:
+            json.dump({"candidates": [{"name": "mocked", "live": True, "endpoint": "ollama", "model": "m"}]}, fh)
+        for name, doc, want_calls in (("pgx_gene", pgx_doc, 0), ("discussion_prompt", dp_doc, 0), ("1.2.0", plain, 1)):
+            path = os.path.join(d, "%s.json" % name)
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(doc, fh)
+            argv = ["harness.py", "--findings", path, "--config", config, "--live", "-o", os.path.join(d, "card.md")]
+            with mock.patch.object(harness.llm, "chat", return_value="{}") as chat, \
+                    mock.patch.object(harness.llm, "resolve_endpoint", return_value=("http://127.0.0.1:9", "k", None, {})), \
+                    mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()):
+                refused = _raises(harness.main)
+            sent = json.dumps([c.args for c in chat.call_args_list])
+            _require("harness %s: %d requests (want %d), refused %s" % (name, chat.call_count, want_calls, refused),
+                     chat.call_count == want_calls and refused == (want_calls == 0) and "TESTG1" not in sent)
+    return True
+
+
 S2R7F_GATES = [
     ("S2R7F.f1_no_reference_sentence_for_a_gene", _s2r7f_f1_no_reference_sentence_for_a_gene),
     ("S2R7F.f6_pgx_never_reaches_a_model", _s2r7f_f6_pgx_never_reaches_a_model),
@@ -6415,6 +6484,8 @@ S2R7F_GATES = [
     ("S2R7F.f7_pgx_section_carries_the_finding_caveats", _s2r7f_f7_pgx_section_carries_the_finding_caveats),
     ("S2R7F.f8_typed_source_and_prompt_copy", _s2r7f_f8_typed_source_and_prompt_copy),
     ("S2R7F.f5_identifiers_in_one_exact_form", _s2r7f_f5_identifiers_in_one_exact_form),
+    ("S2R7F.b1_build_messages_refuses_new_types", _s2r7f_b1_build_messages_refuses_new_types),
+    ("S2R7F.b2_full_payload_of_existing_documents_as_at_base", _s2r7f_b2_full_payload_of_existing_documents_as_at_base),
 ]
 S2R7F_SCHEMA_GATES = [("S2R7F.f8_schema_neighbors", _s2r7f_f8_schema_neighbors)]
 
