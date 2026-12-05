@@ -5391,10 +5391,357 @@ def _s2r7_char_annotator_outputs_unchanged():
     return True
 
 
+# (b) The haplotype caller, stage2/haplotype.py (PGX-6 to PGX-13, PGX-15, PGX-16, PGX-22; IV-12 to IV-15).
+# Invented genes (TESTG*), rsIDs in the reserved rs9000xxx range and invented allele tables only.
+S2R7_SRC = "cpic-alleles:testg1"
+S2R7_VOCAB = ("poor metabolizer", "intermediate metabolizer", "possible intermediate metabolizer",
+              "rapid metabolizer", "ultrarapid metabolizer")
+
+
+def _hap():
+    return importlib.import_module("haplotype")
+
+
+def s2r7_t7(gene, rsid, allele, drugs="-", **over):
+    src = "cpic-alleles:%s" % gene.lower()
+    row = {"gene": gene, "rsid": rsid, "allele_name": allele, "effect_allele": "A",
+           "strand_reconciliation": "orientation:same;dbsnp:%s;%s" % (rsid, src), "function_term": "No function",
+           "phenotype_contribution": "decreased", "actionable_drugs": drugs, "source_id": src,
+           "license_confirmed": "yes", "retrieved": "2026-12-01"}
+    row.update(over)
+    return row
+
+
+def s2r7_t8(gene, alleles, term):
+    return {"gene": gene, "alleles": list(alleles), "term": term, "source_id": "cpic-alleles:%s" % gene.lower()}
+
+
+# The PGX-11 worked example: X needs M1 and M2, Y needs M1 alone, Z needs M2 alone.
+S2R7_M1, S2R7_M2 = "rs9000901", "rs9000902"
+S2R7_WORKED_T7 = [s2r7_t7("TESTG1", S2R7_M1, "*2"), s2r7_t7("TESTG1", S2R7_M2, "*2"),
+                  s2r7_t7("TESTG1", S2R7_M1, "*3"), s2r7_t7("TESTG1", S2R7_M2, "*4")]
+S2R7_WORKED_NAMES = {"X": "*2", "Y": "*3", "Z": "*4"}
+
+
+def s2r7_worked_t8(pheno):
+    """T8 rows from an oracle phenotype map {frozenset of oracle names: oracle term}; the oracle's 'reference'
+    is the unnamed rest of the diplotype; oracle terms term-a.. map onto the closed vocabulary in order."""
+    terms = sorted({t for t in pheno.values()})
+    rows = []
+    for dip, term in pheno.items():
+        names = [S2R7_WORKED_NAMES[n] for n in dip if n != "reference"]
+        if len(dip) == 1 and "reference" not in dip:
+            names = names * 2
+        rows.append(s2r7_t8("TESTG1", names, S2R7_VOCAB[terms.index(term)]))
+    return rows, {t: S2R7_VOCAB[terms.index(t)] for t in terms}
+
+
+def s2r7_calls(genotype):
+    """{rsid: count of effect alleles or a marker state} -> marker calls as the annotator reports them."""
+    out = {}
+    for rsid, g in genotype.items():
+        if g in (0, 1, 2):
+            out[rsid] = {"state": "covered_reference" if g == 0 else "detected",
+                         "zygosity": {0: "hom_ref", 1: "het", 2: "hom_alt"}[g], "strand": "forward"}
+        else:
+            out[rsid] = {"state": g, "zygosity": "unknown", "strand": "forward"}
+    return out
+
+
+def _s2r7_caller_state_truth_table():
+    """IV-15 (PGX-6): the caller's gene state equals the S1 oracle for every combination of one to three marker
+    states; a partial result with nothing detected is never covered_reference; a copy-number gene is not_assayable."""
+    hap = _hap()
+    _require("the caller's precedence is the contract's", hap.PRECEDENCE == PGX6_PRECEDENCE)
+    for n in (1, 2, 3):
+        rsids = ["rs90009%02d" % (10 + i) for i in range(n)]
+        t7 = [s2r7_t7("TESTG1", r, "*%d" % (i + 2)) for i, r in enumerate(rsids)]
+        for states in itertools.product(MARKER_STATES, repeat=n):
+            want = gene_state(list(states))
+            _require("%r: gene_state" % (states,), hap.gene_state(list(states)) == want)
+            calls = {r: {"state": s, "zygosity": "het" if s == "detected" else "unknown", "strand": "forward"}
+                     for r, s in zip(rsids, states) if s != "not_covered" or n % 2}
+            res = hap.call_gene("TESTG1", "haplotype", t7, calls)
+            _require("%r: call_gene state %s, want %s" % (states, res["state"], want), res["state"] == want)
+            _require("%r: completeness" % (states,), res["pgx"]["completeness"] == completeness(states))
+            _require("%r: partial nothing detected is never covered_reference" % (states,),
+                     not (completeness(states) == "partial" and res["state"] == "covered_reference"))
+            _require("%r: measured count" % (states,), res["pgx"]["measured_count"] ==
+                     sum(s in ("detected", "covered_reference") for s in states))
+            _require("%r: copy-number gene" % (states,),
+                     hap.call_gene("TESTG1", "haplotype", t7, calls, copy_number=True)["state"] == "not_assayable")
+    for states in (["not_assayable"], ["covered_reference", "not_assayable"]):
+        _require("%r: an unmeasured per-marker state is never covered_reference" % states,
+                 hap.gene_state(states) == "not_covered")
+    return True
+
+
+def _s2r7_caller_never_defaults_to_reference():
+    """IV-12 (PGX-9): an absent, no-call, uninterpretable or not-covered marker is never read as the reference;
+    the reference allele is never named and no output holds a diplotype string."""
+    hap = _hap()
+    for missing in (None, "not_covered", "covered_nocall", "covered_uninterpretable"):
+        geno = {S2R7_M1: 1}
+        if missing:
+            geno[S2R7_M2] = missing
+        res = hap.call_gene("TESTG1", "haplotype", S2R7_WORKED_T7, s2r7_calls(geno), [])
+        m2 = [m for m in res["pgx"]["defining_markers"] if m["rsid"] == S2R7_M2][0]
+        _require("%s: M2 keeps its own state, never covered_reference: %r" % (missing, m2),
+                 m2["state"] == (missing or "not_covered") and m2["zygosity"] == "unknown")
+        _require("%s: one of two measured, partial" % missing,
+                 res["pgx"]["measured_count"] == 1 and res["pgx"]["completeness"] == "partial")
+        _require("%s: M2 unmeasured keeps *2 and *4 possible, so nothing is confirmed (oracle)" % missing,
+                 res["pgx"]["alleles_detected"] == [] and confirmed_alleles(
+                     {"X": {"M1", "M2"}, "Y": {"M1"}, "Z": {"M2"}}, {"M1": 1}) == {})
+        _require("%s: four consistent diplotypes as the oracle" % missing, res["consistent_count"] == 4)
+        _require("%s: no term" % missing, res["pgx"]["phenotype_term"] is None)
+    whole = hap.call_gene("TESTG1", "haplotype", S2R7_WORKED_T7, {})
+    _require("no call at all: not_covered, none measured, no allele",
+             whole["state"] == "not_covered" and whole["pgx"]["completeness"] == "none"
+             and whole["pgx"]["alleles_detected"] == [] and whole["pgx"]["detected_markers"] == [])
+    ref = hap.call_gene("TESTG1", "haplotype", S2R7_WORKED_T7, s2r7_calls({S2R7_M1: 0, S2R7_M2: 0}),
+                        [s2r7_t8("TESTG1", [], S2R7_VOCAB[3])])
+    _require("all reference and complete: covered_reference, no allele, no term (PGX-12)",
+             ref["state"] == "covered_reference" and ref["pgx"]["alleles_detected"] == []
+             and ref["pgx"]["phenotype_term"] is None)
+    for res in (whole, ref):
+        text = json.dumps(res)
+        _require("the reference allele is never named", not re.search(r"\*1(?![0-9])", text))
+        _require("no diplotype string", "/" not in json.dumps(res["pgx"]))
+    _require("a T7 row naming *1 is refused", "t7-allele-name-reference" in hap.t7_row_problems(
+        s2r7_t7("TESTG1", S2R7_M1, "*1")))
+    try:
+        hap.call_gene("TESTG1", "haplotype", [s2r7_t7("TESTG1", S2R7_M1, "*1")], {})
+        _require("the caller refuses a *1 defining allele", False)
+    except ValueError:
+        pass
+    return True
+
+
+def _s2r7_caller_pgx11_worked_example():
+    """IV-14 (PGX-11, PGX-8): het/het with two terms is unphased_ambiguous with no term and no confirmed allele;
+    the caller agrees with the S1 oracle (phasing and confirmed set) on every genotype of the worked example."""
+    hap = _hap()
+    defs = {"X": {"M1", "M2"}, "Y": {"M1"}, "Z": {"M2"}}
+    names = ["reference", "X", "Y", "Z"]
+    pheno = {}
+    for a, b in itertools.combinations_with_replacement(names, 2):
+        pheno[frozenset((a, b))] = "term-%s" % ("a" if {a, b} == {"X", "reference"} else
+                                                "b" if {a, b} == {"Y", "Z"} else "c" if "reference" in (a, b) else "d")
+    t8, tmap = s2r7_worked_t8(pheno)
+    for g1, g2 in itertools.product((0, 1, 2), repeat=2):
+        counts = {"M1": g1, "M2": g2}
+        res = hap.call_gene("TESTG1", "haplotype", S2R7_WORKED_T7, s2r7_calls({S2R7_M1: g1, S2R7_M2: g2}), t8)
+        oracle_phase, oracle_term = phasing(defs, counts, pheno)
+        want_alleles = sorted((S2R7_WORKED_NAMES[k] for k, v in confirmed_alleles(defs, counts).items()
+                               for _ in range(v)), key=hap.star_key)
+        _require("%r: phasing %s, oracle %s" % (counts, res["pgx"]["phasing"], oracle_phase),
+                 res["pgx"]["phasing"] == oracle_phase)
+        _require("%r: confirmed %r, oracle %r" % (counts, res["pgx"]["alleles_detected"], want_alleles),
+                 res["pgx"]["alleles_detected"] == want_alleles)
+        printed = tmap[oracle_term] if oracle_term and want_alleles else None
+        _require("%r: term %r, want %r" % (counts, res["pgx"]["phenotype_term"], printed),
+                 res["pgx"]["phenotype_term"] == printed)
+    hh = hap.call_gene("TESTG1", "haplotype", S2R7_WORKED_T7, s2r7_calls({S2R7_M1: 1, S2R7_M2: 1}), t8)
+    _require("het/het: unphased_ambiguous, no term, no confirmed allele, both markers recorded",
+             hh["pgx"]["phasing"] == "unphased_ambiguous" and hh["pgx"]["phenotype_term"] is None
+             and hh["pgx"]["alleles_detected"] == [] and hh["pgx"]["detected_markers"] == [S2R7_M1, S2R7_M2]
+             and hh["state"] == "detected" and hh["consistent_terms"] == sorted({tmap["term-a"], tmap["term-b"]}))
+    same = dict(pheno)
+    same[frozenset(("Y", "Z"))] = "term-a"
+    t8s, _ = s2r7_worked_t8(same)
+    one = hap.call_gene("TESTG1", "haplotype", S2R7_WORKED_T7, s2r7_calls({S2R7_M1: 1, S2R7_M2: 1}), t8s)
+    _require("het/het with one term over both assignments is resolved, but nothing is confirmed, so no term",
+             one["pgx"]["phasing"] == "resolved" and one["pgx"]["alleles_detected"] == []
+             and one["pgx"]["phenotype_term"] is None)
+    hom = hap.call_gene("TESTG1", "haplotype", S2R7_WORKED_T7, s2r7_calls({S2R7_M1: 2, S2R7_M2: 1}), t8)
+    _require("hom/het is resolved: *2 and *3, one term", hom["pgx"]["phasing"] == "resolved"
+             and hom["pgx"]["alleles_detected"] == ["*2", "*3"] and hom["pgx"]["phenotype_term"] == tmap["term-d"])
+    return True
+
+
+def _s2r7_caller_phenotype_term_only_under_pgx10():
+    """IV-13 (PGX-10): a term only when haplotype, complete, a confirmed allele, one recorded term of the closed
+    vocabulary and not an X gene; partial, unphased, single-marker, all-reference and unrecorded give none."""
+    hap = _hap()
+    _require("the caller's vocabulary is the contract block", list(hap.PHENOTYPE_TERMS) == phenotype_terms())
+    t7 = [s2r7_t7("TESTG1", S2R7_M1, "*3"), s2r7_t7("TESTG1", S2R7_M2, "*4")]
+    t8 = [s2r7_t8("TESTG1", ["*3"], S2R7_VOCAB[1]), s2r7_t8("TESTG1", ["*3", "*4"], S2R7_VOCAB[0]),
+          s2r7_t8("TESTG1", ["*4"], S2R7_VOCAB[1])]
+    ok = hap.call_gene("TESTG1", "haplotype", t7, s2r7_calls({S2R7_M1: 1, S2R7_M2: 0}), t8)
+    _require("complete, one het, recorded: the term is printed", ok["pgx"]["phenotype_term"] == S2R7_VOCAB[1]
+             and ok["pgx"]["phasing"] == "not_needed" and ok["pgx"]["alleles_detected"] == ["*3"])
+    cases = {
+        "partial": (t7, {S2R7_M1: 1, S2R7_M2: "covered_nocall"}, t8, "haplotype", "10"),
+        "unrecorded": (t7, {S2R7_M1: 1, S2R7_M2: 0}, t8[1:2], "haplotype", "10"),
+        "X gene": (t7, {S2R7_M1: 1, S2R7_M2: 0}, t8, "haplotype", "X"),
+        "single": ([t7[0]], {S2R7_M1: 1}, [t8[0]], "single", "10"),
+        "all reference": (t7, {S2R7_M1: 0, S2R7_M2: 0}, t8 + [s2r7_t8("TESTG1", [], S2R7_VOCAB[3])], "haplotype", "10"),
+    }
+    for name, (rows, geno, t8rows, cls, chrom) in cases.items():
+        res = hap.call_gene("TESTG1", cls, rows, s2r7_calls(geno), t8rows, chromosome=chrom)
+        _require("%s: no term (%r)" % (name, res["pgx"]["phenotype_term"]), res["pgx"]["phenotype_term"] is None)
+    xres = hap.call_gene("TESTG1", "haplotype", t7, s2r7_calls({S2R7_M1: 1, S2R7_M2: 0}), t8, chromosome="X")
+    _require("an X marker is counted: allele counts only", xres["pgx"]["alleles_detected"] == ["*3"])
+    for bad in ("normal metabolizer", "Poor metabolizer", "poor  metabolizer"):
+        _require("%r is outside the vocabulary" % bad,
+                 "t8-term-vocabulary" in hap.t8_row_problems(s2r7_t8("TESTG1", ["*3"], bad)))
+        try:
+            hap.call_gene("TESTG1", "haplotype", t7, s2r7_calls({S2R7_M1: 1, S2R7_M2: 0}),
+                          [s2r7_t8("TESTG1", ["*3"], bad)])
+            _require("a term outside the vocabulary is refused", False)
+        except ValueError:
+            pass
+    return True
+
+
+def _s2r7_caller_single_marker_genes():
+    """PGX-13: a single-marker gene is reported marker by marker: copy counts by zygosity, never a term, and a
+    single-marker gene has exactly one marker and one allele."""
+    hap = _hap()
+    row = s2r7_t7("TESTG2", "rs9000920", "*5")
+    for zyg, want in (("het", ["*5"]), ("hom_alt", ["*5", "*5"]), ("hemizygous", ["*5"]), ("unknown", ["*5"])):
+        res = hap.call_gene("TESTG2", "single", [row], {"rs9000920": {"state": "detected", "zygosity": zyg,
+                                                                       "strand": "forward"}},
+                            [s2r7_t8("TESTG2", ["*5"], S2R7_VOCAB[0])], chromosome="X" if zyg == "hemizygous" else "10")
+        _require("%s: %r" % (zyg, res["pgx"]["alleles_detected"]), res["pgx"]["alleles_detected"] == want)
+        _require("%s: no term, no phasing" % zyg, res["pgx"]["phenotype_term"] is None
+                 and res["pgx"]["phasing"] == "not_needed" and res["pgx"]["class"] == "single")
+    hap_res = hap.call_gene("TESTG1", "haplotype", [s2r7_t7("TESTG1", "rs9000920", "*5")],
+                            {"rs9000920": {"state": "detected", "zygosity": "hemizygous", "strand": "forward"}})
+    _require("a haplotype gene with an uncounted call confirms no allele (PGF-02m)",
+             hap_res["pgx"]["alleles_detected"] == [] and hap_res["pgx"]["detected_markers"] == ["rs9000920"])
+    for rows in ([row, s2r7_t7("TESTG2", "rs9000921", "*5")], [row, s2r7_t7("TESTG2", "rs9000920", "*6")]):
+        try:
+            hap.call_gene("TESTG2", "single", rows, {})
+            _require("a single-marker gene with more than one marker or allele is refused", False)
+        except ValueError:
+            pass
+    return True
+
+
+def _s2r7_caller_unresolved_palindromic_marker():
+    """PGX-7: an unresolved palindromic defining marker is not measured: the gene is partial and the marker is
+    covered_uninterpretable, whatever its letters; a resolved marker is measured."""
+    hap = _hap()
+    t7 = [s2r7_t7("TESTG1", S2R7_M1, "*3"), s2r7_t7("TESTG1", S2R7_M2, "*4")]
+    t8 = [s2r7_t8("TESTG1", ["*4"], S2R7_VOCAB[1])]
+    for g in (0, 1, 2):
+        calls = s2r7_calls({S2R7_M1: g, S2R7_M2: 1})
+        calls[S2R7_M1]["strand"] = "ambiguous"
+        res = hap.call_gene("TESTG1", "haplotype", t7, calls, t8)
+        m1 = res["pgx"]["defining_markers"][0]
+        _require("%d: unresolved marker is uninterpretable and unmeasured" % g,
+                 m1["state"] == "covered_uninterpretable" and m1["zygosity"] == "unknown"
+                 and res["pgx"]["measured_count"] == 1 and res["pgx"]["completeness"] == "partial")
+        _require("%d: never a term" % g, res["pgx"]["phenotype_term"] is None)
+        _require("%d: M1 never in detected_markers" % g, res["pgx"]["detected_markers"] == [S2R7_M2])
+    only = s2r7_calls({S2R7_M1: 1, S2R7_M2: 0})
+    only[S2R7_M1]["strand"] = "ambiguous"
+    _require("nothing else detected: covered_uninterpretable",
+             hap.call_gene("TESTG1", "haplotype", t7, only)["state"] == "covered_uninterpretable")
+    res = s2r7_calls({S2R7_M1: 0, S2R7_M2: 1})
+    res[S2R7_M1]["strand"] = "resolved"
+    _require("a resolved marker is measured", hap.call_gene("TESTG1", "haplotype", t7, res, t8)["pgx"]["phenotype_term"]
+             == S2R7_VOCAB[1])
+    return True
+
+
+def _s2r7_caller_deterministic_order():
+    """PGX-8: deterministic output: alleles in star order with one entry per copy, markers in T7 order, and the
+    same object for any order of the calls and T8 rows."""
+    hap = _hap()
+    _require("star order", sorted(["*10", "*2A", "*3", "*2"], key=hap.star_key) == ["*2", "*2A", "*3", "*10"])
+    t7 = [s2r7_t7("TESTG1", "rs9000931", "*10"), s2r7_t7("TESTG1", "rs9000932", "*3")]
+    t8 = [s2r7_t8("TESTG1", ["*3", "*10"], S2R7_VOCAB[0]), s2r7_t8("TESTG1", ["*10"], S2R7_VOCAB[1])]
+    a = hap.call_gene("TESTG1", "haplotype", t7, s2r7_calls({"rs9000931": 1, "rs9000932": 1}), t8)
+    b = hap.call_gene("TESTG1", "haplotype", t7, dict(reversed(list(s2r7_calls(
+        {"rs9000931": 1, "rs9000932": 1}).items()))), list(reversed(t8)))
+    _require("same object", a == b)
+    _require("star order of the confirmed set", a["pgx"]["alleles_detected"] == ["*3", "*10"])
+    _require("markers in T7 order", [m["rsid"] for m in a["pgx"]["defining_markers"]] == ["rs9000931", "rs9000932"])
+    _require("the PGX-5 keys exactly", sorted(a["pgx"]) == sorted(
+        ("gene", "class", "defining_markers", "defining_total", "measured_count", "alleles_detected",
+         "detected_markers", "completeness", "phasing", "phenotype_term", "function_source_id")))
+    return True
+
+
+def _s2r7_t7_t8_grammar():
+    """PGX-22 (T7, T8 grammar), PGX-7 and DP-28 (reconciliation tokens), PGX-17 (the license flag of each row)."""
+    hap = _hap()
+    good = s2r7_t7("TESTG1", S2R7_M1, "*2", "exampledrug,otherdrug")
+    _require("a valid T7 row passes", hap.t7_row_problems(good) == [])
+    bad = {
+        "t7-gene": {"gene": "testg1"}, "t7-rsid": {"rsid": "rs12a"}, "t7-allele-name": {"allele_name": "*2a"},
+        "t7-effect-allele": {"effect_allele": "N"}, "t7-source-id": {"source_id": "cpic-alleles:testg2"},
+        "t7-reconciliation-orientation": {"strand_reconciliation": "dbsnp:%s;cpic-alleles:testg1" % S2R7_M1},
+        "t7-reconciliation-dbsnp": {"strand_reconciliation": "orientation:same;dbsnp:rs9;cpic-alleles:testg1"},
+        "t7-reconciliation-source": {"strand_reconciliation": "orientation:reverse;dbsnp:%s" % S2R7_M1},
+        "t7-reconciliation-token": {"strand_reconciliation": "orientation:same;dbsnp:%s;cpic-alleles:testg1;x:y" % S2R7_M1},
+        "t7-function-term": {"function_term": ""}, "t7-phenotype-contribution": {"phenotype_contribution": "a;b"},
+        "t7-actionable-drugs": {"actionable_drugs": "Drug1"}, "t7-license-flag": {"license_confirmed": "maybe"},
+        "t7-license-unconfirmed": {"license_confirmed": "no"}, "t7-retrieved": {"retrieved": "Dec 2026"},
+        "t7-missing-source_id": {"source_id": None},
+    }
+    for code, over in bad.items():
+        row = dict(good, **over)
+        if over.get("source_id", "") is None:
+            row.pop("source_id")
+        _require("%s is reported: %r" % (code, hap.t7_row_problems(row)), code in hap.t7_row_problems(row))
+    _require("a valid T8 row passes", hap.t8_row_problems(s2r7_t8("TESTG1", ["*2", "*3"], S2R7_VOCAB[0])) == [])
+    for alleles in (["*2", "*3", "*4"], ["*1"], ["2"]):
+        _require("%r: bad T8 alleles" % alleles,
+                 "t8-alleles" in hap.t8_row_problems(s2r7_t8("TESTG1", alleles, S2R7_VOCAB[0])))
+    _require("the license flag refuses the gene", _raises(lambda: hap.call_gene(
+        "TESTG1", "haplotype", [dict(good, license_confirmed="no")], {})))
+    _require("two effect letters for one marker are refused", _raises(lambda: hap.call_gene(
+        "TESTG1", "haplotype", [good, dict(s2r7_t7("TESTG1", S2R7_M1, "*3"), effect_allele="G")], {})))
+    return True
+
+
+def _raises(fn):
+    try:
+        fn()
+    except ValueError:
+        return True
+    return False
+
+
+def _s2r7_pgx16_drug_order_and_cap():
+    """PGX-16 (Q-13): drugs ordered by CPIC level then name, at most four, a flag when more qualify; only level A or
+    B; the claim names only drugs actionable for a confirmed allele of this gene's own pairs (PGX-3)."""
+    hap = _hap()
+    pairs = [{"drug": d, "level": lvl, "source_id": "cpic:testg1-%s" % d}
+             for d, lvl in (("zeta", "A"), ("alpha", "B"), ("beta", "A"), ("gamma", "B"), ("delta", "C"),
+                            ("eps", "A/B"))]
+    _require("level then name", hap.ordered_drugs(pairs) == (["beta", "zeta", "alpha", "gamma"], False))
+    more = pairs + [{"drug": "aaa", "level": "B", "source_id": "cpic:testg1-aaa"}]
+    _require("capped at four with the more flag", hap.ordered_drugs(more) == (["beta", "zeta", "aaa", "alpha"], True))
+    _require("a drug keeps its best level",
+             hap.ordered_drugs(pairs + [{"drug": "gamma", "level": "A"}])[0][:3] == ["beta", "gamma", "zeta"])
+    t7 = [s2r7_t7("TESTG1", S2R7_M1, "*3", "zeta,alpha"), s2r7_t7("TESTG1", S2R7_M2, "*4", "beta")]
+    other = [{"drug": "beta", "level": "A", "source_id": "cpic:testg9-beta"}]
+    _require("actionable for the confirmed allele only", hap.claim_drugs("TESTG1", t7, ["*3"], pairs) ==
+             (["zeta", "alpha"], False))
+    _require("no confirmed allele, no drug", hap.claim_drugs("TESTG1", t7, [], pairs) == ([], False))
+    _require("another gene's pair never counts", hap.claim_drugs("TESTG1", t7, ["*4"], other) == ([], False))
+    return True
+
+
 S2R7_GATES = [
     ("S2R7.char_annotator_outputs_unchanged", _s2r7_char_annotator_outputs_unchanged),
     ("S2R7.char_nine_entry_document_and_report_unchanged", _char9_nine_entry_document_and_report_unchanged),
+    ("S2R7.caller_state_truth_table", _s2r7_caller_state_truth_table),
+    ("S2R7.caller_never_defaults_to_reference", _s2r7_caller_never_defaults_to_reference),
+    ("S2R7.caller_pgx11_worked_example", _s2r7_caller_pgx11_worked_example),
+    ("S2R7.caller_phenotype_term_only_under_pgx10", _s2r7_caller_phenotype_term_only_under_pgx10),
+    ("S2R7.caller_single_marker_genes", _s2r7_caller_single_marker_genes),
+    ("S2R7.caller_unresolved_palindromic_marker", _s2r7_caller_unresolved_palindromic_marker),
+    ("S2R7.caller_deterministic_order", _s2r7_caller_deterministic_order),
+    ("S2R7.t7_t8_grammar", _s2r7_t7_t8_grammar),
+    ("S2R7.pgx16_drug_order_and_cap", _s2r7_pgx16_drug_order_and_cap),
 ]
+S2R7_SCHEMA_GATES = []
 
 
 def run(check):
@@ -5485,6 +5832,14 @@ def run(check):
         attempt(name, fn)
     for name, fn in S2R7_GATES:
         attempt(name, fn)
+    try:
+        import jsonschema  # noqa: F401
+    except ImportError:
+        for name, _fn in S2R7_SCHEMA_GATES:
+            print("  SKIP %s: jsonschema not installed" % name)
+    else:
+        for name, fn in S2R7_SCHEMA_GATES:
+            attempt(name, fn)
 
 
 def main():
