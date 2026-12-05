@@ -5728,6 +5728,295 @@ def _s2r7_pgx16_drug_order_and_cap():
     return True
 
 
+# (c) The pgx_gene assembly in stage2/annotate.py (PGX-4, PGX-5, PGX-18, PGX-21, DP-4, DP-6; IV-24).
+S2R7_PGX_RAW = "raw.pgx.synthetic.txt"
+S2R7_REGISTRY = {"pgx_gene": {"TESTG1": "haplotype", "TESTG2": "single", "G6PD": "single"}, "discussion_prompt": {}}
+
+
+def s2r7_marker(rsid, gene, chrom="10", af=0.2, strand="forward", ref="G", alt="A"):
+    return {"rsid": rsid, "chromosome": chrom, "position": int(rsid[2:]), "gene": gene, "condition": None,
+            "reference_allele": ref, "alternate_allele": alt, "alternate_alleles": [alt], "effect_allele": "A",
+            "assayability": "snp", "strand": strand, "gnomad_af": af, "clinvar": None, "snpedia": None,
+            "association": "none", "result_type": "pgx_gene", "category": "pgx"}
+
+
+def s2r7_gene_table(gene, t7, t8=(), copy_number=False):
+    table = {"t7": list(t7), "t8": list(t8), "topic_id": "example-topic",
+             "pairs": [{"drug": "exampledrug", "level": "A", "source_id": "cpic:%s-exampledrug" % gene.lower()},
+                       {"drug": "otherdrug", "level": "B", "source_id": "cpic:%s-otherdrug" % gene.lower()}]}
+    if copy_number:
+        table["copy_number"] = True
+    return table
+
+
+def s2r7_panel(genes, base=True):
+    """The shipped release panel (nine entries) plus invented pgx genes {gene: (markers, table)}."""
+    with open(CHAR9_PANEL, encoding="utf-8") as fh:
+        panel = json.load(fh) if base else {"variants": [], "genome_build": "GRCh37"}
+    for gene, (markers, table) in genes.items():
+        panel["variants"] += markers
+        panel.setdefault("pgx_genes", {})[gene] = table
+    return panel
+
+
+class s2r7_registry:
+    """Adds the invented genes to the closed gene registry of tools/prompts.py for one block and restores it
+    (the annotator checks registry membership, PGX-2; the shipped registry is never changed)."""
+
+    def __enter__(self):
+        self.reg = importlib.import_module("prompts").GENE_REGISTRY["pgx_gene"]
+        self.saved = dict(self.reg)
+        self.reg.update(S2R7_REGISTRY["pgx_gene"])
+        return self
+
+    def __exit__(self, *exc):
+        self.reg.clear()
+        self.reg.update(self.saved)
+        return False
+
+
+def s2r7_pgx_doc(genes, base=True):
+    annotate = importlib.import_module("annotate")
+    with s2r7_registry():
+        doc = annotate.build_findings(os.path.join(ROOT, "fixtures", S2R7_PGX_RAW), s2r7_panel(genes, base), {})
+    doc["provenance"]["generated_at"] = S2R7_CHAR_FIXED_AT
+    return doc
+
+
+def _s2r7_gene(doc, gene):
+    found = [f for f in doc["findings"] if f.get("gene") == gene and f.get("result_type") == "pgx_gene"]
+    _require("one finding for %s" % gene, len(found) == 1)
+    return found[0]
+
+
+# The scenarios of the invented raw file: rs9000801/802 het, 803 hom ref, 804 hom alt, 805 no call, 806
+# uninterpretable (A/C), 807 absent, 808 hom ref, 809 A/T (palindromic), 810 het, X 811 het, X 812 hom ref.
+def s2r7_scenarios():
+    t = s2r7_t7
+    two = lambda a, b: [t("TESTG1", a, "*2"), t("TESTG1", b, "*3")]  # noqa: E731
+    t8 = [s2r7_t8("TESTG1", ["*2"], S2R7_VOCAB[1]), s2r7_t8("TESTG1", ["*2", "*2"], S2R7_VOCAB[0]),
+          s2r7_t8("TESTG1", ["*2", "*3"], S2R7_VOCAB[0])]
+    return {
+        "confirmed_term": ("detected", ["rs9000801", "rs9000803"], {}, t8, S2R7_VOCAB[1], ["*2"]),
+        "marker_only": ("detected", ["rs9000801", "rs9000802"], {}, None, None, []),
+        "reference": ("covered_reference", ["rs9000803", "rs9000808"], {}, t8, None, []),
+        "nocall": ("covered_nocall", ["rs9000803", "rs9000805"], {}, t8, None, []),
+        "uninterpretable": ("covered_uninterpretable", ["rs9000803", "rs9000806"], {}, t8, None, []),
+        "partial": ("not_covered", ["rs9000803", "rs9000807"], {}, t8, None, []),
+        "none": ("not_covered", ["rs9000807", "rs9000817"], {}, t8, None, []),
+        "palindrome": ("covered_uninterpretable", ["rs9000809", "rs9000803"], {"rs9000809": "ambiguous"}, t8, None, []),
+        "copy_number": ("not_assayable", ["rs9000801", "rs9000803"], {}, t8, None, []),
+    }, two
+
+
+def s2r7_scenario_genes(name):
+    scen, two = s2r7_scenarios()
+    _state, (a, b), strands, t8, _term, _alleles = scen[name]
+    rows = two(a, b)
+    if name == "marker_only":  # the worked example: *2 needs both markers, *3 and *4 one each
+        rows = [s2r7_t7("TESTG1", a, "*2"), s2r7_t7("TESTG1", b, "*2"), s2r7_t7("TESTG1", a, "*3"),
+                s2r7_t7("TESTG1", b, "*4")]
+        t8 = [s2r7_t8("TESTG1", ["*2"], S2R7_VOCAB[0]), s2r7_t8("TESTG1", ["*3", "*4"], S2R7_VOCAB[1])]
+    markers = [s2r7_marker(r, "TESTG1", strand=strands.get(r, "forward"), ref="T" if r == "rs9000809" else "G")
+               for r in (a, b)]
+    return {"TESTG1": (markers, s2r7_gene_table("TESTG1", rows, t8, copy_number=name == "copy_number"))}
+
+
+def _s2r7_assembly_gene_states_and_identity():
+    """PGX-4, PGX-5, PGX-6 through the annotator: one finding per gene for every gene state, with the gene
+    identity, the pgx object the caller computes, the state caveat and the drug prompt."""
+    hap = _hap()
+    scen, _two = s2r7_scenarios()
+    annotate = importlib.import_module("annotate")
+    for name, (state, rsids, _strands, _t8, term, alleles) in scen.items():
+        doc = s2r7_pgx_doc(s2r7_scenario_genes(name))
+        f = _s2r7_gene(doc, "TESTG1")
+        _require("%s: state %s, want %s" % (name, f["state"], state), f["state"] == state)
+        _require("%s: term %r" % (name, f["pgx"]["phenotype_term"]), f["pgx"]["phenotype_term"] == term)
+        _require("%s: alleles %r" % (name, f["pgx"]["alleles_detected"]), f["pgx"]["alleles_detected"] == alleles)
+        pos = min(int(r[2:]) for r in rsids)
+        _require("%s: identity" % name, f["rsid"] is None and f["condition"] is None and "effect_allele" not in f
+                 and f["chromosome"] == "10" and f["position"] == pos and f["call"] == {"state": "not_applicable"}
+                 and f["finding_id"] == annotate.finding_id(None, "TESTG1", "10", pos)
+                 and f["evidence"] == {"clinvar": None, "snpedia": None, "association": "none"})
+        _require("%s: the defining markers are not findings" % name,
+                 not any(x.get("rsid") in rsids for x in doc["findings"]))
+        _require("%s: nine existing findings and the gene" % name, len(doc["findings"]) == 10)
+        _require("%s: the drug prompt (PGX-16 order)" % name, f["prompt"] == {
+            "kind": "drug", "topic_id": "example-topic", "basis": "cpic", "cpic_level": "A",
+            "source_ids": ["cpic:testg1-exampledrug", "cpic:testg1-otherdrug"], "drugs": ["exampledrug", "otherdrug"]})
+        state_caveat = {"not_covered": "not_covered", "covered_nocall": "no_call", "not_assayable": "not_assayable",
+                        "covered_uninterpretable": "uninterpretable"}.get(state)
+        _require("%s: state caveat" % name, state_caveat is None or caveats_text(state_caveat) in f["caveats"])
+        _require("%s: assayability" % name, f["assayability"] == ("not_assayable" if state == "not_assayable" else "snp"))
+        _require("%s: the strand caveat of an unresolved marker" % name,
+                 (caveats_text("strand_ambiguous") in f["caveats"]) == (name == "palindrome"))
+    return True
+
+
+def caveats_text(key):
+    return importlib.import_module("caveats").CAVEAT_REGISTRY[key]
+
+
+def _s2r7_assembly_matches_the_caller():
+    """The finding's pgx object and state are exactly what stage2/haplotype.py computes from the independently
+    annotated marker calls (the annotator passes each marker's state, zygosity and strand; no second derivation)."""
+    hap = _hap()
+    annotate = importlib.import_module("annotate")
+    path = os.path.join(ROOT, "fixtures", S2R7_PGX_RAW)
+    raw = annotate.parse_ancestry(path)
+    raw["by_canon"] = {r["rsid"]: r for r in raw["rows"].values()}
+    sex = annotate.infer_sex(raw)
+    scen, _two = s2r7_scenarios()
+    for name in scen:
+        genes = s2r7_scenario_genes(name)
+        markers, table = genes["TESTG1"]
+        f = _s2r7_gene(s2r7_pgx_doc(genes), "TESTG1")
+        calls = {}
+        for m in markers:
+            mf = annotate.annotate_variant(m, raw, {}, sex, "GRCh37", True)
+            calls[m["rsid"]] = {"state": mf["state"], "zygosity": mf["call"].get("zygosity"),
+                                "strand": mf["call"].get("strand", m["strand"])}
+        res = hap.call_gene("TESTG1", "haplotype", table["t7"], calls, table["t8"], chromosome="10",
+                            copy_number=bool(table.get("copy_number")))
+        _require("%s: pgx object equals the caller's" % name, res["pgx"] == f["pgx"] and res["state"] == f["state"])
+    return True
+
+
+def _s2r7_assembly_schema_version():
+    """DP-6: the annotator emits 1.3.0 for a document that carries a pgx_gene finding, and the existing findings of
+    that document are byte-identical to the 1.2.0 document of the same raw file without the gene."""
+    without = s2r7_pgx_doc({})
+    _require("without a new type: 1.2.0", without["schema_version"] == "1.2.0")
+    doc = s2r7_pgx_doc(s2r7_scenario_genes("confirmed_term"))
+    _require("with a pgx_gene finding: 1.3.0", doc["schema_version"] == "1.3.0")
+    _require("the existing findings are unchanged", doc["findings"][:9] == without["findings"])
+    _require("the contradictions are unchanged", doc["contradictions"] == without["contradictions"])
+    only = s2r7_pgx_doc(s2r7_scenario_genes("reference"), base=False)
+    _require("a pgx-only document is 1.3.0", only["schema_version"] == "1.3.0" and len(only["findings"]) == 1)
+    return True
+
+
+def _s2r7_assembly_schema_accepts_every_state():
+    """DP-5, DP-6, PGX-5: the findings schema accepts each assembled 1.3.0 document; the same document declared
+    1.2.0 is rejected."""
+    import jsonschema
+    validator = jsonschema.Draft202012Validator(_schema())
+    scen, _two = s2r7_scenarios()
+    for name in scen:
+        doc = s2r7_pgx_doc(s2r7_scenario_genes(name))
+        errors = [e.message for e in validator.iter_errors(doc)]
+        _require("%s: schema errors %r" % (name, errors[:2]), not errors)
+        _require("%s: declared 1.2.0 it is rejected" % name,
+                 any(True for _ in validator.iter_errors(dict(doc, schema_version="1.2.0"))))
+    return True
+
+
+def _s2r7_assembly_rare_ppv_and_pgx_caveats():
+    """IV-24 (PGX-18, PGX-21): a detected rare or ultra-rare defining allele gives rare_ppv and its ppv note without a
+    ClinVar record; every gene result carries array_limits, prompt_scope, pgx_limits and pgx_population; a G6PD
+    result also g6pd_scope; a common or undetected allele gives no rare_ppv."""
+    for af, rare in ((0.2, False), (0.03, False), (0.005, True), (0.00005, True)):
+        genes = s2r7_scenario_genes("confirmed_term")
+        markers, table = genes["TESTG1"]
+        markers[0]["gnomad_af"] = af
+        f = _s2r7_gene(s2r7_pgx_doc(genes), "TESTG1")
+        _require("af %s: rare_ppv %s" % (af, rare), (caveats_text("rare_ppv") in f["caveats"]) == rare
+                 and (f["confidence"]["array_reliability"]["ppv_note"] == caveats_text("rare_ppv")) == rare)
+        for key in ("array_limits", "prompt_scope", "pgx_limits", "pgx_population"):
+            _require("af %s: %s present" % (af, key), caveats_text(key) in f["caveats"])
+        _require("af %s: no g6pd_scope" % af, caveats_text("g6pd_scope") not in f["caveats"])
+    genes = s2r7_scenario_genes("confirmed_term")
+    genes["TESTG1"][0][1]["gnomad_af"] = 0.001  # the hom-ref marker is rare but not detected
+    f = _s2r7_gene(s2r7_pgx_doc(genes), "TESTG1")
+    _require("an undetected rare marker gives no rare_ppv", caveats_text("rare_ppv") not in f["caveats"])
+    g6 = {"G6PD": ([s2r7_marker("rs9000811", "G6PD", chrom="X", af=0.001)],
+                   s2r7_gene_table("G6PD", [s2r7_t7("G6PD", "rs9000811", "*2")]))}
+    f = _s2r7_gene(s2r7_pgx_doc(g6), "G6PD")
+    _require("G6PD: g6pd_scope, rare_ppv, pgx_limits", all(caveats_text(k) in f["caveats"] for k in
+                                                          ("g6pd_scope", "rare_ppv", "pgx_limits")))
+    _require("G6PD: X counts only", f["pgx"]["alleles_detected"] == ["*2"] and f["pgx"]["phenotype_term"] is None)
+    _require("the PGX-21 texts are the contract's", all(caveats_text(k) == registered_texts()[k] for k in
+                                                        ("prompt_scope", "pgx_limits", "pgx_population", "g6pd_scope")))
+    return True
+
+
+def _s2r7_assembly_refuses_bad_tables():
+    """PGX-4, DP-4 (a defining marker belongs to one gene result only), PGX-2, PGX-7, PGX-17: the annotator
+    refuses a panel whose pgx tables and entries disagree; the CLI writes nothing and exits 2."""
+    annotate = importlib.import_module("annotate")
+    good = s2r7_scenario_genes("confirmed_term")
+    markers, table = good["TESTG1"]
+
+    def refused(genes, base=True, panel=None):
+        try:
+            with s2r7_registry():
+                annotate.build_findings(os.path.join(ROOT, "fixtures", S2R7_PGX_RAW),
+                                        panel or s2r7_panel(genes, base), {})
+        except getattr(annotate, "PanelRefused", ()):
+            return True
+        return False
+
+    shipped = dict(importlib.import_module("prompts").GENE_REGISTRY["pgx_gene"])
+    _require("the shipped registry holds no invented gene", not set(shipped) & {"TESTG1", "TESTG2"})
+    _require("the good panel passes", not refused(good))
+    cases = {
+        "marker also another entry": dict(panel=dict(s2r7_panel(good), variants=s2r7_panel(good)["variants"] + [
+            dict(markers[0], result_type="trait", gene="OTHER")])),
+        "marker in two genes": dict(genes={"TESTG1": good["TESTG1"], "TESTG2": (
+            [dict(markers[0], gene="TESTG2")], s2r7_gene_table("TESTG2", [s2r7_t7("TESTG2", markers[0]["rsid"], "*5")]))}),
+        "T7 marker without entry": dict(genes={"TESTG1": (markers[:1], table)}),
+        "entry without T7 row": dict(genes={"TESTG1": (markers + [s2r7_marker("rs9000808", "TESTG1")], table)}),
+        "gene outside the registry": dict(genes={"TESTG7": ([dict(m, gene="TESTG7") for m in markers],
+                                                            s2r7_gene_table("TESTG7", [dict(r, gene="TESTG7",
+                                                                source_id="cpic-alleles:testg7",
+                                                                strand_reconciliation=r["strand_reconciliation"].replace(
+                                                                    "testg1", "testg7")) for r in table["t7"]]))}),
+        "effect letter differs": dict(genes={"TESTG1": ([dict(markers[0], effect_allele="G")] + markers[1:], table)}),
+        "license unconfirmed": dict(genes={"TESTG1": (markers, dict(table, t7=[dict(table["t7"][0],
+                                                                                   license_confirmed="no")] + table["t7"][1:]))}),
+        "no qualifying pair": dict(genes={"TESTG1": (markers, dict(table, pairs=[{"drug": "x", "level": "C",
+                                                                                  "source_id": "cpic:testg1-x"}]))}),
+        "table without entries": dict(genes={}, panel=dict(s2r7_panel({}), pgx_genes={"TESTG1": table})),
+    }
+    for name, kw in cases.items():
+        _require("%s is refused" % name, refused(kw.get("genes"), panel=kw.get("panel")))
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        panel_path, out = os.path.join(d, "panel.json"), os.path.join(d, "out.json")
+        with open(panel_path, "w", encoding="utf-8") as fh:
+            json.dump(s2r7_panel(cases["marker in two genes"]["genes"]), fh)
+        import contextlib
+        import io
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()), s2r7_registry():
+            code = annotate.main([os.path.join(ROOT, "fixtures", S2R7_PGX_RAW), panel_path, "-o", out])
+        _require("the CLI exits 2 and writes nothing", code == 2 and not os.path.exists(out)
+                 and err.getvalue().startswith("error: panel refused:"))
+    _require("the registry is restored", importlib.import_module("prompts").GENE_REGISTRY["pgx_gene"] == shipped)
+    return True
+
+
+def _s2r7_assembly_renders_and_validates():
+    """DP-7, DP-8: every assembled gene state renders in s_pgx through the provisional prose and the template
+    report validates with no error (no omission); the marker-only text stays the FIX r203 text."""
+    stage3 = importlib.import_module("run")
+    scen, _two = s2r7_scenarios()
+    for name in scen:
+        doc = s2r7_pgx_doc(s2r7_scenario_genes(name))
+        f = _s2r7_gene(doc, "TESTG1")
+        ir = stage3.template_ir(doc, "0" * 64)
+        _require("%s: cited by s_pgx" % name, f["finding_id"] in _section_citations(ir, "s_pgx"))
+        errors = _validate(doc, ir)
+        _require("%s: validates: %r" % (name, errors[:3]), not errors)
+        claims = [cl for s in ir["sections"] if s["section_id"] == "s_pgx" for cl in s["claims"]]
+        if name == "marker_only":
+            _require("marker-only text", claims[0]["text"] == R203_MARKER_ONLY)
+        _require("%s: no *1 and no diplotype string" % name,
+                 not any(re.search(r"\*1(?![0-9])|\*[0-9]+[A-Z]?/\*", cl["text"]) for cl in claims))
+    return True
+
+
 S2R7_GATES = [
     ("S2R7.char_annotator_outputs_unchanged", _s2r7_char_annotator_outputs_unchanged),
     ("S2R7.char_nine_entry_document_and_report_unchanged", _char9_nine_entry_document_and_report_unchanged),
@@ -5740,8 +6029,14 @@ S2R7_GATES = [
     ("S2R7.caller_deterministic_order", _s2r7_caller_deterministic_order),
     ("S2R7.t7_t8_grammar", _s2r7_t7_t8_grammar),
     ("S2R7.pgx16_drug_order_and_cap", _s2r7_pgx16_drug_order_and_cap),
+    ("S2R7.assembly_gene_states_and_identity", _s2r7_assembly_gene_states_and_identity),
+    ("S2R7.assembly_matches_the_caller", _s2r7_assembly_matches_the_caller),
+    ("S2R7.assembly_schema_version", _s2r7_assembly_schema_version),
+    ("S2R7.assembly_rare_ppv_and_pgx_caveats", _s2r7_assembly_rare_ppv_and_pgx_caveats),
+    ("S2R7.assembly_refuses_bad_tables", _s2r7_assembly_refuses_bad_tables),
+    ("S2R7.assembly_renders_and_validates", _s2r7_assembly_renders_and_validates),
 ]
-S2R7_SCHEMA_GATES = []
+S2R7_SCHEMA_GATES = [("S2R7.assembly_schema_accepts_every_state", _s2r7_assembly_schema_accepts_every_state)]
 
 
 def run(check):
