@@ -5825,7 +5825,6 @@ def s2r7_scenarios():
         "partial": ("not_covered", ["rs9000803", "rs9000807"], {}, t8, None, []),
         "none": ("not_covered", ["rs9000807", "rs9000817"], {}, t8, None, []),
         "palindrome": ("covered_uninterpretable", ["rs9000809", "rs9000803"], {"rs9000809": "ambiguous"}, t8, None, []),
-        "copy_number": ("not_assayable", ["rs9000801", "rs9000803"], {}, t8, None, []),
     }, two
 
 
@@ -6255,11 +6254,41 @@ def _s2r7f_f3_prompt_ids_are_registry_members():
     return True
 
 
+def _s2r7f_f4_copy_number_gene_is_refused():
+    """S2-R216-F4 (PGX-6, PGX-15, PGX-24): a registered gene whose panel table carries the copy-number flag is refused
+    before assembly, with an error naming the gene, and never emitted as not_assayable (which would hide a detected
+    result); the caller keeps its not_assayable path (PGX-15). The assembly scenario copy_number of BUILD #7 is retired
+    for this reason."""
+    annotate = importlib.import_module("annotate")
+    _require("the assembly scenarios no longer emit a copy-number gene", "copy_number" not in s2r7_scenarios()[0])
+    for gene in ("TESTG1", "CYP2C19"):
+        genes = s2r7_scenario_genes("confirmed_term")
+        markers, table = genes.pop("TESTG1")
+        rows = json.loads(json.dumps(table).replace("TESTG1", gene).replace("testg1", gene.lower()))
+        genes = {gene: ([dict(m, gene=gene) for m in markers], dict(rows, copy_number=True))}
+        message = None
+        try:
+            with s2r7_registry():
+                importlib.import_module("prompts").CPIC_PAIRS.update(
+                    {"cpic:%s-%s" % (gene.lower(), d): {"gene": gene, "drug": d, "level": lvl}
+                     for d, lvl in (("otherdrug", "B"), ("zetadrug", "A"))})
+                annotate.build_findings(os.path.join(ROOT, "fixtures", S2R7_PGX_RAW), s2r7_panel(genes), {})
+        except getattr(annotate, "PanelRefused", ()) as exc:
+            message = str(exc)
+        _require("%s: refused, naming the gene: %r" % (gene, message), message is not None and gene in message
+                 and "copy" in message)
+    _require("the caller keeps not_assayable", _hap().call_gene(
+        "TESTG1", "haplotype", [s2r7_t7("TESTG1", "rs9000801", "*2")],
+        s2r7_calls({"rs9000801": 1}), copy_number=True)["state"] == "not_assayable")
+    return True
+
+
 S2R7F_GATES = [
     ("S2R7F.f1_no_reference_sentence_for_a_gene", _s2r7f_f1_no_reference_sentence_for_a_gene),
     ("S2R7F.f6_pgx_never_reaches_a_model", _s2r7f_f6_pgx_never_reaches_a_model),
     ("S2R7F.f2_rows_belong_to_their_gene", _s2r7f_f2_rows_belong_to_their_gene),
     ("S2R7F.f3_prompt_ids_are_registry_members", _s2r7f_f3_prompt_ids_are_registry_members),
+    ("S2R7F.f4_copy_number_gene_is_refused", _s2r7f_f4_copy_number_gene_is_refused),
 ]
 S2R7F_SCHEMA_GATES = []
 
