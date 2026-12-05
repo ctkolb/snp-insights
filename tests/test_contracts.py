@@ -6160,9 +6160,47 @@ def _s2r7f_f6_pgx_never_reaches_a_model():
     return True
 
 
+def _s2r7f_f2_rows_belong_to_their_gene():
+    """S2-R216-F2 (PGX-4, PGX-17, PGX-22): every T7 and T8 row belongs to its gene (a foreign or gene-less row is an
+    error, never skipped), one T7 row per marker and allele, so a foreign unconfirmed-license row cannot sit beside a
+    gene that prints a term; in the caller and in the assembly."""
+    hap = _hap()
+    annotate = importlib.import_module("annotate")
+    good = s2r7_scenario_genes("confirmed_term")
+    markers, table = good["TESTG1"]
+    _require("the good table gives a term", _s2r7_gene(s2r7_pgx_doc(good), "TESTG1")["pgx"]["phenotype_term"])
+    t7, t8 = table["t7"], table["t8"]
+    bad = {
+        "T7 foreign unconfirmed-license row": ("t7", dict(t7[0], gene="TESTG9", license_confirmed="no")),
+        "T7 duplicate marker and allele": ("t7", dict(t7[0], function_term="Invented conflict")),
+        "T7 exact duplicate": ("t7", dict(t7[0])),
+        "T8 foreign row": ("t8", dict(t8[0], gene="TESTG9")),
+        "T8 gene-less row": ("t8", {k: v for k, v in t8[0].items() if k != "gene"}),
+    }
+    for name, (key, row) in bad.items():
+        rows = {"t7": list(t7), "t8": list(t8)}
+        rows[key].append(row)
+        _require("%s: the caller refuses" % name, _raises(lambda: hap.call_gene(
+            "TESTG1", "haplotype", rows["t7"], s2r7_calls({"rs9000801": 1, "rs9000803": 0}), rows["t8"])))
+        genes = {"TESTG1": (markers, dict(table, **rows))}
+        try:
+            with s2r7_registry():
+                annotate.build_findings(os.path.join(ROOT, "fixtures", S2R7_PGX_RAW), s2r7_panel(genes), {})
+            refused = False
+        except getattr(annotate, "PanelRefused", ()):
+            refused = True
+        _require("%s: the assembly refuses" % name, refused)
+    _require("claim_drugs refuses a foreign row", _raises(lambda: hap.claim_drugs(
+        "TESTG1", t7 + [dict(t7[0], gene="TESTG9")], ["*2"], [])))
+    _require("allele_table refuses a foreign row", _raises(lambda: hap.allele_table(
+        "TESTG1", t7 + [dict(t7[0], gene="TESTG9")])))
+    return True
+
+
 S2R7F_GATES = [
     ("S2R7F.f1_no_reference_sentence_for_a_gene", _s2r7f_f1_no_reference_sentence_for_a_gene),
     ("S2R7F.f6_pgx_never_reaches_a_model", _s2r7f_f6_pgx_never_reaches_a_model),
+    ("S2R7F.f2_rows_belong_to_their_gene", _s2r7f_f2_rows_belong_to_their_gene),
 ]
 S2R7F_SCHEMA_GATES = []
 
