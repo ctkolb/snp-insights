@@ -6091,8 +6091,78 @@ def _s2r7f_f1_no_reference_sentence_for_a_gene():
     return True
 
 
+def _s2r7f_payload_paths(doc):
+    """Every stage-3 model request path, with llm.chat mocked: {path: (exit or None, every text the model or the
+    payload printer received, number of model calls)}."""
+    import contextlib
+    import io
+    import tempfile
+    from types import SimpleNamespace
+    from unittest import mock
+    stage3 = importlib.import_module("run")
+    out = {}
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "findings.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+        digest = stage3.sha256_file(path)
+        with mock.patch.object(stage3.llm, "chat", return_value="{}") as chat:
+            report = stage3.run_skeleton(doc, path, digest, SimpleNamespace(attempts=1), {})[0]
+            out["skeleton run"] = (None, json.dumps([c.kwargs.get("messages") for c in chat.call_args_list]),
+                                   chat.call_count, report)
+        argvs = {
+            "skeleton print-payload": ["--print-payload"],
+            "full print-payload": ["--mode", "full", "--print-payload"],
+            "full print-payload online redacted": ["--mode", "full", "--endpoint", "openrouter", "--print-payload"],
+            "full run": ["--mode", "full", "--attempts", "1", "-o", os.path.join(d, "full.md")],
+            "full run online": ["--mode", "full", "--endpoint", "openrouter", "--accept-privacy-risk", "--attempts", "1",
+                                "-o", os.path.join(d, "online.md")],
+        }
+        for name, extra in argvs.items():
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with mock.patch.object(stage3.llm, "chat", return_value="{}") as chat, \
+                    mock.patch.object(stage3.llm, "resolve_endpoint", return_value=("http://127.0.0.1:9", "k", None, {})), \
+                    contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                code = stage3.main([path] + extra)
+            out[name] = (code, stdout.getvalue() + json.dumps([c.kwargs.get("messages") for c in chat.call_args_list]),
+                         chat.call_count, stderr.getvalue())
+    return out
+
+
+def _s2r7f_f6_pgx_never_reaches_a_model():
+    """S2-R216-F6 = S2-R215-F1 (PGX-23, DP-25, Q-4): no pgx_gene finding, claim, gene symbol, state or caveat enters
+    any stage-3 model request: the skeleton request carries the existing claims only and keeps the PGx section as
+    code text; full narration and its payload printing (local and the redacted online path) refuse a document with a
+    new-type finding before any request. A document without one is unchanged (positive control)."""
+    doc = s2r7_pgx_doc(s2r7_scenario_genes("confirmed_term"))
+    f = _s2r7_gene(doc, "TESTG1")
+    secret = [f["finding_id"], f["finding_id"][2:], "TESTG1", "pgx", "rs9000801", "rs9000803"] + \
+        [c for c in f["caveats"] if c not in [x for x in s2r7_pgx_doc({})["findings"][0]["caveats"]]]
+    paths = _s2r7f_payload_paths(doc)
+    _code, sent, calls, report = paths["skeleton run"]
+    _require("skeleton: one request with the existing claims", calls == 1 and "claim_id" in sent and "rs6025" in sent)
+    _require("skeleton: nothing of the gene result: %r" % [x for x in secret if x in sent],
+             not any(x in sent for x in secret))
+    pgx_claims = [cl for s in report["sections"] if s["section_id"] == "s_pgx" for cl in s["claims"]]
+    _require("skeleton: the PGx section keeps its code-owned text", pgx_claims and all(cl["text"] for cl in pgx_claims))
+    code, printed, calls, _ = paths["skeleton print-payload"]
+    _require("skeleton print-payload: exit 0 without the gene result",
+             code == 0 and '"claims"' in printed and not any(x in printed for x in secret) and calls == 0)
+    for name in ("full print-payload", "full print-payload online redacted", "full run", "full run online"):
+        code, sent, calls, err = paths[name]
+        _require("%s: refused before any request (exit %r, %d calls)" % (name, code, calls),
+                 code == 2 and calls == 0 and "TESTG1" not in sent and f["finding_id"] not in sent
+                 and "pharmacogenomic" in err)
+    plain = _s2r7f_payload_paths(s2r7_pgx_doc({}))
+    _require("without a new type the full payload is printed as before",
+             plain["full print-payload"][0] == 0 and "findings.json" in plain["full print-payload"][1])
+    _require("without a new type the full run makes its request", plain["full run"][2] == 1)
+    return True
+
+
 S2R7F_GATES = [
     ("S2R7F.f1_no_reference_sentence_for_a_gene", _s2r7f_f1_no_reference_sentence_for_a_gene),
+    ("S2R7F.f6_pgx_never_reaches_a_model", _s2r7f_f6_pgx_never_reaches_a_model),
 ]
 S2R7F_SCHEMA_GATES = []
 
