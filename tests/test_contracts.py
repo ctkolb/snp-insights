@@ -6045,6 +6045,58 @@ S2R7_GATES = [
 S2R7_SCHEMA_GATES = [("S2R7.assembly_schema_accepts_every_state", _s2r7_assembly_schema_accepts_every_state)]
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# S2 code review 3 fixes (fix r217): the BUILD #7 findings S2-R216-F1 to F9 (S2-R215-F1, F2), owner ruling R-4.
+PGF03 = ("%s: all %s defining markers were measured and none showed a tested allele. This covers the tested markers "
+         "only; other alleles and copy-number changes were not assessed, so no statement about the gene's overall "
+         "function is made.")
+
+
+def _s2r7f_pgx_claims(doc):
+    stage3 = importlib.import_module("run")
+    ir = stage3.template_ir(doc, "0" * 64)
+    return ir, [cl for s in ir["sections"] if s["section_id"] == "s_pgx" for cl in s["claims"]]
+
+
+def _s2r7f_f1_no_reference_sentence_for_a_gene():
+    """S2-R216-F1 (PGX-12, PGF-03): a complete gene with no tested allele gets the PGF-03 frame, never the single-locus
+    sentence that both copies match the reference, also when a marker is homozygous for a declared non-reference
+    alternate; the validator rejects a reference sentence in a gene result."""
+    stage3 = importlib.import_module("run")
+    for alt_homozygote in (False, True):
+        genes = s2r7_scenario_genes("reference")
+        if alt_homozygote:  # rs9000803 is G/G in the raw file: make G a declared non-reference alternate
+            genes["TESTG1"][0][0].update(reference_allele="C", alternate_allele="G", alternate_alleles=["G", "A"])
+        doc = s2r7_pgx_doc(genes)
+        f = _s2r7_gene(doc, "TESTG1")
+        _require("%s: covered_reference, both measured" % alt_homozygote,
+                 f["state"] == "covered_reference" and f["pgx"]["measured_count"] == 2)
+        ir, claims = _s2r7f_pgx_claims(doc)
+        _require("%s: the PGF-03 frame: %r" % (alt_homozygote, claims[0]["text"]),
+                 claims[0]["text"] == PGF03 % ("TESTG1", "two") and "reference" not in claims[0]["text"])
+        errors = _validate(doc, ir)
+        _require("%s: validates: %r" % (alt_homozygote, errors[:3]), not errors)
+        _require("%s: the reference genotype is never provable for a gene" % alt_homozygote,
+                 not stage3.reference_claim_provable(f))
+        for bad in ("TESTG1 (TESTG1): both copies match the reference at this position; the effect allele was not "
+                    "found in the genotype.", "TESTG1: the reference genotype was found."):
+            forged = json.loads(json.dumps(ir))
+            next(s for s in forged["sections"] if s["section_id"] == "s_pgx")["claims"][0]["text"] = bad
+            codes = [e for e in _validate(doc, forged) if "PGX-12" in e[1]]
+            _require("%s: the validator rejects %r" % (alt_homozygote, bad[:40]), codes)
+    for name in ("nocall", "partial", "none", "uninterpretable"):
+        doc = s2r7_pgx_doc(s2r7_scenario_genes(name))
+        _ir, claims = _s2r7f_pgx_claims(doc)
+        _require("%s: no reference sentence" % name, "reference" not in claims[0]["text"])
+    return True
+
+
+S2R7F_GATES = [
+    ("S2R7F.f1_no_reference_sentence_for_a_gene", _s2r7f_f1_no_reference_sentence_for_a_gene),
+]
+S2R7F_SCHEMA_GATES = []
+
+
 def run(check):
     def attempt(name, fn):
         try:
@@ -6140,6 +6192,16 @@ def run(check):
             print("  SKIP %s: jsonschema not installed" % name)
     else:
         for name, fn in S2R7_SCHEMA_GATES:
+            attempt(name, fn)
+    for name, fn in S2R7F_GATES:
+        attempt(name, fn)
+    try:
+        import jsonschema  # noqa: F401
+    except ImportError:
+        for name, _fn in S2R7F_SCHEMA_GATES:
+            print("  SKIP %s: jsonschema not installed" % name)
+    else:
+        for name, fn in S2R7F_SCHEMA_GATES:
             attempt(name, fn)
 
 
