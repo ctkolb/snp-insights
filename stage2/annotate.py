@@ -21,6 +21,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from caveats import CAVEAT_REGISTRY  # noqa: E402
 from references import references_for  # noqa: E402
 from ancestry import parse_ancestry  # noqa: E402
+import haplotype  # noqa: E402
+from prompts import GENE_REGISTRY  # noqa: E402
 
 PIPELINE_VERSION = "0.4.0"
 NO_CALL = "0"
@@ -40,6 +42,11 @@ class BuildRefused(Exception):
     Deliberately carries no detail: the message is fixed so nothing from the
     user's file can reach an error stream.
     """
+
+
+class PanelRefused(ValueError):
+    """The panel's pharmacogenomic tables are malformed or inconsistent (PGX-4, PGX-22). The message names only
+    curated public values (gene, rsID, row codes), never anything from the raw file."""
 
 
 def sha256_file(path):
@@ -445,6 +452,126 @@ def check_builds(panel, raw):
     return panel_build, "unknown", "not_stated"
 
 
+NEW_RESULT_TYPES = ("discussion_prompt", "pgx_gene")
+RARE_CLASSES = ("ultra_rare", "rare")
+RARITY_ORDER = ("ultra_rare", "rare", "low_frequency", "common", "unknown")
+# PGX-21: the fixed caveats every gene result carries, after its state and strand caveats and rare_ppv.
+PGX_FIXED_CAVEATS = ("prompt_scope", "pgx_limits", "pgx_population")
+
+
+def pgx_tables(panel, pgx_variants):
+    """PGX-4, DP-4: check the bijection between the pgx_gene marker entries and the gene tables of the panel.
+
+    Every defining marker of a gene's T7 rows is exactly one panel entry of result type pgx_gene and that gene, a
+    gene result owns its markers (no other entry carries one of its rsIDs) and the gene is in the closed registry
+    (PGX-2). Raises ValueError otherwise; the panel is curated public data, so the message holds no private value."""
+    tables = panel.get("pgx_genes") or {}
+    by_gene = {}
+    for v in pgx_variants:
+        by_gene.setdefault(v["gene"], []).append(v)
+    if set(by_gene) != set(tables):
+        raise ValueError("pgx_gene entries and pgx_genes tables name different genes")
+    other = {v["rsid"] for v in panel["variants"] if v.get("result_type") != "pgx_gene"}
+    seen = {}
+    for gene, variants in by_gene.items():
+        if gene not in GENE_REGISTRY["pgx_gene"]:
+            raise ValueError("%s: not a member of the pgx_gene registry" % gene)
+        markers, _defs, letters, _source = haplotype.allele_table(gene, tables[gene].get("t7") or [])
+        rsids = [v["rsid"] for v in variants]
+        if sorted(rsids) != sorted(markers) or len(set(rsids)) != len(rsids):
+            raise ValueError("%s: the pgx_gene entries are not the T7 defining markers" % gene)
+        for v in variants:
+            if v["rsid"] in other or v["rsid"] in seen:
+                raise ValueError("%s: defining marker %s belongs to another entry" % (gene, v["rsid"]))
+            seen[v["rsid"]] = gene
+            if v.get("effect_allele") != letters[v["rsid"]]:
+                raise ValueError("%s %s: entry effect allele differs from T7" % (gene, v["rsid"]))
+        if len({v["chromosome"] for v in variants}) != 1:
+            raise ValueError("%s: defining markers on more than one chromosome" % gene)
+    return tables, by_gene
+
+
+def pgx_prompt(gene, table):
+    """DP-5: the drug prompt of a gene result. The pairs are this gene's CPIC level A or B pairs (PGX-3); the
+    drugs are ordered by level then name and capped at four (PGX-16)."""
+    pairs = [p for p in table.get("pairs") or []
+             if p.get("source_id") == "cpic:%s-%s" % (gene.lower(), p.get("drug"))]
+    drugs, _more = haplotype.ordered_drugs(pairs)
+    if not drugs or not table.get("topic_id"):
+        raise ValueError("%s: no CPIC level A or B pair names a drug" % gene)
+    levels = sorted({p["level"] for p in pairs if p.get("drug") in drugs})
+    return {"kind": "drug", "topic_id": table["topic_id"], "basis": "cpic",
+            "source_ids": sorted({p["source_id"] for p in pairs if p.get("drug") in drugs}),
+            "cpic_level": levels[0], "drugs": drugs}
+
+
+def assemble_pgx_gene(gene, variants, marker_findings, table, manifest_source):
+    """One pgx_gene finding (PGX-4, PGX-5) from the annotated defining markers of one gene."""
+    calls = {}
+    for v, mf in zip(variants, marker_findings):
+        calls[v["rsid"]] = {"state": mf["state"], "zygosity": mf["call"].get("zygosity"),
+                            "strand": mf["call"].get("strand", v.get("strand", "forward"))}
+    chrom = variants[0]["chromosome"]
+    result = haplotype.call_gene(gene, GENE_REGISTRY["pgx_gene"][gene], table.get("t7") or [], calls,
+                                 table.get("t8") or [], chromosome=chrom, copy_number=bool(table.get("copy_number")))
+    state, pgx = result["state"], result["pgx"]
+    detected = {m["rsid"] for m in pgx["defining_markers"] if m["state"] == "detected"}
+    rarities = [mf["confidence"]["array_reliability"]["rarity_class"]
+                for v, mf in zip(variants, marker_findings) if v["rsid"] in detected]
+    rc = min(rarities, key=RARITY_ORDER.index) if rarities else "unknown"
+    # PGX-18: a detected rare or ultra-rare allele of the new type carries rare_ppv without a ClinVar record.
+    ppv = CAVEAT_REGISTRY["rare_ppv"] if state == "detected" and rc in RARE_CLASSES else None
+    unresolved = any(m["state"] == "covered_uninterpretable" and calls[m["rsid"]]["strand"] == "ambiguous"
+                     for m in pgx["defining_markers"])
+    caveat_keys = ["array_limits"]
+    if state in ("not_covered", "covered_nocall", "covered_uninterpretable", "not_assayable"):
+        caveat_keys.append({"not_covered": "not_covered", "covered_nocall": "no_call",
+                            "covered_uninterpretable": "uninterpretable", "not_assayable": "not_assayable"}[state])
+    if unresolved:
+        caveat_keys.append("strand_ambiguous")
+    if any(calls[r]["strand"] == "resolved" for r in calls):
+        caveat_keys.append("strand_resolved")
+    if ppv:
+        caveat_keys.append("rare_ppv")
+    caveat_keys += list(PGX_FIXED_CAVEATS)
+    if gene == "G6PD":
+        caveat_keys.append("g6pd_scope")
+    levels = [mf["confidence"]["annotation_mapping"]["level"] for mf in marker_findings
+              if mf["coverage"]["state"] == "covered"]
+    basis = ["%s: %s" % (v["rsid"], b) for v, mf in zip(variants, marker_findings)
+             for b in mf["confidence"]["annotation_mapping"]["basis"]]
+    references = []
+    for mf in marker_findings:
+        for ref in mf["references"]:
+            if ref not in references:
+                references.append(ref)
+    position = min(v["position"] for v in variants)
+    return {
+        "finding_id": finding_id(None, gene, chrom, position),
+        "rsid": None,
+        "probe_id": None,
+        "chromosome": chrom,
+        "position": position,
+        "gene": gene,
+        "condition": None,
+        "assayability": "not_assayable" if state == "not_assayable" else "snp",
+        "coverage": {"state": "covered" if any(mf["coverage"]["state"] == "covered" for mf in marker_findings)
+                     else "not_covered", "source": manifest_source},
+        "call": {"state": "not_applicable"},
+        "confidence": {
+            "annotation_mapping": {"level": "medium" if "medium" in levels else "high", "basis": basis},
+            "array_reliability": {"rarity_class": rc, "ppv_note": ppv},
+        },
+        "evidence": {"clinvar": None, "snpedia": None, "association": "none"},
+        "state": state,
+        "caveats": [CAVEAT_REGISTRY[k] for k in caveat_keys],
+        "references": references,
+        "result_type": "pgx_gene",
+        "prompt": pgx_prompt(gene, table),
+        "pgx": pgx,
+    }
+
+
 def build_findings(raw_path, panel, aliases=None):
     merges = panel.get("merges", {}) or {}
     raw = parse_ancestry(raw_path)
@@ -457,8 +584,32 @@ def build_findings(raw_path, panel, aliases=None):
     # result_type. Release documents are schema_version 1.2.0 and copy the
     # curated report fields; legacy panels stay 1.1.0 and byte-identical.
     release_format = any("result_type" in v for v in panel["variants"])
-    findings = [annotate_variant(v, raw, merges, sex, panel_build, release_format)
-                for v in panel["variants"]]
+    pgx_variants = [v for v in panel["variants"] if v.get("result_type") == "pgx_gene"]
+    if pgx_variants or panel.get("pgx_genes"):
+        # PGX-4: the defining markers of one gene become one gene result, in the place of its first marker.
+        manifest_source = "raw file manifest"
+        if raw["meta"].get("array_version"):
+            manifest_source = f"AncestryDNA {raw['meta']['array_version']} file manifest"
+        try:
+            tables, by_gene = pgx_tables(panel, pgx_variants)
+            findings = []
+            for v in panel["variants"]:
+                if v.get("result_type") != "pgx_gene":
+                    findings.append(annotate_variant(v, raw, merges, sex, panel_build, release_format))
+                elif v is by_gene[v["gene"]][0]:
+                    markers = by_gene[v["gene"]]
+                    marker_findings = [annotate_variant(m, raw, merges, sex, panel_build, release_format)
+                                       for m in markers]
+                    findings.append(assemble_pgx_gene(v["gene"], markers, marker_findings, tables[v["gene"]],
+                                                      manifest_source))
+        except PanelRefused:
+            raise
+        except ValueError as exc:
+            # the caller's and the table checks' messages name curated public values only
+            raise PanelRefused(str(exc)) from None
+    else:
+        findings = [annotate_variant(v, raw, merges, sex, panel_build, release_format)
+                    for v in panel["variants"]]
     provenance = {
         "input_hash": sha256_file(raw_path),
         "array_version": raw["meta"].get("array_version") or "unknown",
@@ -473,8 +624,14 @@ def build_findings(raw_path, panel, aliases=None):
         "pipeline_version": PIPELINE_VERSION,
         "annotation_snapshots": panel.get("sources", []),
     }
+    # DP-6: a document that carries a finding of a new result type declares 1.3.0; every other document keeps
+    # its version byte for byte.
+    if any(f.get("result_type") in NEW_RESULT_TYPES for f in findings):
+        version = "1.3.0"
+    else:
+        version = "1.2.0" if release_format else "1.1.0"
     return {
-        "schema_version": "1.2.0" if release_format else "1.1.0",
+        "schema_version": version,
         "provenance": provenance,
         "findings": findings,
         "contradictions": compute_contradictions(findings, aliases),
@@ -495,6 +652,9 @@ def main(argv=None):
         doc = build_findings(args.raw, panel, load_aliases(args.aliases))
     except BuildRefused:
         print(BUILD_REFUSED_MESSAGE, file=sys.stderr)
+        return 2
+    except PanelRefused as exc:
+        print(f"error: panel refused: {exc}; no output was written", file=sys.stderr)
         return 2
     text = json.dumps(doc, indent=2)
 

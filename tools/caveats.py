@@ -16,6 +16,16 @@ CAVEAT_REGISTRY = {
     "strand_resolved": ("This marker is a palindromic base pair. Its orientation was set from public frequency "
                         "and reference data, not from the array."),
     "rare_ppv": "Rare array calls can be inaccurate; a rare result should be confirmed by a clinical-grade test.",
+    # DP-22 and PGX-21: the fixed caveats of a pgx_gene result (exempt from R12 only by exact equality).
+    "prompt_scope": ("This is a question to bring to a doctor or pharmacist. It is not advice, a diagnosis or an "
+                     "instruction, and it does not say whether the test or medicine applies to you."),
+    "pgx_limits": ("This result covers only the tested markers. It is not a clinical pharmacogenetic test, it cannot "
+                   "show which chromosome each marker is on, and gene copy-number changes are not assessed. A rare "
+                   "result should be confirmed by a clinical-grade test."),
+    "pgx_population": ("The tested alleles do not include every allele that matters in every population. A result "
+                       "showing none of the tested alleles does not describe alleles that are more common in other "
+                       "populations, and this report does not infer your ancestry."),
+    "g6pd_scope": "G6PD deficiency has many causes, and this array tests only some of them.",
 }
 
 # finding.state -> required caveat id

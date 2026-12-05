@@ -406,8 +406,13 @@ def new_type_claim(f, inferred_sex=None):
                                "pgx.alleles_detected")]}
     if f["state"] == "detected":
         core = _x_detected_core(f, inferred_sex) if f.get("chromosome") == "X" else _detected_core(f)
-        return {"claim_id": "cl_" + f["finding_id"][2:], "text": core,
-                "citations": _detected_citations(f)}
+        citations = _detected_citations(f)
+        if f.get("result_type") == "pgx_gene" and "zygosity" not in (f.get("call") or {}):
+            # S2 BUILD #7: an assembled gene result has no single call, so the provisional text cites the confirmed
+            # alleles it rests on instead of a call zygosity (the S4 frames replace this text).
+            citations = [c for c in citations if c["field_path"] != "call.zygosity"] + \
+                [_citation(f["finding_id"], "pgx.alleles_detected")]
+        return {"claim_id": "cl_" + f["finding_id"][2:], "text": core, "citations": citations}
     return {"claim_id": "cl_" + f["finding_id"][2:], "text": coverage_sentence(f),
             "citations": _plain_citations(f)}
 
