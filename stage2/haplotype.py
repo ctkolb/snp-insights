@@ -1,0 +1,333 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 ctkolb
+"""Stage 2: the pharmacogenomic gene caller (docs/pharmacogenomics.md PGX-6 to PGX-13, PGX-15, PGX-16, PGX-22).
+
+Pure functions, no I/O, no network. The caller takes one gene's allele-definition rows (table T7), its
+diplotype-to-phenotype rows (table T8) and the per-marker call states the annotator computed, and returns the
+gene state and the `pgx` object of the findings schema (PGX-5).
+
+Rules kept here, in code and never by a model:
+- PGX-9: a marker that is not measured (not covered, no call, uninterpretable, or an unresolved palindromic
+  marker, PGX-7) is never read as the reference allele. The haplotype that carries no tested allele is the
+  internal sentinel REFERENCE, never `*1`; a T7 row may not name `*1`, and no output holds a diplotype string.
+- PGX-8: the confirmed set holds each named allele with its minimum copy count over every diplotype consistent
+  with the measured markers; an allele missing from one consistent diplotype is not confirmed.
+- PGX-10, PGX-11: a phenotype term only for a complete haplotype gene with a confirmed allele whose consistent
+  diplotypes map to one recorded term of the closed vocabulary; unphased het/het with two terms gives none.
+- PGX-6: the gene state by the derivation table and its precedence order.
+- PGX-13: a single-marker gene is reported marker by marker, with copy counts and never a term; an X marker is
+  counted only and never gives a term.
+"""
+import itertools
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+from prompts import GENE_SYMBOL_RE, PHENOTYPE_TERMS, RSID_RE, STAR_ALLELE_RE  # noqa: E402
+
+# The haplotype with none of the tested alleles. Internal only: never printed, never `*1`.
+REFERENCE = "reference"
+REFERENCE_STAR = "*1"
+
+MARKER_STATES = ("detected", "covered_reference", "covered_nocall", "covered_uninterpretable", "not_covered",
+                 "not_assayable")
+MEASURED_STATES = ("detected", "covered_reference")
+# PGX-6 precedence when several conditions hold.
+PRECEDENCE = ("detected", "covered_uninterpretable", "covered_nocall", "not_covered", "covered_reference")
+# Copies of the effect allele that an autosomal call establishes (PGX-20 AS-1: het or hom_alt only).
+COPIES = {"het": 1, "hom_alt": 2}
+GENE_CLASSES = ("haplotype", "single")
+
+# T7 (PGX-22): one row per defining marker and allele. PGX-7 reconciliation tokens and the PGX-17 license flag.
+T7_FIELDS = ("gene", "rsid", "allele_name", "effect_allele", "strand_reconciliation", "function_term",
+             "phenotype_contribution", "actionable_drugs", "source_id", "license_confirmed", "retrieved")
+T8_FIELDS = ("gene", "alleles", "term", "source_id")
+# The CPIC allele-definition record of one gene (PGX-5 `function_source_id`).
+FUNCTION_SOURCE_RE = re.compile(r"cpic-alleles:([a-z0-9]+)")
+ORIENTATION_RE = re.compile(r"orientation:(same|reverse)")
+DRUG_ID_RE = re.compile(r"[a-z][a-z-]*")
+DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+CPIC_LEVELS = ("A", "B")
+MAX_CLAIM_DRUGS = 4  # PGX-16, owner decision Q-13
+
+
+def star_key(name):
+    """Deterministic order of star-allele names: number, then suffix (`*2` < `*2A` < `*10`)."""
+    m = re.fullmatch(r"\*([0-9]+)([A-Z]?)", name)
+    return (int(m.group(1)), m.group(2)) if m else (10 ** 6, name)
+
+
+def _cell(row, key):
+    value = row.get(key)
+    return value.strip() if isinstance(value, str) else value
+
+
+def t7_row_problems(row):
+    """PGX-22 grammar of one T7 row, PGX-7 reconciliation tokens and the PGX-17 license flag. Returns codes."""
+    problems = []
+    missing = [k for k in T7_FIELDS if k not in row]
+    if missing:
+        return ["t7-missing-%s" % k for k in missing]
+    gene, rsid, name = _cell(row, "gene"), _cell(row, "rsid"), _cell(row, "allele_name")
+    if not (isinstance(gene, str) and GENE_SYMBOL_RE.fullmatch(gene)):
+        problems.append("t7-gene")
+    if not (isinstance(rsid, str) and RSID_RE.fullmatch(rsid)):
+        problems.append("t7-rsid")
+    if not (isinstance(name, str) and STAR_ALLELE_RE.fullmatch(name)):
+        problems.append("t7-allele-name")
+    elif name == REFERENCE_STAR:
+        problems.append("t7-allele-name-reference")  # PGX-9: the reference allele is never a defining allele
+    if _cell(row, "effect_allele") not in ("A", "C", "G", "T"):
+        problems.append("t7-effect-allele")
+    source = _cell(row, "source_id")
+    m = FUNCTION_SOURCE_RE.fullmatch(source) if isinstance(source, str) else None
+    if not m or (isinstance(gene, str) and m.group(1) != gene.lower()):
+        problems.append("t7-source-id")
+    tokens = [t.strip() for t in str(_cell(row, "strand_reconciliation") or "").split(";")]
+    orient = [t for t in tokens if ORIENTATION_RE.fullmatch(t)]
+    dbsnp = [t for t in tokens if t.startswith("dbsnp:")]
+    if len(orient) != 1:
+        problems.append("t7-reconciliation-orientation")
+    if dbsnp != ["dbsnp:%s" % rsid]:
+        problems.append("t7-reconciliation-dbsnp")
+    if source not in tokens:
+        problems.append("t7-reconciliation-source")
+    if any(t not in orient + dbsnp + [source] for t in tokens):
+        problems.append("t7-reconciliation-token")
+    for key in ("function_term", "phenotype_contribution"):
+        text = _cell(row, key)
+        if not (isinstance(text, str) and text and ";" not in text and "|" not in text):
+            problems.append("t7-%s" % key.replace("_", "-"))
+    drugs = _cell(row, "actionable_drugs")
+    if not (drugs == "-" or (isinstance(drugs, str)
+                              and all(DRUG_ID_RE.fullmatch(d.strip()) for d in drugs.split(",")))):
+        problems.append("t7-actionable-drugs")
+    if _cell(row, "license_confirmed") not in ("yes", "no"):
+        problems.append("t7-license-flag")
+    elif _cell(row, "license_confirmed") != "yes":
+        problems.append("t7-license-unconfirmed")
+    if not (isinstance(_cell(row, "retrieved"), str) and DATE_RE.fullmatch(_cell(row, "retrieved"))):
+        problems.append("t7-retrieved")
+    return problems
+
+
+def t8_row_problems(row):
+    """PGX-22 grammar of one T8 row: at most two named alleles (the rest of the diplotype is the reference
+    haplotype, never named), a term of the closed vocabulary (PGX-10) and the gene's allele-definition source."""
+    problems = []
+    if any(k not in row for k in T8_FIELDS):
+        return ["t8-missing-field"]
+    alleles = row["alleles"]
+    if not (isinstance(alleles, (list, tuple)) and len(alleles) <= 2
+            and all(isinstance(a, str) and STAR_ALLELE_RE.fullmatch(a) and a != REFERENCE_STAR for a in alleles)):
+        problems.append("t8-alleles")
+    if row["term"] not in PHENOTYPE_TERMS:
+        problems.append("t8-term-vocabulary")
+    m = FUNCTION_SOURCE_RE.fullmatch(row["source_id"]) if isinstance(row["source_id"], str) else None
+    if not m or not (isinstance(row["gene"], str) and m.group(1) == row["gene"].lower()):
+        problems.append("t8-source-id")
+    return problems
+
+
+def allele_table(gene, t7_rows):
+    """(markers in table order, {allele: frozenset(markers)}, {marker: effect letter}, source id) of one gene.
+
+    Raises ValueError on a malformed or inconsistent table (PGX-22, PGX-7)."""
+    rows = [r for r in t7_rows if r.get("gene") == gene]
+    if not rows:
+        raise ValueError("%s: no T7 rows" % gene)
+    markers, defs, letters, sources = [], {}, {}, set()
+    for row in rows:
+        problems = t7_row_problems(row)
+        if problems:
+            raise ValueError("%s %s %s: %s" % (gene, row.get("rsid"), row.get("allele_name"), ", ".join(problems)))
+        rsid, name, letter = row["rsid"].strip(), row["allele_name"].strip(), row["effect_allele"].strip()
+        if rsid not in letters:
+            markers.append(rsid)
+        elif letters[rsid] != letter:
+            raise ValueError("%s %s: two effect letters in T7" % (gene, rsid))
+        letters[rsid] = letter
+        defs.setdefault(name, set()).add(rsid)
+        sources.add(row["source_id"].strip())
+    if len(sources) != 1:
+        raise ValueError("%s: one allele-definition source per gene" % gene)
+    return markers, {k: frozenset(v) for k, v in defs.items()}, letters, sources.pop()
+
+
+def marker_allele_name(rsid, defs):
+    """The source allele a defining marker is shown under: the allele with the fewest defining markers that
+    contains it, ties in star order."""
+    owners = [name for name in defs if rsid in defs[name]]
+    return sorted(owners, key=lambda n: (len(defs[n]), star_key(n)))[0]
+
+
+def completeness(states):
+    measured = sum(1 for s in states if s in MEASURED_STATES)
+    return "complete" if measured == len(states) else ("none" if measured == 0 else "partial")
+
+
+def gene_state(states, copy_number=False):
+    """PGX-6: the state of a gene result from its per-marker states, in precedence order."""
+    if copy_number:
+        return "not_assayable"  # PGX-15: copy number and hybrid alleles are not assessed
+    comp = completeness(states)
+    if "detected" in states:
+        return "detected"
+    if "covered_uninterpretable" in states:
+        return "covered_uninterpretable"
+    if "covered_nocall" in states and "not_covered" not in states:
+        return "covered_nocall"
+    if comp == "none" or "not_covered" in states:
+        return "not_covered"
+    if comp == "complete":
+        return "covered_reference"
+    # Only a per-marker not_assayable state reaches here: that marker is not measured, so the result is
+    # partial with nothing detected, which is never covered_reference (PGX-6).
+    return "not_covered"
+
+
+def consistent_pairs(defs, counts):
+    """PGX-8, PGX-11: the unordered haplotype pairs whose summed effect-allele copies equal the measured counts.
+
+    `counts` holds only measured markers: an unmeasured marker constrains nothing (PGX-9)."""
+    names = [REFERENCE] + sorted(defs, key=star_key)
+    haps = dict(defs, **{REFERENCE: frozenset()})
+    return [(a, b) for a, b in itertools.combinations_with_replacement(names, 2)
+            if all((m in haps[a]) + (m in haps[b]) == n for m, n in counts.items())]
+
+
+def _t8_key(pair):
+    return tuple(sorted((a for a in pair if a != REFERENCE), key=star_key))
+
+
+def call_gene(gene, gene_class, t7_rows, marker_calls, t8_rows=(), chromosome=None, copy_number=False):
+    """Call one gene. Returns {"state", "pgx", "consistent_count", "consistent_terms"}.
+
+    `marker_calls` maps a defining rsID to {"state", "zygosity", "strand"} as the annotator computed it; an
+    absent rsID is not covered. `pgx` is exactly the PGX-5 object; the two other keys are the PGX-8 outputs
+    (the number of consistent diplotypes and their terms) and are not part of the finding."""
+    if gene_class not in GENE_CLASSES:
+        raise ValueError("%s: unknown gene class %r" % (gene, gene_class))
+    markers, defs, letters, source = allele_table(gene, t7_rows)
+    if gene_class == "single" and (len(markers) != 1 or len(defs) != 1):
+        raise ValueError("%s: a single-marker gene has one defining marker and one allele (PGX-13)" % gene)
+    t8 = {}
+    for row in t8_rows:
+        if row.get("gene") != gene:
+            continue
+        problems = t8_row_problems(row)
+        if problems or row["source_id"] != source:
+            raise ValueError("%s T8 %r: %s" % (gene, row.get("alleles"), ", ".join(problems) or "t8-source-id"))
+        key = tuple(sorted(row["alleles"], key=star_key))
+        if key in t8 or any(a not in defs for a in key):
+            raise ValueError("%s T8 %r: duplicate or unknown allele" % (gene, key))
+        t8[key] = row["term"]
+
+    per_marker = []
+    for rsid in markers:
+        call = marker_calls.get(rsid) or {}
+        state = call.get("state", "not_covered")
+        if state not in MARKER_STATES:
+            raise ValueError("%s %s: unknown marker state %r" % (gene, rsid, state))
+        zygosity = call.get("zygosity") or "unknown"
+        if state in MEASURED_STATES and call.get("strand") == "ambiguous":
+            # PGX-7: an unresolved palindromic marker cannot be measured; it is never read as either letter.
+            state, zygosity = "covered_uninterpretable", "unknown"
+        if state == "covered_reference":
+            zygosity = "hom_ref"
+        elif state != "detected":
+            zygosity = "unknown"
+        per_marker.append({"rsid": rsid, "effect_allele": letters[rsid], "allele_name": marker_allele_name(rsid, defs),
+                           "state": state, "zygosity": zygosity})
+
+    states = [m["state"] for m in per_marker]
+    comp = completeness(states)
+    state = gene_state(states, copy_number)
+    detected = [m for m in per_marker if m["state"] == "detected"]
+
+    counts, uncounted = {}, False
+    for m in per_marker:
+        if m["state"] == "covered_reference":
+            counts[m["rsid"]] = 0
+        elif m["state"] == "detected":
+            if m["zygosity"] in COPIES:
+                counts[m["rsid"]] = COPIES[m["zygosity"]]
+            else:
+                uncounted = True
+
+    if gene_class == "single":
+        # PGX-13: marker by marker; hom_alt is two copies, any other detected call one copy whose number the
+        # report does not interpret (AS-2, AS-3). No phasing question and never a term.
+        confirmed = {}
+        for m in detected:
+            confirmed[m["allele_name"]] = 2 if m["zygosity"] == "hom_alt" else 1
+        pairs, phasing, terms = [], "not_needed", []
+    else:
+        pairs = consistent_pairs(defs, counts)
+        confirmed = {}
+        if pairs and not uncounted:
+            for name in defs:
+                low = min((a == name) + (b == name) for a, b in pairs)
+                if low:
+                    confirmed[name] = low
+        dips = {frozenset(p) for p in pairs}
+        terms_found = [t8.get(_t8_key(p)) for p in pairs]
+        carrying = sum(1 for n in counts.values() if n > 0)
+        if not pairs or (len(dips) > 1 and len(set(terms_found)) > 1):
+            phasing = "unphased_ambiguous"
+        else:
+            phasing = "not_needed" if carrying <= 1 else "resolved"
+        terms = sorted({t for t in terms_found if t is not None})
+
+    if copy_number:
+        confirmed = {}  # PGX-15: a not_assayable gene reports no allele and no term
+    term = None
+    if (not copy_number and gene_class == "haplotype" and comp == "complete" and confirmed and chromosome != "X"
+            and phasing in ("not_needed", "resolved") and len(terms) == 1
+            and all(t8.get(_t8_key(p)) == terms[0] for p in pairs) and terms[0] in PHENOTYPE_TERMS):
+        term = terms[0]
+
+    alleles = [name for name in sorted(confirmed, key=star_key) for _ in range(confirmed[name])]
+    pgx = {
+        "gene": gene,
+        "class": gene_class,
+        "defining_markers": per_marker,
+        "defining_total": len(per_marker),
+        "measured_count": sum(1 for s in states if s in MEASURED_STATES),
+        "alleles_detected": alleles,
+        "detected_markers": [m["rsid"] for m in detected],
+        "completeness": comp,
+        "phasing": phasing,
+        "phenotype_term": term,
+        "function_source_id": source,
+    }
+    return {"state": state, "pgx": pgx, "consistent_count": len({frozenset(p) for p in pairs}),
+            "consistent_terms": terms}
+
+
+def ordered_drugs(pairs):
+    """PGX-16: the qualifying pairs' drugs ordered by CPIC level (A before B), then alphabetically, capped at
+    four. Returns (drugs, more) where `more` says the claim ends with the registry clause for other medicines.
+
+    `pairs` is an iterable of {"drug", "level"}; a level outside A and B never qualifies (Q-9)."""
+    best = {}
+    for p in pairs:
+        if p.get("level") in CPIC_LEVELS and isinstance(p.get("drug"), str) and DRUG_ID_RE.fullmatch(p["drug"]):
+            level = CPIC_LEVELS.index(p["level"])
+            best[p["drug"]] = min(level, best.get(p["drug"], level))
+    ranked = sorted(best, key=lambda d: (best[d], d))
+    return ranked[:MAX_CLAIM_DRUGS], len(ranked) > MAX_CLAIM_DRUGS
+
+
+def claim_drugs(gene, t7_rows, alleles_detected, pairs):
+    """PGX-3, PGX-16: the drugs a gene claim may name: a CPIC level A or B pair of this gene whose drug the T7 row
+    of a confirmed allele marks actionable; ordered and capped by `ordered_drugs`. No confirmed allele, no drug."""
+    confirmed = set(alleles_detected)
+    actionable = set()
+    for row in t7_rows:
+        if row.get("gene") == gene and row.get("allele_name") in confirmed and row.get("actionable_drugs") != "-":
+            actionable |= {d.strip() for d in str(row.get("actionable_drugs")).split(",")}
+    own = [p for p in pairs if p.get("source_id") == "cpic:%s-%s" % (gene.lower(), p.get("drug"))
+           and p.get("drug") in actionable]
+    return ordered_drugs(own)

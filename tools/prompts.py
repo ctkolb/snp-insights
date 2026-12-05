@@ -58,6 +58,17 @@ GUIDELINES = {}
 CPIC_PAIRS = {}
 DRUGS = {}
 
+# PGX-10: the closed vocabulary of source phenotype terms (the pgx-phenotype-terms block of
+# docs/pharmacogenomics.md, starting points until the S3 capture replaces them by an owner decision). The
+# haplotype caller prints no other term.
+PHENOTYPE_TERMS = (
+    "poor metabolizer",
+    "intermediate metabolizer",
+    "possible intermediate metabolizer",
+    "rapid metabolizer",
+    "ultrarapid metabolizer",
+)
+
 DIGIT_RE = re.compile(r"[0-9]")
 
 
