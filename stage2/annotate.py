@@ -22,6 +22,7 @@ from caveats import CAVEAT_REGISTRY  # noqa: E402
 from references import references_for  # noqa: E402
 from ancestry import parse_ancestry  # noqa: E402
 import haplotype  # noqa: E402
+import prompts  # noqa: E402
 from prompts import GENE_REGISTRY  # noqa: E402
 
 PIPELINE_VERSION = "0.4.0"
@@ -495,12 +496,25 @@ def pgx_tables(panel, pgx_variants):
 
 
 def pgx_prompt(gene, table):
-    """DP-5: the drug prompt of a gene result. The pairs are this gene's CPIC level A or B pairs (PGX-3); the
-    drugs are ordered by level then name and capped at four (PGX-16)."""
-    pairs = [p for p in table.get("pairs") or []
-             if p.get("source_id") == "cpic:%s-%s" % (gene.lower(), p.get("drug"))]
+    """DP-5: the drug prompt of a gene result. The topic is a drug topic of the registry, and every pair row is a
+    registered CPIC pair of this gene whose drug is registered and whose level A or B equals the registry row
+    (DP-12, DP-18, PGX-3, Q-9; r217-F3); a duplicate row is an error. The drugs are ordered by level then name and
+    capped at four (PGX-16), and cpic_level is the best level of the named drugs."""
+    topic = prompts.TOPICS.get(table.get("topic_id"))
+    if not isinstance(topic, dict) or topic.get("kind") != "drug":
+        raise ValueError("%s: the topic is not a registered drug topic" % gene)
+    pairs, seen = [], set()
+    for p in table.get("pairs") or []:
+        source, drug, level = p.get("source_id"), p.get("drug"), p.get("level")
+        if source in seen:
+            raise ValueError("%s: a second row for the pair %s" % (gene, source))
+        seen.add(source)
+        if (source != "cpic:%s-%s" % (gene.lower(), drug) or drug not in prompts.DRUGS or level not in haplotype.CPIC_LEVELS
+                or prompts.CPIC_PAIRS.get(source) != {"gene": gene, "drug": drug, "level": level}):
+            raise ValueError("%s: the pair %s is not a registered CPIC level A or B pair of this gene" % (gene, source))
+        pairs.append(p)
     drugs, _more = haplotype.ordered_drugs(pairs)
-    if not drugs or not table.get("topic_id"):
+    if not drugs:
         raise ValueError("%s: no CPIC level A or B pair names a drug" % gene)
     levels = sorted({p["level"] for p in pairs if p.get("drug") in drugs})
     return {"kind": "drug", "topic_id": table["topic_id"], "basis": "cpic",
