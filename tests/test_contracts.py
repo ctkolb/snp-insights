@@ -6385,6 +6385,27 @@ def _s2r7f_f8_schema_neighbors():
     return True
 
 
+def _s2r7f_f5_identifiers_in_one_exact_form():
+    """S2-R216-F5 (PGX-16, PGX-22, DP-21): a T7 identifier with a final newline, a non-breaking space or other
+    padding is an error, never normalized, so confirmation and claim_drugs compare one exact form."""
+    hap = _hap()
+    t7 = [s2r7_t7("TESTG1", "rs9000801", "*2", "zetadrug"), s2r7_t7("TESTG1", "rs9000803", "*3")]
+    for field, base in (("allele_name", "*2"), ("rsid", "rs9000801"), ("gene", "TESTG1"),
+                        ("source_id", s2r7_src("TESTG1")), ("effect_allele", "A")):
+        for pad in ("\n", "\u00a0", " "):
+            for value in (base + pad, pad + base):
+                row = dict(t7[0], **{field: value})
+                _require("%s %r is an error" % (field, value), hap.t7_row_problems(row) != [])
+                if field != "gene":
+                    _require("%s %r: the caller refuses" % (field, value), _raises(lambda: hap.call_gene(
+                        "TESTG1", "haplotype", [row, t7[1]], s2r7_calls({"rs9000801": 1, "rs9000803": 0}))))
+    res = hap.call_gene("TESTG1", "haplotype", t7, s2r7_calls({"rs9000801": 1, "rs9000803": 0}))
+    pairs = [{"drug": "zetadrug", "level": "A", "source_id": "cpic:testg1-zetadrug"}]
+    _require("the confirmed allele and its drug agree",
+             res["pgx"]["alleles_detected"] == ["*2"] and hap.claim_drugs("TESTG1", t7, ["*2"], pairs)[0] == ["zetadrug"])
+    return True
+
+
 S2R7F_GATES = [
     ("S2R7F.f1_no_reference_sentence_for_a_gene", _s2r7f_f1_no_reference_sentence_for_a_gene),
     ("S2R7F.f6_pgx_never_reaches_a_model", _s2r7f_f6_pgx_never_reaches_a_model),
@@ -6393,6 +6414,7 @@ S2R7F_GATES = [
     ("S2R7F.f4_copy_number_gene_is_refused", _s2r7f_f4_copy_number_gene_is_refused),
     ("S2R7F.f7_pgx_section_carries_the_finding_caveats", _s2r7f_f7_pgx_section_carries_the_finding_caveats),
     ("S2R7F.f8_typed_source_and_prompt_copy", _s2r7f_f8_typed_source_and_prompt_copy),
+    ("S2R7F.f5_identifiers_in_one_exact_form", _s2r7f_f5_identifiers_in_one_exact_form),
 ]
 S2R7F_SCHEMA_GATES = [("S2R7F.f8_schema_neighbors", _s2r7f_f8_schema_neighbors)]
 
