@@ -6283,12 +6283,42 @@ def _s2r7f_f4_copy_number_gene_is_refused():
     return True
 
 
+def _s2r7f_f7_pgx_section_carries_the_finding_caveats():
+    """S2-R216-F7 (PGX-18, PGX-21): the rendered s_pgx section carries prompt_scope, pgx_limits, pgx_population, for
+    G6PD g6pd_scope, and every other caveat its findings carry (rare_ppv, strand_ambiguous, the state caveat); the
+    validator rejects a new-type section that omits a caveat its finding carries."""
+    render_report = importlib.import_module("render_report")
+    caveats = importlib.import_module("caveats")
+    g6 = {"G6PD": ([s2r7_marker("rs9000811", "G6PD", chrom="X", af=0.001)],
+                   s2r7_gene_table("G6PD", [s2r7_t7("G6PD", "rs9000811", "*2")]))}
+    cases = {"G6PD": (s2r7_pgx_doc(g6), {"array_limits", "prompt_scope", "pgx_limits", "pgx_population", "g6pd_scope",
+                                          "rare_ppv"}),
+             "palindrome": (s2r7_pgx_doc(s2r7_scenario_genes("palindrome")),
+                            {"array_limits", "prompt_scope", "pgx_limits", "pgx_population", "uninterpretable",
+                             "strand_ambiguous"})}
+    for name, (doc, want) in cases.items():
+        ir, _claims = _s2r7f_pgx_claims(doc)
+        section = next(s for s in ir["sections"] if s["section_id"] == "s_pgx")
+        _require("%s: section caveats %r" % (name, section["caveat_ids"]), set(section["caveat_ids"]) == want)
+        _require("%s: validates" % name, not _validate(doc, ir))
+        md = render_report.render(doc, ir)
+        _require("%s: the report prints every text" % name, all(caveats.CAVEAT_REGISTRY[k] in md for k in want))
+        for key in sorted(want):
+            forged = json.loads(json.dumps(ir))
+            sec = next(s for s in forged["sections"] if s["section_id"] == "s_pgx")
+            sec["caveat_ids"] = [k for k in sec["caveat_ids"] if k != key]
+            _require("%s: the validator rejects a section without %s" % (name, key),
+                     any(key in m for _c, m in _validate(doc, forged)))
+    return True
+
+
 S2R7F_GATES = [
     ("S2R7F.f1_no_reference_sentence_for_a_gene", _s2r7f_f1_no_reference_sentence_for_a_gene),
     ("S2R7F.f6_pgx_never_reaches_a_model", _s2r7f_f6_pgx_never_reaches_a_model),
     ("S2R7F.f2_rows_belong_to_their_gene", _s2r7f_f2_rows_belong_to_their_gene),
     ("S2R7F.f3_prompt_ids_are_registry_members", _s2r7f_f3_prompt_ids_are_registry_members),
     ("S2R7F.f4_copy_number_gene_is_refused", _s2r7f_f4_copy_number_gene_is_refused),
+    ("S2R7F.f7_pgx_section_carries_the_finding_caveats", _s2r7f_f7_pgx_section_carries_the_finding_caveats),
 ]
 S2R7F_SCHEMA_GATES = []
 
