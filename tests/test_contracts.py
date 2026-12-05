@@ -6125,7 +6125,10 @@ def _s2r7f_payload_paths(doc):
             json.dump(doc, fh)
         digest = stage3.sha256_file(path)
         with mock.patch.object(stage3.llm, "chat", return_value="{}") as chat:
-            report = stage3.run_skeleton(doc, path, digest, SimpleNamespace(attempts=1), {})[0]
+            try:
+                report = stage3.run_skeleton(doc, path, digest, SimpleNamespace(attempts=1), {})[0]
+            except SystemExit as exc:  # the template fallback failed validation: a named gate failure
+                _require("skeleton: the template report validates (%s)" % exc, False)
             out["skeleton run"] = (None, json.dumps([c.kwargs.get("messages") for c in chat.call_args_list]),
                                    chat.call_count, report)
         argvs = {
@@ -6190,6 +6193,7 @@ def _s2r7f_f2_rows_belong_to_their_gene():
     t7, t8 = table["t7"], table["t8"]
     bad = {
         "T7 foreign unconfirmed-license row": ("t7", dict(t7[0], gene="TESTG9", license_confirmed="no")),
+        "T7 foreign row with its own allele": ("t7", dict(t7[0], gene="TESTG9", allele_name="*9")),
         "T7 duplicate marker and allele": ("t7", dict(t7[0], function_term="Invented conflict")),
         "T7 exact duplicate": ("t7", dict(t7[0])),
         "T8 foreign row": ("t8", dict(t8[0], gene="TESTG9")),
@@ -6209,9 +6213,9 @@ def _s2r7f_f2_rows_belong_to_their_gene():
             refused = True
         _require("%s: the assembly refuses" % name, refused)
     _require("claim_drugs refuses a foreign row", _raises(lambda: hap.claim_drugs(
-        "TESTG1", t7 + [dict(t7[0], gene="TESTG9")], ["*2"], [])))
+        "TESTG1", t7 + [dict(t7[0], gene="TESTG9", allele_name="*9")], ["*2"], [])))
     _require("allele_table refuses a foreign row", _raises(lambda: hap.allele_table(
-        "TESTG1", t7 + [dict(t7[0], gene="TESTG9")])))
+        "TESTG1", t7 + [dict(t7[0], gene="TESTG9", allele_name="*9")])))
     return True
 
 
