@@ -61,7 +61,7 @@ def star_key(name):
 
 def _cell(row, key):
     value = row.get(key)
-    return value.strip() if isinstance(value, str) else value
+    return value  # r217-F5: one exact form; padding is an error, never normalized
 
 
 def t7_row_problems(row):
@@ -84,7 +84,7 @@ def t7_row_problems(row):
     source = _cell(row, "source_id")
     if not (isinstance(source, str) and FUNCTION_SOURCE_RE.fullmatch(source)):
         problems.append("t7-source-id")
-    tokens = [t.strip() for t in str(_cell(row, "strand_reconciliation") or "").split(";")]
+    tokens = str(_cell(row, "strand_reconciliation") or "").split(";")
     orient = [t for t in tokens if ORIENTATION_RE.fullmatch(t)]
     dbsnp = [t for t in tokens if t.startswith("dbsnp:")]
     if len(orient) != 1:
@@ -101,7 +101,7 @@ def t7_row_problems(row):
             problems.append("t7-%s" % key.replace("_", "-"))
     drugs = _cell(row, "actionable_drugs")
     if not (drugs == "-" or (isinstance(drugs, str)
-                              and all(DRUG_ID_RE.fullmatch(d.strip()) for d in drugs.split(",")))):
+                              and all(DRUG_ID_RE.fullmatch(d) for d in drugs.split(",")))):
         problems.append("t7-actionable-drugs")
     if _cell(row, "license_confirmed") not in ("yes", "no"):
         problems.append("t7-license-flag")
@@ -148,14 +148,14 @@ def allele_table(gene, t7_rows):
         problems = t7_row_problems(row)
         if problems:
             raise ValueError("%s %s %s: %s" % (gene, row.get("rsid"), row.get("allele_name"), ", ".join(problems)))
-        rsid, name, letter = row["rsid"].strip(), row["allele_name"].strip(), row["effect_allele"].strip()
+        rsid, name, letter = row["rsid"], row["allele_name"], row["effect_allele"]
         if rsid not in letters:
             markers.append(rsid)
         elif letters[rsid] != letter:
             raise ValueError("%s %s: two effect letters in T7" % (gene, rsid))
         letters[rsid] = letter
         defs.setdefault(name, set()).add(rsid)
-        sources.add(row["source_id"].strip())
+        sources.add(row["source_id"])
     if len(sources) != 1:
         raise ValueError("%s: one allele-definition source per gene" % gene)
     return markers, {k: frozenset(v) for k, v in defs.items()}, letters, sources.pop()
@@ -338,7 +338,7 @@ def claim_drugs(gene, t7_rows, alleles_detected, pairs):
         if not isinstance(row, dict) or row.get("gene") != gene:
             raise ValueError("%s: a T7 row belongs to another gene or to none" % gene)  # r217-F2
         if row.get("allele_name") in confirmed and row.get("actionable_drugs") != "-":
-            actionable |= {d.strip() for d in str(row.get("actionable_drugs")).split(",")}
+            actionable |= set(str(row.get("actionable_drugs")).split(","))
     own = [p for p in pairs if p.get("source_id") == "cpic:%s-%s" % (gene.lower(), p.get("drug"))
            and p.get("drug") in actionable]
     return ordered_drugs(own)
