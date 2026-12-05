@@ -2786,6 +2786,16 @@ LOOP_SPEC_S2C3B_LINES = (
     '- **Register (build r212).** No accepted-limits row is added.',
     '- **Exact-tail pin (build r212).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
 )
+LOOP_SPEC_S2R7_HEADING = '## v0.5.0 run: S2 BUILD #7 (haplotype caller, pgx assembly)'
+LOOP_SPEC_S2R7_LINES = (
+    "- **S2 BUILD #7 (build r214, 2026-12-04).** Landed: the haplotype caller `stage2/haplotype.py` (pure and offline: from a gene's T7 allele-definition rows, its T8 diplotype-to-phenotype rows and the per-marker calls it derives the PGX-6 gene state and the PGX-5 `pgx` object; an unmeasured, no-call, uninterpretable or unresolved palindromic marker is never read as the reference; the reference haplotype is never named and a T7 row may not name `*1`; the confirmed set is the minimum copy count over the consistent diplotypes; a phenotype term only under PGX-10; a single-marker gene is reported marker by marker and an X marker is counted only) and the `pgx_gene` assembly in `stage2/annotate.py` (one finding per gene in the place of its first marker, the drug prompt with its pairs ordered and capped, `rare_ppv` for a detected rare allele without a ClinVar record, the PGX-21 caveats on every gene result, the refusal of inconsistent tables with exit 2 and no output, and `schema_version` 1.3.0 only for a document with a new type). Each rule has its own tests-only red commit and its own green commit, after one characterization commit. No entry is curated, and the nine findings, their report bytes and the annotator output of every existing fixture are unchanged.",
+    "- **Structural choices (build r214).** The defining markers are panel entries of result type `pgx_gene`; an optional panel map `pgx_genes` holds each gene's T7 and T8 rows, its topic id, its CPIC pairs and a `copy_number` flag; the class comes from the gene registry of `tools/prompts.py`, which gains the closed PGX-10 vocabulary `PHENOTYPE_TERMS`. A T8 row names only the non-reference alleles of a diplotype. The allele-definition source id is `cpic-alleles:<gene>`, a typed id that DP-12 does not name yet. The T7 reconciliation cell holds `orientation:same` or `orientation:reverse`, the row's `dbsnp:` record and the row's source id; the license column is `yes` or `no`, and a `no` row refuses the gene. A marker is shown under the allele with the fewest defining markers that contains it. `tools/caveats.py` registers `prompt_scope`, `pgx_limits`, `pgx_population` and `g6pd_scope` with the contract texts. `stage3/run.py` cites `pgx.alleles_detected` instead of the absent call zygosity in the provisional sentence of an assembled gene result; the wording stays until S4.",
+    '- **Pin moves (build r214).** The section-order assertions of `V050S2C3A` and `V050S2C3B` move one place, because this record follows them: the fixes A record becomes the third-to-last section and the fixes B record the second-to-last; the exact-tail assertion is extended by this record. No other existing assertion moves: the characterization pins of the nine-entry document and report and of the annotator output of every fixture are unchanged.',
+    '- **Register (build r214).** No accepted-limits row is added: no pinned clause of the caller or the assembly demands one.',
+    '- **r186-scope clauses (build r214).** Closed: DP-4, PGX-4, PGX-7, PGX-15, PGX-16, PGX-17 and PGX-22, as checks in code on invented rows; the real T7 and T8 tables are the S3 capture. Remaining: DP-12, DP-14, DP-28 and DP-32, because the pack binding of prompt rows and the label scan are checks on T1 rows of the discussion prompts, the new reason codes belong to the reason-code list of docs/panel-curation.md, and the allele of a deeper prompt needs the discussion-prompt assembly.',
+    '- **S2 gates closed (build r214).** S2R7.caller_state_truth_table, S2R7.caller_never_defaults_to_reference, S2R7.caller_pgx11_worked_example, S2R7.caller_phenotype_term_only_under_pgx10, S2R7.caller_single_marker_genes, S2R7.caller_unresolved_palindromic_marker, S2R7.caller_deterministic_order, S2R7.t7_t8_grammar and S2R7.pgx16_drug_order_and_cap (the caller); S2R7.assembly_gene_states_and_identity, S2R7.assembly_matches_the_caller, S2R7.assembly_schema_version, S2R7.assembly_schema_accepts_every_state, S2R7.assembly_rare_ppv_and_pgx_caveats, S2R7.assembly_refuses_bad_tables and S2R7.assembly_renders_and_validates (the assembly); S2R7.char_annotator_outputs_unchanged (characterization).',
+    '- **Exact-tail pin (build r214).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
 
 LOOP_SPEC_S2F_HEADING = '## v0.5.0 run: S2 foundation'
 LOOP_SPEC_S2F_LINES = (
@@ -2821,11 +2831,12 @@ def _v050p_loop_spec_part_p():
     want_s2r6 = "\n" + LOOP_SPEC_S2R6_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2R6_LINES) + "\n"
     want_s2c3a = "\n" + LOOP_SPEC_S2C3A_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2C3A_LINES) + "\n"
     want_s2c3b = "\n" + LOOP_SPEC_S2C3B_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2C3B_LINES) + "\n"
+    want_s2r7 = "\n" + LOOP_SPEC_S2R7_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2R7_LINES) + "\n"
     _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes, S1 code review, "
-             "S1 confirm review, S2 foundation, S2 BUILD #4, the two S2 code review 1 fix, the S2 BUILD #5, the S2 BUILD #6, the S2 code review 2 fixes A and the S2 code review 2 fixes B records, is not exactly the pinned text (a line was removed, "
+             "S1 confirm review, S2 foundation, S2 BUILD #4, the two S2 code review 1 fix, the S2 BUILD #5, the S2 BUILD #6, the S2 code review 2 fixes A, the S2 code review 2 fixes B and the S2 BUILD #7 records, is not exactly the pinned text (a line was removed, "
              "changed, added or continued): %r" % tail[:200],
              tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d + want_s1n + want_s2f + want_s2r4 + want_s2c1 + want_s2c2
-             + want_s2r5 + want_s2r6 + want_s2c3a + want_s2c3b)
+             + want_s2r5 + want_s2r6 + want_s2c3a + want_s2c3b + want_s2r7)
     _require("one Part P heading", raw.decode("utf-8").count(LOOP_SPEC_PARTP_HEADING) == 1)
     return True
 
@@ -3764,8 +3775,9 @@ def _v050s2c3a_loop_spec_section():
     head = LOOP_SPEC_S2C3A_LINES[0]
     _require("the three findings are named", all(f in head for f in ("S2-R210-F1", "S2-R210-F2 = S2-R209-F1", "S2-R210-F3")))
     _require("no accepted-limits row is added", "No accepted-limits row is added" in LOOP_SPEC_S2C3A_LINES[3])
-    _require("the record is followed only by the fixes B record",
-             [ln for _, ln in _headings(text)][-2:] == [LOOP_SPEC_S2C3A_HEADING, LOOP_SPEC_S2C3B_HEADING])
+    _require("the record is followed only by the fixes B and the S2 BUILD #7 records",
+             [ln for _, ln in _headings(text)][-3:] == [LOOP_SPEC_S2C3A_HEADING, LOOP_SPEC_S2C3B_HEADING,
+                                                        LOOP_SPEC_S2R7_HEADING])
     return True
 
 
@@ -3781,7 +3793,38 @@ def _v050s2c3b_loop_spec_section():
     _require("the six findings are named", all(f in head for f in (
         "S2-R210-F4", "S2-R210-F5 = S2-R209-F2", "S2-R210-F6 = S2-R209-F3", "S2-R210-F7", "S2-R210-F8", "S2-R210-F9")))
     _require("no accepted-limits row is added", "No accepted-limits row is added" in LOOP_SPEC_S2C3B_LINES[3])
-    _require("the record is the last section", [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_S2C3B_HEADING)
+    _require("the record is followed only by the S2 BUILD #7 record",
+             [ln for _, ln in _headings(text)][-2:] == [LOOP_SPEC_S2C3B_HEADING, LOOP_SPEC_S2R7_HEADING])
+    return True
+
+
+def _v050s2r7_loop_spec_section():
+    """The S2 BUILD #7 record (build r214) is one section of docs/loop-spec.md; it closes seven of the eleven
+    r186-scope clauses left after BUILD #6, names the four that remain, adds no accepted-limits row and is the last
+    section (the Part P pin fixes the exact bytes)."""
+    text = _read(LOOP_SPEC)
+    _require("one S2 BUILD #7 heading", text.count(LOOP_SPEC_S2R7_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S2R7_HEADING):].splitlines()
+    for line in LOOP_SPEC_S2R7_LINES:
+        _require("S2 BUILD #7 record lacks %r" % line[:60], line in section)
+    ids = lambda part: list(dict.fromkeys(re.findall(r"\b(?:DP|PGX)-\d+\b", part)))  # noqa: E731
+    scope = next(ln for ln in LOOP_SPEC_S2R7_LINES if ln.startswith("- **r186-scope clauses "))
+    closed, remaining = scope.split("Remaining", 1)
+    before = ids(next(ln for ln in LOOP_SPEC_S2R6_LINES if ln.startswith("- **r186-scope clauses ")).split("Remaining", 1)[1])
+    _require("closed: %r" % ids(closed), ids(closed) == ["DP-4", "PGX-4", "PGX-7", "PGX-15", "PGX-16", "PGX-17", "PGX-22"])
+    _require("remaining: %r" % ids(remaining), ids(remaining) == ["DP-12", "DP-14", "DP-28", "DP-32"])
+    _require("closed and remaining are the eleven left after BUILD #6",
+             sorted(ids(closed) + ids(remaining)) == sorted(before) and len(before) == 11)
+    register = next(ln for ln in LOOP_SPEC_S2R7_LINES if ln.startswith("- **Register "))
+    _require("no accepted-limits row is added", "No accepted-limits row is added" in register)
+    gates = next(ln for ln in LOOP_SPEC_S2R7_LINES if ln.startswith("- **S2 gates closed "))
+    sys.path.insert(0, os.path.join(ROOT, "tests"))
+    import test_contracts
+    named = set(re.findall(r"S2R7\.[a-z0-9_]+", gates))
+    real = {n for n, _ in test_contracts.S2R7_GATES + test_contracts.S2R7_SCHEMA_GATES}
+    _require("the named gates are the S2R7 gates without the reused nine-entry pin: %r" % sorted(real ^ named),
+             named == real - {"S2R7.char_nine_entry_document_and_report_unchanged"})
+    _require("the record is the last section", [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_S2R7_HEADING)
     return True
 
 
@@ -3964,6 +4007,7 @@ def run(check):
     attempt("V050S2R6.loop_spec_s2_build6_record", _v050s2r6_loop_spec_section)
     attempt("V050S2C3A.loop_spec_s2_code_review2_fixes_a_record", _v050s2c3a_loop_spec_section)
     attempt("V050S2C3B.loop_spec_s2_code_review2_fixes_b_record", _v050s2c3b_loop_spec_section)
+    attempt("V050S2R7.loop_spec_s2_build7_record", _v050s2r7_loop_spec_section)
 
 
 def main():
