@@ -5345,6 +5345,58 @@ def _r212_f9_wrong_reference_cannot_match_the_same_trimmed_event():
     return True
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# S2 BUILD #7 (build r214): the haplotype caller (stage2/haplotype.py) and the pgx_gene assembly in the annotator.
+# (a) Characterization (DP-30, V3): the annotator output of every existing fixture, raw file by panel, with the
+# generation time fixed. Committed before the rule code and unchanged after it.
+S2R7_CHAR_FIXED_AT = "2026-01-01T00:00:00Z"
+S2R7_CHAR_RAWS = ("raw.release.synthetic.txt", "raw.release.synthetic.states.txt", "raw.sample.txt", "raw.sex.txt")
+S2R7_CHAR_DIGESTS = {
+    ("panel.sample.json", "raw.release.synthetic.txt"): ("1.1.0", 10, "8b21373584deb40376cf7f831a4093d839d872152f1ca6a6c98fb61555973ac0"),
+    ("panel.sample.json", "raw.release.synthetic.states.txt"): ("1.1.0", 10, "e0f1857733edddb41f6dd3466abc9300c31ccc52f451d92c988f60417256cb76"),
+    ("panel.sample.json", "raw.sample.txt"): ("1.1.0", 10, "7307e235804637594da3fe1cb5ab8a1b895f60e0cd682461165d4626fb50f20f"),
+    ("panel.sample.json", "raw.sex.txt"): ("1.1.0", 10, "ecf86a61393dbee0a8a7e771942427739e5e4db053541f29752ffeea3e7f7a32"),
+    ("targets.release-panel.json", "raw.release.synthetic.txt"): ("1.2.0", 9, "1b85c2a26fdebbb3c63d72b34af8e1650dbc7afdd6cf782eb38ae19c77237c23"),
+    ("targets.release-panel.json", "raw.release.synthetic.states.txt"): ("1.2.0", 9, "d75d1ab27c89e267de00976d54abf7becdec7e7d99d7e9b2ecb79a190231502c"),
+    ("targets.release-panel.json", "raw.sample.txt"): ("1.2.0", 9, "63b209f92b4cb82dc0e737de724f3531e936110eb34c4367c08225b300b29bac"),
+    ("targets.release-panel.json", "raw.sex.txt"): ("1.2.0", 9, "be8e25d1ed52c593c20bfcd0102c94767d15c1c86edc5a8fff4fafa0f0140c41"),
+}
+
+
+def s2r7_annotator_doc(panel_name, raw_name, panel=None):
+    annotate = importlib.import_module("annotate")
+    if panel is None:
+        with open(os.path.join(ROOT, "data", panel_name), encoding="utf-8") as fh:
+            panel = json.load(fh)
+    doc = annotate.build_findings(os.path.join(ROOT, "fixtures", raw_name), panel,
+                                  annotate.load_aliases(os.path.join(ROOT, "data", "condition_aliases.json")))
+    doc["provenance"]["generated_at"] = S2R7_CHAR_FIXED_AT
+    return doc
+
+
+def _s2r7_char_annotator_outputs_unchanged():
+    """Every existing fixture, annotated against both shipped panels, is byte-identical (canonical JSON digest) and
+    keeps its schema_version (1.1.0 legacy, 1.2.0 release): no new type, no 1.3.0."""
+    _require("every pinned raw fixture exists", all(os.path.exists(os.path.join(ROOT, "fixtures", r)) for r in S2R7_CHAR_RAWS))
+    _require("every raw fixture is pinned against both panels",
+             set(S2R7_CHAR_DIGESTS) == {(p, r) for p in ("panel.sample.json", "targets.release-panel.json")
+                                         for r in S2R7_CHAR_RAWS})
+    for (panel_name, raw_name), (version, count, digest) in S2R7_CHAR_DIGESTS.items():
+        doc = s2r7_annotator_doc(panel_name, raw_name)
+        _require("%s/%s: schema_version %r" % (panel_name, raw_name, doc["schema_version"]), doc["schema_version"] == version)
+        _require("%s/%s: %d findings" % (panel_name, raw_name, count), len(doc["findings"]) == count)
+        _require("%s/%s: no new-type finding" % (panel_name, raw_name),
+                 not any(f.get("result_type") in NEW_TYPES for f in doc["findings"]))
+        _require("%s/%s: a byte changed" % (panel_name, raw_name), _canon_sha(doc) == digest)
+    return True
+
+
+S2R7_GATES = [
+    ("S2R7.char_annotator_outputs_unchanged", _s2r7_char_annotator_outputs_unchanged),
+    ("S2R7.char_nine_entry_document_and_report_unchanged", _char9_nine_entry_document_and_report_unchanged),
+]
+
+
 def run(check):
     def attempt(name, fn):
         try:
@@ -5430,6 +5482,8 @@ def run(check):
     for name, fn in RULE_GATES:
         attempt(name, fn)
     for name, fn in S2_GATES:
+        attempt(name, fn)
+    for name, fn in S2R7_GATES:
         attempt(name, fn)
 
 
