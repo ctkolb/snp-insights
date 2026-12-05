@@ -150,7 +150,8 @@ NOCALL_STATES = ("covered_nocall", "covered_uninterpretable")
 STATE_ORDER = ("detected", "covered_reference", "covered_nocall",
                "covered_uninterpretable", "not_covered", "not_assayable")
 # Sections whose claims are never model-narrated (the skeleton keeps their text).
-NON_STATE_SECTIONS = ("s_summary",)
+# PGX-23, DP-25 (r217-F6): the two new-type sections are code-owned and never sent to a model.
+NON_STATE_SECTIONS = ("s_summary", "s_discussion_prompts", "s_pgx")
 
 
 def words(n):
@@ -791,6 +792,14 @@ def main(argv=None):
     online = args.endpoint == "openrouter"
     redact_alleles = online and not args.send_alleles
     omit_input_hash = online and not args.keep_input_hash
+
+    if args.mode == "full" and (args.print_payload or not args.template_only) \
+            and any(f.get("result_type") in NEW_RESULT_TYPES for f in findings.get("findings", [])):
+        # PGX-23, DP-25, Q-4 (r217-F6): the full payload is the whole findings document, so a document with a
+        # discussion-prompt or pharmacogenomic finding is never narrated or printed for a model in full mode.
+        print("error: full narration cannot include code-owned discussion-prompt or pharmacogenomic findings; "
+              "use the default skeleton mode or --template-only", file=sys.stderr)
+        return 2
 
     if args.print_payload:
         if args.mode == "skeleton":
