@@ -118,8 +118,8 @@
         "detected_markers": { "type": "array", "items": { "$ref": "#/$defs/rsid" } },
         "completeness": { "enum": ["complete", "partial", "none"] },
         "phasing": { "enum": ["not_needed", "resolved", "unphased_ambiguous"] },
-        "phenotype_term": { "type": ["string", "null"] },
-        "function_source_id": { "type": "string", "minLength": 1 }
+        "phenotype_term": { "description": "PGX-10 (r217-F8): a term of the closed vocabulary (tools/prompts.py PHENOTYPE_TERMS) or null.", "enum": ["poor metabolizer", "intermediate metabolizer", "possible intermediate metabolizer", "rapid metabolizer", "ultrarapid metabolizer", null] },
+        "function_source_id": { "description": "PGX-5, DP-12 (r217-F8): the CPIC allele-definition record, a typed id of the guideline kind.", "allOf": [{ "$ref": "#/$defs/typed_source_id" }, { "type": "string", "pattern": "^guideline:[a-z][a-z0-9-]{2,60}$(?![\\s\\S])" }] }
       }
     },
     "provenance": {
@@ -321,6 +321,23 @@
             "required": ["pgx"],
             "properties": { "rsid": { "const": null }, "condition": { "const": null }, "prompt": { "properties": { "kind": { "const": "drug" } } } },
             "not": { "required": ["effect_allele"] }
+          }
+        },
+        {
+          "description": "PGX-18 (r217-F8): a detected pgx_gene result whose rarity class is rare or ultra_rare carries the rare_ppv text as a caveat and as its ppv_note.",
+          "if": {
+            "properties": {
+              "result_type": { "const": "pgx_gene" },
+              "state": { "const": "detected" },
+              "confidence": { "properties": { "array_reliability": { "properties": { "rarity_class": { "enum": ["rare", "ultra_rare"] } }, "required": ["rarity_class"] } }, "required": ["array_reliability"] }
+            },
+            "required": ["result_type", "state", "confidence"]
+          },
+          "then": {
+            "properties": {
+              "caveats": { "contains": { "const": "Rare array calls can be inaccurate; a rare result should be confirmed by a clinical-grade test." } },
+              "confidence": { "properties": { "array_reliability": { "properties": { "ppv_note": { "const": "Rare array calls can be inaccurate; a rare result should be confirmed by a clinical-grade test." } }, "required": ["ppv_note"] } } }
+            }
           }
         }
       ]

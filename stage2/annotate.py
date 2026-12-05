@@ -378,6 +378,9 @@ def annotate_variant(variant, raw, merges=None, sex="unknown", panel_build=SUPPO
         # report never calls a genotype without the effect allele "the reference
         # genotype" for such an entry. Absent otherwise (no null), and absent when
         # either allele is unknown.
+        if variant.get("result_type") == "discussion_prompt" and isinstance(variant.get("prompt"), dict):
+            # DP-5, DP-6 (r217-F8): a discussion prompt carries its required prompt object, copied from the entry.
+            finding["prompt"] = json.loads(json.dumps(variant["prompt"]))
         effect, reference = variant.get("effect_allele"), variant.get("reference_allele")
         if effect and reference and effect == reference:
             finding["effect_allele_is_reference"] = True

@@ -43,8 +43,9 @@ GENE_CLASSES = ("haplotype", "single")
 T7_FIELDS = ("gene", "rsid", "allele_name", "effect_allele", "strand_reconciliation", "function_term",
              "phenotype_contribution", "actionable_drugs", "source_id", "license_confirmed", "retrieved")
 T8_FIELDS = ("gene", "alleles", "term", "source_id")
-# The CPIC allele-definition record of one gene (PGX-5 `function_source_id`).
-FUNCTION_SOURCE_RE = re.compile(r"cpic-alleles:([a-z0-9]+)")
+# The CPIC allele-definition record of one gene (PGX-5 `function_source_id`): a DP-12 typed id of the guideline kind
+# (r217-F8), `guideline:<id>` with the DP-12 id grammar; the code token `cpic-alleles:<gene>` is retired.
+FUNCTION_SOURCE_RE = re.compile(r"guideline:[a-z][a-z0-9-]{2,60}")
 ORIENTATION_RE = re.compile(r"orientation:(same|reverse)")
 DRUG_ID_RE = re.compile(r"[a-z][a-z-]*")
 DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
@@ -81,8 +82,7 @@ def t7_row_problems(row):
     if _cell(row, "effect_allele") not in ("A", "C", "G", "T"):
         problems.append("t7-effect-allele")
     source = _cell(row, "source_id")
-    m = FUNCTION_SOURCE_RE.fullmatch(source) if isinstance(source, str) else None
-    if not m or (isinstance(gene, str) and m.group(1) != gene.lower()):
+    if not (isinstance(source, str) and FUNCTION_SOURCE_RE.fullmatch(source)):
         problems.append("t7-source-id")
     tokens = [t.strip() for t in str(_cell(row, "strand_reconciliation") or "").split(";")]
     orient = [t for t in tokens if ORIENTATION_RE.fullmatch(t)]
@@ -124,8 +124,7 @@ def t8_row_problems(row):
         problems.append("t8-alleles")
     if row["term"] not in PHENOTYPE_TERMS:
         problems.append("t8-term-vocabulary")
-    m = FUNCTION_SOURCE_RE.fullmatch(row["source_id"]) if isinstance(row["source_id"], str) else None
-    if not m or not (isinstance(row["gene"], str) and m.group(1) == row["gene"].lower()):
+    if not (isinstance(row["source_id"], str) and FUNCTION_SOURCE_RE.fullmatch(row["source_id"])):
         problems.append("t8-source-id")
     return problems
 
