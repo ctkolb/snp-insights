@@ -5581,6 +5581,12 @@ def _s2r7_caller_phenotype_term_only_under_pgx10():
     for name, (rows, geno, t8rows, cls, chrom) in cases.items():
         res = hap.call_gene("TESTG1", cls, rows, s2r7_calls(geno), t8rows, chromosome=chrom)
         _require("%s: no term (%r)" % (name, res["pgx"]["phenotype_term"]), res["pgx"]["phenotype_term"] is None)
+    one_term = [s2r7_t8("TESTG1", ["*3"], S2R7_VOCAB[1]), s2r7_t8("TESTG1", ["*3", "*4"], S2R7_VOCAB[1])]
+    for unmeasured in ("covered_nocall", "not_covered", "covered_uninterpretable"):
+        part = hap.call_gene("TESTG1", "haplotype", t7, s2r7_calls({S2R7_M1: 1, S2R7_M2: unmeasured}), one_term)
+        _require("%s: partial with one term over its consistent set and a confirmed allele still gives no term"
+                 % unmeasured, part["pgx"]["phenotype_term"] is None and part["pgx"]["alleles_detected"] == ["*3"]
+                 and part["consistent_terms"] == [S2R7_VOCAB[1]] and part["pgx"]["completeness"] == "partial")
     xres = hap.call_gene("TESTG1", "haplotype", t7, s2r7_calls({S2R7_M1: 1, S2R7_M2: 0}), t8, chromosome="X")
     _require("an X marker is counted: allele counts only", xres["pgx"]["alleles_detected"] == ["*3"])
     for bad in ("normal metabolizer", "Poor metabolizer", "poor  metabolizer"):
@@ -5742,8 +5748,8 @@ def s2r7_marker(rsid, gene, chrom="10", af=0.2, strand="forward", ref="G", alt="
 
 def s2r7_gene_table(gene, t7, t8=(), copy_number=False):
     table = {"t7": list(t7), "t8": list(t8), "topic_id": "example-topic",
-             "pairs": [{"drug": "exampledrug", "level": "A", "source_id": "cpic:%s-exampledrug" % gene.lower()},
-                       {"drug": "otherdrug", "level": "B", "source_id": "cpic:%s-otherdrug" % gene.lower()}]}
+             "pairs": [{"drug": "otherdrug", "level": "B", "source_id": "cpic:%s-otherdrug" % gene.lower()},
+                       {"drug": "zetadrug", "level": "A", "source_id": "cpic:%s-zetadrug" % gene.lower()}]}
     if copy_number:
         table["copy_number"] = True
     return table
@@ -5844,7 +5850,7 @@ def _s2r7_assembly_gene_states_and_identity():
         _require("%s: nine existing findings and the gene" % name, len(doc["findings"]) == 10)
         _require("%s: the drug prompt (PGX-16 order)" % name, f["prompt"] == {
             "kind": "drug", "topic_id": "example-topic", "basis": "cpic", "cpic_level": "A",
-            "source_ids": ["cpic:testg1-exampledrug", "cpic:testg1-otherdrug"], "drugs": ["exampledrug", "otherdrug"]})
+            "source_ids": ["cpic:testg1-otherdrug", "cpic:testg1-zetadrug"], "drugs": ["zetadrug", "otherdrug"]})
         state_caveat = {"not_covered": "not_covered", "covered_nocall": "no_call", "not_assayable": "not_assayable",
                         "covered_uninterpretable": "uninterpretable"}.get(state)
         _require("%s: state caveat" % name, state_caveat is None or caveats_text(state_caveat) in f["caveats"])
