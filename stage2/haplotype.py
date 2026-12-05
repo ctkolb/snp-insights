@@ -262,7 +262,10 @@ def call_gene(gene, gene_class, t7_rows, marker_calls, t8_rows=(), chromosome=No
         confirmed = {}
         for m in detected:
             confirmed[m["allele_name"]] = 2 if m["zygosity"] == "hom_alt" else 1
-        pairs, phasing, terms = [], "not_needed", []
+        # The source terms of the marker's copies are looked up as for any gene (PGX-8); PGX-10 (a) alone keeps
+        # them from being printed for a single-marker gene.
+        pairs, phasing = [], "not_needed"
+        terms = sorted({t8[(name,) * n] for name, n in confirmed.items() if (name,) * n in t8})
     else:
         pairs = consistent_pairs(defs, counts)
         confirmed = {}
