@@ -66,7 +66,13 @@ VALID_PAIRS = (("trait", "trait"), ("carrier", "carrier_status"), ("carrier", "r
 DOC_VALID_PAIRS = VALID_PAIRS + (("disease", "disease_association"),)
 TARGETS_ALLOWED_KEYS = frozenset(("rsid", "gene", "condition", "category", "result_type",
                                   "effect_allele", "assayability", "strand", "route", "non_gwas_groups"))
-DECISIONS = ("included", "excluded", "reserve")
+DECISIONS = ("included", "excluded", "reserve", "deferred")  # r224 item 1: `deferred` (PGX-14, D-B)
+# r224 item 1 (D-B, survey S-2): the pharmacogenomics and discussion-prompt exclusion reasons.
+S3B8_REASON_CODES = (
+    "no-guideline", "drug-not-named", "proxy-marker", "guideline-not-population",
+    "guideline-withdrawn-or-superseded", "definition-needs-multiple-markers", "unresolved-strand",
+    "unphased-not-supported", "allele-name-unsupported",
+)
 REASON_CODES = (
     "conflicting-evidence", "single-study", "palindromic", "unclear-allele", "not-assayable",
     "label-mismatch", "ancestry-informative", "owner-declined", "non-autosomal-out-of-scope",
@@ -75,7 +81,7 @@ REASON_CODES = (
     "no-independent-confirmation", "evidence-not-in-pack",
     # v0.4.0 S1 (owner decision O-12; R158-F7): disease-association exclusions.
     "proxy-only", "ancestry-unrecorded",
-)
+) + S3B8_REASON_CODES
 RETIRED_REASON_CODES = ("x-linked-out-of-scope",)
 ASSAY_STATUSES = ("verified-from-public-manifest", "unknown-provisional")
 MODELS = ("AR", "AD-IP", "SUSC", "AD", "UNRESOLVED", "n/a")
@@ -7928,6 +7934,50 @@ def run(check):
     _run_disease_s2(attempt)
     _run_s2_pairs(attempt)
     _run_r211_f3(attempt)
+    _run_s3b8_codes(attempt)
+
+
+def _run_s3b8_codes(attempt):
+    """BUILD r224 item 1 (D-B, survey S-2): nine reason codes and the decision value `deferred`; the list stays closed."""
+    def real_doc_lists_each_new_code_with_a_meaning():
+        body = section_body(read_doc(), "Reason codes")
+        for code in S3B8_REASON_CODES:
+            hit = re.search(r"^- `%s` \((.{20,})\)$" % re.escape(code), body, re.M)
+            _require("the Reason codes section gives %r a parenthesized meaning" % code, hit is not None)
+        return True
+    attempt("S3B8.reason_codes_each_new_code_listed_with_meaning", real_doc_lists_each_new_code_with_a_meaning)
+
+
+    def new_codes_accepted_and_unlisted_refused():
+        _require("existing codes are unchanged", REASON_CODES[:19] == (
+            "conflicting-evidence", "single-study", "palindromic", "unclear-allele", "not-assayable",
+            "label-mismatch", "ancestry-informative", "owner-declined", "non-autosomal-out-of-scope",
+            "allele-not-mappable", "no-allele-condition-match", "ineligible-significance",
+            "insufficient-review-status", "inheritance-unresolved", "inheritance-out-of-scope",
+            "no-independent-confirmation", "evidence-not-in-pack", "proxy-only", "ancestry-unrecorded"))
+        good = "## Reason codes\n\n" + "\n".join(f"- `{c}`" for c in REASON_CODES) + "\n"
+        for code in S3B8_REASON_CODES:
+            _clean(check_decisions([_t1(rsid="rs9300001", dec="excluded", code=code)]), code)
+            _has(check_reason_code_list(good.replace(f"- `{code}`\n", "")), code, f"doc list lacks {code}")
+            _has(check_decisions([_t1(rsid="rs9300001", dec="excluded", code=code + "x")]), "reason-unknown", "typo")
+        _has(check_reason_code_list(good + "- `not-in-the-list`\n"), "not-in-the-list", "an unlisted code is refused")
+        _has(check_decisions([_t1(rsid="rs9300001", dec="excluded", code="cpic-level-below-bar")]), "reason-unknown",
+             "a T6 evaluation outcome is not a T1 reason code")
+        return True
+    attempt("S3B8.reason_codes_new_accepted_unlisted_refused", new_codes_accepted_and_unlisted_refused)
+
+    def deferred_decision():
+        _require("`deferred` is a decision value", "deferred" in DECISIONS and len(DECISIONS) == 4)
+        _clean(check_decisions([_t1(rsid="rs9300002", dec="deferred", code="-")]), "deferred with a dash")
+        _has(check_decisions([_t1(rsid="rs9300002", dec="deferred", code="proxy-marker")]), "reason-on-kept-row",
+             "a deferred row carries no reason code")
+        _has(check_decisions([_t1(rsid="rs9300002", dec="Deferred", code="-")]), "decision-invalid", "exact value")
+        _has(check_decisions([_t1(rsid="rs9300002", dec="postponed", code="-")]), "decision-invalid", "closed list")
+        body = section_body(read_doc(), "T1 Decision table") or ""
+        _require("the T1 section states the decision values with `deferred` and a dash reason",
+                 re.search(r"`deferred`[^\n]*(?:dash|`-`)", body.replace("\n", " ")) is not None)
+        return True
+    attempt("S3B8.decision_deferred_value", deferred_decision)
 
 
 def main():
