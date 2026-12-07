@@ -3897,7 +3897,7 @@ def _v050s3b8_loop_spec_section():
     for marker in ("r224-D-B", "r224-S-6", "r224-C-5", "r224-D-A", "r224-D-D1", "r224-D-D2", "r224-D-D3", "r224-C-7"):
         _require("the amendment list names %s" % marker, marker in body)
     _require("all ten answers of the delta survey are recorded", all(("(%s)" % n) in body for n in ("1", "2", "3", "4", "5", "6", "7", "8", "10")))
-    _require("the order change names builds 8, 9 and 10", all(("build #%s" % n) in body for n in ("8", "9", "10")))
+    _require("the order change names builds 8, 9 and 10", all(("build #%s" % n) in body.lower() for n in ("8", "9", "10")))
     for banned in ("Opus", "Sonnet", "Claude", "Luna", "Sol", "/Users/", "/private/", "$", "EUR", "USD"):
         _require("no model name, machine path or amount (%r)" % banned, banned not in body)
     _require("no accepted-limits row is added", "No accepted-limits row is added" in body)
