@@ -489,6 +489,13 @@ and inclusive, the end is not before the start, and the pack sequence holds exac
 letters; only `parse_window` in tools/evidence.py reads it). They are accepted in tables T6, T7 and T8 and in
 the pack; a T1 sources cell accepts only the first list above, and the `doc:` id also needs a record (RC-1.2).
 
+A `doc:` id must name a record in the Document records table (T9) with a pack file (the queries-file row that
+found the document), the saved page hash and the scope the page states. The checker verifies that the id, the
+pack file and both hashes are present and well formed, and that a palindromic row citing a `doc:` source cites
+a recorded one. REVIEW verifies that the saved page matches the recorded hash and reads the located sentences:
+the pack holds the hash only and the page text stays outside the pack and this repository, so the check that the
+sentences say what RC-1 (B) needs is a reviewer step, never an automated one (amended: r224-D-A).
+
 ## Reason codes
 
 Excluded rows carry exactly one code; included and reserve rows carry a dash.
@@ -1073,6 +1080,21 @@ named non-reference alleles of the diplotype, joined by `;` (at most two; the re
 
 | gene | alleles | term | source id |
 |---|---|---|---|
+
+### T9 Document records table
+
+One row per `doc:` id (Typed ids; docs/rule-changes.md RC-1.2). `pack file` is the file of the evidence pack
+that records the document and `pack row` names the row of it; `pack file sha256` and `saved page sha256` are the
+hashes of that file and of the page as the owner saved it. No page text, quotation or excerpt is stored here.
+The record below was found by the public array-manifest search of the supplement pack: the only source
+searched was the vendor help center, which states that the raw-data download reports the SNPs on the
+forward strand of build GRCh37. It lists no array content, so it settles the data side of RC-1 (B) only;
+whether one such statement meets "every probe" is a REVIEW judgment. No palindromic entry is created by this
+record (amended: r224-D-A).
+
+| doc id | title | url | retrieved (UTC date) | pack file | pack row | pack file sha256 | saved page sha256 | scope the record states | review step |
+|---|---|---|---|---|---|---|---|---|---|
+| doc:vendor-raw-data-strand | Downloading DNA Data (vendor help center page) | https://help.ancestry.com/hc/en-us/articles/53933317283603-Downloading-DNA-Data | 2026-12-07 | evidence/v0.5.0-supp2/array-manifest-search-queries.tsv | source name Ancestry help center, result found-forward-strand-statement | ee95eb493e0140780ca9ea5620ca754c049b6c4e0d1db749b12c478fa15b4953 | d84047776a81615a4d23a0007f72a0191a91bd5592096920738bdc951a4203a7 | forward strand, build GRCh37, "the SNPs" and "each position"; no chip version, no date, no exception list | the reviewer compares the saved page hash and reads the located sentences (the pack holds the hash only) |
 
 ## Reserves and goals
 

@@ -3468,7 +3468,9 @@ RESERVE_BOUND = 3
 # was 70092d928afb9464d69dab5d81ea5ce16bb1d5898b1506ca79cc1bb9e53d3e17.
 # Re-pinned by v0.5.0 S3 BUILD r224 item 2 (RC-0.4): the Typed ids section documents guideline:, cpic:, pharmgkb: and
 # refseq: with their grammars; was cda384e1d5648d192148b60757e1b4dd1ca5e568967c9b96f02913add1333a2d.
-METHOD_HASH_1BA = "740b4e841ed2ce5d896fcdba40bee7bdcac818a032a11e9dbfd9dc9a3f7fe45a"
+# Re-pinned by v0.5.0 S3 BUILD r224 item 3 (RC-0.4): the Typed ids section states the record rule and the review step
+# of a `doc:` source; was 740b4e841ed2ce5d896fcdba40bee7bdcac818a032a11e9dbfd9dc9a3f7fe45a.
+METHOD_HASH_1BA = "58e6e6e2b41774570d0a69b0c1e7ba816e98444730e5f832e7cecde23a56eac1"
 PACK_IDS = ("N0a", "N0b", "N0c", "N0d")
 
 
