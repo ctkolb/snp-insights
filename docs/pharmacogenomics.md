@@ -210,7 +210,9 @@ contract (invented letters): a gene whose allele X needs markers M1 and M2 toget
 whose alleles Y and Z need M1 alone and M2 alone: genotype het at M1 and het at M2 is
 `X/reference` (cis) or `Y/Z` (trans), which have different phenotypes, so the result is
 `unphased_ambiguous`. No named allele is in both diplotypes, so the confirmed set is
-empty: the claim is PGF-02m and names no medicine (amended: r190-F01). The same applies to the real TPMT markers if the capture
+empty: the claim is PGF-02m and names no medicine (amended: r190-F01). When the genotype is unphased-ambiguous and a
+registered medicine is actionable in every consistent diplotype, the claim is PGF-02u when `<drugs>` is not empty,
+otherwise PGF-02m (amended: r224-D-D3). The same applies to the real TPMT markers if the capture
 confirms the definitions. DPYD is not part of this discussion (amended: r224-D-D1): its markers are two independent
 single-marker alleles, so two heterozygous markers give two alleles, one copy each, with no ambiguity. A gene whose every plausible genotype is ambiguous at the
 common alleles is excluded at curation (reason `unphased-not-supported`). Enforcement:
@@ -330,6 +332,7 @@ vocabulary, PGX-10), `<drugs>` (DP-17), `<reason>` (closed list below).
 | PGF-01 | detected, complete, phenotype term printed (haplotype gene) | `<gene>: <measured> of <total> defining markers were measured. Detected: <alleles>. The source term for this tested combination is "<term>". Mention this result to your doctor or pharmacist before starting <drugs>. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.` |
 | PGF-02 | detected, confirmed named allele, no term | `<gene>: <measured> of <total> defining markers were measured. <allele statement> No source phenotype term is given because <reason>. Mention this result to your doctor or pharmacist before starting <drugs>. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.` |
 | PGF-02m | detected, no confirmed named allele | `<gene>: <measured> of <total> defining markers yielded usable calls. Tested marker alleles were detected, but no named allele can be established from these calls. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.` |
+| PGF-02u | detected, unphased ambiguous, no confirmed named allele, a medicine actionable in every consistent diplotype | `<gene>: <measured> of <total> defining markers were measured. Tested marker alleles were detected, but the markers cannot be assigned to a chromosome from array data, so no named allele and no source phenotype term can be given. Mention this result to your doctor or pharmacist before starting <drugs>. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.` |
 | PGF-03 | covered_reference (complete, none detected) | `<gene>: all <total> defining markers were measured and none showed a tested allele. This covers the tested markers only; other alleles and copy-number changes were not assessed, so no statement about the gene's overall function is made.` |
 | PGF-04 | covered_nocall or covered_uninterpretable, nothing detected | `<gene>: <measured> of <total> defining markers were measured and none of those showed a tested allele; the others were not measured or returned no usable call. No statement about the gene's overall function is made.` |
 | PGF-05a | not_covered, completeness none | `<gene>: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.` |
@@ -369,6 +372,14 @@ Frame selection for a `detected` gene result, in this order (amended: r190-F01):
 set is empty: PGF-02m; (2) a phenotype term is printed (PGX-10): PGF-01; (3) otherwise
 PGF-02 with its allele statement. The marker-only check runs first, so no detected frame
 renders an empty `<alleles>` list, and PGF-02m never names a medicine.
+
+Frame selection, amended (amended: r224-D-D3), for a `detected` gene result: (1) the confirmed set is empty, `phasing` is
+`unphased_ambiguous` and `<drugs>` is not empty: PGF-02u; (2) the confirmed set is empty: PGF-02m; (3) a phenotype term is
+printed (PGX-10): PGF-01; (4) otherwise PGF-02 with its allele statement. For PGF-02u, `<drugs>` are the registry drugs
+actionable in every consistent diplotype of the genotype (PGX-3, PGX-16: the T7 row of an allele of each reading marks the
+drug actionable, and its CPIC pair meets the bar). The claim names no allele, never a phenotype term and never one reading
+of the genotype; the markers cannot be assigned to a chromosome, and that is all it says about them. When no registered
+medicine is actionable in every reading, the claim is PGF-02m.
 
 `<reason>` closed list: `some defining markers were not measured or returned no
 usable call`; `the markers cannot be assigned to a chromosome from array data`; `this
@@ -417,7 +428,8 @@ rows and the real tables) (amended: r186-scope).
 `pgx_gene` findings; the claims and caveats are code-owned (DP-25, DP-33). Reasons:
 the highest-stakes text in the report (a gene beside a drug), no guard knows the kind,
 and the exact frames already carry everything. If a later release wants narration it
-needs its own contract. Enforcement: CODE, NEW-CHECK (S4).
+needs its own contract. The exclusion covers the frame PGF-02u like every other frame (amended: r224-D-D3).
+Enforcement: CODE, NEW-CHECK (S4).
 
 ## G. Not covered
 

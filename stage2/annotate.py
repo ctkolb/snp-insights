@@ -539,6 +539,12 @@ def assemble_pgx_gene(gene, variants, marker_findings, table, manifest_source):
     result = haplotype.call_gene(gene, GENE_REGISTRY["pgx_gene"][gene], table.get("t7") or [], calls,
                                  table.get("t8") or [], chromosome=chrom)
     state, pgx = result["state"], result["pgx"]
+    if state == "detected" and pgx["phasing"] == "unphased_ambiguous" and not pgx["alleles_detected"]:
+        # PGX-20 PGF-02u (r224-D-D3): the drugs actionable in every consistent reading, only when there are some.
+        drugs = haplotype.ambiguous_drugs(gene, table.get("t7") or [], result["consistent_diplotypes"],
+                                          table.get("pairs") or [])
+        if drugs:
+            pgx["ambiguous_drugs"] = drugs
     detected = {m["rsid"] for m in pgx["defining_markers"] if m["state"] == "detected"}
     rarities = [mf["confidence"]["array_reliability"]["rarity_class"]
                 for v, mf in zip(variants, marker_findings) if v["rsid"] in detected]

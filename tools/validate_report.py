@@ -40,6 +40,7 @@ import re
 import sys
 
 from caveats import CAVEAT_REGISTRY, STATE_CAVEAT
+from prompts import PHENOTYPE_TERMS
 
 STRONG_WORDS = ["definitive", "definitively", "confirmed", "proven", "guaranteed", "causes", "known to cause"]
 PRESCRIPTIVE = [
@@ -354,6 +355,13 @@ def check(findings_path, report, findings=None):
                 # PGX-5 (r224-D-D2): a claim names a star allele only if a cited gene result detected it; a labelled
                 # marker is never shown under a source star name.
                 shown = {a for f in pgx_cited for a in (f.get("pgx") or {}).get("alleles_detected", ())}
+                low_text = text.lower()
+                printed = {(f.get("pgx") or {}).get("phenotype_term") for f in pgx_cited}
+                for term in PHENOTYPE_TERMS:
+                    if term in low_text and term not in printed:
+                        # PGX-10, PGX-13, PGX-20 (r224-D-D1, D-D3): a source term only as the cited result's own term;
+                        # never for a single-marker gene, an unphased-ambiguous genotype or an all-reference result.
+                        err("R2", f"{sid}/{cid}: phenotype term {term!r} is not the term of a cited gene result")
                 for token in sorted(set(STAR_NAME_RE.findall(text)) - shown):
                     err("R2", f"{sid}/{cid}: star name {token!r} is not an allele detected in a cited gene result")
             if any(f.get("result_type") == "pgx_gene" for f in cited_objs) and REFERENCE_WORD.search(text):

@@ -355,7 +355,8 @@ def call_gene(gene, gene_class, t7_rows, marker_calls, t8_rows=(), chromosome=No
         "function_source_id": source,
     }
     return {"state": state, "pgx": pgx, "consistent_count": len({frozenset(p) for p in pairs}),
-            "consistent_terms": terms}
+            "consistent_terms": terms,
+            "consistent_diplotypes": sorted({_t8_key(p) for p in pairs}, key=lambda t: [star_key(a) for a in t])}
 
 
 # PGX-3 (amended: r224-C-7): the value of a partner gene in a two-gene CPIC recommendation key when the report has no
@@ -379,6 +380,32 @@ def actionable_derived(gene, allele_result, default_result, recommendations):
     if allele_text is None or default_text is None:
         return None
     return allele_text != default_text
+
+
+def ambiguous_drugs(gene, t7_rows, diplotypes, pairs):
+    """PGX-20 PGF-02u (r224-D-D3): the registry drugs actionable in every consistent diplotype, ordered by CPIC level then
+    name, not capped (the claim applies the cap of PGX-16). `diplotypes` are the tuples of named alleles that
+    `call_gene` returns; a drug is actionable for a diplotype when the T7 row of one of its alleles marks it, and only a
+    drug of this gene's CPIC level A or B pair counts. No diplotype, or one with no actionable drug, gives none."""
+    by_allele = {}
+    for row in t7_rows:
+        if not isinstance(row, dict) or row.get("gene") != gene:
+            raise ValueError("%s: a T7 row belongs to another gene or to none" % gene)
+        if row.get("actionable_drugs") != "-":
+            by_allele.setdefault(row.get("allele_name"), set()).update(str(row.get("actionable_drugs")).split(","))
+    if not diplotypes:
+        return []
+    common = None
+    for dip in diplotypes:
+        drugs = set().union(*(by_allele.get(a, set()) for a in dip)) if dip else set()
+        common = drugs if common is None else common & drugs
+    own = [p for p in pairs if p.get("source_id") == "cpic:%s-%s" % (gene.lower(), p.get("drug"))
+           and p.get("drug") in common]
+    best = {}
+    for p in own:
+        if p.get("level") in CPIC_LEVELS and isinstance(p.get("drug"), str) and DRUG_ID_RE.fullmatch(p["drug"]):
+            best[p["drug"]] = min(CPIC_LEVELS.index(p["level"]), best.get(p["drug"], 9))
+    return sorted(best, key=lambda d: (best[d], d))
 
 
 def ordered_drugs(pairs):

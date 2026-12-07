@@ -119,6 +119,7 @@
         "completeness": { "enum": ["complete", "partial", "none"] },
         "phasing": { "enum": ["not_needed", "resolved", "unphased_ambiguous"] },
         "phenotype_term": { "description": "PGX-10 (r217-F8): a term of the closed vocabulary (tools/prompts.py PHENOTYPE_TERMS) or null.", "enum": ["poor metabolizer", "intermediate metabolizer", "possible intermediate metabolizer", "rapid metabolizer", "ultrarapid metabolizer", null] },
+        "ambiguous_drugs": { "description": "PGX-20 PGF-02u (r224-D-D3): the registry drugs actionable in every consistent diplotype of an unphased-ambiguous genotype with no confirmed allele; absent otherwise.", "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z-]*$(?![\\s\\S])", "maxLength": 40 } },
         "function_source_id": { "description": "PGX-5, DP-12 (r217-F8): the CPIC allele-definition record, a typed id of the guideline kind.", "allOf": [{ "$ref": "#/$defs/typed_source_id" }, { "type": "string", "pattern": "^guideline:[a-z][a-z0-9-]{2,60}$(?![\\s\\S])" }] }
       }
     },

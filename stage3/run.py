@@ -399,8 +399,26 @@ def new_type_claim(f, inferred_sex=None):
     were detected and never a copy count of an effect allele (the PGF-02m sense); the
     per-marker detected core is used only when a named allele is confirmed.
     """
-    if f["state"] == "detected" and f.get("result_type") == "pgx_gene" \
-            and not (f.get("pgx") or {}).get("alleles_detected"):
+    pgx = f.get("pgx") or {}
+    if f["state"] == "detected" and f.get("result_type") == "pgx_gene" and not pgx.get("alleles_detected") \
+            and pgx.get("phasing") == "unphased_ambiguous" and pgx.get("ambiguous_drugs"):
+        # PGX-20 PGF-02u (r224-D-D3): unphased-ambiguous, no confirmed allele, a medicine actionable in every reading.
+        # No allele, no phenotype term and no reading is named; the drugs are registry phrases (PGX-16 cap and clause).
+        import prompts
+        names = [prompts.DRUGS[d]["display_name"] for d in pgx["ambiguous_drugs"][:4]]
+        phrase = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+        if len(pgx["ambiguous_drugs"]) > 4:
+            phrase = ", ".join(names) + " and other medicines in the same guideline"
+        return {"claim_id": "cl_" + f["finding_id"][2:],
+                "text": (f"{f['gene']}: {words(pgx['measured_count'])} of {words(pgx['defining_total'])} defining markers "
+                         f"were measured. Tested marker alleles were detected, but the markers cannot be assigned to a "
+                         f"chromosome from array data, so no named allele and no source phenotype term can be given. "
+                         f"Mention this result to your doctor or pharmacist before starting {phrase}. This statement "
+                         f"covers the tested markers only; other alleles and copy-number changes were not assessed."),
+                "citations": [_citation(f["finding_id"], p) for p in
+                              ("state", "result_type", "gene", "pgx.defining_total", "pgx.measured_count",
+                               "pgx.phasing", "pgx.detected_markers", "pgx.alleles_detected", "pgx.ambiguous_drugs")]}
+    if f["state"] == "detected" and f.get("result_type") == "pgx_gene" and not pgx.get("alleles_detected"):
         return {"claim_id": "cl_" + f["finding_id"][2:],
                 "text": f"{_label(f)}: tested marker alleles were detected, but no named allele "
                         f"can be established from these calls.",

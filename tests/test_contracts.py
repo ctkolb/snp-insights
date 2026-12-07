@@ -818,7 +818,7 @@ def _dp_frames_pinned_and_bound():
 
 def _pgx_frames_pinned_and_bound():
     body = _clause(_read(PGX_DOC), "PGX", 20)
-    rows = _table_rows(body, r"PGF-\d{2}[abm]?")
+    rows = _table_rows(body, r"PGF-\d{2}[abmu]?")  # r224 item 6: PGF-02u joins the frame ids
     _require("PGF frames exactly %r: %r" % (sorted(PGF_FRAMES), sorted(rows)), sorted(rows) == sorted(PGF_FRAMES))
     for fid, (cond, tmpl) in PGF_FRAMES.items():
         _require("%s condition" % fid, rows[fid][0] == cond)
@@ -1451,7 +1451,7 @@ def _dp8_every_known_result_type_has_a_section():
 # and compares the rest to its unchanged 1.2.0 digest. This pin fixes the additions themselves:
 # sha256 of the canonical JSON of schema_additions().
 S2_SCHEMA_DEFS = ("carries_new_type", "gene_symbol", "rsid", "star_allele", "typed_source_id", "prompt", "pgx")
-S2_SCHEMA_ADDITIONS_SHA256 = "53f88d9a11ced1e7061ba8c3665fbb35517b7cd9337f25f2a6ead39a131844f8"  # moved r203-F2, r203-F7, r208 (evidence.route, RC-6), r217-F8 (pgx vocabulary, typed source, rare_ppv), r224 item 5 (the closed marker label in pgx.defining_markers[].allele_name and pgx.alleles_detected)
+S2_SCHEMA_ADDITIONS_SHA256 = "3726859fb9282955e7f9778c6bf27910e9d9ccd3f83eb70e7334580f5063a933"  # moved r203-F2, r203-F7, r208 (evidence.route, RC-6), r217-F8 (pgx vocabulary, typed source, rare_ppv), r224 item 5 (the closed marker label in pgx.defining_markers[].allele_name and pgx.alleles_detected), r224 item 6 (pgx.ambiguous_drugs)
 SCHEMA_VERSIONS = ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]
 # r203-F7: the end-of-input construction appended to each identifier pattern. `$` alone
 # also matches before a final line feed under Python's re.search, which jsonschema uses;
@@ -6890,11 +6890,20 @@ def _s3b8_02u_claim():
     run_mod, prompt = importlib.import_module("run"), importlib.import_module("prompt")
     doc = s2r7_pgx_doc(s3b8_ambiguous_genes())
     f = _s2r7_gene(doc, "TESTG1")
+    registry = s2r7_registry()  # the invented drug registry is patched while claims are rendered and validated
+    registry.__enter__()
+    try:
+        return _s3b8_02u_claim_checks(run_mod, prompt, doc, f)
+    finally:
+        registry.__exit__(None, None, None)
+
+
+def _s3b8_02u_claim_checks(run_mod, prompt, doc, f):
     want = _fill(S3B8_02U_TEMPLATE, {"<gene>": "TESTG1", "<measured>": "two", "<total>": "two", "<drugs>": "zeta medicine"})
     claim = run_mod.new_type_claim(f)
     _require("the claim is PGF-02u: %r" % claim["text"], claim["text"] == want)
     _require("no digit, no star name, no phenotype term, no reading", not re.search(r"[0-9*]", claim["text"].replace("TESTG1", ""))
-             and not any(t in claim["text"].lower() for t in ("metabolizer", "cis", "trans")))
+             and "metabolizer" not in claim["text"].lower() and not re.search(r"\b(cis|trans)\b", claim["text"].lower()))
     cited = {c["field_path"] for c in claim["citations"]}
     _require("it cites the phasing, the confirmed set and the drugs", {"pgx.phasing", "pgx.alleles_detected", "pgx.ambiguous_drugs",
                                                                         "pgx.detected_markers", "state", "gene"} <= cited)
