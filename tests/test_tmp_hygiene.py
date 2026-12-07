@@ -39,7 +39,9 @@ PENDING_ACTIVATION = set()
 # number of times the project's tracked files are copied into a fixture.
 # Moved from 30 * 1000 * 1000 by owner ruling T-1 (2026-12-02, S2 BUILD #6): peaks of 23.9 to 30.7 MB were measured
 # on the same tree (base 29.2 MB), so the old bound failed on noise, not on a leak.
-PEAK_LIVE_BYTES = 36 * 1000 * 1000
+# Moved again from 36 * 1000 * 1000 by owner decision TMP11 option A (2026-12-07, S3 BUILD r224 item 8): the peak
+# measured 33.1 MB at the v0.5.0 S2 base and grows with the tracked tree the guard test copies.
+PEAK_LIVE_BYTES = 42 * 1000 * 1000
 MAX_FULL_COPIES = 14
 
 # Shared by this process and the child programs below: a byte-level picture of
@@ -973,8 +975,8 @@ def test_guard_standalone(check):
     peak = summary.get("peak_bytes", 10 ** 12)
     check("TMP11.peak_live_bytes_bounded (peak %s)" % peak if peak > PEAK_LIVE_BYTES else
           "TMP11.peak_live_bytes_bounded", peak <= PEAK_LIVE_BYTES)
-    check("TMP11.peak_bound_moved_to_36_mb_by_ruling_t1 (was 30 MB: measured peaks 23.9 to 30.7 MB on one tree)",
-          PEAK_LIVE_BYTES == 36 * 1000 * 1000)
+    check("TMP11.peak_bound_moved_to_42_mb_by_ruling_od_tmp11_option_a (was 36 MB; 2026-12-07; peak 33.1 MB at base)",
+          PEAK_LIVE_BYTES == 42 * 1000 * 1000)
     copies = stats.get("copies", 10 ** 6)
     check("TMP11.full_copies_bounded (copies %s)" % copies if copies > MAX_FULL_COPIES else
           "TMP11.full_copies_bounded", copies <= MAX_FULL_COPIES)
