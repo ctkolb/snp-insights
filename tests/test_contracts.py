@@ -6675,6 +6675,150 @@ def _s3b8_dpyd_coverage():
     return True
 
 
+S3B8_LABEL = "the rs9000801 variant"
+
+
+class s3b8_label_registry:
+    """Adds an invented marker label (gene TESTG2, marker rs9000801) to the closed registry for one block."""
+
+    def __enter__(self):
+        self.prompts = _prompts()
+        _require("tools/prompts.py has the MARKER_LABELS registry", hasattr(self.prompts, "MARKER_LABELS"))
+        self.saved = dict(self.prompts.MARKER_LABELS)
+        self.prompts.MARKER_LABELS[("TESTG2", "rs9000801")] = S3B8_LABEL
+        return self
+
+    def __exit__(self, *exc):
+        self.prompts.MARKER_LABELS.clear()
+        self.prompts.MARKER_LABELS.update(self.saved)
+        return False
+
+
+def s3b8_label_row(**over):
+    row = s2r7_t7("TESTG2", "rs9000801", S3B8_LABEL, source_allele_name="-", source_alleles="*5;*15;*40;*47")
+    row.update(over)
+    return row
+
+
+@s3b8_gate("S3B8.marker_label_doc_amendments")
+def _s3b8_label_doc():
+    text = _flat(_doc_text(PGX_DOC))
+    _require("PGX-5 defines the marker label", "the marker label `the <rsid> variant`" in text
+             and "a closed registry entry of tools/prompts.py" in text and "(amended: r224-D-D2)" in text)
+    _require("PGX-5 says no other digit and no star name is printed", "no digit other than the cited rsID" in text
+             and "no claim prints a star name for such a marker" in text)
+    _require("the source alleles are a T7 column", "`source_alleles`" in text and "star names joined by `;`" in text)
+    _require("the function term rule is stated", "may not assert \"No function\" unless every allele that carries the marker has no function" in text)
+    _require("PGX-20 prints the label as the allele", "one copy of the rs4149056 variant" in text and "DP-21 is unchanged" in text)
+    return True
+
+
+@s3b8_gate("S3B8.marker_label_registry_is_closed_and_digit_clean")
+def _s3b8_label_registry():
+    prompts = _prompts()
+    labels = getattr(prompts, "MARKER_LABELS", None)
+    _require("tools/prompts.py has MARKER_LABELS", isinstance(labels, dict))
+    _require("the registry holds the two owner-approved labels", labels == {
+        ("SLCO1B1", "rs4149056"): "the rs4149056 variant", ("ABCG2", "rs2231142"): "the rs2231142 variant"})
+    for (gene, rsid), label in labels.items():
+        _require("%s is a single-class pgx gene" % gene, prompts.GENE_REGISTRY["pgx_gene"].get(gene) == "single")
+        _require("the label is `the <rsid> variant`: %r" % label, label == "the %s variant" % rsid)
+        _require("no digit but the cited rsID: %r" % label, not re.search(r"[0-9]", label.replace(rsid, "")))
+        _require("a label is not a star-allele name", not prompts.STAR_ALLELE_RE.fullmatch(label))
+    _require("the label grammar is exact", all(bool(re.fullmatch(prompts.MARKER_LABEL_RE.pattern, s)) == ok for s, ok in (
+        ("the rs4149056 variant", True), ("the rs1 variant", True), ("the rs4149056 variant 2", False),
+        ("the rs4149056 variants", False), ("rs4149056 variant", False), ("the rs variant", False), ("The rs1 variant", False))))
+    return True
+
+
+@s3b8_gate("S3B8.marker_label_row_and_caller")
+def _s3b8_label_caller():
+    hap = _hap()
+    with s3b8_label_registry():
+        row = s3b8_label_row()
+        _require("a label row is valid: %r" % hap.t7_row_problems(row), hap.t7_row_problems(row) == [])
+        _require("source_alleles is required for a label row", "t7-source-alleles" in hap.t7_row_problems(
+            {k: v for k, v in row.items() if k != "source_alleles"}))
+        for bad in ("-", "", "*5;*5", "*15;*5", "*5;", "*5,*15", "five", None, "*5;*40;*47x"):
+            if bad == "-":
+                continue  # `-` is allowed for a marker whose source alleles are not star-named (ABCG2)
+            _require("source_alleles %r is refused" % (bad,), "t7-source-alleles" in hap.t7_row_problems(dict(row, source_alleles=bad)))
+        _require("`-` source alleles are allowed for a non-star source", hap.t7_row_problems(
+            dict(row, source_alleles="-", source_allele_name="rs9000801 variant (T)")) == [])
+        for bad_label in ("the rs9000801 variant 2", "the rs9000802 variant", "The rs9000801 variant", "the rs9000801 variants"):
+            _require("label %r is refused" % bad_label, "t7-allele-name" in hap.t7_row_problems(dict(row, allele_name=bad_label)))
+        _require("a star row may not list source alleles", "t7-source-alleles" in hap.t7_row_problems(
+            s2r7_t7("TESTG2", "rs9000801", "*5", source_alleles="*5;*15")))
+        calls = lambda z: {"rs9000801": {"state": "detected", "zygosity": z, "strand": "forward"}}  # noqa: E731
+        for z, want in (("het", [S3B8_LABEL]), ("hom_alt", [S3B8_LABEL] * 2)):
+            res = hap.call_gene("TESTG2", "single", [row], calls(z), [s2r7_t8("TESTG2", ["*5"], S2R7_VOCAB[0])], chromosome="10")
+            _require("%s: %r" % (z, res["pgx"]["alleles_detected"]), res["pgx"]["alleles_detected"] == want
+                     and res["pgx"]["defining_markers"][0]["allele_name"] == S3B8_LABEL and res["pgx"]["phenotype_term"] is None)
+    _require("outside the registry the same row is refused", "t7-allele-name" in hap.t7_row_problems(s3b8_label_row()))
+    return True
+
+
+@s3b8_gate("S3B8.marker_label_function_term_rule")
+def _s3b8_label_function():
+    hap = _hap()
+    fn = getattr(hap, "label_function_problems", None)
+    _require("stage2/haplotype.py has label_function_problems", fn is not None)
+    row = s3b8_label_row(function_term="No function")
+    funcs = {"*5": "No function", "*15": "No function", "*40": "Uncertain function", "*47": "No function"}
+    _require("No function with an uncertain carrier is refused", fn(row, funcs) == ["t7-label-function-no-function"])
+    _require("No function with every carrier No function is allowed", fn(row, dict(funcs, **{"*40": "No function"})) == [])
+    _require("another term is not judged", fn(dict(row, function_term="Uncertain function"), funcs) == [])
+    _require("a carrier without a recorded function is refused", fn(row, {"*5": "No function"}) == ["t7-label-function-unknown"])
+    _require("a star row is not judged", fn(s2r7_t7("TESTG2", "rs9000801", "*5", function_term="No function"), funcs) == [])
+    _require("a `-` source list is not judged", fn(dict(row, source_alleles="-"), {}) == [])
+    return True
+
+
+@s3b8_gate("S3B8.marker_label_assembly_claim_and_validator")
+def _s3b8_label_assembly():
+    run_mod = importlib.import_module("run")
+    markers = [s2r7_marker("rs9000801", "TESTG2"), s2r7_marker("rs9000803", "TESTG2")]
+    markers[1]["effect_allele"] = "A"
+    table = s2r7_gene_table("TESTG2", [s3b8_label_row(), s2r7_t7("TESTG2", "rs9000803", "*9")])
+    with s3b8_label_registry():
+        doc = s2r7_pgx_doc({"TESTG2": (markers, table)})
+    f = _s2r7_gene(doc, "TESTG2")
+    _require("the finding names the label, never a star name: %r" % f["pgx"],
+             f["pgx"]["alleles_detected"] == [S3B8_LABEL] and "*" not in " ".join(f["pgx"]["alleles_detected"]))
+    claim = run_mod.new_type_claim(f)
+    _require("the claim prints no star name: %r" % claim["text"], "*" not in claim["text"])
+    ir = run_mod.template_ir(doc, "h")
+    _require("the template report validates", _validate(doc, ir) == [])
+    for bad in ("Detected: one copy of *5.", "The rs9000801 variant is carried by *15 and *40."):
+        mutated = json.loads(json.dumps(ir))
+        for s in mutated["sections"]:
+            for cl in s["claims"]:
+                if any(c["finding_id"] == f["finding_id"] for c in cl["citations"]):
+                    cl["text"] = bad
+        errs = _validate(doc, mutated)
+        _require("a star name in a claim of a label gene is refused (%r): %r" % (bad, errs), any("star" in e for e in errs))
+    return True
+
+
+@s3b8_gate("S3B8.marker_label_schema_accepts_only_the_label_grammar")
+def _s3b8_label_schema():
+    try:
+        import jsonschema
+    except ImportError:
+        return True  # the schema pass runs this gate with jsonschema installed
+    schema = _schema()
+    pgx = schema["$defs"]["pgx"]["properties"]
+    marker = pgx["defining_markers"]["items"]["properties"]["allele_name"]
+    validator = jsonschema.Draft7Validator
+    for where, sch in (("allele_name", marker), ("alleles_detected", pgx["alleles_detected"]["items"])):
+        v = validator({"$defs": schema["$defs"], **sch})
+        for good in ("*2", "*2A", "the rs4149056 variant", "the rs2231142 variant"):
+            _require("%s accepts %r" % (where, good), v.is_valid(good))
+        for bad in ("the rs4149056 variant 2", "the rs variant", "The rs1 variant", "the rs1 variant\n", "*2AB", "", "rs1"):
+            _require("%s refuses %r" % (where, bad), not v.is_valid(bad))
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
