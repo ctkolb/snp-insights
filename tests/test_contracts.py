@@ -6498,6 +6498,71 @@ S2R7F_GATES = [
 S2R7F_SCHEMA_GATES = [("S2R7F.f8_schema_neighbors", _s2r7f_f8_schema_neighbors)]
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# v0.5.0 S3 BUILD r224: the contract amendments of the S3 delta survey (D-A to D-D). Invented genes only.
+S3B8_GATES = []
+
+
+def s3b8_gate(name):
+    def register(fn):
+        S3B8_GATES.append((name, fn))
+        return fn
+    return register
+
+
+def _doc_text(path):
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
+
+
+@s3b8_gate("S3B8.partner_key_is_recorded_in_pgx3")
+def _s3b8_partner_key_recorded():
+    """PGX-3 (r224-C-7): the partner gene of a two-gene recommendation is unknown, CPIC's `No Result`."""
+    text = _doc_text(PGX_DOC)
+    start = text.index("**PGX-3 Evidence bar.**")
+    clause = text[start:text.index("**PGX-4 ", start)]
+    _require("PGX-3 carries the amendment marker", "(amended: r224-C-7)" in clause)
+    for word in ("rosuvastatin", "fluvastatin", "thiopurines", "phenytoin", "No Result", "partner gene", "unknown"):
+        _require("PGX-3 names %r" % word, word in clause)
+    for pair in ("ABCG2 and SLCO1B1", "CYP2C9 and SLCO1B1", "TPMT and NUDT15", "CYP2C9 and HLA-B"):
+        _require("PGX-3 names the pair %r" % pair, pair in clause)
+    _require("the original PGX-3 sentences stay", "GWAS, ClinVar and PharmGKB level alone never suffice" in clause)
+    return True
+
+
+def _rec(genes, text):
+    return {"genes": genes, "text": text}
+
+
+@s3b8_gate("S3B8.partner_key_derivation_reads_the_partner_as_unknown")
+def _s3b8_partner_key_derivation():
+    """The T7 `actionable` derivation uses the recommendation row whose partner result is `No Result`."""
+    hap = _hap()
+    fn = getattr(hap, "actionable_derived", None)
+    _require("stage2/haplotype.py has actionable_derived", fn is not None)
+    _require("the unknown partner value is CPIC's No Result", getattr(hap, "PARTNER_UNKNOWN", None) == "No Result")
+    # Invented genes: TESTG1 recommendations keyed with a partner TESTG2 (the rosuvastatin shape of the survey).
+    rows = [
+        _rec({"TESTG1": "Normal Function", "TESTG2": "Normal Function"}, "same text"),
+        _rec({"TESTG1": "Decreased Function", "TESTG2": "Normal Function"}, "same text"),  # equal with partner normal
+        _rec({"TESTG1": "Normal Function", "TESTG2": "No Result"}, "plain text"),
+        _rec({"TESTG1": "Decreased Function", "TESTG2": "No Result"}, "different text"),   # differs with partner unknown
+        _rec({"TESTG1": "Poor Function", "TESTG2": "No Result"}, "plain text"),            # equal with partner unknown
+    ]
+    _require("partner unknown: the decreased result is actionable",
+             fn("TESTG1", "Decreased Function", "Normal Function", rows) is True)
+    _require("partner unknown: an equal text is not actionable", fn("TESTG1", "Poor Function", "Normal Function", rows) is False)
+    only_normal = [r for r in rows if r["genes"].get("TESTG2") != "No Result"]
+    _require("without a No Result row nothing is derived (never read as normal)",
+             fn("TESTG1", "Decreased Function", "Normal Function", only_normal) is None)
+    single = [_rec({"TESTG1": "Normal Function"}, "a"), _rec({"TESTG1": "Decreased Function"}, "b")]
+    _require("a one-gene recommendation has no partner", fn("TESTG1", "Decreased Function", "Normal Function", single) is True)
+    _require("a missing allele row gives None", fn("TESTG1", "Absent Function", "Normal Function", rows) is None)
+    dup = rows + [_rec({"TESTG1": "Decreased Function", "TESTG2": "No Result"}, "yet another text")]
+    _require("two texts for one key give None", fn("TESTG1", "Decreased Function", "Normal Function", dup) is None)
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
@@ -6604,6 +6669,8 @@ def run(check):
     else:
         for name, fn in S2R7F_SCHEMA_GATES:
             attempt(name, fn)
+    for name, fn in S3B8_GATES:
+        attempt(name, fn)
 
 
 def main():
