@@ -6563,6 +6563,116 @@ def _s3b8_partner_key_derivation():
     return True
 
 
+DPYD_COVERAGE_TEXT = ("This result covers two of the twenty-one DPYD alleles that CPIC lists as having no function. "
+                      "The common decreased-function haplotype HapB3 is not tested.")
+
+
+def _flat(text):
+    return " ".join(text.split())
+
+
+@s3b8_gate("S3B8.dpyd_single_doc_amendments")
+def _s3b8_dpyd_doc():
+    """D-D1: `single` widens, DPYD moves to it, PGX-1/2/5/11/13/21 and Q-5 say so, each marked r224-D-D1."""
+    text = _flat(_doc_text(PGX_DOC))
+    _require("PGX-1 says the three haplotype genes", "for the three haplotype genes (CYP2C19, CYP2C9, TPMT)" in text)
+    _require("the old four-gene wording is gone from PGX-1", "for the four haplotype genes" not in text)
+    _require("`single` is widened", "one or more independent markers, each defining one named allele, reported marker "
+             "by marker, never a phenotype" in text)
+    row = re.search(r"\| DPYD \| ([a-z-]+) \|", text)
+    _require("PGX-2 lists DPYD as class single", row is not None and row.group(1) == "single")
+    _require("the DPYD row states what is not tested", "HapB3" in text and "not tested" in text)
+    _require("PGX-5 takes the star name inside a source name", "`*2A` from `c.1905+1G>A (*2A)`" in text
+             and "`source_allele_name`" in text)
+    _require("PGX-13 lists DPYD among the single-marker genes", "Single-marker genes (SLCO1B1, ABCG2, VKORC1, NUDT15, CYP3A5, DPYD)" in text)
+    _require("PGX-11 drops DPYD from the unphased discussion", "two independent single-marker alleles" in text)
+    _require("PGX-21 registers the DPYD coverage caveat", "`dpyd_coverage`" in text and "a DPYD gene result also carries `dpyd_coverage`" in text)
+    _require("PGX-21 pins the sentence", DPYD_COVERAGE_TEXT in text)
+    _require("the PGF-03 frame row of PGX-20 is unchanged", PGF_FRAMES["PGF-03"][1] in text)
+    _require("the marker is r224-D-D1", text.count("(amended: r224-D-D1)") >= 5)
+    dp = _flat(_doc_text(DP_DOC))
+    _require("Q-5 says the three haplotype genes", "A source phenotype term only for the three haplotype genes" in dp
+             and "(amended: r224-D-D1)" in dp[dp.index("**Q-5**"):dp.index("**Q-6**")])
+    return True
+
+
+@s3b8_gate("S3B8.dpyd_is_a_single_marker_gene_in_the_registry_and_the_caller")
+def _s3b8_dpyd_single():
+    prompts, hap = _prompts(), _hap()
+    _require("DPYD is class single in the registry", prompts.GENE_REGISTRY["pgx_gene"].get("DPYD") == "single")
+    rows = [s2r7_t7("TESTG2", "rs9300101", "*2A", source_allele_name="c.1905+1G>A (*2A)", source_alleles="-"),
+            s2r7_t7("TESTG2", "rs9300102", "*13", source_allele_name="c.1679T>G (*13)", source_alleles="-")]
+    for row in rows:
+        _require("the DPYD-shaped row is valid: %r" % hap.t7_row_problems(row), hap.t7_row_problems(row) == [])
+    calls = lambda a, b: {"rs9300101": {"state": "detected", "zygosity": a, "strand": "forward"},  # noqa: E731
+                          "rs9300102": {"state": "detected", "zygosity": b, "strand": "forward"}}
+    t8 = [s2r7_t8("TESTG2", ["*2A"], S2R7_VOCAB[1])]
+    for a, b, want in (("het", "het", ["*2A", "*13"]), ("hom_alt", "het", ["*2A", "*2A", "*13"]),
+                       ("het", "hom_alt", ["*2A", "*13", "*13"])):
+        res = hap.call_gene("TESTG2", "single", rows, calls(a, b), t8, chromosome="1")
+        _require("%s/%s: %r" % (a, b, res["pgx"]["alleles_detected"]), res["pgx"]["alleles_detected"] == want)
+        _require("no term, no phasing question", res["pgx"]["phenotype_term"] is None and res["pgx"]["phasing"] == "not_needed"
+                 and res["pgx"]["class"] == "single")
+    _require("each marker is shown under its own allele", [m["allele_name"] for m in hap.call_gene(
+        "TESTG2", "single", rows, calls("het", "het"))["pgx"]["defining_markers"]] == ["*2A", "*13"])
+    for bad in ([rows[0], s2r7_t7("TESTG2", "rs9300103", "*2A")],   # one allele defined by two markers
+                [rows[0], s2r7_t7("TESTG2", "rs9300101", "*13")]):  # one marker carried by two alleles, no label
+        try:
+            hap.call_gene("TESTG2", "single", bad, {})
+            _require("a single gene with a shared allele or marker is refused", False)
+        except ValueError:
+            pass
+    return True
+
+
+@s3b8_gate("S3B8.t7_source_allele_name_grammar")
+def _s3b8_source_allele_name():
+    """PGX-5: `allele_name` is the star name contained in the source name; the T7 row records the full source name."""
+    hap = _hap()
+    ok = s2r7_t7("TESTG2", "rs9300101", "*2A", source_allele_name="c.1905+1G>A (*2A)")
+    _require("a source name holding the star name is valid", hap.t7_row_problems(ok) == [])
+    _require("the source name may equal the star name", hap.t7_row_problems(dict(ok, source_allele_name="*2A")) == [])
+    _require("`-` means the allele name is the source name", hap.t7_row_problems(dict(ok, source_allele_name="-")) == [])
+    for bad in ("c.1679T>G (*13)", "c.1905+1G>A", "c.1905+1G>A (*2A or *13)", "c.1905+1G>A (*2AB)", "(*2A", "", None, 7):
+        _require("source name %r is refused" % (bad,), "t7-source-allele-name" in hap.t7_row_problems(dict(ok, source_allele_name=bad)))
+    _require("the allele name keeps its grammar", "t7-allele-name" in hap.t7_row_problems(dict(ok, allele_name="*2AB")))
+    return True
+
+
+@s3b8_gate("S3B8.dpyd_coverage_caveat_registered_and_carried")
+def _s3b8_dpyd_coverage():
+    caveats = importlib.import_module("caveats")
+    _require("the text is pinned", caveats.CAVEAT_REGISTRY.get("dpyd_coverage") == DPYD_COVERAGE_TEXT)
+    _require("it is a new-type caveat the model is never offered", "dpyd_coverage" in caveats.NEW_TYPE_CAVEAT_IDS)
+    markers = [s2r7_marker("rs9000801", "DPYD", chrom="1"), s2r7_marker("rs9000803", "DPYD", chrom="1")]
+    table = s2r7_gene_table("DPYD", [s2r7_t7("DPYD", "rs9000801", "*2A", source_allele_name="c.1905+1G>A (*2A)"),
+                                     s2r7_t7("DPYD", "rs9000803", "*13", source_allele_name="c.1679T>G (*13)")])
+    S2R7_REGISTRY["pgx_gene"]["DPYD"] = "single"  # the invented-gene registry patch also covers the DPYD pairs
+    try:
+        doc = s2r7_pgx_doc({"DPYD": (markers, table)})
+        ref = s2r7_pgx_doc({"DPYD": ([s2r7_marker("rs9000803", "DPYD", chrom="1"), s2r7_marker("rs9000808", "DPYD", chrom="1")],
+                                     s2r7_gene_table("DPYD", [s2r7_t7("DPYD", "rs9000803", "*2A"),
+                                                              s2r7_t7("DPYD", "rs9000808", "*13")]))})
+        other = s2r7_pgx_doc(s2r7_scenario_genes("confirmed_term"))
+    finally:
+        del S2R7_REGISTRY["pgx_gene"]["DPYD"]
+    f = _s2r7_gene(doc, "DPYD")
+    _require("a DPYD result is class single with the star names", f["pgx"]["class"] == "single"
+             and f["pgx"]["alleles_detected"] == ["*2A"] and f["pgx"]["phenotype_term"] is None)
+    _require("a DPYD result carries the coverage caveat once", f["caveats"].count(DPYD_COVERAGE_TEXT) == 1)
+    _require("the other PGX-21 caveats stay", all(caveats_text(k) in f["caveats"] for k in
+                                                  ("array_limits", "prompt_scope", "pgx_limits", "pgx_population")))
+    _require("another gene does not carry it", DPYD_COVERAGE_TEXT not in _s2r7_gene(other, "TESTG1")["caveats"])
+    r = _s2r7_gene(ref, "DPYD")
+    _require("the all-reference result carries it as well", r["state"] == "covered_reference" and DPYD_COVERAGE_TEXT in r["caveats"])
+    run = importlib.import_module("run")
+    claim = run.new_type_claim(r)["text"]
+    _require("PGF-03 is unchanged for DPYD: %r" % claim, claim == PGF_FRAMES["PGF-03"][1].replace("<gene>", "DPYD").replace("<total>", "two"))
+    sec = [s for s in run.template_ir(doc, "h")["sections"] if s["section_id"] == "s_pgx"][0]
+    _require("the section carries the caveat id", "dpyd_coverage" in sec["caveat_ids"])
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
