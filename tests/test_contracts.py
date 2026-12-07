@@ -104,6 +104,7 @@ PGF_FRAMES = {
     "PGF-01": ("detected, complete, phenotype term printed (haplotype gene)", "<gene>: <measured> of <total> defining markers were measured. Detected: <alleles>. The source term for this tested combination is \"<term>\". Mention this result to your doctor or pharmacist before starting <drugs>. This statement covers the tested markers only; other alleles and copy-number changes were not assessed."),
     "PGF-02": ("detected, confirmed named allele, no term", "<gene>: <measured> of <total> defining markers were measured. <allele statement> No source phenotype term is given because <reason>. Mention this result to your doctor or pharmacist before starting <drugs>. This statement covers the tested markers only; other alleles and copy-number changes were not assessed."),
     "PGF-02m": ("detected, no confirmed named allele", "<gene>: <measured> of <total> defining markers yielded usable calls. Tested marker alleles were detected, but no named allele can be established from these calls. This statement covers the tested markers only; other alleles and copy-number changes were not assessed."),
+    "PGF-02u": ("detected, unphased ambiguous, no confirmed named allele, a medicine actionable in every consistent diplotype", "<gene>: <measured> of <total> defining markers were measured. Tested marker alleles were detected, but the markers cannot be assigned to a chromosome from array data, so no named allele and no source phenotype term can be given. Mention this result to your doctor or pharmacist before starting <drugs>. This statement covers the tested markers only; other alleles and copy-number changes were not assessed."),
     "PGF-03": ("covered_reference (complete, none detected)", "<gene>: all <total> defining markers were measured and none showed a tested allele. This covers the tested markers only; other alleles and copy-number changes were not assessed, so no statement about the gene's overall function is made."),
     "PGF-04": ("covered_nocall or covered_uninterpretable, nothing detected", "<gene>: <measured> of <total> defining markers were measured and none of those showed a tested allele; the others were not measured or returned no usable call. No statement about the gene's overall function is made."),
     "PGF-05a": ("not_covered, completeness none", "<gene>: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present."),
@@ -602,7 +603,7 @@ def dp_frame_texts():
 
 def pgx_frame_texts():
     out = {}
-    states = {"PGF-01": "detected", "PGF-02": "detected", "PGF-02m": "detected", "PGF-03": "covered_reference",
+    states = {"PGF-01": "detected", "PGF-02": "detected", "PGF-02m": "detected", "PGF-02u": "detected", "PGF-03": "covered_reference",
               "PGF-04": "covered_nocall", "PGF-05a": "not_covered", "PGF-05b": "not_covered",
               "PGF-06": "not_assayable"}
     for fid, (_, tmpl) in PGF_FRAMES.items():
@@ -614,7 +615,7 @@ def pgx_frame_texts():
                 vals["<reason>"] = r
             if st:
                 vals["<allele statement>"] = _fill(ALLELE_STATEMENTS[st][1], INV_PGX)
-            alleles = [] if fid == "PGF-02m" else ["*2"]
+            alleles = [] if fid in ("PGF-02m", "PGF-02u") else ["*2"]
             f = {"finding_id": "f_0002", "gene": "TESTG2", "state": states[fid], "result_type": "pgx_gene",
                  "evidence": {"association": "none"}, "pgx": {"alleles_detected": alleles}}
             out.setdefault(fid, []).append((f, _fill(tmpl, vals)))
@@ -6819,6 +6820,120 @@ def _s3b8_label_schema():
             _require("%s accepts %r" % (where, good), v.is_valid(good))
         for bad in ("the rs4149056 variant 2", "the rs variant", "The rs1 variant", "the rs1 variant\n", "*2AB", "", "rs1"):
             _require("%s refuses %r" % (where, bad), not v.is_valid(bad))
+    return True
+
+
+S3B8_02U_TEMPLATE = PGF_FRAMES["PGF-02u"][1]
+S3B8_02U_DOC_TEXT = ("PGF-02u (detected, `phasing` `unphased_ambiguous`, no confirmed named allele, a medicine actionable in "
+                     "every consistent diplotype)")
+
+
+def s3b8_ambiguous_genes(drugs_x="otherdrug,zetadrug", drugs_y="zetadrug", drugs_z="-"):
+    """The PGX-11 worked example with actionable drugs: allele X (*2) needs M1 and M2, Y (*3) M1 alone, Z (*4) M2 alone;
+    het at both is X/reference (cis) or Y/Z (trans), and the confirmed set is empty."""
+    genes = s2r7_scenario_genes("marker_only")
+    markers, table = genes["TESTG1"]
+    drug_of = {"*2": drugs_x, "*3": drugs_y, "*4": drugs_z}
+    table["t7"] = [dict(r, actionable_drugs=drug_of[r["allele_name"]]) for r in table["t7"]]
+    return genes
+
+
+@s3b8_gate("S3B8.pgf_02u_doc_amendments")
+def _s3b8_02u_doc():
+    text = _flat(_doc_text(PGX_DOC))
+    _require("PGX-20 lists the PGF-02u frame", S3B8_02U_TEMPLATE in text)
+    _require("the PGF-02m frame stays", PGF_FRAMES["PGF-02m"][1] in text)
+    _require("the frame selection is amended and the original sentence stays", PGX20_SELECTION in text
+             and "(1) the confirmed set is empty, `phasing` is `unphased_ambiguous` and `<drugs>` is not empty: PGF-02u; "
+                 "(2) the confirmed set is empty: PGF-02m" in text and "(amended: r224-D-D3)" in text)
+    _require("PGX-11 names the new frame", "the claim is PGF-02u when `<drugs>` is not empty, otherwise PGF-02m" in text)
+    _require("`<drugs>` of PGF-02u are the medicines actionable in every consistent diplotype",
+             "registry drugs actionable in every consistent diplotype" in text)
+    _require("PGF-02u names no phenotype term and no reading", "never a phenotype term and never one reading" in text)
+    _require("PGX-23 covers the frame", "PGF-02u" in text[text.index("**PGX-23"):text.index("## G.")])
+    return True
+
+
+@s3b8_gate("S3B8.pgf_02u_caller_and_assembly")
+def _s3b8_02u_assembly():
+    hap = _hap()
+    genes = s3b8_ambiguous_genes()
+    markers, table = genes["TESTG1"]
+    res = hap.call_gene("TESTG1", "haplotype", table["t7"], s2r7_calls({"rs9000801": 1, "rs9000802": 1}), table["t8"])
+    _require("the caller returns the consistent diplotypes: %r" % res.get("consistent_diplotypes"),
+             res.get("consistent_diplotypes") == [("*2",), ("*3", "*4")])
+    fn = getattr(hap, "ambiguous_drugs", None)
+    _require("stage2/haplotype.py has ambiguous_drugs", fn is not None)
+    pairs = table["pairs"]
+    _require("only a drug actionable in every reading is named: %r" % fn("TESTG1", table["t7"], res["consistent_diplotypes"], pairs),
+             fn("TESTG1", table["t7"], res["consistent_diplotypes"], pairs) == ["zetadrug"])
+    both = s3b8_ambiguous_genes(drugs_y="otherdrug,zetadrug", drugs_z="zetadrug")["TESTG1"][1]
+    _require("level A first, then the name", fn("TESTG1", both["t7"], res["consistent_diplotypes"], pairs) == ["zetadrug", "otherdrug"])
+    none = s3b8_ambiguous_genes(drugs_y="-", drugs_z="-")["TESTG1"][1]
+    _require("no common drug gives none", fn("TESTG1", none["t7"], res["consistent_diplotypes"], pairs) == [])
+    doc = s2r7_pgx_doc(genes)
+    f = _s2r7_gene(doc, "TESTG1")
+    _require("the finding is ambiguous with an empty confirmed set", f["pgx"]["phasing"] == "unphased_ambiguous"
+             and f["pgx"]["alleles_detected"] == [] and f["pgx"]["phenotype_term"] is None and f["state"] == "detected")
+    _require("the finding carries the drugs of every reading: %r" % f["pgx"].get("ambiguous_drugs"),
+             f["pgx"].get("ambiguous_drugs") == ["zetadrug"])
+    plain = _s2r7_gene(s2r7_pgx_doc(s3b8_ambiguous_genes(drugs_y="-", drugs_z="-")), "TESTG1")
+    _require("no common drug: no field, the PGF-02m case", "ambiguous_drugs" not in plain["pgx"])
+    for name in ("confirmed_term", "reference", "nocall", "partial"):
+        other = _s2r7_gene(s2r7_pgx_doc(s2r7_scenario_genes(name)), "TESTG1")
+        _require("%s: the field exists only for the ambiguous genotype" % name, "ambiguous_drugs" not in other["pgx"])
+    return True
+
+
+@s3b8_gate("S3B8.pgf_02u_claim_validator_and_narrator_exclusion")
+def _s3b8_02u_claim():
+    run_mod, prompt = importlib.import_module("run"), importlib.import_module("prompt")
+    doc = s2r7_pgx_doc(s3b8_ambiguous_genes())
+    f = _s2r7_gene(doc, "TESTG1")
+    want = _fill(S3B8_02U_TEMPLATE, {"<gene>": "TESTG1", "<measured>": "two", "<total>": "two", "<drugs>": "zeta medicine"})
+    claim = run_mod.new_type_claim(f)
+    _require("the claim is PGF-02u: %r" % claim["text"], claim["text"] == want)
+    _require("no digit, no star name, no phenotype term, no reading", not re.search(r"[0-9*]", claim["text"].replace("TESTG1", ""))
+             and not any(t in claim["text"].lower() for t in ("metabolizer", "cis", "trans")))
+    cited = {c["field_path"] for c in claim["citations"]}
+    _require("it cites the phasing, the confirmed set and the drugs", {"pgx.phasing", "pgx.alleles_detected", "pgx.ambiguous_drugs",
+                                                                        "pgx.detected_markers", "state", "gene"} <= cited)
+    ir = run_mod.template_ir(doc, "h")
+    _require("the template report validates: %r" % _validate(doc, ir), _validate(doc, ir) == [])
+    for bad in ('The source term for this tested combination is "intermediate metabolizer".',
+                "The result is an intermediate metabolizer.", "Detected: one copy of *3 and one copy of *4.",
+                "Either *2 on one chromosome or *3 and *4 on the two."):
+        mutated = json.loads(json.dumps(ir))
+        for s in mutated["sections"]:
+            for cl in s["claims"]:
+                if any(c["finding_id"] == f["finding_id"] for c in cl["citations"]):
+                    cl["text"] = claim["text"] + " " + bad
+        errs = _validate(doc, mutated)
+        _require("a reading or a term after the frame is refused (%r): %r" % (bad, errs), bool(errs))
+    two = dict(f, pgx=dict(f["pgx"], ambiguous_drugs=["zetadrug", "otherdrug"]))
+    _require("two drugs are joined with and: %r" % run_mod.new_type_claim(two)["text"],
+             "starting zeta medicine and other medicine." in run_mod.new_type_claim(two)["text"])
+    _require("the narrator exclusion covers the frame", _raises(lambda: prompt.build_messages(doc, "0" * 64)))
+    other = _s2r7_gene(s2r7_pgx_doc(s2r7_scenario_genes("marker_only")), "TESTG1")
+    _require("PGF-02m is unchanged for the other cases", run_mod.new_type_claim(other)["text"] ==
+             "TESTG1: tested marker alleles were detected, but no named allele can be established from these calls.")
+    return True
+
+
+@s3b8_gate("S3B8.pgf_02u_schema_field")
+def _s3b8_02u_schema():
+    try:
+        import jsonschema
+    except ImportError:
+        return True
+    schema = _schema()
+    field = schema["$defs"]["pgx"]["properties"].get("ambiguous_drugs")
+    _require("the pgx object has ambiguous_drugs", field is not None and "ambiguous_drugs" not in schema["$defs"]["pgx"]["required"])
+    v = jsonschema.Draft7Validator({"$defs": schema["$defs"], **field})
+    for good in ([], ["zetadrug"], ["a-b", "c"]):
+        _require("accepts %r" % (good,), v.is_valid(good))
+    for bad in (["Zeta"], ["a b"], "zetadrug", [1], ["zeta", "zeta"], [""]):
+        _require("refuses %r" % (bad,), not v.is_valid(bad))
     return True
 
 
