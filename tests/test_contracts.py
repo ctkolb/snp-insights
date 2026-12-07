@@ -6918,10 +6918,28 @@ def _s3b8_02u_claim_checks(run_mod, prompt, doc, f):
                 if any(c["finding_id"] == f["finding_id"] for c in cl["citations"]):
                     cl["text"] = claim["text"] + " " + bad
         errs = _validate(doc, mutated)
-        _require("a reading or a term after the frame is refused (%r): %r" % (bad, errs), bool(errs))
+        word = "phenotype term" if "metabolizer" in bad else "star name"
+        _require("a reading or a term after the frame is refused as a %s (%r): %r" % (word, bad, errs),
+                 any(word in e[1] for e in errs))
     two = dict(f, pgx=dict(f["pgx"], ambiguous_drugs=["zetadrug", "otherdrug"]))
     _require("two drugs are joined with and: %r" % run_mod.new_type_claim(two)["text"],
              "starting zeta medicine and other medicine." in run_mod.new_type_claim(two)["text"])
+    for phasing in ("not_needed", "resolved"):
+        wrong = dict(f, pgx=dict(f["pgx"], phasing=phasing))
+        _require("PGF-02u needs the unphased-ambiguous phasing (%s)" % phasing, run_mod.new_type_claim(wrong)["text"] ==
+                 "TESTG1: tested marker alleles were detected, but no named allele can be established from these calls.")
+    five = dict(f, pgx=dict(f["pgx"], ambiguous_drugs=["zetadrug", "otherdrug", "zetadrug2", "a", "b"]))
+    prompts_mod = importlib.import_module("prompts")
+    saved = dict(prompts_mod.DRUGS)
+    try:
+        prompts_mod.DRUGS.update({"zetadrug2": {"display_name": "third medicine"}, "a": {"display_name": "fourth medicine"},
+                                  "b": {"display_name": "fifth medicine"}})
+        text5 = run_mod.new_type_claim(five)["text"]
+    finally:
+        prompts_mod.DRUGS.clear()
+        prompts_mod.DRUGS.update(saved)
+    _require("more than four drugs: the cap and the registry clause: %r" % text5, "starting zeta medicine, other medicine, "
+             "third medicine, fourth medicine and other medicines in the same guideline." in text5 and "fifth" not in text5)
     _require("the narrator exclusion covers the frame", _raises(lambda: prompt.build_messages(doc, "0" * 64)))
     other = _s2r7_gene(s2r7_pgx_doc(s2r7_scenario_genes("marker_only")), "TESTG1")
     _require("PGF-02m is unchanged for the other cases", run_mod.new_type_claim(other)["text"] ==
