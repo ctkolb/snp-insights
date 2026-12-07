@@ -315,6 +315,29 @@ def call_gene(gene, gene_class, t7_rows, marker_calls, t8_rows=(), chromosome=No
             "consistent_terms": terms}
 
 
+# PGX-3 (amended: r224-C-7): the value of a partner gene in a two-gene CPIC recommendation key when the report has no
+# result for it. The report never combines genes, so the partner is never read as a normal result.
+PARTNER_UNKNOWN = "No Result"
+
+
+def actionable_derived(gene, allele_result, default_result, recommendations):
+    """PGX-3, PGX-22: is a medicine actionable for a result of `gene`? True when the CPIC recommendation text for
+    `allele_result` differs from the text for `default_result`, both read from the rows whose partner genes (if any)
+    are all `PARTNER_UNKNOWN`. `recommendations` is an iterable of {"genes": {gene: result}, "text": str}, the shape of a
+    CPIC recommendation key. None when either text is missing or a key holds more than one text: nothing is derived."""
+    rows = [r for r in recommendations if isinstance(r, dict) and isinstance(r.get("genes"), dict)]
+
+    def text(result):
+        found = {r.get("text") for r in rows if r["genes"].get(gene) == result
+                 and all(v == PARTNER_UNKNOWN for g, v in r["genes"].items() if g != gene)}
+        return found.pop() if len(found) == 1 else None
+
+    allele_text, default_text = text(allele_result), text(default_result)
+    if allele_text is None or default_text is None:
+        return None
+    return allele_text != default_text
+
+
 def ordered_drugs(pairs):
     """PGX-16: the qualifying pairs' drugs ordered by CPIC level (A before B), then alphabetically, capped at
     four. Returns (drugs, more) where `more` says the claim ends with the registry clause for other medicines.

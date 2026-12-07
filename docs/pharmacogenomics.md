@@ -70,6 +70,16 @@ at least one confirmed allele (PGX-8; the curated `actionable` flag per allele a
 table T7) (amended: r190-F01). GWAS, ClinVar and PharmGKB level alone never suffice. Enforcement: NEW-CHECK (S1:
 bar on invented rows), CURATOR + REVIEW.
 
+**Partner key (amended: r224-C-7).** CPIC keys the recommendation rows of four medicine groups on two
+genes together: rosuvastatin (ABCG2 and SLCO1B1), fluvastatin (CYP2C9 and SLCO1B1), thiopurines (TPMT and
+NUDT15) and phenytoin (CYP2C9 and HLA-B). The report never combines genes (PGX-13), so the partner gene is
+treated as unknown: the T7 `actionable drugs` cell of a gene lists a medicine only when CPIC's recommendation
+text for the allele's result, with the partner gene at CPIC's `No Result`, differs from the text for the default
+(normal) result with the partner gene at `No Result`. A row with the partner at a normal result is never used,
+because it would assume a result the report does not have; a key with no `No Result` row for the gene, or
+with more than one text, derives nothing and the medicine is not named. Enforcement: NEW-CHECK (S3 BUILD r224:
+`actionable_derived` in stage2/haplotype.py and its gate), CURATOR + REVIEW.
+
 **PGX-4 Result type and finding identity.** Result type `pgx_gene`, category `pgx`
 (DP-3). One finding per gene. `rsid` is `null`; `gene` is the symbol; `chromosome` is
 the gene's chromosome; `position` is the smallest GRCh37 position of the defining

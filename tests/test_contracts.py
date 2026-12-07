@@ -6520,7 +6520,7 @@ def _s3b8_partner_key_recorded():
     """PGX-3 (r224-C-7): the partner gene of a two-gene recommendation is unknown, CPIC's `No Result`."""
     text = _doc_text(PGX_DOC)
     start = text.index("**PGX-3 Evidence bar.**")
-    clause = text[start:text.index("**PGX-4 ", start)]
+    clause = " ".join(text[start:text.index("**PGX-4 ", start)].split())  # line wraps are not content
     _require("PGX-3 carries the amendment marker", "(amended: r224-C-7)" in clause)
     for word in ("rosuvastatin", "fluvastatin", "thiopurines", "phenytoin", "No Result", "partner gene", "unknown"):
         _require("PGX-3 names %r" % word, word in clause)
