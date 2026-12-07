@@ -6964,6 +6964,42 @@ def _s3b8_02u_schema():
     return True
 
 
+@s3b8_gate("S3B8.pgf_02u_validator_binds_exact_wording_and_medicines")
+def _s3b8_02u_validator_binds_wording():
+    """r228-A: the validator compares a PGF-02u claim to the exact frame text built from the cited finding."""
+    run_mod = importlib.import_module("run")
+    doc = s2r7_pgx_doc(s3b8_ambiguous_genes())
+    with s2r7_registry():
+        ir = run_mod.template_ir(doc, "h")
+        _require("the canonical PGF-02u validates", _validate(doc, ir) == [])
+        claim = next(s for s in ir["sections"] if s["section_id"] == "s_pgx")["claims"][0]
+        expected = claim["text"]
+        for label, text in (
+            ("a registered medicine outside every reading",
+             expected.replace("starting zeta medicine.", "starting other medicine.")),
+            ("a switch instruction",
+             expected.replace("Mention this result to your doctor or pharmacist before starting zeta medicine.",
+                              "Switch to zeta medicine.")),
+            ("a claim about one chromosome reading", expected + " The tested markers are on the same chromosome."),
+            ("a stop instruction", expected.replace("before starting zeta medicine", "before stopping zeta medicine")),
+            ("a dose instruction", expected.replace("before starting zeta medicine", "before changing the dose of zeta medicine")),
+            ("the medicine named twice", expected.replace("zeta medicine.", "zeta medicine and zeta medicine.")),
+        ):
+            _require("the negative input changes the claim: %s" % label, text != expected)
+            claim["text"] = text
+            errs = _validate(doc, ir)
+            _require("R2 binds the altered PGF-02u to its finding (%s): %r" % (label, errs),
+                     any(code == "R2" and "PGF-02u" in message for code, message in errs))
+        # a PGF-02u-shaped claim on a finding that is not eligible is refused too
+        other = s2r7_pgx_doc(s2r7_scenario_genes("marker_only"))
+        oir = run_mod.template_ir(other, "h")
+        oclaim = next(s for s in oir["sections"] if s["section_id"] == "s_pgx")["claims"][0]
+        oclaim["text"] = expected
+        _require("a PGF-02u sentence on a finding with no ambiguous drugs is refused",
+                 any(code == "R2" and "PGF-02u" in message for code, message in _validate(other, oir)))
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
