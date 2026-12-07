@@ -3462,7 +3462,10 @@ RESERVE_BOUND = 3
 # Re-pinned by v0.5.0 S2 FIX r211 (F2, RC-1, RC-0.4): Criteria item 4 binds the frequency rule to one gnomAD record of
 # the marker, the same continental group on both sides and the typed-id grammar of the data side;
 # was 0eb0e4093510b191db4399054abbfbaaebb37e117bf4f62efba45812e03ebacf.
-METHOD_HASH_1BA = "70092d928afb9464d69dab5d81ea5ce16bb1d5898b1506ca79cc1bb9e53d3e17"
+# Re-pinned by v0.5.0 S3 BUILD r224 item 1 (RC-0.4): the Reason codes section lists the nine codes of D-B
+# (the T1 decision-values paragraph sits after the Tables heading and is outside the hash);
+# was 70092d928afb9464d69dab5d81ea5ce16bb1d5898b1506ca79cc1bb9e53d3e17.
+METHOD_HASH_1BA = "cda384e1d5648d192148b60757e1b4dd1ca5e568967c9b96f02913add1333a2d"
 PACK_IDS = ("N0a", "N0b", "N0c", "N0d")
 
 

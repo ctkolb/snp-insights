@@ -508,6 +508,20 @@ Excluded rows carry exactly one code; included and reserve rows carry a dash.
   recorded ancestry or sample size for their stage, so fewer than the required
   groups remain; contract C-25, C-49)
 - `x-linked-out-of-scope` (retired; replaced by the autosomal code above)
+- `no-guideline` (prompt rows: the kind's bar of DP-9 is not met: no typed guideline record with identifier, class excerpt hash and a recommendation that addresses the topic) (amended: r224-D-B)
+- `drug-not-named` (pgx rows: no registry drug meets PGX-3) (amended: r224-D-B)
+- `proxy-marker` (the marker is an LD tag or a partial definition of the defining allele) (amended: r224-D-B)
+- `guideline-not-population` (prompt rows: the guideline record exists but does not cover this marker's population or finding) (amended: r224-D-B)
+- `guideline-withdrawn-or-superseded` (prompt rows: the guideline record is withdrawn or replaced by a later statement) (amended: r224-D-B)
+- `definition-needs-multiple-markers` (pgx rows: the source allele definition needs markers the row cannot measure together) (amended: r224-D-B)
+- `unresolved-strand` (pgx rows: a defining marker is palindromic and RC-1 does not resolve it; PGX-7) (amended: r224-D-B)
+- `unphased-not-supported` (pgx rows: every plausible genotype at the common alleles is unphased-ambiguous; PGX-11, PGX-14) (amended: r224-D-B)
+- `allele-name-unsupported` (pgx rows: the source allele name does not fit the registered grammar and the owner declines to widen it) (amended: r224-D-B)
+
+The nine codes marked "(amended: r224-D-B)" are the closed-list additions of docs/discussion-prompts.md
+DP-14 and docs/pharmacogenomics.md PGX-7, PGX-11 and PGX-14; the existing codes keep their meaning, and a
+code outside this list is an error. The evaluation outcomes cpic-level-below-bar and orientation-unverified
+stay the outcomes of table T6 (RC-6); they are not T1 reason codes.
 
 ## Disease associations
 
@@ -601,6 +615,10 @@ by one character, a duplicated table, a ragged row or a missing table is an
 error.
 
 ### T1 Decision table
+
+The `decision` cell is `included`, `excluded`, `reserve` or `deferred` (amended: r224-D-B). A `deferred` row
+(PGX-14: CYP2B6 is recorded as deferred, not as an exclusion for evidence) carries the reason code `-`, as an
+included or reserve row does; only an `excluded` row carries a code from the Reason codes list.
 
 | rsID | gene | chrom (GRCh37) | label used in report | result type | category | effect allele (fwd, GRCh37) | direction/meaning | build/strand | assayability_status | assayability_source | sources (typed ids) | retrieved (UTC date) | rationale | limitations | decision | reason code |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
