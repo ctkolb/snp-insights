@@ -2808,6 +2808,18 @@ LOOP_SPEC_S2C4_LINES = (
     '- **Exact-tail pin (fix r218).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
 )
 
+LOOP_SPEC_S3B8_HEADING = '## v0.5.0 run: S3 BUILD #8 amendments (decisions log)'
+LOOP_SPEC_S3B8_LINES = (
+    "- **Evidence packs (build r224, 2026-12-07).** The three frozen packs this build reads, for the vendor record and the licence citation only (hash and URL; no guideline or vendor text enters the repository): the capture pack (762 entries, manifest sha256 7831cd381d84bff9bf4b543eb10bf75d2338895f8cb57f7bec99183a4fb30133), supplement 1 (5 entries, manifest sha256 ee53afbf0c8f3a328400d1ab7a62c54e6ba319e24d3ae44a5cd994738db028a3) and supplement 2 (144 entries, manifest sha256 3e35093618e42ce8a037a9b824fb3e53dd3cb4918609eed6d29bfbd343432fa1). Each was verified before use. This build adds no curated data.",
+    "- **Owner answers of the delta survey r223 (2026-12-07, \"accept all\", binding).** (1) The vendor forward-strand sentence is accepted as the RC-1 (B) source, with its record and review step first. (2) DPYD becomes class `single`, marker by marker, with no phenotype term; (3) the coverage fact (two of twenty-one no-function alleles, HapB3 untested) is a fixed sentence; (2b) SLCO1B1 and ABCG2 take a closed marker label with the source-allele list; (2c) TPMT gets the frame PGF-02u for the unphased-ambiguous genotype. (4) The partner gene of a two-gene recommendation is unknown (CPIC `No Result`), recorded in PGX-3. (5) SERPINA1 PiZ may be a `deeper` prompt and the reviewers may reject it for population; PiS stays excluded. (6) LPA rs10455872 may be a prompt with its topic pinned to the blood test only; rs3798220 is excluded. (7) The six MEFV rows stay `inheritance-unresolved`. (8) TPMT `*2` (rs1800462) is reopened as a defining marker now that (1) holds. (10) Array presence stays `unknown-provisional`. The standing rule for CYP2C19, CYP2C9, ABCG2, NUDT15 and CFTR F508del: include if every contract gate passes; the curation build reports any gate it cannot pass and the marker is then excluded with the reason code.",
+    "- **Owner answers of the survey r221 as they bind this build (2026-12-07).** E-1 accepted. E-4: the CPIC licence is accepted as CC0 1.0 for all curated content published by CPIC, on the sentence the owner quoted (decision OD-S3-LIC-1; record sha256 0927a9e9f686fa0e6d59c703c2584b09f49f52ebfe32e948602f2ee27bdf20af), so `license_confirmed` may be `yes` for CPIC rows citing it. E-5: DPYD is included as detection only. E-6: SLCO1B1 is included with a marker-level name. E-8: TPMT is included with rs1800460 and rs1142345. E-9: generic drug names. E-14: G6PD stays excluded. The array search found one vendor statement (forward strand, build GRCh37), recorded as the `doc:` record with the saved page sha256 d84047776a81615a4d23a0007f72a0191a91bd5592096920738bdc951a4203a7. The test-hygiene peak bound moves by owner decision TMP11 option A. E-2, E-3, E-7, E-10 to E-13 and E-15 concern capture and curation and bind the curation build.",
+    "- **Amendments (build r224; no clause is removed).** Item 1: nine reason codes and the decision value `deferred` (r224-D-B). Item 2: the typed ids `guideline:`, `cpic:`, `pharmgkb:` and `refseq:` with the grammars of the code, the T7 and T8 tables, and the RC-1.2 correction that `doc:` is an existing typed id (r224-S-6, r224-C-5). Item 3: the Document records table (T9) and the review step of a `doc:` source (r224-D-A). Item 4: DPYD class `single`, the star name inside a source name, the registered caveat `dpyd_coverage` (EQ-13) and Q-5 \"the three\" (r224-D-D1). Item 5: the closed marker label and the T7 columns `source_allele_name` and `source_alleles` (r224-D-D2). Item 6: the frame PGF-02u (r224-D-D3). Item 7: the partner key of PGX-3 (r224-C-7). Item 8: the test-hygiene peak bound. No curated data, panel file, version literal or safety layer changes.",
+    "- **Order change (decision 2026-12-07).** Build #8 is these amendments with their tooling and records; build #9 is the pharmacogenomics curation (tables T6 to T8 and the panel entries of the included genes); build #10 is the fast-track and carrier rows and the panel rebuild reproducibility. The amendments land before any pharmacogenomics curation.",
+    "- **Pin moves (build r224).** `METHOD_HASH_1BA` (items 1 to 3: Reason codes and Typed ids are method sections); `S2_SCHEMA_ADDITIONS_SHA256` and the allele-field assertion of `DP.schema_1_3_0_structure_and_grammars` (items 5 and 6, edits inside the `pgx` definition only, so the S3F strip list needs no change); `EQ_LINES` and `NEW_TEXTS` (item 4); the PGF frame-id pattern and frame list (item 6); the TMP11 peak bound and its pin name (item 8); the section-order assertions of `V050S2C3A`, `V050S2C3B`, `V050S2R7` and `V050S2C4`, which move one place because this record follows them, and the exact-tail assertion, which is extended by this record. The characterization pins of the nine-entry panel, report and annotator output are unchanged.",
+    "- **Register (build r224).** No accepted-limits row is added: no rule here knowingly leaves a gap.",
+    "- **Exact-tail pin (build r224).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.",
+)
+
 LOOP_SPEC_S2F_HEADING = '## v0.5.0 run: S2 foundation'
 LOOP_SPEC_S2F_LINES = (
     '- **S2 foundation (build r198, 2026-11-30).** Landed: the DP-8 refusal (an unknown `result_type` raises in the template and is an R7 error in the validator, and a release finding cited only by the Summary is an R7 error); findings schema 1.3.0 for `discussion_prompt` and `pgx_gene`, with the two-way DP-6 gate and the DP-21 step 3 grammars on the gene, rsID and star-allele fields; the two DP-3 pairs in `tools/build_panel.py` and the checker tables; `tools/prompts.py` with the closed prompt-kind vocabulary, the closed gene registry and empty phrase registries; the sections `s_discussion_prompts` and `s_pgx`, rendered only when a finding of the type exists. The nine-entry document and report are byte-identical and still declare 1.2.0.',
@@ -2844,11 +2856,12 @@ def _v050p_loop_spec_part_p():
     want_s2c3b = "\n" + LOOP_SPEC_S2C3B_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2C3B_LINES) + "\n"
     want_s2r7 = "\n" + LOOP_SPEC_S2R7_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2R7_LINES) + "\n"
     want_s2c4 = "\n" + LOOP_SPEC_S2C4_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2C4_LINES) + "\n"
+    want_s3b8 = "\n" + LOOP_SPEC_S3B8_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S3B8_LINES) + "\n"
     _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes, S1 code review, "
              "S1 confirm review, S2 foundation, S2 BUILD #4, the two S2 code review 1 fix, the S2 BUILD #5, the S2 BUILD #6, the S2 code review 2 fixes A, the S2 code review 2 fixes B, the S2 BUILD #7 and the S2 code review 3 fixes records, is not exactly the pinned text (a line was removed, "
              "changed, added or continued): %r" % tail[:200],
              tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d + want_s1n + want_s2f + want_s2r4 + want_s2c1 + want_s2c2
-             + want_s2r5 + want_s2r6 + want_s2c3a + want_s2c3b + want_s2r7 + want_s2c4)
+             + want_s2r5 + want_s2r6 + want_s2c3a + want_s2c3b + want_s2r7 + want_s2c4 + want_s3b8)
     _require("one Part P heading", raw.decode("utf-8").count(LOOP_SPEC_PARTP_HEADING) == 1)
     return True
 
@@ -3788,8 +3801,8 @@ def _v050s2c3a_loop_spec_section():
     _require("the three findings are named", all(f in head for f in ("S2-R210-F1", "S2-R210-F2 = S2-R209-F1", "S2-R210-F3")))
     _require("no accepted-limits row is added", "No accepted-limits row is added" in LOOP_SPEC_S2C3A_LINES[3])
     _require("the record is followed only by the fixes B, the S2 BUILD #7 and the code review 3 fixes records",
-             [ln for _, ln in _headings(text)][-4:] == [LOOP_SPEC_S2C3A_HEADING, LOOP_SPEC_S2C3B_HEADING,
-                                                        LOOP_SPEC_S2R7_HEADING, LOOP_SPEC_S2C4_HEADING])
+             [ln for _, ln in _headings(text)][-5:] == [LOOP_SPEC_S2C3A_HEADING, LOOP_SPEC_S2C3B_HEADING,
+                                                        LOOP_SPEC_S2R7_HEADING, LOOP_SPEC_S2C4_HEADING, LOOP_SPEC_S3B8_HEADING])
     return True
 
 
@@ -3806,8 +3819,8 @@ def _v050s2c3b_loop_spec_section():
         "S2-R210-F4", "S2-R210-F5 = S2-R209-F2", "S2-R210-F6 = S2-R209-F3", "S2-R210-F7", "S2-R210-F8", "S2-R210-F9")))
     _require("no accepted-limits row is added", "No accepted-limits row is added" in LOOP_SPEC_S2C3B_LINES[3])
     _require("the record is followed only by the S2 BUILD #7 and the code review 3 fixes records",
-             [ln for _, ln in _headings(text)][-3:] == [LOOP_SPEC_S2C3B_HEADING, LOOP_SPEC_S2R7_HEADING,
-                                                        LOOP_SPEC_S2C4_HEADING])
+             [ln for _, ln in _headings(text)][-4:] == [LOOP_SPEC_S2C3B_HEADING, LOOP_SPEC_S2R7_HEADING,
+                                                        LOOP_SPEC_S2C4_HEADING, LOOP_SPEC_S3B8_HEADING])
     return True
 
 
@@ -3840,7 +3853,8 @@ def _v050s2r7_loop_spec_section():
     _require("the record explains the missing-module red of the caller (r217-F9)",
              "failed only with a missing-module error" in LOOP_SPEC_S2R7_LINES[0])
     _require("the record is followed only by the code review 3 fixes record",
-             [ln for _, ln in _headings(text)][-2:] == [LOOP_SPEC_S2R7_HEADING, LOOP_SPEC_S2C4_HEADING])
+             [ln for _, ln in _headings(text)][-3:] == [LOOP_SPEC_S2R7_HEADING, LOOP_SPEC_S2C4_HEADING,
+                                                        LOOP_SPEC_S3B8_HEADING])
     return True
 
 
@@ -3861,7 +3875,33 @@ def _v050s2c4_loop_spec_section():
     _require("B-1 and B-2 are recorded", "(B-1)" in LOOP_SPEC_S2C4_LINES[1] and LOOP_SPEC_S2C4_LINES[3].startswith("- **B-2 "))
     register = next(ln for ln in LOOP_SPEC_S2C4_LINES if ln.startswith("- **Register "))
     _require("no accepted-limits row is added", "No accepted-limits row is added" in register)
-    _require("the record is the last section", [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_S2C4_HEADING)
+    _require("the record is the second-to-last section (the S3 BUILD #8 record follows it)",
+             [ln for _, ln in _headings(text)][-2] == LOOP_SPEC_S2C4_HEADING)
+    return True
+
+
+def _v050s3b8_loop_spec_section():
+    """The S3 BUILD #8 amendments record (build r224) is the last section of docs/loop-spec.md: the three pack digests,
+    the owner answers, the amendment list with its marker ids and the order change; no model name, machine path or
+    amount; no accepted-limits row (the Part P pin fixes the exact bytes)."""
+    text = _read(LOOP_SPEC)
+    _require("one S3 BUILD #8 heading", text.count(LOOP_SPEC_S3B8_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S3B8_HEADING):].splitlines()
+    for line in LOOP_SPEC_S3B8_LINES:
+        _require("S3 BUILD #8 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_S3B8_LINES)
+    for digest in ("7831cd381d84bff9bf4b543eb10bf75d2338895f8cb57f7bec99183a4fb30133",
+                   "ee53afbf0c8f3a328400d1ab7a62c54e6ba319e24d3ae44a5cd994738db028a3",
+                   "3e35093618e42ce8a037a9b824fb3e53dd3cb4918609eed6d29bfbd343432fa1"):
+        _require("the pack digest %s is recorded" % digest[:8], digest in body)
+    for marker in ("r224-D-B", "r224-S-6", "r224-C-5", "r224-D-A", "r224-D-D1", "r224-D-D2", "r224-D-D3", "r224-C-7"):
+        _require("the amendment list names %s" % marker, marker in body)
+    _require("all ten answers of the delta survey are recorded", all(("(%s)" % n) in body for n in ("1", "2", "3", "4", "5", "6", "7", "8", "10")))
+    _require("the order change names builds 8, 9 and 10", all(("build #%s" % n) in body for n in ("8", "9", "10")))
+    for banned in ("Opus", "Sonnet", "Claude", "Luna", "Sol", "/Users/", "/private/", "$", "EUR", "USD"):
+        _require("no model name, machine path or amount (%r)" % banned, banned not in body)
+    _require("no accepted-limits row is added", "No accepted-limits row is added" in body)
+    _require("the record is the last section", [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_S3B8_HEADING)
     return True
 
 
@@ -4046,6 +4086,7 @@ def run(check):
     attempt("V050S2C3B.loop_spec_s2_code_review2_fixes_b_record", _v050s2c3b_loop_spec_section)
     attempt("V050S2R7.loop_spec_s2_build7_record", _v050s2r7_loop_spec_section)
     attempt("V050S2C4.loop_spec_s2_code_review3_fixes_record", _v050s2c4_loop_spec_section)
+    attempt("V050S3B8.loop_spec_s3_build8_amendments_record", _v050s3b8_loop_spec_section)
 
 
 def main():
