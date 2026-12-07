@@ -7942,6 +7942,7 @@ def run(check):
     _run_r211_f3(attempt)
     _run_s3b8_codes(attempt)
     _run_s3b8_typed_ids_and_tables(attempt)
+    _run_s3b8_doc_records(attempt)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -8021,6 +8022,102 @@ def _run_s3b8_typed_ids_and_tables(attempt):
                  "(amended: r224-C-5)" in para and "existing typed id" in para and "Typed ids" in para)
         return True
     attempt("S3B8.rc12_doc_is_an_existing_typed_id", rc12_doc_is_not_new)
+
+
+# r224 item 3 (D-A, RC-1 (B)): the document records table and the checker that a `doc:` source is a recorded one.
+DOC_RECORDS_HEADER = ["doc id", "title", "url", "retrieved (UTC date)", "pack file", "pack row", "pack file sha256",
+                      "saved page sha256", "scope the record states", "review step"]
+DOC_VENDOR_ID = "doc:vendor-raw-data-strand"
+DOC_VENDOR_QUERIES_SHA256 = "ee95eb493e0140780ca9ea5620ca754c049b6c4e0d1db749b12c478fa15b4953"
+DOC_VENDOR_PAGE_SHA256 = "d84047776a81615a4d23a0007f72a0191a91bd5592096920738bdc951a4203a7"
+_HEX64 = re.compile(r"[0-9a-f]{64}")
+
+
+def doc_record_rows(text):
+    return find_table(parse_tables(text), DOC_RECORDS_HEADER)["rows"]
+
+
+def check_doc_records(t1_rows, resolutions, records):
+    """Every record is well formed and unique, and every `doc:` source a live T1 row or a strand resolution cites is a
+    recorded one (RC-1.2 (B): the checker verifies presence and form; REVIEW reads the located sentences)."""
+    errors, ids = [], []
+    for r in records:
+        did = r.get("doc id")
+        ids.append(did)
+        if not (isinstance(did, str) and did.startswith("doc:") and typed_id_ok(did)):
+            errors.append(f"doc-record-id: {did!r}")
+        if not re.fullmatch(r"https://[^\s|]+", r.get("url") or ""):
+            errors.append(f"doc-record-url: {did} {r.get('url')!r}")
+        if not date_ok(r.get("retrieved (UTC date)")):
+            errors.append(f"doc-record-date: {did} {r.get('retrieved (UTC date)')!r}")
+        pack = r.get("pack file") or ""
+        if not (re.fullmatch(r"evidence/[A-Za-z0-9._/-]+", pack) and ".." not in pack):
+            errors.append(f"doc-record-pack-file: {did} {pack!r}")
+        for col in ("pack file sha256", "saved page sha256"):
+            if not _HEX64.fullmatch(r.get(col) or ""):
+                errors.append(f"doc-record-hash: {did} {col} {r.get(col)!r}")
+        for col in ("title", "pack row", "scope the record states", "review step"):
+            if (r.get(col) or "-") == "-":
+                errors.append(f"doc-record-empty: {did} {col}")
+        if "saved page hash" not in (r.get("review step") or "") or "located sentences" not in (r.get("review step") or ""):
+            errors.append(f"doc-record-review-step: {did} does not name the saved page hash and the located sentences")
+    errors += [f"doc-record-duplicate: {i}" for i in sorted({i for i in ids if ids.count(i) > 1}, key=str)]
+    cited = [(row.get("rsID"), i) for row in resolutions for i in split_ids(row.get("data-side source"))
+             if i.startswith("doc:")]
+    cited += [(row.get("rsID"), i) for row in _live(t1_rows, "included", "reserve")
+              for i in split_ids(row.get("sources (typed ids)")) if i.startswith("doc:")]
+    errors += [f"doc-record-missing: {rs} cites {i}, which has no record" for rs, i in cited if i not in ids]
+    return errors
+
+
+def _run_s3b8_doc_records(attempt):
+    """BUILD r224 item 3: the vendor forward-strand record and the recorded-source check."""
+    good = {"doc id": DOC_VENDOR_ID, "title": "A vendor page", "url": "https://example.org/a-page",
+            "retrieved (UTC date)": "2026-12-07", "pack file": "evidence/v0.5.0-supp2/queries.tsv",
+            "pack row": "row of the source", "pack file sha256": "a" * 64, "saved page sha256": "b" * 64,
+            "scope the record states": "forward strand, build GRCh37",
+            "review step": "the reviewer compares the saved page hash and reads the located sentences"}
+    cite = {"rsID": "rs9300010", "decision": "included", "sources (typed ids)": "dbsnp:rs9300010;" + DOC_VENDOR_ID}
+    res = {"rsID": "rs9300010", "data-side source": DOC_VENDOR_ID}
+
+    def real_record():
+        text = read_doc()
+        rows = doc_record_rows(text)
+        _require("exactly one record, the vendor strand statement", [r["doc id"] for r in rows] == [DOC_VENDOR_ID])
+        r = rows[0]
+        _require("the queries file hash", r["pack file sha256"] == DOC_VENDOR_QUERIES_SHA256)
+        _require("the saved page hash", r["saved page sha256"] == DOC_VENDOR_PAGE_SHA256)
+        _require("the pack file", r["pack file"] == "evidence/v0.5.0-supp2/array-manifest-search-queries.tsv")
+        _require("the pack row", "found-forward-strand-statement" in r["pack row"])
+        _require("the scope names strand, build and what the page does not state",
+                 all(w in r["scope the record states"] for w in ("forward strand", "GRCh37", "no chip version",
+                                                                   "no date", "no exception list")))
+        _clean(check_doc_records(doc_tables(text)["T1"], strand_resolution_rows(text), rows), "the real document")
+        body = section_body(text, "Typed ids")
+        _require("the Typed ids section says a doc: id names a record of the Document records table",
+                 "must name a record in the Document records table" in body and "located sentences" in body)
+        return True
+    attempt("S3B8.doc_record_vendor_statement", real_record)
+
+    def checker_synthetic():
+        _clean(check_doc_records([cite], [res], [good]), "a recorded doc: source")
+        _clean(check_doc_records([], [], []), "no record and no doc: citation")
+        _clean(check_doc_records([dict(cite, **{"sources (typed ids)": "dbsnp:rs9300010;manifest:m"})],
+                                 [dict(res, **{"data-side source": "manifest:m"})], []), "manifest: is not affected")
+        _has(check_doc_records([cite], [res], []), "doc-record-missing", "a doc: source with no record")
+        _has(check_doc_records([], [res], []), "doc-record-missing", "a resolution with no record")
+        _has(check_doc_records([dict(cite, decision="excluded")], [], []) + ["doc-record-missing"], "doc-record-missing",
+             "an excluded row is not live")
+        _has(check_doc_records([cite], [res], [dict(good, **{"doc id": "doc:other-doc"})]), "doc-record-missing", "other id")
+        for col, bad, code in (("pack file sha256", "a" * 63, "doc-record-hash"), ("saved page sha256", "B" * 64, "doc-record-hash"),
+                               ("url", "http://example.org/p", "doc-record-url"), ("retrieved (UTC date)", "2026-13-01", "doc-record-date"),
+                               ("pack file", "evidence/../x", "doc-record-pack-file"), ("pack file", "/abs/x", "doc-record-pack-file"),
+                               ("doc id", "manifest:abc", "doc-record-id"), ("doc id", "doc:A", "doc-record-id"),
+                               ("title", "-", "doc-record-empty"), ("review step", "read it", "doc-record-review-step")):
+            _has(check_doc_records([], [], [dict(good, **{col: bad})]), code, f"{col}={bad!r}")
+        _has(check_doc_records([], [], [good, dict(good)]), "doc-record-duplicate", "a repeated id")
+        return True
+    attempt("S3B8.doc_record_checker", checker_synthetic)
 
 
 def _run_s3b8_codes(attempt):
