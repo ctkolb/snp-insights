@@ -479,6 +479,16 @@ resolution, RC-1). Dates are ISO calendar dates
 (`YYYY-MM-DD`, UTC). An id without a type, with an unknown type, or an invalid
 date is an error on any included or reserve row.
 
+Four more typed ids are cited outside the T1 sources cell (amended: r224-S-6). Each has the grammar
+after its prefix that the code uses: `guideline:<id>` (grammar `[a-z][a-z0-9-]{2,60}`; a guideline record of
+DP-12, also the allele-definition source of a gene, PGX-5), `cpic:<gene>-<drug>` (grammar
+`[a-z0-9]+-[a-z][a-z-]*`; a CPIC gene-drug pair), `pharmgkb:<accession>` (grammar `[A-Za-z0-9]+`; a PharmGKB
+clinical annotation) and `refseq:<accession>:<start>-<end>` (grammar
+`[A-Z]{2}_[0-9]{6,9}\.[0-9]{1,3}:[1-9][0-9]*-[1-9][0-9]*`; the reference window of RC-5: positions are 1-based
+and inclusive, the end is not before the start, and the pack sequence holds exactly end minus start plus one
+letters; only `parse_window` in tools/evidence.py reads it). They are accepted in tables T6, T7 and T8 and in
+the pack; a T1 sources cell accepts only the first list above, and the `doc:` id also needs a record (RC-1.2).
+
 ## Reason codes
 
 Excluded rows carry exactly one code; included and reserve rows carry a dash.
@@ -1037,6 +1047,32 @@ uses the non-GWAS route in this release, so the table has no row.
 
 | row id | rsID or gene | category | kind | source id | source kind | level | design | statement | population scope | retrieved | phenotype (reported) | effect allele (fwd, GRCh37) | orientation | orientation source | direction | cohort id | overlap with |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+
+### T7 Allele definition table
+
+One row per defining marker and allele of a pharmacogenomics gene (docs/pharmacogenomics.md PGX-22), the
+input of the haplotype caller. `allele name` is the star-allele name of the source (PGX-5); `source id` is the
+`guideline:` record of the gene's allele definitions; `strand reconciliation` holds the orientation token, the
+`dbsnp:` record and the source id (PGX-7); `function term` and `phenotype contribution` are the source's own
+words; `actionable drugs` are registry drug ids or `-` (PGX-3); `license confirmed` is `yes` or `no`, and a
+`no` row refuses the gene (PGX-17). The two source columns are `source allele name`, the full source name when it
+holds a star name inside a variant description (for example `c.1905+1G>A (*2A)` gives the allele name `*2A`),
+and `source alleles`, the source star names that carry a marker whose `allele name` is a closed marker label
+(PGX-5); each is `-` otherwise. No row is curated by this amendment; the S3 curation fills the table (amended:
+r224-S-6).
+
+| gene | rsID | allele name | effect allele (fwd, GRCh37) | strand reconciliation | function term | phenotype contribution | actionable drugs | source id | license confirmed | retrieved | source allele name | source alleles |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+
+### T8 Diplotype table
+
+One row per diplotype of a `haplotype` gene that maps to a source phenotype term (PGX-22): `alleles` lists the
+named non-reference alleles of the diplotype, joined by `;` (at most two; the rest is the reference haplotype),
+`term` is a term of the closed vocabulary of PGX-10 and `source id` is the gene's allele-definition record. A
+`single` gene has no T8 row (PGX-13). No row is curated by this amendment (amended: r224-S-6).
+
+| gene | alleles | term | source id |
+|---|---|---|---|
 
 ## Reserves and goals
 

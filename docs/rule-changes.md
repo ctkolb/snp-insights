@@ -162,7 +162,7 @@ reserve only if **both** hold, each with typed sources in the pack:
   a missing frequency, or disagreement) stays `palindromic`.
 - (B) A public source in the pack documents that the array's raw data reports every probe
   on the forward strand of the stated build, a typed `manifest:<id>` or `doc:<id>` source
-  (`doc:` is a new type for a public vendor document). **If no such source exists at
+  (`doc:` is an existing typed id for a public vendor document, docs/panel-curation.md Typed ids) (amended: r224-C-5). **If no such source exists at
   capture, rule (B) fails for every marker and the rule ships as tooling with no
   palindromic entry curated; a documented all-excluded outcome is valid (owner decision
   Q-8).** The checker verifies presence and type of the source; REVIEW verifies that its

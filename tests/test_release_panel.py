@@ -22,6 +22,7 @@ Three families of ids:
 import datetime
 from decimal import Decimal
 import hashlib
+import importlib
 import itertools
 import json
 import os
@@ -3465,7 +3466,9 @@ RESERVE_BOUND = 3
 # Re-pinned by v0.5.0 S3 BUILD r224 item 1 (RC-0.4): the Reason codes section lists the nine codes of D-B
 # (the T1 decision-values paragraph sits after the Tables heading and is outside the hash);
 # was 70092d928afb9464d69dab5d81ea5ce16bb1d5898b1506ca79cc1bb9e53d3e17.
-METHOD_HASH_1BA = "cda384e1d5648d192148b60757e1b4dd1ca5e568967c9b96f02913add1333a2d"
+# Re-pinned by v0.5.0 S3 BUILD r224 item 2 (RC-0.4): the Typed ids section documents guideline:, cpic:, pharmgkb: and
+# refseq: with their grammars; was cda384e1d5648d192148b60757e1b4dd1ca5e568967c9b96f02913add1333a2d.
+METHOD_HASH_1BA = "740b4e841ed2ce5d896fcdba40bee7bdcac818a032a11e9dbfd9dc9a3f7fe45a"
 PACK_IDS = ("N0a", "N0b", "N0c", "N0d")
 
 
