@@ -7938,6 +7938,86 @@ def run(check):
     _run_s2_pairs(attempt)
     _run_r211_f3(attempt)
     _run_s3b8_codes(attempt)
+    _run_s3b8_typed_ids_and_tables(attempt)
+
+
+# r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
+T7_HEADER = ["gene", "rsID", "allele name", "effect allele (fwd, GRCh37)", "strand reconciliation", "function term",
+             "phenotype contribution", "actionable drugs", "source id", "license confirmed", "retrieved",
+             "source allele name", "source alleles"]
+T8_HEADER = ["gene", "alleles", "term", "source id"]
+# The documented grammar (after the prefix) of each typed id that is not a T1 sources cell id, by prefix.
+S3B8_TYPED_GRAMMARS = {
+    "guideline": r"[a-z][a-z0-9-]{2,60}",
+    "cpic": r"[a-z0-9]+-[a-z][a-z-]*",
+    "pharmgkb": r"[A-Za-z0-9]+",
+    "refseq": r"[A-Z]{2}_[0-9]{6,9}\.[0-9]{1,3}:[1-9][0-9]*-[1-9][0-9]*",
+    "doc": r"[a-z0-9][a-z0-9-]{1,60}",
+}
+
+
+def t7_rows(text):
+    return find_table(parse_tables(text), T7_HEADER)["rows"]
+
+
+def t8_rows(text):
+    return find_table(parse_tables(text), T8_HEADER)["rows"]
+
+
+def _run_s3b8_typed_ids_and_tables(attempt):
+    """BUILD r224 item 2: the Typed ids section documents guideline:, cpic:, pharmgkb:, refseq: and doc: with the grammar
+    of the code; the T7 and T8 sections exist with the PGX-22 columns; RC-1.2 no longer calls `doc:` new."""
+    def typed_ids_documented_with_code_grammar():
+        body = section_body(read_doc(), "Typed ids")
+        for prefix, grammar in S3B8_TYPED_GRAMMARS.items():
+            _require("the Typed ids section lists `%s:`" % prefix, ("`%s:" % prefix) in body)
+            _require("the Typed ids section gives the %s grammar `%s`" % (prefix, grammar), ("`%s`" % grammar) in body)
+        evidence = importlib.import_module("evidence")
+        _require("the refseq grammar is the one of tools/evidence.py",
+                 evidence._WINDOW_ID_RE.pattern == "refseq:([A-Z]{2}_[0-9]{6,9}\\.[0-9]{1,3}):([1-9][0-9]*)-([1-9][0-9]*)")
+        _require("the T6 grammars are the documented ones",
+                 _T6_ID_RES["guideline"] == "guideline:" + S3B8_TYPED_GRAMMARS["guideline"]
+                 and _T6_ID_RES["cpic"] == "cpic:" + S3B8_TYPED_GRAMMARS["cpic"]
+                 and _T6_ID_RES["pharmgkb"] == "pharmgkb:" + S3B8_TYPED_GRAMMARS["pharmgkb"])
+        _require("the doc grammar is the code grammar", _TYPED_RES["doc"] == S3B8_TYPED_GRAMMARS["doc"])
+        for sentence in ("1-based", "inclusive", "the end is not before the start"):
+            _require("the refseq entry says %r" % sentence, sentence in body)
+        return True
+    attempt("S3B8.typed_ids_documented_with_code_grammar", typed_ids_documented_with_code_grammar)
+
+    def t7_t8_sections_and_columns():
+        text = read_doc()
+        titles = [t for _l, t, _b in sections(text)]
+        for title in ("T7 Allele definition table", "T8 Diplotype table"):
+            _require("heading %r under Tables" % title, title in titles and titles.index(title) > titles.index("Tables"))
+        _require("T7 follows T6 and T8 follows T7", titles.index("T6 Evidence rows table")
+                 < titles.index("T7 Allele definition table") < titles.index("T8 Diplotype table"))
+        _require("the T7 table has the fixed header", len(t7_rows(text)) == 0)
+        _require("the T8 table has the fixed header", len(t8_rows(text)) == 0)
+        pgx22 = ("gene", "rsID", "allele name", "effect allele (fwd, GRCh37)", "strand reconciliation", "function term",
+                 "phenotype contribution", "actionable drugs", "source id", "retrieved")
+        _require("every PGX-22 T7 column is in the header", all(c in T7_HEADER for c in pgx22))
+        _require("the T7 header gains the source columns", T7_HEADER[-2:] == ["source allele name", "source alleles"])
+        t7 = section_body(text, "T7 Allele definition table")
+        for word in ("source allele name", "source alleles", "marker label", "license confirmed"):
+            _require("the T7 section explains %r" % word, word in t7)
+        _require("the T8 section names the closed phenotype vocabulary", "PGX-10" in section_body(text, "T8 Diplotype table"))
+        for bad in (T7_HEADER[:-1], T7_HEADER[::-1], T8_HEADER + ["x"]):
+            _require("a changed header is not the table", len(parse_tables("| " + " | ".join(bad) + " |\n|" + "---|" * len(bad) + "\n")) == 1
+                     and bad not in (T7_HEADER, T8_HEADER))
+        return True
+    attempt("S3B8.t7_t8_sections_have_the_pgx22_columns", t7_t8_sections_and_columns)
+
+    def rc12_doc_is_not_new():
+        with open(RC_DOC_PATH, encoding="utf-8") as fh:
+            text = fh.read()
+        i = text.index("**RC-1.2 New behavior.**")
+        para = text[i:text.index("The thresholds are proposals", i)]
+        _require("RC-1.2 no longer calls `doc:` a new type", "is a new type" not in para)
+        _require("RC-1.2 says `doc:` is an existing typed id of docs/panel-curation.md",
+                 "(amended: r224-C-5)" in para and "existing typed id" in para and "Typed ids" in para)
+        return True
+    attempt("S3B8.rc12_doc_is_an_existing_typed_id", rc12_doc_is_not_new)
 
 
 def _run_s3b8_codes(attempt):
