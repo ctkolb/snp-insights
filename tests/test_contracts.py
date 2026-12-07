@@ -174,6 +174,7 @@ EQ_LINES = (
     "EQ-10 caveat pgx_population pgx_gene",
     "EQ-11 caveat g6pd_scope pgx_gene",
     "EQ-12 phenotype-sentence pgx_phenotype_terms pgx_gene",
+    "EQ-13 caveat dpyd_coverage pgx_gene",  # r224 D-D1: the DPYD coverage caveat joins the registry
 )
 NEW_TEXTS = {
     "prompt_scope": "This is a question to bring to a doctor or pharmacist. It is not advice, a diagnosis or an instruction, and it does not say whether the test or medicine applies to you.",
@@ -181,6 +182,7 @@ NEW_TEXTS = {
     "pgx_limits": "This result covers only the tested markers. It is not a clinical pharmacogenetic test, it cannot show which chromosome each marker is on, and gene copy-number changes are not assessed. A rare result should be confirmed by a clinical-grade test.",
     "pgx_population": "The tested alleles do not include every allele that matters in every population. A result showing none of the tested alleles does not describe alleles that are more common in other populations, and this report does not infer your ancestry.",
     "g6pd_scope": "G6PD deficiency has many causes, and this array tests only some of them.",
+    "dpyd_coverage": "This result covers two of the twenty-one DPYD alleles that CPIC lists as having no function. The common decreased-function haplotype HapB3 is not tested.",
 }
 PHENOTYPE_SENTENCE = 'The source term for this tested combination is "%s".'
 GUIDELINE_ID = r"[a-z][a-z0-9-]{2,60}"
@@ -6644,13 +6646,13 @@ def _s3b8_dpyd_coverage():
     caveats = importlib.import_module("caveats")
     _require("the text is pinned", caveats.CAVEAT_REGISTRY.get("dpyd_coverage") == DPYD_COVERAGE_TEXT)
     _require("it is a new-type caveat the model is never offered", "dpyd_coverage" in caveats.NEW_TYPE_CAVEAT_IDS)
-    markers = [s2r7_marker("rs9000801", "DPYD", chrom="1"), s2r7_marker("rs9000803", "DPYD", chrom="1")]
+    markers = [s2r7_marker("rs9000801", "DPYD"), s2r7_marker("rs9000803", "DPYD")]
     table = s2r7_gene_table("DPYD", [s2r7_t7("DPYD", "rs9000801", "*2A", source_allele_name="c.1905+1G>A (*2A)"),
                                      s2r7_t7("DPYD", "rs9000803", "*13", source_allele_name="c.1679T>G (*13)")])
     S2R7_REGISTRY["pgx_gene"]["DPYD"] = "single"  # the invented-gene registry patch also covers the DPYD pairs
     try:
         doc = s2r7_pgx_doc({"DPYD": (markers, table)})
-        ref = s2r7_pgx_doc({"DPYD": ([s2r7_marker("rs9000803", "DPYD", chrom="1"), s2r7_marker("rs9000808", "DPYD", chrom="1")],
+        ref = s2r7_pgx_doc({"DPYD": ([s2r7_marker("rs9000803", "DPYD"), s2r7_marker("rs9000808", "DPYD")],
                                      s2r7_gene_table("DPYD", [s2r7_t7("DPYD", "rs9000803", "*2A"),
                                                               s2r7_t7("DPYD", "rs9000808", "*13")]))})
         other = s2r7_pgx_doc(s2r7_scenario_genes("confirmed_term"))

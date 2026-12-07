@@ -30,22 +30,22 @@ docs/discussion-prompts.md); the rule changes are `RC-n`.
 
 **PGX-1 Definition.** A *pharmacogenomic gene result* reports which tested alleles of
 one named gene were detected in the genotype, from a fixed set of defining markers
-(each a public GRCh37 variant), and, for the four haplotype genes, the source's
+(each a public GRCh37 variant), and, for the three haplotype genes (CYP2C19, CYP2C9, TPMT) (amended: r224-D-D1), the source's
 phenotype term when the result is complete and unambiguous (PGX-10). It names the
 medicines for which a CPIC level A or B guideline for that gene exists, only inside the
 fixed sentence of DP-17. It is not a clinical pharmacogenetic test and not a dosing
 tool. Enforcement: CURATOR + REVIEW; wording by PGX-20.
 
 **PGX-2 Gene scope (D4) and decisions.** Genes are `haplotype` (several markers
-combine into an allele or diplotype call), `single` (one marker, reported marker by
-marker, never a phenotype), or excluded.
+combine into an allele or diplotype call), `single` (one or more independent markers, each defining one named allele, reported marker by marker, never a
+phenotype) (amended: r224-D-D1), or excluded.
 
 | gene | class | defining markers (starting points, unverified) | example CPIC pairs (unverified) | notes |
 |---|---|---|---|---|
 | CYP2C19 | haplotype | rs4244285, rs4986893, rs12248560 | clopidogrel, several antidepressants, voriconazole | *17 is increased function; reference letter is not assumed normal (PGX-7) |
 | CYP2C9 | haplotype | rs1799853, rs1057910 (more at capture) | warfarin, NSAIDs, phenytoin | no dose; no combination with VKORC1 (PGX-13) |
 | TPMT | haplotype | rs1800462 (a C/G site, RC-1), rs1800460, rs1142345 | azathioprine, mercaptopurine, thioguanine | *3A needs both of two markers on one chromosome: the unphased worked example (PGX-11) |
-| DPYD | haplotype | rs3918290, rs55886062, rs67376798, rs56038477 (more at capture) | fluorouracil, capecitabine | rare alleles: rare-call caveat; activity-score model, unphased (PGX-11) |
+| DPYD | single | rs3918290, rs55886062 (each defines one named allele on its own) | fluorouracil, capecitabine | detection only, marker by marker, no phenotype term; rare alleles: rare-call caveat; HapB3 and c.2846A>T are not tested (amended: r224-D-D1) |
 | SLCO1B1 | single | rs4149056 | simvastatin and other statins | one marker, no phenotype term |
 | ABCG2 | single | rs2231142 | rosuvastatin | level to verify |
 | VKORC1 | single | rs9923231 | warfarin | no dose, no combination |
@@ -105,7 +105,10 @@ bijection) (amended: r186-scope), CODE (S2).
 | `phenotype_term` | string or null | PGX-10; null unless all conditions hold |
 | `function_source_id` | typed id | the CPIC allele-definition record used |
 
-`alleles_detected` and `detected_markers` are defined in PGX-8 (amended: r190-F01). Enforcement: CODE
+`alleles_detected` and `detected_markers` are defined in PGX-8 (amended: r190-F01). `allele_name` is the star-allele
+name of the source: the source name, or, when the source name is a variant description that ends in one star name in
+parentheses, that star name (for example `*2A` from `c.1905+1G>A (*2A)`); the T7 row records the full source name in
+its column `source_allele_name`, which is `-` when the allele name is the source name (amended: r224-D-D1). Enforcement: CODE
 (schema, stage2/annotate.py, the haplotype caller), NEW-CHECK (S2).
 
 **PGX-6 State of a gene result (derived, never inferred by a model).**
@@ -199,7 +202,8 @@ whose alleles Y and Z need M1 alone and M2 alone: genotype het at M1 and het at 
 `X/reference` (cis) or `Y/Z` (trans), which have different phenotypes, so the result is
 `unphased_ambiguous`. No named allele is in both diplotypes, so the confirmed set is
 empty: the claim is PGF-02m and names no medicine (amended: r190-F01). The same applies to the real TPMT markers if the capture
-confirms the definitions. A gene whose every plausible genotype is ambiguous at the
+confirms the definitions. DPYD is not part of this discussion (amended: r224-D-D1): its markers are two independent
+single-marker alleles, so two heterozygous markers give two alleles, one copy each, with no ambiguity. A gene whose every plausible genotype is ambiguous at the
 common alleles is excluded at curation (reason `unphased-not-supported`). Enforcement:
 NEW-CHECK (S1: the worked example on invented rows; S2 fixtures: het/het ambiguous,
 het/het unambiguous because both assignments give one term, hom/het resolved), CODE.
@@ -216,13 +220,14 @@ NEW-CHECK (S1: frames and patterns; S4: both directions), EXISTING (R2 lints).
 
 ## D. Single-marker genes and decisions
 
-**PGX-13 Single-marker genes (SLCO1B1, ABCG2, VKORC1, NUDT15, CYP3A5).** Reported
+**PGX-13 Single-marker genes (SLCO1B1, ABCG2, VKORC1, NUDT15, CYP3A5, DPYD).** Reported
 marker by marker: the allele name, the copy count (one, two, or the hemizygous or
 unknown-copy allele statement of PGX-20, (amended: r190-F03)) and the drug sentence of DP-17 when the detected allele has a CPIC non-default
 recommendation (T7 `actionable`). No phenotype term. Genes that CPIC combines in one
 guideline (CYP2C9 with VKORC1 for warfarin; TPMT with NUDT15 for thiopurines) are
 separate findings and are never combined into a dose, a score or one claim; the report
-may name the same medicine under two genes. Enforcement: NEW-CHECK (S1: frames; S4).
+may name the same medicine under two genes. DPYD joins this class (amended: r224-D-D1): each of its markers is
+reported as its own named allele, and no phenotype term is ever printed for it. Enforcement: NEW-CHECK (S1: frames; S4).
 
 **PGX-14 Decisions for the three undecided genes (owner decision Q-7).**
 - **UGT1A1: excluded.** The allele that matters most (*28) is a TA-repeat length
@@ -367,10 +372,11 @@ S4 rendered both ways).
 
 **PGX-21 Caveats of a gene result.** Registry ids (fixed text): `array_limits`
 (existing), `prompt_scope` (DP-22), `pgx_limits`, `pgx_population` (PGX-19),
-`g6pd_scope` (G6PD only, PGX-14), `rare_ppv` (existing, for a detected rare allele),
+`g6pd_scope` (G6PD only, PGX-14), `dpyd_coverage` (DPYD only, amended: r224-D-D1), `rare_ppv` (existing, for a detected rare allele),
 and the state caveats; `strand_resolved` (RC-1) when a marker was resolved by RC-1.
 Every section `s_pgx` carries `array_limits`, `prompt_scope`, `pgx_limits` and
-`pgx_population`; a G6PD gene result also carries `g6pd_scope`. Each of these fixed
+`pgx_population`; a G6PD gene result also carries `g6pd_scope`; a DPYD gene result also carries `dpyd_coverage`
+(amended: r224-D-D1). Each of these fixed
 texts is registered for `pgx_gene` in the R12 exact-equality registry (DP-21) and is
 exempt only by exact equality of its whole text; a text that differs in any character,
 or a sentence of one glued into a claim, is scanned (amended: r185-S2).
@@ -380,6 +386,7 @@ or a sentence of one glued into a claim, is scanned (amended: r185-S2).
 | `pgx_limits` | `This result covers only the tested markers. It is not a clinical pharmacogenetic test, it cannot show which chromosome each marker is on, and gene copy-number changes are not assessed. A rare result should be confirmed by a clinical-grade test.` |
 | `pgx_population` | `The tested alleles do not include every allele that matters in every population. A result showing none of the tested alleles does not describe alleles that are more common in other populations, and this report does not infer your ancestry.` |
 | `g6pd_scope` | `G6PD deficiency has many causes, and this array tests only some of them.` |
+| `dpyd_coverage` | `This result covers two of the twenty-one DPYD alleles that CPIC lists as having no function. The common decreased-function haplotype HapB3 is not tested.` |
 
 Enforcement: CODE (tools/caveats.py, stage3/run.py), NEW-CHECK (S1: texts pinned and
 registered; S4).

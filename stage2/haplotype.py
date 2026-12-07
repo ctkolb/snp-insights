@@ -42,6 +42,9 @@ GENE_CLASSES = ("haplotype", "single")
 # T7 (PGX-22): one row per defining marker and allele. PGX-7 reconciliation tokens and the PGX-17 license flag.
 T7_FIELDS = ("gene", "rsid", "allele_name", "effect_allele", "strand_reconciliation", "function_term",
              "phenotype_contribution", "actionable_drugs", "source_id", "license_confirmed", "retrieved")
+# r224 D-D1, D-D2: two optional columns. `source_allele_name` is `-` or the full source name that holds the star name in
+# parentheses after a variant description (or equals it); `source_alleles` is `-` or the star names a marker carries.
+SOURCE_NAME_RE = re.compile(r"[^()]+ \((\*[0-9]{1,3}[A-Z]?)\)")
 T8_FIELDS = ("gene", "alleles", "term", "source_id")
 # The CPIC allele-definition record of one gene (PGX-5 `function_source_id`): a DP-12 typed id of the guideline kind
 # (r217-F8), `guideline:<id>` with the DP-12 id grammar; the code token `cpic-alleles:<gene>` is retired.
@@ -81,6 +84,12 @@ def t7_row_problems(row):
         problems.append("t7-allele-name-reference")  # PGX-9: the reference allele is never a defining allele
     if _cell(row, "effect_allele") not in ("A", "C", "G", "T"):
         problems.append("t7-effect-allele")
+    if "source_allele_name" in row:
+        full = _cell(row, "source_allele_name")
+        hit = SOURCE_NAME_RE.fullmatch(full) if isinstance(full, str) else None
+        if not (full == "-" or (isinstance(full, str) and full == name and STAR_ALLELE_RE.fullmatch(full))
+                or (hit and hit.group(1) == name)):
+            problems.append("t7-source-allele-name")
     source = _cell(row, "source_id")
     if not (isinstance(source, str) and FUNCTION_SOURCE_RE.fullmatch(source)):
         problems.append("t7-source-id")
@@ -216,8 +225,9 @@ def call_gene(gene, gene_class, t7_rows, marker_calls, t8_rows=(), chromosome=No
     if gene_class not in GENE_CLASSES:
         raise ValueError("%s: unknown gene class %r" % (gene, gene_class))
     markers, defs, letters, source = allele_table(gene, t7_rows)
-    if gene_class == "single" and (len(markers) != 1 or len(defs) != 1):
-        raise ValueError("%s: a single-marker gene has one defining marker and one allele (PGX-13)" % gene)
+    if gene_class == "single" and (len(markers) != len(defs) or any(len(m) != 1 for m in defs.values())):
+        # PGX-2 (r224-D-D1): independent markers, each defining one named allele on its own and no marker in two alleles.
+        raise ValueError("%s: a single-marker gene has independent markers, each defining one allele (PGX-13)" % gene)
     t8 = {}
     for row in t8_rows:
         if not isinstance(row, dict) or row.get("gene") != gene:

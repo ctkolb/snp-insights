@@ -37,7 +37,7 @@ GENE_REGISTRY = {
         "CYP2C19": "haplotype",
         "CYP2C9": "haplotype",
         "TPMT": "haplotype",
-        "DPYD": "haplotype",
+        "DPYD": "single",  # r224 D-D1: two independent markers, each its own named allele; never a phenotype
         "SLCO1B1": "single",
         "ABCG2": "single",
         "VKORC1": "single",

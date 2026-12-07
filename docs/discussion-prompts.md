@@ -28,7 +28,7 @@ This document cites them by id.
 - **Q-2** Schema version 1.3.0 only for a findings document that carries a finding of a new type.
 - **Q-3** Sections `s_discussion_prompts` "Discussion prompts" and `s_pgx` "Pharmacogenomics", after the associations section.
 - **Q-4** No model narration of the new types.
-- **Q-5** A source phenotype term only for the four haplotype genes, with a complete and unambiguous result and at least one allele detected; never for a single-marker gene or an all-reference result.
+- **Q-5** A source phenotype term only for the three haplotype genes (CYP2C19, CYP2C9, TPMT) (amended: r224-D-D1) (was "the four": DPYD is a single-marker gene), with a complete and unambiguous result and at least one allele detected; never for a single-marker gene or an all-reference result.
 - **Q-6** The gene state table (PGX-6) and the all-reference wording (PGX-12) as written; no separate `partial` state.
 - **Q-7** UGT1A1 is excluded; CYP2B6 is deferred; G6PD is a conditional single-marker include.
 - **Q-8** Palindromic resolution requires a public data-side forward-strand statement; without one at capture there is no palindromic entry in v0.5.0 (the owner confirms at the S3 capture).
@@ -419,6 +419,7 @@ EQ-09 caveat pgx_limits pgx_gene
 EQ-10 caveat pgx_population pgx_gene
 EQ-11 caveat g6pd_scope pgx_gene
 EQ-12 phenotype-sentence pgx_phenotype_terms pgx_gene
+EQ-13 caveat dpyd_coverage pgx_gene
 ```
 <!-- dp-exact-exempt:end -->
 
