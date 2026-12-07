@@ -27,6 +27,15 @@ GENE_SYMBOL_RE = re.compile(r"[A-Z][A-Z0-9-]{0,19}")
 RSID_RE = re.compile(r"rs[0-9]+")
 STAR_ALLELE_RE = re.compile(r"\*[0-9]{1,3}[A-Z]?")
 
+# PGX-5 (r224-D-D2): the closed marker labels. A `single` gene whose defining marker is carried by several source alleles
+# names the marker, never one of the source star names: `the <rsid> variant`, with no digit but the cited rsID. A label is
+# a registry entry, not an allele name, so the star-allele grammar and the DP-21 scan stay unchanged.
+MARKER_LABEL_RE = re.compile(r"the rs[0-9]+ variant")
+MARKER_LABELS = {
+    ("SLCO1B1", "rs4149056"): "the rs4149056 variant",
+    ("ABCG2", "rs2231142"): "the rs2231142 variant",
+}
+
 # The closed gene registry, by result type. pgx_gene: the in-scope genes of PGX-2 and
 # their class (`haplotype` or `single`); G6PD is the conditional single-marker include
 # of owner decision Q-7 (it needs RC-2). UGT1A1 (excluded), CYP2B6 (deferred), CYP2D6

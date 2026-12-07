@@ -24,7 +24,8 @@ import re
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
-from prompts import GENE_SYMBOL_RE, PHENOTYPE_TERMS, RSID_RE, STAR_ALLELE_RE  # noqa: E402
+from prompts import (GENE_SYMBOL_RE, MARKER_LABEL_RE, MARKER_LABELS, PHENOTYPE_TERMS, RSID_RE,  # noqa: E402
+                     STAR_ALLELE_RE)
 
 # The haplotype with none of the tested alleles. Internal only: never printed, never `*1`.
 REFERENCE = "reference"
@@ -78,7 +79,9 @@ def t7_row_problems(row):
         problems.append("t7-gene")
     if not (isinstance(rsid, str) and RSID_RE.fullmatch(rsid)):
         problems.append("t7-rsid")
-    if not (isinstance(name, str) and STAR_ALLELE_RE.fullmatch(name)):
+    is_label = isinstance(name, str) and isinstance(gene, str) and isinstance(rsid, str) \
+        and MARKER_LABELS.get((gene, rsid)) == name and MARKER_LABEL_RE.fullmatch(name) is not None
+    if not (isinstance(name, str) and (STAR_ALLELE_RE.fullmatch(name) or is_label)):
         problems.append("t7-allele-name")
     elif name == REFERENCE_STAR:
         problems.append("t7-allele-name-reference")  # PGX-9: the reference allele is never a defining allele
@@ -87,9 +90,21 @@ def t7_row_problems(row):
     if "source_allele_name" in row:
         full = _cell(row, "source_allele_name")
         hit = SOURCE_NAME_RE.fullmatch(full) if isinstance(full, str) else None
-        if not (full == "-" or (isinstance(full, str) and full == name and STAR_ALLELE_RE.fullmatch(full))
-                or (hit and hit.group(1) == name)):
+        if is_label:  # D-D2: the source names of a labelled marker are free text without the table separators
+            named = full == "-" or (isinstance(full, str) and full != "" and ";" not in full and "|" not in full)
+        else:
+            named = full == "-" or (isinstance(full, str) and full == name and STAR_ALLELE_RE.fullmatch(full)) \
+                or (hit is not None and hit.group(1) == name)
+        if not named:
             problems.append("t7-source-allele-name")
+    carried = row.get("source_alleles") if "source_alleles" in row else None
+    if is_label:
+        names = carried.split(";") if isinstance(carried, str) and carried != "-" else []
+        if not (carried == "-" or (isinstance(carried, str) and names and all(
+                STAR_ALLELE_RE.fullmatch(n) for n in names) and names == sorted(set(names), key=star_key))):
+            problems.append("t7-source-alleles")  # D-D2: required for a label row; star names in star order, no repeat
+    elif "source_alleles" in row and carried != "-":
+        problems.append("t7-source-alleles")
     source = _cell(row, "source_id")
     if not (isinstance(source, str) and FUNCTION_SOURCE_RE.fullmatch(source)):
         problems.append("t7-source-id")
@@ -119,6 +134,24 @@ def t7_row_problems(row):
     if not (isinstance(_cell(row, "retrieved"), str) and DATE_RE.fullmatch(_cell(row, "retrieved"))):
         problems.append("t7-retrieved")
     return problems
+
+
+def label_function_problems(row, allele_functions):
+    """PGX-5 (r224-D-D2): the T7 `function term` of a labelled marker asserts "No function" only when every allele that
+    carries the marker has that function. `allele_functions` maps a source star name to its function term (the CPIC allele
+    function table). Returns codes; a star-named row or a `-` source list is not judged."""
+    name = row.get("allele_name")
+    carried = row.get("source_alleles")
+    if not (isinstance(name, str) and MARKER_LABEL_RE.fullmatch(name) and isinstance(carried, str) and carried != "-"):
+        return []
+    if row.get("function_term") != "No function":
+        return []
+    names = carried.split(";")
+    if any(n not in allele_functions for n in names):
+        return ["t7-label-function-unknown"]
+    if any(allele_functions[n] != "No function" for n in names):
+        return ["t7-label-function-no-function"]
+    return []
 
 
 def t8_row_problems(row):

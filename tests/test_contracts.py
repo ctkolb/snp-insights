@@ -1450,7 +1450,7 @@ def _dp8_every_known_result_type_has_a_section():
 # and compares the rest to its unchanged 1.2.0 digest. This pin fixes the additions themselves:
 # sha256 of the canonical JSON of schema_additions().
 S2_SCHEMA_DEFS = ("carries_new_type", "gene_symbol", "rsid", "star_allele", "typed_source_id", "prompt", "pgx")
-S2_SCHEMA_ADDITIONS_SHA256 = "e043fc70399421b6f3942cbbf11682c99102030c28c21b66bbd96bebe201a03d"  # moved r203-F2, r203-F7, r208 (evidence.route, RC-6), r217-F8 (pgx vocabulary, typed source, rare_ppv)
+S2_SCHEMA_ADDITIONS_SHA256 = "53f88d9a11ced1e7061ba8c3665fbb35517b7cd9337f25f2a6ead39a131844f8"  # moved r203-F2, r203-F7, r208 (evidence.route, RC-6), r217-F8 (pgx vocabulary, typed source, rare_ppv), r224 item 5 (the closed marker label in pgx.defining_markers[].allele_name and pgx.alleles_detected)
 SCHEMA_VERSIONS = ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]
 # r203-F7: the end-of-input construction appended to each identifier pattern. `$` alone
 # also matches before a final line feed under Python's re.search, which jsonschema uses;
@@ -1539,7 +1539,10 @@ def _dp_schema_1_3_0_structure():
             "pgx.alleles_detected": (pgx["alleles_detected"]["items"], "star_allele"),
             "pgx.detected_markers": (pgx["detected_markers"]["items"], "rsid")}
     for label, (got, name) in uses.items():
-        _require("%s uses %s" % (label, name), got == _ref(name))
+        # r224 item 5 (D-D2): the two allele fields also accept the closed marker label; star_allele stays the first branch
+        label_ok = label in ("marker.allele_name", "pgx.alleles_detected") and isinstance(got.get("anyOf"), list) \
+            and len(got["anyOf"]) == 2 and got["anyOf"][0] == _ref(name) and got["anyOf"][1].get("type") == "string"
+        _require("%s uses %s" % (label, name), got == _ref(name) or label_ok)
     conds = {json.dumps(c["if"], sort_keys=True): c for c in finding["allOf"]}
     both = conds[json.dumps({"properties": {"result_type": {"enum": list(NEW_TYPES)}}, "required": ["result_type"]}, sort_keys=True)]
     _require("a new-type finding's gene uses gene_symbol", both["then"]["properties"]["gene"] == _ref("gene_symbol"))
@@ -6706,7 +6709,7 @@ def _s3b8_label_doc():
     _require("PGX-5 defines the marker label", "the marker label `the <rsid> variant`" in text
              and "a closed registry entry of tools/prompts.py" in text and "(amended: r224-D-D2)" in text)
     _require("PGX-5 says no other digit and no star name is printed", "no digit other than the cited rsID" in text
-             and "no claim prints a star name for such a marker" in text)
+             and "No claim prints a star name for such a marker" in text)
     _require("the source alleles are a T7 column", "`source_alleles`" in text and "star names joined by `;`" in text)
     _require("the function term rule is stated", "may not assert \"No function\" unless every allele that carries the marker has no function" in text)
     _require("PGX-20 prints the label as the allele", "one copy of the rs4149056 variant" in text and "DP-21 is unchanged" in text)
@@ -6751,7 +6754,7 @@ def _s3b8_label_caller():
             s2r7_t7("TESTG2", "rs9000801", "*5", source_alleles="*5;*15")))
         calls = lambda z: {"rs9000801": {"state": "detected", "zygosity": z, "strand": "forward"}}  # noqa: E731
         for z, want in (("het", [S3B8_LABEL]), ("hom_alt", [S3B8_LABEL] * 2)):
-            res = hap.call_gene("TESTG2", "single", [row], calls(z), [s2r7_t8("TESTG2", ["*5"], S2R7_VOCAB[0])], chromosome="10")
+            res = hap.call_gene("TESTG2", "single", [row], calls(z), [], chromosome="10")
             _require("%s: %r" % (z, res["pgx"]["alleles_detected"]), res["pgx"]["alleles_detected"] == want
                      and res["pgx"]["defining_markers"][0]["allele_name"] == S3B8_LABEL and res["pgx"]["phenotype_term"] is None)
     _require("outside the registry the same row is refused", "t7-allele-name" in hap.t7_row_problems(s3b8_label_row()))
@@ -6796,7 +6799,7 @@ def _s3b8_label_assembly():
                 if any(c["finding_id"] == f["finding_id"] for c in cl["citations"]):
                     cl["text"] = bad
         errs = _validate(doc, mutated)
-        _require("a star name in a claim of a label gene is refused (%r): %r" % (bad, errs), any("star" in e for e in errs))
+        _require("a star name in a claim of a label gene is refused (%r): %r" % (bad, errs), any("star name" in e[1] for e in errs))
     return True
 
 

@@ -106,7 +106,7 @@
             "properties": {
               "rsid": { "$ref": "#/$defs/rsid" },
               "effect_allele": { "$ref": "#/$defs/allele" },
-              "allele_name": { "$ref": "#/$defs/star_allele" },
+              "allele_name": { "anyOf": [{ "$ref": "#/$defs/star_allele" }, { "description": "PGX-5 (r224-D-D2): a closed marker label.", "type": "string", "pattern": "^the rs[0-9]+ variant$(?![\\s\\S])", "maxLength": 40 }] },
               "state": { "enum": ["detected", "covered_reference", "covered_nocall", "covered_uninterpretable", "not_covered", "not_assayable"] },
               "zygosity": { "enum": ["hom_ref", "het", "hom_alt", "hemizygous", "homoplasmic", "unknown"] }
             }
@@ -114,7 +114,7 @@
         },
         "defining_total": { "type": "integer", "minimum": 1 },
         "measured_count": { "type": "integer", "minimum": 0 },
-        "alleles_detected": { "type": "array", "items": { "$ref": "#/$defs/star_allele" } },
+        "alleles_detected": { "type": "array", "items": { "anyOf": [{ "$ref": "#/$defs/star_allele" }, { "description": "PGX-5 (r224-D-D2): a closed marker label.", "type": "string", "pattern": "^the rs[0-9]+ variant$(?![\\s\\S])", "maxLength": 40 }] } },
         "detected_markers": { "type": "array", "items": { "$ref": "#/$defs/rsid" } },
         "completeness": { "enum": ["complete", "partial", "none"] },
         "phasing": { "enum": ["not_needed", "resolved", "unphased_ambiguous"] },

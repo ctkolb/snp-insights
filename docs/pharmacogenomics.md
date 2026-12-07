@@ -108,7 +108,16 @@ bijection) (amended: r186-scope), CODE (S2).
 `alleles_detected` and `detected_markers` are defined in PGX-8 (amended: r190-F01). `allele_name` is the star-allele
 name of the source: the source name, or, when the source name is a variant description that ends in one star name in
 parentheses, that star name (for example `*2A` from `c.1905+1G>A (*2A)`); the T7 row records the full source name in
-its column `source_allele_name`, which is `-` when the allele name is the source name (amended: r224-D-D1). Enforcement: CODE
+its column `source_allele_name`, which is `-` when the allele name is the source name (amended: r224-D-D1).
+
+For a `single` gene whose defining marker is carried by more than one source allele, `allele_name` is the marker
+label `the <rsid> variant`, a closed registry entry of tools/prompts.py (`MARKER_LABELS`); the rsID is a cited
+field and the label holds no digit other than the cited rsID. The T7 row lists the source alleles that carry the
+marker in `source_alleles` (star names joined by `;` in star order, or `-` when the source names are not star
+names, and then `source_allele_name` holds the source name). No claim prints a star name for such a marker. The
+star-allele grammar and the DP-21 scan stay unchanged, because the label is a registry entry and not an allele
+name. The T7 `function term` of such a marker may not assert "No function" unless every allele that carries the
+marker has no function (amended: r224-D-D2). Enforcement: CODE
 (schema, stage2/annotate.py, the haplotype caller), NEW-CHECK (S2).
 
 **PGX-6 State of a gene result (derived, never inferred by a model).**
@@ -351,6 +360,10 @@ whose call is not `het` or `hom_alt` gives no counted copy, so no named allele i
 confirmed and the claim is PGF-02m. AS-2 applies only to an included X-linked
 single-marker gene; if the RC-2 wording or the capture gate fails, the gene stays
 excluded (PGX-14).
+
+Marker label (amended: r224-D-D2): for a marker that has a closed marker label (PGX-5), `<alleles>` prints the label
+as the allele name, for example "one copy of the rs4149056 variant", and never a source star name; DP-21 is unchanged
+because the rsID of the label is a cited field.
 
 Frame selection for a `detected` gene result, in this order (amended: r190-F01): (1) the confirmed
 set is empty: PGF-02m; (2) a phenotype term is printed (PGX-10): PGF-01; (3) otherwise

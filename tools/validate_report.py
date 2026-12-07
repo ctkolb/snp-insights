@@ -67,6 +67,7 @@ ABSOLUTE_PAT = re.compile(
 
 CAVEAT_BY_TEXT = {text: key for key, text in CAVEAT_REGISTRY.items()}
 REFERENCE_WORD = re.compile(r"\breference\b", re.IGNORECASE)
+STAR_NAME_RE = re.compile(r"\*[0-9]{1,3}[A-Z]?")  # the star-allele grammar of DP-21 step 3
 
 
 def strong_wording_forbidden(fobj):
@@ -348,6 +349,13 @@ def check(findings_path, report, findings=None):
                     err("R4", f"{sid}/{cid}: prescriptive language {p!r}")
             for problem in semantic_violations(text, cited_objs):
                 err("R2", f"{sid}/{cid}: {problem}")
+            pgx_cited = [f for f in cited_objs if f.get("result_type") == "pgx_gene"]
+            if pgx_cited:
+                # PGX-5 (r224-D-D2): a claim names a star allele only if a cited gene result detected it; a labelled
+                # marker is never shown under a source star name.
+                shown = {a for f in pgx_cited for a in (f.get("pgx") or {}).get("alleles_detected", ())}
+                for token in sorted(set(STAR_NAME_RE.findall(text)) - shown):
+                    err("R2", f"{sid}/{cid}: star name {token!r} is not an allele detected in a cited gene result")
             if any(f.get("result_type") == "pgx_gene" for f in cited_objs) and REFERENCE_WORD.search(text):
                 # PGX-12 (r217-F1): a gene result is several markers; it never states a reference genotype.
                 err("R2", f"{sid}/{cid}: a gene result cannot state a reference genotype (PGX-12)")
