@@ -10037,6 +10037,45 @@ def _run_r239_fix(attempt):
         return True
     attempt("R239.D1_assembled_tpmt", d1_assembled_tpmt)
 
+    def mutant_gaps():
+        """r239 mutants: the superset reading alone makes the readings disagree (a T8 row missing for the T7 allele
+        too); the unresolved-marker map is validated; the curation checker refuses an entry for an unresolved marker
+        and an excluded marker row its table does not list."""
+        h = _r239_haplotype()
+        rows = [{"gene": "CYP2C9", "rsid": "rs9000002", "allele_name": "*3", "effect_allele": "T",
+                 "strand_reconciliation": "orientation:same;dbsnp:rs9000002;guideline:cpic-cyp2c9-alleles",
+                 "function_term": "No function", "phenotype_contribution": "x", "actionable_drugs": "-",
+                 "source_id": "guideline:cpic-cyp2c9-alleles", "license_confirmed": "yes", "retrieved": "2026-01-01"}]
+        calls = {"rs9000002": _r239_det("het")}
+        plain = h.call_gene("CYP2C9", "haplotype", rows, calls, [])["pgx"]
+        _require("without T8 rows and without a superset allele the result is not ambiguous",
+                 plain["phasing"] == "not_needed" and plain["alleles_detected"] == ["*3"])
+        sup = h.call_gene("CYP2C9", "haplotype", rows, calls, [], superset_alleles={"*68": "*3"})["pgx"]
+        _require("a superset reading alone makes the result unphased-ambiguous: %r" % sup,
+                 sup["phasing"] == "unphased_ambiguous" and sup["alleles_detected"] == [])
+        table = _v030_read_json(STAGED_PGX_REL)["pgx"]["genes"]["TPMT"]
+        for label, value in (("a string", "rs1800462"), ("a repeated marker", ["rs1800462", "rs1800462"]),
+                             ("a marker outside T7", ["rs9999999"]), ("a non-string", [1])):
+            try:
+                h.call_gene("TPMT", "haplotype", table["t7"], {}, table["t8"], unresolved_markers=value)
+            except ValueError:
+                continue
+            raise AssertionError("the caller accepted %s as unresolved markers" % label)
+        text, regs = read_doc(), _staged_registries()
+        staged = _v030_read_json(STAGED_PGX_REL)
+        staged["pgx"]["genes"]["TPMT"]["unresolved_markers"] = []
+        _has(check_staged_pgx(text, staged, regs), "excluded-marker-staged: rs1800462",
+             "the excluded rs1800462 row while TPMT does not list it as unresolved")
+        try:
+            _s3b9_merge()(_v030_read_json("data/targets.release.json"),
+                          _v030_read_json("data/targets.release-evidence.json"), staged)
+        except ValueError as exc:
+            _require("the merge refuses a T7 marker without an entry: %s" % exc, "T7 defining markers" in str(exc))
+        else:
+            raise AssertionError("the merge accepted TPMT without its rs1800462 entry or its unresolved listing")
+        return True
+    attempt("R239.mutant_gaps", mutant_gaps)
+
 
 def main():
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
