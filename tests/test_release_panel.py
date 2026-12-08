@@ -8040,8 +8040,8 @@ def doc_record_rows(text):
 
 
 def check_doc_records(t1_rows, resolutions, records):
-    """Every record is well formed and unique, and every `doc:` source a live T1 row or a strand resolution cites is a
-    recorded one (RC-1.2 (B): the checker verifies presence and form; REVIEW reads the located sentences)."""
+    """Every record is well formed and unique, and every `doc:` source a T1 row (any decision state, r228-E) or a strand
+    resolution cites is a recorded one (RC-1.2 (B): the checker verifies presence and form; REVIEW reads the located sentences)."""
     errors, ids = [], []
     for r in records:
         did = r.get("doc id")
@@ -8066,7 +8066,7 @@ def check_doc_records(t1_rows, resolutions, records):
     errors += [f"doc-record-duplicate: {i}" for i in sorted({i for i in ids if ids.count(i) > 1}, key=str)]
     cited = [(row.get("rsID"), i) for row in resolutions for i in split_ids(row.get("data-side source"))
              if i.startswith("doc:")]
-    cited += [(row.get("rsID"), i) for row in _live(t1_rows, "included", "reserve")
+    cited += [(row.get("rsID"), i) for row in t1_rows
               for i in split_ids(row.get("sources (typed ids)")) if i.startswith("doc:")]
     errors += [f"doc-record-missing: {rs} cites {i}, which has no record" for rs, i in cited if i not in ids]
     return errors
