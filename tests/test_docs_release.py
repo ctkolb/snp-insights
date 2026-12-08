@@ -4103,7 +4103,7 @@ def _v050s2c4_loop_spec_section():
     register = next(ln for ln in LOOP_SPEC_S2C4_LINES if ln.startswith("- **Register "))
     _require("no accepted-limits row is added", "No accepted-limits row is added" in register)
     _require("the record is the second-to-last section (the S3 BUILD #8 record follows it)",
-             [ln for _, ln in _headings(text)][-7] == LOOP_SPEC_S2C4_HEADING)  # pin move r232 E, r233 item 6, r239, r240
+             [ln for _, ln in _headings(text)][-8] == LOOP_SPEC_S2C4_HEADING)  # pin move r232 E, r233 item 6, r239, r240, r241
     return True
 
 
