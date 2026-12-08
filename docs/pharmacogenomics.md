@@ -78,7 +78,10 @@ treated as unknown: the T7 `actionable drugs` cell of a gene lists a medicine on
 text for the allele's result, with the partner gene at CPIC's `No Result`, differs from the text for the default
 (normal) result with the partner gene at `No Result`. A row with the partner at a normal result is never used,
 because it would assume a result the report does not have; a key with no `No Result` row for the gene, or
-with more than one text, derives nothing and the medicine is not named. Enforcement: NEW-CHECK (S3 BUILD r224:
+with more than one text, derives nothing and the medicine is not named. (amended: r228-B) The derivation takes the
+declared partner gene as an input and reads a recommendation row only when its key is exactly the gene's result and the
+declared partner at `No Result`; a missing partner, a different partner, a third gene and a conflicting duplicate derive
+nothing. Enforcement: NEW-CHECK (S3 BUILD r224:
 `actionable_derived` in stage2/haplotype.py and its gate), CURATOR + REVIEW.
 
 **PGX-4 Result type and finding identity.** Result type `pgx_gene`, category `pgx`
@@ -109,7 +112,9 @@ bijection) (amended: r186-scope), CODE (S2).
 `alleles_detected` and `detected_markers` are defined in PGX-8 (amended: r190-F01). `allele_name` is the star-allele
 name of the source: the source name, or, when the source name is a variant description that ends in one star name in
 parentheses, that star name (for example `*2A` from `c.1905+1G>A (*2A)`); the T7 row records the full source name in
-its column `source_allele_name`, which is `-` when the allele name is the source name (amended: r224-D-D1).
+its column `source_allele_name`, which is `-` when the allele name is the source name (amended: r224-D-D1). (amended: r228-J) A short star token and a
+recorded full source name have one exact form: a non-blank description of one line with no leading or trailing space,
+exactly one space, then the star token in parentheses.
 
 For a `single` gene whose defining marker is carried by more than one source allele, `allele_name` is the marker
 label `the <rsid> variant`, a closed registry entry of tools/prompts.py (`MARKER_LABELS`); the rsID is a cited
@@ -118,7 +123,10 @@ marker in `source_alleles` (star names joined by `;` in star order, or `-` when 
 names, and then `source_allele_name` holds the source name). No claim prints a star name for such a marker. The
 star-allele grammar and the DP-21 scan stay unchanged, because the label is a registry entry and not an allele
 name. The T7 `function term` of such a marker may not assert "No function" unless every allele that carries the
-marker has no function (amended: r224-D-D2). Enforcement: CODE
+marker has no function (amended: r224-D-D2). (amended: r228-C) A registered shared marker accepts only its registered
+label; a star-named row for it is an error; a `-` in `source_alleles` needs a `source_allele_name` that is not a star
+name; and a "No function" term needs the verified function of every carrier, because a missing carrier list cannot support
+it (the row is refused). Enforcement: CODE
 (schema, stage2/annotate.py, the haplotype caller), NEW-CHECK (S2).
 
 **PGX-6 State of a gene result (derived, never inferred by a model).**
