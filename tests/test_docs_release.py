@@ -4269,8 +4269,24 @@ def _r239_f8_al064():
     return True
 
 
+def _r239_d1_texts():
+    """r239 item 7 (owner ruling D1): AL-062 describes the TPMT readings with rs1800462 unresolved, and T9 says what
+    the vendor record supports and that every-probe coverage is not established (no quotation)."""
+    row = _al_row("AL-062")
+    for phrase in ("rs1800462", "unresolved", "every TPMT result is partial", "`*2/*3A`", "no tested allele"):
+        _require("AL-062 says %r" % phrase, phrase in row)
+    t9 = _section(_read(CURATION), "T9 Document records table")
+    flat = _flat(t9)
+    _require("T9 carries the r239-7 amendment", "(amended: r239-7)" in t9)
+    _require("T9 says every-probe coverage is not established",
+             "does not establish that every probe is on the forward strand of the stated build" in flat)
+    _require("T9 says no marker is resolved by the record", "rs1800462 stays unresolved" in flat)
+    return True
+
+
 R239_GATES = [
     ("R239.F12_al061_and_pgx8_state_the_guarantee", _r239_f12_texts),
+    ("R239.D1_al062_and_t9_state_the_ruling", _r239_d1_texts),
     ("R239.F8_al064_states_the_partner_comparison", _r239_f8_al064),
 ]
 

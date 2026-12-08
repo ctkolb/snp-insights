@@ -9690,7 +9690,7 @@ def _r239_haplotype():
 def _r239_call(gene, calls, table=None):
     table = table or _v030_read_json(STAGED_PGX_REL)["pgx"]["genes"][gene]
     cls = "single" if gene in ("DPYD", "SLCO1B1", "ABCG2", "NUDT15") else "haplotype"
-    extra = {"superset_alleles": table["superset_alleles"]} if "superset_alleles" in table else {}
+    extra = {k: table[k] for k in ("superset_alleles", "unresolved_markers") if k in table}
     return _r239_haplotype().call_gene(gene, cls, table["t7"], calls, table.get("t8") or [],
                                        allele_functions=table.get("allele_functions"), **extra)
 
@@ -9930,6 +9930,82 @@ def _run_r239_fix(attempt):
                      r["chrom (GRCh37)"] == R1_GENE_RECORDS.get(gene, "-"))
         return True
     attempt("R239.F7_dash_only_without_a_gene_record", f7_dash_only_without_a_gene_record)
+
+    def d1_rs1800462_unresolved_records():
+        """D1 (owner ruling on Luna r237): TPMT rs1800462 (C/G) stays unresolved: no staged entry and no build input, a
+        T1 row excluded `unresolved-strand` with the ambiguous strand cell, no strand resolution row, and the TPMT table
+        keeps the *2 T7 row as a defining marker it lists as unresolved."""
+        staged = _v030_read_json(STAGED_PGX_REL)
+        _require("no staged entry for rs1800462", all(e["rsid"] != "rs1800462" for e in staged["variants"]))
+        _require("no build input for rs1800462", "rs1800462" not in staged["build_inputs"])
+        _require("no staged entry is strand-resolved", all(e.get("strand") != "resolved" for e in staged["variants"]))
+        tpmt = staged["pgx"]["genes"]["TPMT"]
+        _require("the TPMT table lists rs1800462 as unresolved", tpmt.get("unresolved_markers") == ["rs1800462"])
+        _require("the *2 T7 row stays", any(r["rsid"] == "rs1800462" and r["allele_name"] == "*2" for r in tpmt["t7"]))
+        text = read_doc()
+        row = next(r for r in doc_tables(text)["T1"] if r["rsID"] == "rs1800462")
+        got = (row["decision"], row["reason code"], row["build/strand"])
+        _require("the rs1800462 T1 row: %r" % (got,), got == ("excluded", "unresolved-strand",
+                                                              "GRCh37/forward;strand-ambiguous"))
+        _require("no strand resolution row for rs1800462",
+                 all(x["rsID"] != "rs1800462" for x in strand_resolution_rows(text)))
+        _require("no PGx T1 row claims a resolved strand", all(
+            "strand-resolved" not in r["build/strand"] for r in doc_tables(text)["T1"] if r["category"] == "pgx"))
+        return True
+    attempt("R239.D1_rs1800462_unresolved_records", d1_rs1800462_unresolved_records)
+
+    def d1_tpmt_star2_not_callable():
+        """D1: the caller never reads rs1800462, so TPMT *2 is not callable, every TPMT result is partial and no term is
+        given; *3A, *3B and *3C still come from the two other markers."""
+        cases = [
+            ({"rs1800462": _r239_det("hom_alt"), "rs1800460": dict(_R239_REF), "rs1142345": dict(_R239_REF)},
+             [], [], "not_covered"),
+            ({"rs1800462": _r239_det("het"), "rs1800460": _r239_det("het"), "rs1142345": dict(_R239_REF)},
+             ["*3B"], ["rs1800460"], "detected"),
+            ({"rs1800460": dict(_R239_REF), "rs1142345": _r239_det("het")}, ["*3C"], ["rs1142345"], "detected"),
+            ({"rs1800460": _r239_det("hom_alt"), "rs1142345": _r239_det("hom_alt")}, ["*3A", "*3A"],
+             ["rs1800460", "rs1142345"], "detected"),
+            ({"rs1800460": _r239_det("het"), "rs1142345": _r239_det("het")}, [], ["rs1800460", "rs1142345"], "detected"),
+        ]
+        for calls, alleles, detected, state in cases:
+            r = _r239_call("TPMT", calls)
+            p = r["pgx"]
+            got = (r["state"], p["alleles_detected"], p["detected_markers"], p["completeness"], p["phenotype_term"],
+                   p["defining_markers"][0]["state"])
+            _require("TPMT %r: %r" % (calls, got), got == (state, alleles, detected, "partial", None, "not_covered"))
+        r = _r239_call("TPMT", cases[-1][0])
+        _require("the het/het TPMT genotype is unphased-ambiguous with *2/*3A among its readings",
+                 r["pgx"]["phasing"] == "unphased_ambiguous" and ("*2", "*3A") in r["consistent_diplotypes"])
+        return True
+    attempt("R239.D1_tpmt_star2_not_callable", d1_tpmt_star2_not_callable)
+
+    def d1_assembled_tpmt():
+        """D1 end to end: with rs1800462 G/G in the invented raw file the TPMT finding names no *2 and reads the marker
+        as not covered; the PGF-02u thiopurines stay for the het/het genotype of the fixture."""
+        sys.path.insert(0, os.path.join(ROOT, "stage2"))
+        annotate = importlib.import_module("annotate")
+        with open(os.path.join(ROOT, "fixtures", STAGED_E2E_FIXTURE), encoding="utf-8") as fh:
+            text = fh.read()
+        text, n = re.subn(r"^rs1800462\t6\t18143955\tC\tC$", "rs1800462\t6\t18143955\tG\tG", text, flags=re.M)
+        _require("the fixture line was rewritten once", n == 1)
+        combined = _staged_combined_build(_v030_read_json(STAGED_PGX_REL))
+        directory = tempfile.mkdtemp(prefix="r239-d1-")
+        try:
+            raw = os.path.join(directory, "raw.synthetic.txt")
+            with open(raw, "w", encoding="utf-8") as fh:
+                fh.write(text)
+            doc = annotate.build_findings(raw, combined, {})
+        finally:
+            shutil.rmtree(directory)
+        f = next(x for x in doc["findings"] if x.get("result_type") == "pgx_gene" and x["gene"] == "TPMT")
+        p = f["pgx"]
+        got = ([m["state"] for m in p["defining_markers"]], p["alleles_detected"], p["completeness"],
+               p["phenotype_term"], p.get("ambiguous_drugs"))
+        _require("TPMT assembled: %r" % (got,), got == (["not_covered", "detected", "detected"], [], "partial", None,
+                                                       ["azathioprine", "mercaptopurine", "thioguanine"]))
+        _require("no panel entry for rs1800462", all(v["rsid"] != "rs1800462" for v in combined["variants"]))
+        return True
+    attempt("R239.D1_assembled_tpmt", d1_assembled_tpmt)
 
 
 def main():
