@@ -7000,6 +7000,44 @@ def _s3b8_02u_validator_binds_wording():
     return True
 
 
+@s3b8_gate("S3B8.partner_key_requires_the_exact_two_genes")
+def _s3b8_partner_key_requires_the_exact_two_genes():
+    """r228-B: the derivation takes the expected partner gene; a missing partner, another gene as partner and a
+    conflicting duplicate derive nothing (the four pair shapes of PGX-3)."""
+    from inspect import signature
+    fn = _hap().actionable_derived
+    for gene, partner in (("ABCG2", "SLCO1B1"), ("CYP2C9", "SLCO1B1"), ("TPMT", "NUDT15"), ("CYP2C9", "HLA-B")):
+        kwargs = {"partner_gene": partner} if "partner_gene" in signature(fn).parameters else {}
+        default = _rec({gene: "Normal", partner: "No Result"}, "example B")
+        detected = _rec({gene: "Decreased", partner: "No Result"}, "example A")
+        _require("%s with %s: the exact two-gene key derives a difference" % (gene, partner),
+                 fn(gene, "Decreased", "Normal", [detected, default], **kwargs) is True)
+        missing = [_rec({gene: "Decreased"}, "example A"), default]
+        wrong = [_rec({gene: "Decreased", "WRONG": "No Result"}, "example A"),
+                 _rec({gene: "Normal", "WRONG": "No Result"}, "example B")]
+        extra = [_rec({gene: "Decreased", partner: "No Result", "THIRD": "No Result"}, "example A"), default]
+        partner_known = [_rec({gene: "Decreased", partner: "Normal"}, "example A"), default]
+        conflicting = [detected, default, _rec({gene: "Decreased", partner: "No Result"}, "conflicting")]
+        for label, rows in (("the partner key missing from the allele row", missing),
+                            ("a different gene as the partner", wrong),
+                            ("a third gene in the key", extra),
+                            ("a known partner result on the allele row", partner_known),
+                            ("a conflicting duplicate", conflicting)):
+            _require("%s with %s: %s derives nothing" % (gene, partner, label),
+                     fn(gene, "Decreased", "Normal", rows, **kwargs) is None)
+        _require("%s with %s: the missing default derives nothing" % (gene, partner),
+                 fn(gene, "Decreased", "Normal", [detected], **kwargs) is None)
+        wrong_for_single = fn(gene, "Decreased", "Normal", [detected, default]) if "partner_gene" in signature(fn).parameters else None
+        _require("a two-gene key is not read without its partner gene", wrong_for_single is None)
+    only = [_rec({"TESTG1": "Normal"}, "a"), _rec({"TESTG1": "Decreased"}, "b")]
+    _require("a one-gene key still works", fn("TESTG1", "Decreased", "Normal", only) is True)
+    _require("a one-gene key refuses a row with an unexpected second gene",
+             fn("TESTG1", "Decreased", "Normal", [_rec({"TESTG1": "Normal", "TESTG2": "No Result"}, "a"),
+                                                  _rec({"TESTG1": "Decreased", "TESTG2": "No Result"}, "b")]) is None)
+    _require("actionable_derived takes the expected partner gene", "partner_gene" in signature(fn).parameters)
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
