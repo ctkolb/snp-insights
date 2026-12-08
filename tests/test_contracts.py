@@ -7276,6 +7276,40 @@ def _s3b8_single_class_both_specs():
     return True
 
 
+# --- v0.5.0 S3 BUILD #9 (build r230) -------------------------------------------------------------
+S3B9_GATES = []
+
+
+def s3b9_gate(name):
+    def register(fn):
+        S3B9_GATES.append((name, fn))
+        return fn
+    return register
+
+
+@s3b9_gate("S3B9.pgf_02u_padded_claim_is_refused")
+def _s3b9_02u_padded_claim_is_refused():
+    """Review r229 (carry-in a): the PGF-02u comparison is exact, so a claim with trailing or leading white space is an
+    R2 error; a comparison that strips the claim would accept it."""
+    run_mod = importlib.import_module("run")
+    doc = s2r7_pgx_doc(s3b8_ambiguous_genes())
+    with s2r7_registry():
+        ir = run_mod.template_ir(doc, "h")
+        _require("the canonical PGF-02u validates", _validate(doc, ir) == [])
+        claim = next(s for s in ir["sections"] if s["section_id"] == "s_pgx")["claims"][0]
+        expected = claim["text"]
+        for label, text in (("a trailing space", expected + " "), ("a trailing tab", expected + "\t"),
+                            ("a trailing line break", expected + "\n"), ("two trailing spaces", expected + "  "),
+                            ("a leading space", " " + expected)):
+            claim["text"] = text
+            errs = _validate(doc, ir)
+            _require("R2 refuses the padded PGF-02u (%s): %r" % (label, errs),
+                     any(code == "R2" and "PGF-02u" in message for code, message in errs))
+        claim["text"] = expected
+        _require("the exact claim validates again", _validate(doc, ir) == [])
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
@@ -7383,6 +7417,8 @@ def run(check):
         for name, fn in S2R7F_SCHEMA_GATES:
             attempt(name, fn)
     for name, fn in S3B8_GATES:
+        attempt(name, fn)
+    for name, fn in S3B9_GATES:
         attempt(name, fn)
 
 
