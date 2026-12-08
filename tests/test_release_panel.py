@@ -8315,11 +8315,14 @@ def _run_s3b9_build(attempt):
     attempt("S3B9.build_single_gene_and_label_rules", single_gene_rules)
 
     def cli_flag():
+        """The CLI reads the tables as the `pgx` block of the curated evidence file (no new flag: the build-panel flag
+        table of docs/reference-data.md is unchanged)."""
         targets, pgx, dbsnp = _s3b9_world()
         directory = tempfile.mkdtemp(prefix="s3b9-build-")
         try:
             paths = {}
-            for name, obj in (("targets.json", targets), ("pgx.json", pgx)):
+            for name, obj in (("targets.json", targets), ("bare.json", {"entries": []}),
+                              ("with-pgx.json", {"entries": [], "pgx": dict(pgx, release="example-release")})):
                 paths[name] = os.path.join(directory, name)
                 with open(paths[name], "w", encoding="utf-8") as fh:
                     json.dump(obj, fh)
@@ -8330,14 +8333,15 @@ def _run_s3b9_build(attempt):
             out = os.path.join(directory, "panel.json")
             base = [sys.executable, "-B", os.path.join(ROOT, "tools", "build_panel.py"), "--targets",
                     paths["targets.json"], "--cache", directory, "-o", out]
-            proc = subprocess.run(base, cwd=ROOT, capture_output=True, text=True)
-            _require("without the flag the build refuses with exit 1 and writes nothing: %r" % proc.stderr[-200:],
-                     proc.returncode == 1 and not os.path.exists(out) and "--pgx-tables" in proc.stderr)
-            proc = subprocess.run(base + ["--pgx-tables", paths["pgx.json"], "--pgx-release", "example-release"],
-                                  cwd=ROOT, capture_output=True, text=True)
-            # the invented topic and pair are not registered in a fresh process, so the CLI refuses them: the flag is
+            for extra in ([], ["--curated-evidence", paths["bare.json"]]):
+                proc = subprocess.run(base + extra, cwd=ROOT, capture_output=True, text=True)
+                _require("without the pgx block the build refuses with exit 1 and writes nothing: %r" % proc.stderr[-200:],
+                         proc.returncode == 1 and not os.path.exists(out) and "pgx block" in proc.stderr)
+            proc = subprocess.run(base + ["--curated-evidence", paths["with-pgx.json"]], cwd=ROOT, capture_output=True,
+                                  text=True)
+            # the invented topic and pair are not registered in a fresh process, so the CLI refuses them: the block is
             # read and its tables are checked against the shipped registries
-            _require("the CLI reads the tables and checks them against the registries: %r" % proc.stderr[-200:],
+            _require("the CLI reads the block and checks it against the registries: %r" % proc.stderr[-200:],
                      proc.returncode == 1 and not os.path.exists(out) and "topic" in proc.stderr)
         finally:
             shutil.rmtree(directory)

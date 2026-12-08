@@ -505,8 +505,8 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
     if not has_curated and release_format \
             and any(t.get("category") == "carrier" for t in target_list):
         raise ValueError("release-format targets with a carrier entry require --curated-evidence")
-    # r230 item 1: with the curated PGx tables file the tables are checked against the entries (the CLI refuses
-    # pgx_gene entries without the file; the annotator refuses entries whose gene has no table).
+    # r230 item 1: with the curated PGx tables the tables are checked against the entries (the CLI refuses pgx_gene
+    # entries without them; the annotator refuses entries whose gene has no table).
     if pgx is not None:
         check_pgx_tables(pgx, target_list)
     if has_curated:
@@ -630,8 +630,6 @@ def main(argv=None):
     ap.add_argument("--snpedia", help="rsid<TAB>magnitude, or JSON; optional")
     ap.add_argument("--dbsnp-merge", help="dbSNP RsMergeArch file (old->new rsID map)")
     ap.add_argument("--curated-evidence", help="curated ClinVar evidence file for release targets")
-    ap.add_argument("--pgx-tables", help="curated PGx tables file (per gene: topic, pairs, T7, T8) for release targets")
-    ap.add_argument("--pgx-release", default="cpic", help="release label of the CPIC source snapshot")
     ap.add_argument("--cache", help="directory from fetch_reference.py; fills unset source paths")
     ap.add_argument("--merge-direction", choices=["high-to-low", "low-to-high"], default="high-to-low")
     ap.add_argument("--dbsnp-release", default="b156")
@@ -652,16 +650,17 @@ def main(argv=None):
         return 1
 
     curated = None
+    pgx = None
     if args.curated_evidence:
         with open(args.curated_evidence) as fh:
-            curated = {e["rsid"]: e for e in json.load(fh).get("entries", [])}
-
-    pgx = None
-    if args.pgx_tables:
-        with open(args.pgx_tables) as fh:
-            pgx = json.load(fh)
-    elif any(v.get("result_type") == "pgx_gene" for v in targets["variants"]):
-        print("release-format targets with a pgx_gene entry require --pgx-tables", file=sys.stderr)
+            evidence_file = json.load(fh)
+        curated = {e["rsid"]: e for e in evidence_file.get("entries", [])}
+        # r230 item 1: the curated PGx tables are the `pgx` block of the curated evidence file ({"release": label,
+        # "genes": {gene: table}}), read with the same flag, so the build keeps one curated input per release.
+        pgx = evidence_file.get("pgx")
+    if pgx is None and any(v.get("result_type") == "pgx_gene" for v in targets["variants"]):
+        print("release-format targets with a pgx_gene entry require the pgx block of the curated evidence file "
+              "(--curated-evidence)", file=sys.stderr)
         return 1
 
     if args.cache:
@@ -706,7 +705,7 @@ def main(argv=None):
         sources.append(snap("SNPedia", args.snpedia_release, "CC BY-NC-SA 3.0"))
     if pgx is not None:
         # PGX-17, owner decision OD-S3-LIC-1: CPIC curated content under CC0 1.0
-        sources.append(snap("CPIC", args.pgx_release, "CC0 1.0 (CPIC curated content)"))
+        sources.append(snap("CPIC", str(pgx.get("release")), "CC0 1.0 (CPIC curated content)"))
 
     try:
         panel = build(targets, sources, clinvar=clinvar, gnomad=gnomad, dbsnp=dbsnp,
