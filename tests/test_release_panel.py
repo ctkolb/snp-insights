@@ -8424,7 +8424,12 @@ def _run_s3b9_staged(attempt):
         cases = []
         shipped, ev, staged, _ = _s3b9_staged_world()
         staged["variants"][0] = dict(staged["variants"][0], result_type="trait", category="trait")
-        cases.append(("a staged entry that is not a pgx_gene entry", shipped, ev, staged, "pgx_gene"))
+        cases.append(("a staged entry that is not a pgx_gene entry", shipped, ev, staged,
+                      "is not a pgx_gene entry of category pgx"))
+        shipped, ev, staged, _ = _s3b9_staged_world()
+        staged["variants"][0] = dict(staged["variants"][0], category="trait")
+        cases.append(("a staged pgx_gene entry of another category", shipped, ev, staged,
+                      "is not a pgx_gene entry of category pgx"))
         shipped, ev, staged, _ = _s3b9_staged_world()
         shipped["variants"].append(dict(staged["variants"][0]))
         cases.append(("a staged rsID already in the targets", shipped, ev, staged, "already"))
