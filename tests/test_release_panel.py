@@ -330,10 +330,24 @@ def x_exception(chrom, result_type):
     return chrom == "X" and result_type in X_RESULT_TYPES
 
 
+# r232 owner ruling R1: a gene-level PGx row (the rsID cell is a gene symbol equal to its gene cell, category `pgx`,
+# decision `excluded` or `deferred`) may carry `-` in the chromosome cell (when the pack holds no gene record), the
+# build/strand cell and the effect-allele cell. Marker rows keep every requirement.
+_GENE_SYMBOL = re.compile(r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*")
+
+
+def gene_level_pgx_row(r):
+    rs = r.get("rsID")
+    return (isinstance(rs, str) and _GENE_SYMBOL.fullmatch(rs) is not None and rs == r.get("gene")
+            and r.get("category") == "pgx" and r.get("decision") in ("excluded", "deferred"))
+
+
 def check_chromosomes(t1_rows, entries):
     errors = []
     for r in t1_rows:
         rs, cls, dec = r.get("rsID"), chrom_class(r.get("chrom (GRCh37)")), r.get("decision")
+        if r.get("chrom (GRCh37)") == "-" and gene_level_pgx_row(r):
+            continue
         if cls == "malformed":
             errors.append(f"chrom-malformed: {rs} chromosome cell {r.get('chrom (GRCh37)')!r}")
         elif cls == "non_autosomal" and x_exception(r.get("chrom (GRCh37)"), r.get("result type")):
@@ -479,7 +493,7 @@ def check_effect_alleles(t1_rows, entries):
             errors.append(f"allele-invalid: {e.get('rsid')} {e.get('effect_allele')!r} for {e['assayability']}")
     for r in t1_rows:
         rs, a, dec = r["rsID"], r["effect allele (fwd, GRCh37)"], r["decision"]
-        if dec == "excluded" and a == "-":
+        if a == "-" and (dec == "excluded" or gene_level_pgx_row(r)):
             continue
         entry = by_id.get(rs)
         kind = entry.get("assayability") if (entry and dec == "included") else None
@@ -623,7 +637,7 @@ def check_build(header, t1_rows, resolutions=None, thresholds=None):
     for r in t1_rows:
         cell = r["build/strand"]
         base, _, flag = cell.partition(";")
-        if r["decision"] == "excluded" and cell == "-":
+        if cell == "-" and (r["decision"] == "excluded" or gene_level_pgx_row(r)):
             continue
         if base == "GRCh37/forward" and flag == "strand-resolved" and _rc1_resolved_ok(r, resolutions, th):
             continue

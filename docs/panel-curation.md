@@ -639,6 +639,12 @@ The `decision` cell is `included`, `excluded`, `reserve` or `deferred` (amended:
 (PGX-14: CYP2B6 is recorded as deferred, not as an exclusion for evidence) carries the reason code `-`, as an
 included or reserve row does; only an `excluded` row carries a code from the Reason codes list.
 
+A gene-level row records a pharmacogenomics gene decision that has no defining marker row (amended: r232-R1): its
+`rsID` cell is the gene symbol (equal to its `gene` cell), its category is `pgx` and its decision is `excluded` or
+`deferred`. Such a row may carry `-` in the `build/strand` and `effect allele (fwd, GRCh37)` cells, and `-` in the
+`chrom (GRCh37)` cell only when the frozen pack holds no gene record for it (a gene record's chromosome is used when it
+exists). Every marker row, and every gene-level row with another decision or category, keeps all three cells.
+
 | rsID | gene | chrom (GRCh37) | label used in report | result type | category | effect allele (fwd, GRCh37) | direction/meaning | build/strand | assayability_status | assayability_source | sources (typed ids) | retrieved (UTC date) | rationale | limitations | decision | reason code |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | rs334 | HBB | 11 | Sickle cell disease | carrier_status | carrier | A | one copy: carrier of sickle cell trait; two copies: sickle cell disease | GRCh37/forward;strand-ambiguous | unknown-provisional | - | dbsnp:rs334;clinvar:vcv:15333;clinvar:rcv:RCV000016574;genereviews:NBK1377;medgen:C0002895;manifest:n0d-dbsnp-rs334;manifest:n0d-alleles | 2026-11-09 | strand: palindromic reference/effect pair T/A (N0d reference T, effect allele A), excluded per D-54-1; report-safety: carrier wording; not ancestry-informative; O-3: RCV000016574 (Hb SS disease) names the curated label through the alias "hb ss disease"; O-1: N0d alleles T>A,C,G, effect allele A | array presence not verified; palindromic site (reference/effect T/A), excluded by default | excluded | palindromic |
