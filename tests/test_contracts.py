@@ -7310,6 +7310,39 @@ def _s3b9_02u_padded_claim_is_refused():
     return True
 
 
+@s3b9_gate("S3B9.carrier_functions_reach_the_table_reader")
+def _s3b9_carrier_functions_wired():
+    """Builder adjacent finding 1 of r228 (carry-in c): the annotator passes the gene table's verified carrier functions
+    (`allele_functions`, star name to CPIC function term, a key of the panel's pgx_genes table) to the table reader and to
+    the caller, so a label row asserting No function is annotated when every carrier is verified No function and is
+    refused when a carrier differs or the evidence is missing."""
+    annotate = importlib.import_module("annotate")
+    all_no = {"*5": "No function", "*15": "No function", "*40": "No function", "*47": "No function"}
+    row = s3b8_label_row(function_term="No function")
+
+    def doc_for(table_extra):
+        table = s2r7_gene_table("TESTG2", [row])
+        table.update(table_extra)
+        genes = {"TESTG2": ([s2r7_marker("rs9000801", "TESTG2")], table)}
+        with s2r7_registry(), s3b8_label_registry():
+            return annotate.build_findings(os.path.join(ROOT, "fixtures", S2R7_PGX_RAW), s2r7_panel(genes), {})
+
+    doc = doc_for({"allele_functions": all_no})
+    gene = _s2r7_gene(doc, "TESTG2")
+    _require("the verified No function label row is annotated: %r" % gene["pgx"]["alleles_detected"],
+             gene["state"] == "detected" and gene["pgx"]["alleles_detected"] == [S3B8_LABEL])
+    for label, extra in (("no carrier evidence", {}),
+                         ("an uncertain carrier", {"allele_functions": dict(all_no, **{"*40": "Uncertain function"})}),
+                         ("a missing carrier", {"allele_functions": {k: v for k, v in all_no.items() if k != "*47"}})):
+        try:
+            doc_for(extra)
+            refused = False
+        except annotate.PanelRefused:
+            refused = True
+        _require("the panel is refused with %s" % label, refused)
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
