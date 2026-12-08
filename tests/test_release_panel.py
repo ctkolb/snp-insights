@@ -653,14 +653,27 @@ def check_build(header, t1_rows, resolutions=None, thresholds=None):
     return _result(errors, len(t1_rows))
 
 
-def check_strand(t1_rows, entries, resolutions=None, thresholds=None):
+def _staged_unresolved_markers():
+    """r240 item 6: gene -> the defining markers its staged PGx table lists as unresolved (the included genes)."""
+    genes = _v030_read_json(STAGED_PGX_REL)["pgx"]["genes"]
+    return {gene: set(table.get("unresolved_markers") or []) for gene, table in genes.items()}
+
+
+def check_strand(t1_rows, entries, resolutions=None, thresholds=None, unresolved=None):
+    """`unresolved` (r240 item 6, owner answer C-1) maps each included PGx gene (a staged table) to the set of its
+    defining markers that table lists in `unresolved_markers`; it is the only thing that lets a strand-ambiguous
+    exclusion carry the reason `unresolved-strand` instead of `palindromic`: a pgx row of a gene in the map whose
+    marker is listed for that gene."""
     errors = []
+    unresolved = unresolved or {}
     th = None if resolutions is None else (thresholds or rc1_thresholds_from_contract())
     for r in t1_rows:
         flagged = r["build/strand"].partition(";")[2] == "strand-ambiguous"
         if flagged and r["decision"] in ("included", "reserve"):
             errors.append(f"ambiguous-kept: {r['rsID']} is {r['decision']} and strand-ambiguous")
-        elif flagged and r["decision"] == "excluded" and r["reason code"] != "palindromic":
+        elif flagged and r["decision"] == "excluded" and r["reason code"] != "palindromic" and not (
+                r["reason code"] == "unresolved-strand" and r["category"] == "pgx"
+                and r["rsID"] in unresolved.get(r["gene"], ())):
             errors.append(f"ambiguous-code: {r['rsID']} excluded with {r['reason code']!r}, not palindromic")
     resolved = {}
     if resolutions is not None:
@@ -3065,7 +3078,8 @@ def _run_real(attempt):
                                                                  resolutions=strand_resolution_rows(x))),
         ("R1B.effect_allele_valid", lambda x, t, g: check_effect_alleles(t["T1"], _entries(g))),
         ("R1B.strand_ambiguous_flagged_or_absent",
-         lambda x, t, g: check_strand(t["T1"], _entries(g), resolutions=strand_resolution_rows(x))),
+         lambda x, t, g: check_strand(t["T1"], _entries(g), resolutions=strand_resolution_rows(x),
+                                      unresolved=_staged_unresolved_markers())),
         ("R1B.every_exclusion_has_reason", lambda x, t, g: check_decisions(t["T1"])),
         ("R1B.included_have_typed_ids_and_date", lambda x, t, g: check_provenance(t["T1"])),
         ("R1B.included_health_rows_have_eligible_pair", lambda x, t, g: check_health_rows(t["T1"], t["T2"], t["T3"])),
@@ -8556,8 +8570,10 @@ STAGED_PGX_NOT_INCLUDED = {
     "CYP2D6": ("CYP2D6", "-", "excluded", "owner-declined"),
     "HLA-B": ("HLA-B", "-", "excluded", "owner-declined"),
     # pin move r239 item 7 (owner ruling D1): the TPMT *2 marker stays unresolved; its T1 row is a strand-ambiguous
-    # exclusion (reason `palindromic`, the code the strand gate requires) while T7 keeps it as an unread defining marker
-    "rs1800462": ("TPMT", "6", "excluded", "palindromic"),
+    # exclusion while T7 keeps it as an unread defining marker
+    # pin move r240 item 6 (owner answer C-1): the reason code is `unresolved-strand` (was `palindromic`, which the
+    # strand gate required until it accepted the code for a listed pgx marker)
+    "rs1800462": ("TPMT", "6", "excluded", "unresolved-strand"),
 }
 # pin move r239 item 1 (F12): each staged table records its superset map, which the panel's pgx_genes map carries
 # pin move r239 item 7 (owner ruling D1): rs1800462 has no entry and TPMT lists it as unresolved
@@ -8796,7 +8812,7 @@ def _run_s3b9_curation(attempt):
         line = next(ln for ln in text.split("\n") if ln.startswith("| rs1800462 | TPMT |"))
         resolved_line = line.replace(";doc:vendor-raw-data-strand", "").replace(
             "GRCh37/forward;strand-ambiguous", "GRCh37/forward;strand-resolved").replace(
-            "| excluded | palindromic |", "| included | - |")
+            "| excluded | unresolved-strand |", "| included | - |")  # r240 item 6: the row's code moved
         resolved = variant(lambda s: (s["variants"].append({
             "rsid": "rs1800462", "gene": "TPMT", "condition": "TPMT pharmacogenomics", "category": "pgx",
             "result_type": "pgx_gene", "effect_allele": "G", "assayability": "snp", "strand": "resolved"}),
@@ -10007,7 +10023,8 @@ def _run_r239_fix(attempt):
         text = read_doc()
         row = next(r for r in doc_tables(text)["T1"] if r["rsID"] == "rs1800462")
         got = (row["decision"], row["reason code"], row["build/strand"])
-        _require("the rs1800462 T1 row: %r" % (got,), got == ("excluded", "palindromic",
+        # pin move r240 item 6 (owner answer C-1): the reason code is `unresolved-strand` (was `palindromic`)
+        _require("the rs1800462 T1 row: %r" % (got,), got == ("excluded", "unresolved-strand",
                                                               "GRCh37/forward;strand-ambiguous"))
         _require("no strand resolution row for rs1800462",
                  all(x["rsID"] != "rs1800462" for x in strand_resolution_rows(text)))

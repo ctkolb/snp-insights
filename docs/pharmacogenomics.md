@@ -177,7 +177,9 @@ defining marker the report cannot measure and the gene is `partial` (its row say
 `unresolved-strand`). (amended: r239-7) Such a marker keeps its T7 rows and is listed in the gene table's
 `unresolved_markers`; it has no panel entry, so the release build never places or reads it, and the caller gives it
 the state `not_covered` whatever call it is handed. Its T1 row is a strand-ambiguous exclusion with the reason code the
-strand gate (`check_strand`) requires, `palindromic`. TPMT rs1800462 is such a marker (owner ruling D1 on review
+strand gate (`check_strand`) requires, `palindromic`. (amended: r240-6) The reason code of that row is `unresolved-strand`: the gate
+accepts it only for a pgx row of an included gene whose table lists the marker in `unresolved_markers`, and every other
+strand-ambiguous exclusion still needs `palindromic`. TPMT rs1800462 is such a marker (owner ruling D1 on review
 r237): TPMT `*2` is not callable and every TPMT result is `partial`. Enforcement: EXISTING (`check_effect_alleles`, `check_strand`),
 NEW-CHECK (S2: reconciliation tokens) (amended: r186-scope).
 
