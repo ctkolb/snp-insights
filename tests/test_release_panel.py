@@ -9830,6 +9830,76 @@ def _run_r239_fix(attempt):
         return True
     attempt("R239.F12_superset_map_refusals", f12_superset_map_refusals)
 
+    def _merge_refuses(edit, token, label):
+        staged = _v030_read_json(STAGED_PGX_REL)
+        edit(staged)
+        try:
+            _s3b9_merge()(_v030_read_json("data/targets.release.json"),
+                          _v030_read_json("data/targets.release-evidence.json"), staged)
+        except ValueError as exc:
+            _require("%s: the refusal names %r: %s" % (label, token, exc), token in str(exc))
+            return
+        raise AssertionError("the staged merge accepted %s" % label)
+
+    def _t7(staged, gene, allele):
+        return next(r for r in staged["pgx"]["genes"][gene]["t7"] if r["allele_name"] == allele)
+
+    def f1_actionable_needs_the_allele_key():
+        """F1 (Sol r235): a medicine is actionable for a T7 row only when the curated derivation for that allele's
+        result key supports it; a gene-level pair is not enough. Insertion and omission are both refused."""
+        def add_clopidogrel(s):
+            _t7(s, "CYP2C19", "*17")["actionable_drugs"] += ",clopidogrel"
+        _merge_refuses(add_clopidogrel, "actionable recommendation", "clopidogrel for CYP2C19 *17")
+
+        def drop_voriconazole(s):
+            row = _t7(s, "CYP2C19", "*17")
+            row["actionable_drugs"] = ",".join(d for d in row["actionable_drugs"].split(",") if d != "voriconazole")
+        _merge_refuses(drop_voriconazole, "actionable recommendation", "voriconazole dropped from CYP2C19 *17")
+
+        def reorder(s):
+            row = _t7(s, "CYP2C9", "*2")
+            row["actionable_drugs"] = "meloxicam,fluvastatin"
+        _merge_refuses(reorder, "actionable recommendation", "a reordered cell")
+
+        def dash(s):
+            _t7(s, "NUDT15", "*3")["actionable_drugs"] = "-"
+        _merge_refuses(dash, "actionable recommendation", "a dash for NUDT15 *3")
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        prompts = importlib.import_module("prompts")
+        table = getattr(prompts, "PGX_ACTIONABLE", None)
+        _require("tools/prompts.py has the PGX_ACTIONABLE registry", isinstance(table, dict))
+        staged = _v030_read_json(STAGED_PGX_REL)
+        want = {(g, r["rsid"], r["allele_name"]): tuple([] if r["actionable_drugs"] == "-"
+                                                        else r["actionable_drugs"].split(","))
+                for g, t in staged["pgx"]["genes"].items() for r in t["t7"]}
+        _require("the registry is the staged T7 cells, key for key", table == want)
+        _require("CYP2C19 *17 is not actionable for clopidogrel",
+                 "clopidogrel" not in table[("CYP2C19", "rs12248560", "*17")])
+        return True
+    attempt("R239.F1_actionable_needs_the_allele_key", f1_actionable_needs_the_allele_key)
+
+    def f6_no_function_needs_every_verified_carrier():
+        """F6 (Sol r235): a labelled marker asserts No function only when its carrier list holds every verified
+        carrier; dropping *40 (Uncertain function) from SLCO1B1's list while its function stays recorded is refused."""
+        def drop40(s):
+            row = s["pgx"]["genes"]["SLCO1B1"]["t7"][0]
+            row["function_term"] = "No function"
+            row["source_alleles"] = "*5;*15;*47"
+        _merge_refuses(drop40, "unverified carrier list", "SLCO1B1 No function without *40")
+        h = _r239_haplotype()
+        row = dict(_v030_read_json(STAGED_PGX_REL)["pgx"]["genes"]["SLCO1B1"]["t7"][0],
+                   function_term="No function", source_alleles="*5;*15;*47")
+        funcs = {"*5": "No function", "*15": "No function", "*40": "Uncertain function", "*47": "No function"}
+        _require("the label check names the omitted carrier: %r" % h.label_function_problems(row, funcs),
+                 h.label_function_problems(row, funcs) == ["t7-label-function-carriers"])
+        unanimous = dict(funcs, **{"*40": "No function"})
+        _require("an omitted carrier is refused even when its function is No function",
+                 h.label_function_problems(row, unanimous) == ["t7-label-function-carriers"])
+        _require("the full verified list with every carrier No function passes",
+                 h.label_function_problems(dict(row, source_alleles="*5;*15;*40;*47"), unanimous) == [])
+        return True
+    attempt("R239.F6_no_function_needs_every_verified_carrier", f6_no_function_needs_every_verified_carrier)
+
 
 def main():
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
