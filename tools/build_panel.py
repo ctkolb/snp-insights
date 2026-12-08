@@ -461,6 +461,43 @@ def check_pgx_tables(pgx, target_list):
                                      f"of a pair of this gene")
 
 
+STAGED_PGX_KEYS = ("note", "variants", "pgx", "build_inputs", "provenance")
+
+
+def merge_staged_pgx(targets, evidence_file, staged):
+    """Owner ruling D1 (build r231): the one S4 merge of the staged PGx data file. The staged file holds the curated
+    pgx_gene entries (`variants`, targets format), their tables (`pgx`, the block this build reads from the curated
+    evidence file), the per-marker build inputs and the provenance; the shipped release build does not read it (DP-33).
+    Returns new (targets, evidence file) objects: the staged entries appended after the release entries, and the staged
+    tables as the evidence file's `pgx` block, checked against the merged entries and the registries
+    (`check_pgx_tables`). The inputs are not changed. Raises ValueError with curated public values only."""
+    if not isinstance(staged, dict) or not isinstance(targets, dict) or not isinstance(evidence_file, dict):
+        raise ValueError("the staged PGx file, the targets and the evidence file must be JSON objects")
+    unknown = sorted(set(staged) - set(STAGED_PGX_KEYS))
+    if unknown:
+        raise ValueError(f"the staged PGx file has unknown keys: {', '.join(unknown)}")
+    entries = staged.get("variants")
+    if not isinstance(entries, list) or not entries:
+        raise ValueError("the staged PGx file has no entries")
+    pgx = staged.get("pgx")
+    if not isinstance(pgx, dict) or not isinstance(pgx.get("genes"), dict):
+        raise ValueError("the staged PGx file has no pgx tables block")
+    if "pgx" in evidence_file:
+        raise ValueError("the evidence file already has a pgx block")
+    shipped = {v.get("rsid") for v in targets.get("variants") or []}
+    for e in entries:
+        if not isinstance(e, dict) or e.get("result_type") != "pgx_gene" or e.get("category") != "pgx":
+            raise ValueError("a staged entry is not a pgx_gene entry of category pgx")
+        if e.get("rsid") in shipped:
+            raise ValueError(f"{e.get('rsid')} is already in the release targets")
+    merged_targets = json.loads(json.dumps(targets))
+    merged_targets["variants"] = merged_targets.get("variants", []) + json.loads(json.dumps(entries))
+    merged_evidence = json.loads(json.dumps(evidence_file))
+    merged_evidence["pgx"] = json.loads(json.dumps(pgx))
+    check_pgx_tables(merged_evidence["pgx"], merged_targets["variants"])
+    return merged_targets, merged_evidence
+
+
 def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, snpedia=None, merges=None, aliases=None, curated=None,
           pgx=None):
     refuse_draft(targets)
