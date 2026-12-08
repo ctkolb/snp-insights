@@ -7099,6 +7099,33 @@ def _s3b8_label_no_function_in_table_reader():
     return True
 
 
+@s3b8_gate("S3B8.single_class_phenotype_term_is_refused")
+def _s3b8_single_class_term_refused():
+    """r228-D: a single-class pgx finding never carries a phenotype term, and no claim prints one for it, even when the
+    serialized finding holds an erroneous term that matches the printed text."""
+    run_mod = importlib.import_module("run")
+    hap = _hap()
+    gene = "TESTG2"
+    markers = [s2r7_marker("rs9000801", gene)]
+    table = s2r7_gene_table(gene, [s2r7_t7(gene, "rs9000801", "*2")],
+                            [s2r7_t8(gene, ["*2"], "poor metabolizer")])
+    res = hap.call_gene(gene, "single", table["t7"], s2r7_calls({"rs9000801": 1}), table["t8"], chromosome="10")
+    _require("the caller gives a single-class gene no phenotype term even when T8 records one",
+             res["pgx"]["phenotype_term"] is None)
+    single = s2r7_pgx_doc({gene: (markers, s2r7_gene_table(gene, [s2r7_t7(gene, "rs9000801", "*2")]))})
+    _s2r7_gene(single, gene)["pgx"]["phenotype_term"] = "poor metabolizer"
+    ir = run_mod.template_ir(single, "h")
+    errs = _validate(single, ir)
+    _require("a single-class finding with a term is refused even when no claim prints it: %r" % errs,
+             any(code == "R2" and "phenotype term" in message for code, message in errs))
+    claim = next(s for s in ir["sections"] if s["section_id"] == "s_pgx")["claims"][0]
+    claim["text"] = 'The source term for this tested combination is "poor metabolizer".'
+    errs = _validate(single, ir)
+    _require("a single result cannot authorize a phenotype term: %r" % errs,
+             sum(1 for code, message in errs if code == "R2" and "poor metabolizer" in message) >= 1)
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
