@@ -409,12 +409,15 @@ def _readme_limitations_list():
 
 def _generic_text_problems(path):
     """Reasons a tracked document is not generic text (empty when clean)."""
+    return _generic_problems_in(_read(path), os.path.basename(path))
+
+
+def _generic_problems_in(text, name):
+    """Reasons a text is not generic (r228-M: the same check applies to one appended record, not only to a whole file)."""
     import guard
     emails = re.compile(r"[\w.+-]+@([\w-]+\.)+[\w-]+")
     british = re.compile(r"\b(colour|behaviour|favour|organis(?:e|ed|ing|ation)"
                          r"|analyse[sd]?|centre|licence|catalogue|grey)\b", re.I)
-    text = _read(path)
-    name = os.path.basename(path)
     problems = []
     for label, rx in guard.SECRET_PATTERNS:
         if rx.search(text):
@@ -3898,8 +3901,17 @@ def _v050s3b8_loop_spec_section():
         _require("the amendment list names %s" % marker, marker in body)
     _require("all ten answers of the delta survey are recorded", all(("(%s)" % n) in body for n in ("1", "2", "3", "4", "5", "6", "7", "8", "10")))
     _require("the order change names builds 8, 9 and 10", all(("build #%s" % n) in body.lower() for n in ("8", "9", "10")))
-    for banned in ("Opus", "Sonnet", "Claude", "Luna", "Sol", "/Users/", "/private/", "$", "EUR", "USD"):
-        _require("no model name, machine path or amount (%r)" % banned, banned not in body)
+    # r228-M: the denylist is built at run time from fragments, so this test file holds no literal model or role name.
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "$", "EUR", "USD"]:
+        _require("no model name, machine path or amount (%d characters)" % len(banned), banned not in body)
+    _require("the genericness check flags British spelling and a contact address (neutral examples)",
+             _generic_problems_in("The colour is grey.", "example") != []
+             and _generic_problems_in("Write to someone@elsewhere.invalid.", "example") != []
+             and _generic_problems_in("The color is gray. Write to someone@example.com.", "example") == [])
+    record = "\n".join(text[text.index(LOOP_SPEC_S3B8_HEADING):].splitlines())
+    problems = _generic_problems_in(record, "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     _require("no accepted-limits row is added", "No accepted-limits row is added" in body)
     _require("the record is the last section", [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_S3B8_HEADING)
     return True
