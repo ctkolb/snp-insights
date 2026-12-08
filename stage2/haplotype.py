@@ -11,7 +11,9 @@ Rules kept here, in code and never by a model:
   marker, PGX-7) is never read as the reference allele. The haplotype that carries no tested allele is the
   internal sentinel REFERENCE, never `*1`; a T7 row may not name `*1`, and no output holds a diplotype string.
 - PGX-8: the confirmed set holds each named allele with its minimum copy count over every diplotype consistent
-  with the measured markers; an allele missing from one consistent diplotype is not confirmed.
+  with the measured markers; an allele missing from one consistent diplotype is not confirmed. (amended: r239-1) The
+  consistent diplotypes include the gene's superset alleles: source alleles that carry exactly the tested letters of a
+  T7 allele and other, untested positions. A diplotype with one has no recorded term, so no term is given for it.
 - PGX-10, PGX-11: a phenotype term only for a complete haplotype gene with a confirmed allele whose consistent
   diplotypes map to one recorded term of the closed vocabulary; unphased het/het with two terms gives none.
 - PGX-6: the gene state by the derivation table and its precedence order.
@@ -247,12 +249,35 @@ def gene_state(states, copy_number=False):
     return "not_covered"
 
 
-def consistent_pairs(defs, counts):
+def superset_table(gene, gene_class, defs, superset_alleles):
+    """PGX-8 (amended: r239-1): the gene's superset alleles, {source star name: the T7 allele whose tested letters it
+    carries}. A source allele that carries exactly the tested letters of a T7 allele plus untested positions fits every
+    call that allele fits; it may have another function, so it is a consistent reading of its own. A name is a star
+    name of the grammar, never `*1` and never a T7 allele; the T7 allele is a star-named allele of the table. A
+    single-marker gene reports marker by marker (PGX-13), so its map is empty (a shared marker takes a label, PGX-5).
+    Raises ValueError on a malformed map."""
+    if superset_alleles is None:
+        return {}
+    if not isinstance(superset_alleles, dict):
+        raise ValueError("%s: the superset alleles are not a map" % gene)
+    if gene_class == "single" and superset_alleles:
+        raise ValueError("%s: a single-marker gene has no superset allele (PGX-13)" % gene)
+    for name, base in superset_alleles.items():
+        if not (isinstance(name, str) and STAR_ALLELE_RE.fullmatch(name)) or name == REFERENCE_STAR or name in defs:
+            raise ValueError("%s: superset allele %r is not a source star name outside T7" % (gene, name))
+        if not (isinstance(base, str) and STAR_ALLELE_RE.fullmatch(base) and base in defs):
+            raise ValueError("%s: superset allele %s names %r, not a star-named T7 allele" % (gene, name, base))
+    return dict(superset_alleles)
+
+
+def consistent_pairs(defs, counts, superset=None):
     """PGX-8, PGX-11: the unordered haplotype pairs whose summed effect-allele copies equal the measured counts.
 
-    `counts` holds only measured markers: an unmeasured marker constrains nothing (PGX-9)."""
-    names = [REFERENCE] + sorted(defs, key=star_key)
-    haps = dict(defs, **{REFERENCE: frozenset()})
+    `counts` holds only measured markers: an unmeasured marker constrains nothing (PGX-9). `superset` maps a superset
+    allele to the T7 allele whose tested letters it carries (amended: r239-1); it is a haplotype of its own."""
+    superset = superset or {}
+    names = [REFERENCE] + sorted(set(defs) | set(superset), key=star_key)
+    haps = dict(defs, **{REFERENCE: frozenset()}, **{n: defs[b] for n, b in superset.items()})
     return [(a, b) for a, b in itertools.combinations_with_replacement(names, 2)
             if all((m in haps[a]) + (m in haps[b]) == n for m, n in counts.items())]
 
@@ -262,18 +287,21 @@ def _t8_key(pair):
 
 
 def call_gene(gene, gene_class, t7_rows, marker_calls, t8_rows=(), chromosome=None, copy_number=False,
-              allele_functions=None):
+              allele_functions=None, superset_alleles=None):
     """Call one gene. Returns {"state", "pgx", "consistent_count", "consistent_terms"}.
 
     `marker_calls` maps a defining rsID to {"state", "zygosity", "strand"} as the annotator computed it; an
     absent rsID is not covered. `pgx` is exactly the PGX-5 object; the two other keys are the PGX-8 outputs
-    (the number of consistent diplotypes and their terms) and are not part of the finding."""
+    (the number of consistent diplotypes and their terms) and are not part of the finding. `superset_alleles` is the
+    gene's superset map (`superset_table`, amended: r239-1): an allele or a term is given only when every consistent
+    diplotype, superset readings included, agrees on it."""
     if gene_class not in GENE_CLASSES:
         raise ValueError("%s: unknown gene class %r" % (gene, gene_class))
     markers, defs, letters, source = allele_table(gene, t7_rows, allele_functions)
     if gene_class == "single" and (len(markers) != len(defs) or any(len(m) != 1 for m in defs.values())):
         # PGX-2 (r224-D-D1): independent markers, each defining one named allele on its own and no marker in two alleles.
         raise ValueError("%s: a single-marker gene has independent markers, each defining one allele (PGX-13)" % gene)
+    superset = superset_table(gene, gene_class, defs, superset_alleles)
     t8 = {}
     for row in t8_rows:
         if not isinstance(row, dict) or row.get("gene") != gene:
@@ -329,7 +357,7 @@ def call_gene(gene, gene_class, t7_rows, marker_calls, t8_rows=(), chromosome=No
         pairs, phasing = [], "not_needed"
         terms = sorted({t8[(name,) * n] for name, n in confirmed.items() if (name,) * n in t8})
     else:
-        pairs = consistent_pairs(defs, counts)
+        pairs = consistent_pairs(defs, counts, superset)
         confirmed = {}
         if pairs and not uncounted:
             for name in defs:
@@ -339,7 +367,9 @@ def call_gene(gene, gene_class, t7_rows, marker_calls, t8_rows=(), chromosome=No
         dips = {frozenset(p) for p in pairs}
         terms_found = [t8.get(_t8_key(p)) for p in pairs]
         carrying = sum(1 for n in counts.values() if n > 0)
-        if not pairs or (len(dips) > 1 and len(set(terms_found)) > 1):
+        # r239-1: a superset reading carries no named allele of the table and no recorded term, so the readings disagree
+        superset_read = any(a in superset or b in superset for a, b in pairs)
+        if not pairs or (len(dips) > 1 and (len(set(terms_found)) > 1 or superset_read)):
             phasing = "unphased_ambiguous"
         else:
             phasing = "not_needed" if carrying <= 1 else "resolved"

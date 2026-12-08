@@ -402,8 +402,8 @@ def refuse_entry_strand(t, v, label):
 def check_pgx_tables(pgx, target_list):
     """docs/pharmacogenomics.md PGX-22, PGX-2, PGX-3, PGX-13 (build r230): the curated PGx tables file against the
     release targets, so a curation error fails at build time. `pgx` is {"genes": {gene: table}}; a table holds
-    `topic_id`, `copy_number`, `pairs`, `t7`, `t8` and `allele_functions`. Every pgx_gene entry's gene has a table and
-    every table has entries; the T7 rows pass the table reader (grammar, orientation tokens, license, label and
+    `topic_id`, `copy_number`, `pairs`, `t7`, `t8`, `allele_functions` and, optionally, `superset_alleles` (r239-1).
+    Every pgx_gene entry's gene has a table and every table has entries; the T7 rows pass the table reader (grammar, orientation tokens, license, label and
     source-name rules, verified carrier functions); the entries are exactly the T7 markers with the T7 letters; a
     single-class gene has no T8 row and its markers are independent; every pair, topic and actionable drug is a
     registered one of this gene. Raises ValueError with curated public values only."""
@@ -432,7 +432,8 @@ def check_pgx_tables(pgx, target_list):
                 raise ValueError(f"{gene}: a single-marker gene has no T8 row (PGX-13)")
             # the caller's own checks of the class and the T8 rows, on no calls
             haplotype.call_gene(gene, cls, table.get("t7") or [], {}, table.get("t8") or [],
-                                allele_functions=table.get("allele_functions"))
+                                allele_functions=table.get("allele_functions"),
+                                superset_alleles=table.get("superset_alleles"))
         except ValueError as exc:
             raise ValueError(f"PGx table of {gene}: {exc}") from None
         rsids = [t.get("rsid") for t in entries[gene]]

@@ -8531,7 +8531,8 @@ STAGED_PGX_NOT_INCLUDED = {
     "CYP2D6": ("CYP2D6", "-", "excluded", "owner-declined"),
     "HLA-B": ("HLA-B", "-", "excluded", "owner-declined"),
 }
-STAGED_COMBINED_DIGEST = "138431c226ade3452ca7578a36d400da122a5c89568126154c778e653d1b60ac"
+# pin move r239 item 1 (F12): each staged table records its superset map, which the panel's pgx_genes map carries
+STAGED_COMBINED_DIGEST = "cfaac79959f9c6c207b0d9b2db4c0deb6bbe059270881c1af580b6891f40052a"
 _T7_KEYS = {"rsID": "rsid", "allele name": "allele_name", "effect allele (fwd, GRCh37)": "effect_allele",
             "strand reconciliation": "strand_reconciliation", "function term": "function_term",
             "phenotype contribution": "phenotype_contribution", "actionable drugs": "actionable_drugs",
@@ -8870,7 +8871,8 @@ def _run_s3b9_e2e(attempt):
 # =============================================================================
 S3B10_FT_REL = "data/targets.release-fast-track.json"
 S3B10_FT_COUNTS = {"entries": 2, "evidence": 0}
-S3B10_FT_DIGEST = "1ce130286211a808b794b38562810573da157d74bfdbb8a8590f39f25819a4e1"
+# pin move r239 item 1 (F12): the staged PGx tables in the combined panel record their superset maps
+S3B10_FT_DIGEST = "2f47e19f8d21229cddce213448591dda48c4831c79342ebe07b07628f675c5d7"
 S3B10_SHIPPED_SHA256 = {
     "data/targets.release.json": "25ea15ff1067f61d887801b099c415c319c0dca70dd6cf1d1f1381027a2f0cfa",
     "data/targets.release-panel.json": "40231a7b568ac35acd3290c1e2545bf5fad3f48e5e04e9cb3dc5dd8efad05366",
@@ -9775,6 +9777,58 @@ def _run_r239_fix(attempt):
                  got == ("detected", ["rs1799853"], [], None, "unphased_ambiguous", None))
         return True
     attempt("R239.F12_assembled_finding", f12_assembled_finding)
+
+    def f12_superset_map_refusals():
+        """F12: the caller and the build refuse a malformed superset map; an invented table shows the rule."""
+        h = _r239_haplotype()
+        table = _v030_read_json(STAGED_PGX_REL)["pgx"]["genes"]["CYP2C9"]
+        bad = [("a list", ["*35"]), ("*1", {"*1": "*2"}), ("a T7 allele", {"*3": "*2"}), ("a padded name", {"*35 ": "*2"}),
+               ("an unknown T7 allele", {"*35": "*4"}), ("a non-string target", {"*35": 2})]
+        for label, value in bad:
+            try:
+                h.call_gene("CYP2C9", "haplotype", table["t7"], {}, table["t8"], superset_alleles=value)
+            except ValueError:
+                continue
+            raise AssertionError("the caller accepted %s as a superset map" % label)
+        single = _v030_read_json(STAGED_PGX_REL)["pgx"]["genes"]["NUDT15"]
+        try:
+            h.call_gene("NUDT15", "single", single["t7"], {}, [], superset_alleles={"*2": "*3"})
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("a single-marker gene accepted a superset allele")
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        merge = importlib.import_module("build_panel").merge_staged_pgx
+        staged = _v030_read_json(STAGED_PGX_REL)
+        staged["pgx"]["genes"]["CYP2C9"]["superset_alleles"] = {"*35": "*7"}
+        try:
+            merge(_v030_read_json("data/targets.release.json"), _v030_read_json("data/targets.release-evidence.json"),
+                  staged)
+        except ValueError as exc:
+            _require("the merge names the superset map: %s" % exc, "superset" in str(exc))
+        else:
+            raise AssertionError("the staged merge accepted a superset allele naming no T7 allele")
+        # invented two-marker table: allele X (M1), Y (M2); superset S carries M1's letter
+        rows = [{"gene": "CYP2C9", "rsid": rs, "allele_name": n, "effect_allele": "T",
+                 "strand_reconciliation": "orientation:same;dbsnp:%s;guideline:cpic-cyp2c9-alleles" % rs,
+                 "function_term": "No function", "phenotype_contribution": "x", "actionable_drugs": "-",
+                 "source_id": "guideline:cpic-cyp2c9-alleles", "license_confirmed": "yes", "retrieved": "2026-01-01"}
+                for rs, n in (("rs9000001", "*2"), ("rs9000002", "*3"))]
+        t8 = [{"gene": "CYP2C9", "alleles": a, "term": t, "source_id": "guideline:cpic-cyp2c9-alleles"}
+              for a, t in ((["*2"], "intermediate metabolizer"), (["*3"], "intermediate metabolizer"))]
+        calls = {"rs9000001": {"state": "covered_reference"}, "rs9000002": _r239_det("het")}
+        plain = h.call_gene("CYP2C9", "haplotype", rows, calls, t8)["pgx"]
+        _require("without a superset allele of *3 the name and the term stay",
+                 (plain["alleles_detected"], plain["phenotype_term"]) == (["*3"], "intermediate metabolizer"))
+        withs = h.call_gene("CYP2C9", "haplotype", rows, calls, t8, superset_alleles={"*35": "*2"})["pgx"]
+        _require("a superset allele of another allele changes nothing",
+                 (withs["alleles_detected"], withs["phenotype_term"]) == (["*3"], "intermediate metabolizer"))
+        both = h.call_gene("CYP2C9", "haplotype", rows, calls, t8, superset_alleles={"*68": "*3"})
+        _require("a superset allele of *3 withholds both: %r" % (both["pgx"],),
+                 (both["pgx"]["alleles_detected"], both["pgx"]["phenotype_term"], both["pgx"]["phasing"])
+                 == ([], None, "unphased_ambiguous") and both["consistent_diplotypes"] == [("*3",), ("*68",)])
+        return True
+    attempt("R239.F12_superset_map_refusals", f12_superset_map_refusals)
 
 
 def main():

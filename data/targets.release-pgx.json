@@ -312,7 +312,12 @@
             "source_id": "guideline:cpic-cyp2c19-alleles"
           }
         ],
-        "allele_functions": {}
+        "allele_functions": {},
+        "superset_alleles": {
+          "*4": "*17",
+          "*44": "*17",
+          "*45": "*17"
+        }
       },
       "CYP2C9": {
         "topic_id": "cpic-cyp2c9-medicines",
@@ -436,7 +441,14 @@
             "source_id": "guideline:cpic-cyp2c9-alleles"
           }
         ],
-        "allele_functions": {}
+        "allele_functions": {},
+        "superset_alleles": {
+          "*18": "*3",
+          "*35": "*2",
+          "*61": "*2",
+          "*68": "*3",
+          "*92": "*2"
+        }
       },
       "TPMT": {
         "topic_id": "cpic-tpmt-medicines",
@@ -659,7 +671,8 @@
             "source_id": "guideline:cpic-tpmt-alleles"
           }
         ],
-        "allele_functions": {}
+        "allele_functions": {},
+        "superset_alleles": {}
       },
       "DPYD": {
         "topic_id": "cpic-dpyd-medicines",
@@ -709,7 +722,8 @@
           }
         ],
         "t8": [],
-        "allele_functions": {}
+        "allele_functions": {},
+        "superset_alleles": {}
       },
       "SLCO1B1": {
         "topic_id": "cpic-slco1b1-medicines",
@@ -774,7 +788,8 @@
           "*15": "No function",
           "*40": "Uncertain function",
           "*47": "No function"
-        }
+        },
+        "superset_alleles": {}
       },
       "ABCG2": {
         "topic_id": "cpic-abcg2-medicines",
@@ -806,7 +821,8 @@
         "t8": [],
         "allele_functions": {
           "rs2231142 variant (T)": "Decreased function"
-        }
+        },
+        "superset_alleles": {}
       },
       "NUDT15": {
         "topic_id": "cpic-nudt15-medicines",
@@ -846,7 +862,8 @@
           }
         ],
         "t8": [],
-        "allele_functions": {}
+        "allele_functions": {},
+        "superset_alleles": {}
       }
     }
   },

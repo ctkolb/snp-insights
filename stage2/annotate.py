@@ -540,7 +540,8 @@ def assemble_pgx_gene(gene, variants, marker_findings, table, manifest_source):
                             "strand": mf["call"].get("strand", v.get("strand", "forward"))}
     chrom = variants[0]["chromosome"]
     result = haplotype.call_gene(gene, GENE_REGISTRY["pgx_gene"][gene], table.get("t7") or [], calls,
-                                 table.get("t8") or [], chromosome=chrom, allele_functions=table.get("allele_functions"))
+                                 table.get("t8") or [], chromosome=chrom, allele_functions=table.get("allele_functions"),
+                                 superset_alleles=table.get("superset_alleles"))
     state, pgx = result["state"], result["pgx"]
     if state == "detected" and pgx["phasing"] == "unphased_ambiguous" and not pgx["alleles_detected"]:
         # PGX-20 PGF-02u (r224-D-D3): the drugs actionable in every consistent reading, only when there are some.
