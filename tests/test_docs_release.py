@@ -4216,6 +4216,43 @@ def _v050s1r_loop_spec_section():
     return True
 
 
+# v0.5.0 S3 FIX r239 (round 1 for BUILD #9): the register and contract texts of the review r235 and r237 findings.
+PGX_DOC = os.path.join(DOCS, "pharmacogenomics.md")
+
+
+def _al_row(ident):
+    return next(ln for ln in _read(LIMITS).splitlines() if ln.startswith("| %s |" % ident))
+
+
+def _pgx_clause(ident, following):
+    body = _read(PGX_DOC)
+    start = body.index("**%s " % ident)
+    return body[start:body.index("**%s " % following, start)]
+
+
+def _r239_f12_texts():
+    """r239 item 1 (F12): AL-061 and PGX-8 say what the caller guarantees: an allele or a term only when every
+    consistent reading, superset readings included, agrees on it."""
+    row = _al_row("AL-061")
+    for phrase in ("never names the shared allele", "never a phenotype term",
+                   "only when every consistent reading agrees on it", "`superset_alleles`"):
+        _require("AL-061 says %r" % phrase, phrase in row)
+    _require("AL-061 no longer promises the simplest name", "reported under that simplest name" not in row)
+    pgx8 = _pgx_clause("PGX-8", "PGX-9")
+    _require("PGX-8 carries the r239-1 amendment on superset alleles",
+             "(amended: r239-1)" in pgx8 and "`superset_alleles`" in pgx8
+             and "agrees on it" in _flat(pgx8))
+    pgx10 = _pgx_clause("PGX-10", "PGX-11")
+    _require("PGX-10 (d) counts the superset readings (amended: r239-1)",
+             "(amended: r239-1)" in pgx10 and "superset" in pgx10)
+    return True
+
+
+R239_GATES = [
+    ("R239.F12_al061_and_pgx8_state_the_guarantee", _r239_f12_texts),
+]
+
+
 def run(check):
     def attempt(name, fn):
         try:
@@ -4357,6 +4394,8 @@ def run(check):
     attempt("V050S3C1.loop_spec_s3_code_review1_fixes_record", _v050s3c1_loop_spec_section)
     attempt("V050S3B9.loop_spec_s3_build9_pgx_curation_record", _v050s3b9_loop_spec_section)
     attempt("V050S3B10.loop_spec_s3_build10_fast_track_record", _v050s3b10_loop_spec_section)
+    for name, fn in R239_GATES:
+        attempt(name, fn)
 
 
 def main():
