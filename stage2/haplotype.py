@@ -151,7 +151,9 @@ def t7_row_problems(row):
 def label_function_problems(row, allele_functions):
     """PGX-5 (r224-D-D2): the T7 `function term` of a labelled marker asserts "No function" only when every allele that
     carries the marker has that function. `allele_functions` maps a source star name to its function term (the CPIC allele
-    function table). Returns codes; a star-named row is not judged."""
+    function table). Returns codes; a star-named row is not judged. (amended: r239-4) `allele_functions` is the verified
+    carrier set of the gene's labelled marker: a carrier list that omits one of its alleles is refused
+    (`t7-label-function-carriers`) whatever that allele's function, so unanimity is never judged over a shortened list."""
     name = row.get("allele_name")
     carried = row.get("source_alleles")
     if not (isinstance(name, str) and MARKER_LABEL_RE.fullmatch(name) and row.get("function_term") == "No function"):
@@ -161,6 +163,8 @@ def label_function_problems(row, allele_functions):
     names = carried.split(";")
     if any(n not in allele_functions for n in names):
         return ["t7-label-function-unknown"]
+    if any(n not in names for n in allele_functions):
+        return ["t7-label-function-carriers"]
     if any(allele_functions[n] != "No function" for n in names):
         return ["t7-label-function-no-function"]
     return []
@@ -203,7 +207,9 @@ def allele_table(gene, t7_rows, allele_functions=None):
         keys.add(key)
         problems = t7_row_problems(row) + label_function_problems(row, allele_functions or {})
         if problems:
-            raise ValueError("%s %s %s: %s" % (gene, row.get("rsid"), row.get("allele_name"), ", ".join(problems)))
+            # r239-4: the carrier-set refusal says what it means in words, not only by its code
+            why = " (No function rests on an unverified carrier list)" if "t7-label-function-carriers" in problems else ""
+            raise ValueError("%s %s %s: %s%s" % (gene, row.get("rsid"), row.get("allele_name"), ", ".join(problems), why))
         rsid, name, letter = row["rsid"], row["allele_name"], row["effect_allele"]
         if rsid not in letters:
             markers.append(rsid)

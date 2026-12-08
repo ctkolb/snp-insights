@@ -135,7 +135,9 @@ name. The T7 `function term` of such a marker may not assert "No function" unles
 marker has no function (amended: r224-D-D2). (amended: r228-C) A registered shared marker accepts only its registered
 label; a star-named row for it is an error; a `-` in `source_alleles` needs a `source_allele_name` that is not a star
 name; and a "No function" term needs the verified function of every carrier, because a missing carrier list cannot support
-it (the row is refused). Enforcement: CODE
+it (the row is refused). (amended: r239-4) The gene table's verified carrier functions are the full carrier set of the
+labelled marker: a "No function" row whose carrier list omits one of them is refused, whatever the omitted allele's
+function. Enforcement: CODE
 (schema, stage2/annotate.py, the haplotype caller), NEW-CHECK (S2).
 
 **PGX-6 State of a gene result (derived, never inferred by a model).**
