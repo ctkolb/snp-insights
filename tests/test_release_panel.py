@@ -7988,6 +7988,7 @@ def run(check):
     _run_s3b10_curation(attempt)
     _run_s3b10_e2e(attempt)
     _run_r239_fix(attempt)
+    _run_r240_merge(attempt)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -10075,6 +10076,172 @@ def _run_r239_fix(attempt):
             raise AssertionError("the merge accepted TPMT without its rs1800462 entry or its unresolved listing")
         return True
     attempt("R239.mutant_gaps", mutant_gaps)
+
+
+# =============================================================================
+# v0.5.0 S3 FIX r240 items 2 and 3 (review findings Sol F4, Sol F5, Luna F1): the two staged merges refuse a malformed
+# field with a specific ValueError that names the field, before indexing or publishing a merge (a KeyError, a TypeError
+# or an AttributeError is a defect), and a registered guideline of another topic is not evidence for a prompt.
+# =============================================================================
+def _r240_refusal(merge, args, words, why, bad=None):
+    """The merge must raise a ValueError naming `words`, leave its inputs unchanged, and not echo `bad`."""
+    before = json.dumps(args, sort_keys=True, default=str)
+    try:
+        merge(*args)
+    except ValueError as exc:
+        _require("%s: the refusal names %r: %s" % (why, words, exc), words.lower() in str(exc).lower())
+        if isinstance(bad, str) and bad.strip():
+            _require("%s: the refusal does not echo the rejected value" % why, bad not in str(exc))
+    except Exception as exc:  # noqa: BLE001
+        raise AssertionError("%s: raised %s instead of a ValueError naming %r" % (why, type(exc).__name__, words))
+    else:
+        raise AssertionError("the merge accepted %s" % why)
+    _require("%s: the refusal leaves the inputs unchanged" % why, json.dumps(args, sort_keys=True, default=str) == before)
+
+
+def _run_r240_merge(attempt):
+    def fast_track_refuses_malformed_fields():
+        merge = _s3b10_merge()
+
+        def case(why, words, edit, bad=None):
+            shipped, ev, staged = _s3b10_world()
+            edit(staged)
+            _r240_refusal(merge, (shipped, ev, staged), words, why, bad)
+
+        def e(s, i=0):
+            return s["variants"][i]
+
+        for bad in (" rs9310001", "rs9310001 ", "rs9310001\n", "RS9310001", "rs", "rs９３１０００１", 9310001, None, ["rs9310001"],
+                    True, ""):
+            case("the rsID %r" % (bad,), "invalid rsID", lambda s, b=bad: e(s).update(rsid=b), bad)
+        case("a missing rsID", "exactly the keys", lambda s: e(s).pop("rsid"))
+        for bad in ("Z", "N", "", "a", "AC", None, 1, ["A"], "D", "I"):
+            case("the effect allele %r of a snp" % (bad,), "effect allele", lambda s, b=bad: e(s).update(effect_allele=b))
+        for bad in ("A", "T", "X", "II", None, ["D"]):
+            case("the effect allele %r of an indel" % (bad,), "effect allele",
+                 lambda s, b=bad: e(s, 2).update(assayability="indel", effect_allele=b))
+        for bad in ("microsatellite", "", None, ["snp"], "SNP"):
+            case("the assayability %r" % (bad,), "assayability", lambda s, b=bad: e(s).update(assayability=b))
+        for bad in ("reverse", "Forward", "", None, ["forward"], {}, 1, "ambiguous"):
+            case("the strand %r" % (bad,), "strand", lambda s, b=bad: e(s).update(strand=b))
+        case("a missing result type", "a staged entry is not", lambda s: e(s).pop("result_type"))
+        case("a missing category", "a staged entry is not", lambda s: e(s).pop("category"))
+        case("a missing result type and category", "a staged entry is not",
+             lambda s: (e(s).pop("result_type"), e(s).pop("category")))
+        for bad in ([], {}, ["discussion_prompt"], 1, None):
+            case("the result type %r" % (bad,), "a staged entry is not", lambda s, b=bad: e(s).update(result_type=b))
+        for bad in ([], {}, 1, None):
+            case("the category %r" % (bad,), "a staged entry is not", lambda s, b=bad: e(s).update(category=b))
+        case("an entry that is a string", "a staged entry is not", lambda s: s["variants"].__setitem__(0, "rs9310001"))
+        for bad in ([], {}, 1, None, "lpa-blood-test"):
+            case("the prompt object %r" % (bad,), "prompt object", lambda s, b=bad: e(s).update(prompt=b))
+        for bad in ([], {}, ["test"], 1, None):
+            case("the prompt kind %r" % (bad,), "not a discussion_prompt kind", lambda s, b=bad: e(s)["prompt"].update(kind=b))
+        for bad in ([], {}, ["lpa-blood-test"], 1, None, " lpa-blood-test"):
+            case("the topic %r" % (bad,), "not a registered topic", lambda s, b=bad: e(s)["prompt"].update(topic_id=b))
+        for bad in ([{}], [[]], [1], [None], [["guideline:lpa-acc-aha-2026"]], ["guideline:lpa-acc-aha-2026\n"],
+                    ["guideline:made-up"], ["lpa-acc-aha-2026"]):
+            case("the source ids %r" % (bad,), "registered guideline id", lambda s, b=bad: e(s)["prompt"].update(source_ids=b))
+        for bad in (None, "guideline:lpa-acc-aha-2026", {}, 1, []):
+            case("the source ids value %r" % (bad,), "distinct guideline id",
+                 lambda s, b=bad: e(s)["prompt"].update(source_ids=b))
+        for bad in (["guideline:lpa-acc-aha-2026"] * 2,):
+            case("a repeated guideline id", "distinct guideline id", lambda s, b=bad: e(s)["prompt"].update(source_ids=b))
+        for bad in ([], {}, 1, None):
+            case("the evidence rsID %r" % (bad,), "evidence", lambda s, b=bad: s["evidence"][0].update(rsid=b))
+        case("evidence that is not a list of objects", "evidence", lambda s: s.update(evidence=["x"]))
+        for bad in (None, "", " ", 1, ["Pathogenic"]):
+            case("the evidence significance %r" % (bad,), "significance", lambda s, b=bad: s["evidence"][0].update(significance=b))
+            case("the evidence review status %r" % (bad,), "review_status",
+                 lambda s, b=bad: s["evidence"][0].update(review_status=b))
+        for bad in ("RCV000000001", "clinvar:rcv:RCV1", "clinvar:rcv:RCV000000001\n", None, 1, ["clinvar:rcv:RCV000000001"]):
+            case("the evidence record %r" % (bad,), "clinvar_record", lambda s, b=bad: s["evidence"][0].update(clinvar_record=b))
+        return True
+    attempt("R240.fast_track_merge_refuses_malformed_fields", fast_track_refuses_malformed_fields)
+
+    def fast_track_accepts_the_exact_grammar():
+        """The refusals above are not a blanket: an indel with I or D, and a resolved strand, still merge."""
+        merge = _s3b10_merge()
+        for letter in ("I", "D"):
+            shipped, ev, staged = _s3b10_world()
+            staged["variants"][2].update(assayability="indel", effect_allele=letter)
+            merge(shipped, ev, staged)
+        shipped, ev, staged = _s3b10_world()
+        staged["variants"][2].update(strand="resolved")
+        merge(shipped, ev, staged)
+        return True
+    attempt("R240.fast_track_merge_accepts_indel_letters", fast_track_accepts_the_exact_grammar)
+
+    def each_registered_guideline_resolves_to_its_topic():
+        prompts = _staged_prompts_module()
+        topics = getattr(prompts, "GUIDELINE_TOPICS", None)
+        _require("tools/prompts.py has GUIDELINE_TOPICS (guideline id -> the prompt topic it supports)", isinstance(topics, dict))
+        _require("every registered guideline has exactly one topic", sorted(topics) == sorted(prompts.GUIDELINES))
+        for gid, topic in topics.items():
+            _require("the topic of %s is a registered discussion-prompt topic" % gid,
+                     prompts.TOPICS.get(topic, {}).get("kind") in ("test", "deeper"))
+        _require("the two staged prompts keep their pairs", topics == {
+            "lpa-acc-aha-2026": "lpa-blood-test", "serpina1-alpha1-foundation-2016": "serpina1-independent-test"})
+        merge = _s3b10_merge()
+        # a registered guideline of another topic is not evidence for this prompt (the real staged file)
+        for entry, other in (("LPA", "guideline:serpina1-alpha1-foundation-2016"),
+                             ("SERPINA1", "guideline:lpa-acc-aha-2026")):
+            staged = _v030_read_json(S3B10_FT_REL)
+            row = next(v for v in staged["variants"] if v["gene"] == entry)
+            row["prompt"]["source_ids"] = [other]
+            _r240_refusal(merge, (_v030_read_json("data/targets.release.json"),
+                                  _v030_read_json("data/targets.release-evidence.json"), staged),
+                          "guideline does not match", "the %s prompt citing the other registered guideline" % entry)
+        # the right guideline beside a wrong one is refused too
+        staged = _v030_read_json(S3B10_FT_REL)
+        row = next(v for v in staged["variants"] if v["gene"] == "LPA")
+        row["prompt"]["source_ids"] = ["guideline:lpa-acc-aha-2026", "guideline:serpina1-alpha1-foundation-2016"]
+        _r240_refusal(merge, (_v030_read_json("data/targets.release.json"),
+                              _v030_read_json("data/targets.release-evidence.json"), staged),
+                      "guideline does not match", "a prompt citing its guideline and another topic's guideline")
+        return True
+    attempt("R240.each_registered_guideline_resolves_to_its_topic", each_registered_guideline_resolves_to_its_topic)
+
+    def pgx_merge_refuses_malformed_input():
+        merge = _s3b9_merge()
+        base_targets = _v030_read_json("data/targets.release.json")
+        base_ev = _v030_read_json("data/targets.release-evidence.json")
+
+        def case(why, words, edit):
+            staged = _v030_read_json(STAGED_PGX_REL)
+            edit(staged)
+            _r240_refusal(merge, (json.loads(json.dumps(base_targets)), json.loads(json.dumps(base_ev)), staged), words, why)
+
+        def table(s, gene="CYP2C19"):
+            return s["pgx"]["genes"][gene]
+
+        def entry(s, i=0):
+            return s["variants"][i]
+
+        for bad in ([], "x", 1, None):
+            case("the table of a gene is %r" % (bad,), "table must be", lambda s, b=bad: s["pgx"]["genes"].__setitem__("CYP2C19", b))
+        case("an unknown entry key", "unknown entry key", lambda s: entry(s).update(extra=1))
+        case("a missing entry key", "exactly the keys", lambda s: entry(s).pop("strand"))
+        for bad in ("a", "Z", None, ["T"], "II"):
+            case("the entry effect allele %r" % (bad,), "effect allele", lambda s, b=bad: entry(s).update(effect_allele=b))
+        for bad in (" rs4244285", "rs4244285\n", 4244285, None, ["rs4244285"]):
+            case("the entry rsID %r" % (bad,), "invalid rsID", lambda s, b=bad: entry(s).update(rsid=b))
+        for bad in ("reverse", None, ["forward"], ""):
+            case("the entry strand %r" % (bad,), "strand", lambda s, b=bad: entry(s).update(strand=b))
+        case("a wrong-gene drug topic", "topic does not match",
+             lambda s: table(s).update(topic_id=table(s, "TPMT")["topic_id"]))
+        case("a drug topic of no gene", "topic does not match", lambda s: table(s).update(topic_id="lpa-blood-test"))
+        for bad in ([], {}, None, 1):
+            case("the topic id %r" % (bad,), "topic", lambda s, b=bad: table(s).update(topic_id=b))
+        case("a duplicate actionable drug", "unique actionable drugs",
+             lambda s: table(s)["t7"][0].update(actionable_drugs=table(s)["t7"][0]["actionable_drugs"] + ",clopidogrel"))
+        case("the genes map is a list", "genes map", lambda s: s["pgx"].update(genes=[]))
+        case("a pair that is not an object", "pair", lambda s: table(s)["pairs"].__setitem__(0, "x"))
+        case("a T7 row that is not an object", "T7", lambda s: table(s)["t7"].__setitem__(0, "x"))
+        case("a T8 row that is not an object", "T8", lambda s: table(s)["t8"].__setitem__(0, "x"))
+        case("the pairs value is an object", "pairs", lambda s: table(s).update(pairs={}))
+        return True
+    attempt("R240.pgx_merge_refuses_malformed_input", pgx_merge_refuses_malformed_input)
 
 
 def main():
