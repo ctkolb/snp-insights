@@ -45,7 +45,13 @@ T7_FIELDS = ("gene", "rsid", "allele_name", "effect_allele", "strand_reconciliat
              "phenotype_contribution", "actionable_drugs", "source_id", "license_confirmed", "retrieved")
 # r224 D-D1, D-D2: two optional columns. `source_allele_name` is `-` or the full source name that holds the star name in
 # parentheses after a variant description (or equals it); `source_alleles` is `-` or the star names a marker carries.
-SOURCE_NAME_RE = re.compile(r"[^()]+ \((\*[0-9]{1,3}[A-Z]?)\)")
+SOURCE_NAME_RE = re.compile(r"([^()]+) \((\*[0-9]{1,3}[A-Z]?)\)")
+
+
+def _one_exact_line(text):
+    """r228-J: a non-blank, unpadded text of one line (no line break of any kind, no leading or trailing space)."""
+    return isinstance(text, str) and text != "" and text == text.strip() and len(text.splitlines()) == 1 \
+        and text.splitlines()[0] == text
 T8_FIELDS = ("gene", "alleles", "term", "source_id")
 # The CPIC allele-definition record of one gene (PGX-5 `function_source_id`): a DP-12 typed id of the guideline kind
 # (r217-F8), `guideline:<id>` with the DP-12 id grammar; the code token `cpic-alleles:<gene>` is retired.
@@ -92,10 +98,10 @@ def t7_row_problems(row):
         full = _cell(row, "source_allele_name")
         hit = SOURCE_NAME_RE.fullmatch(full) if isinstance(full, str) else None
         if is_label:  # D-D2: the source names of a labelled marker are free text without the table separators
-            named = full == "-" or (isinstance(full, str) and full != "" and ";" not in full and "|" not in full)
+            named = full == "-" or (_one_exact_line(full) and ";" not in full and "|" not in full)
         else:
             named = full == "-" or (isinstance(full, str) and full == name and STAR_ALLELE_RE.fullmatch(full)) \
-                or (hit is not None and hit.group(1) == name)
+                or (hit is not None and hit.group(2) == name and _one_exact_line(hit.group(1)))
         if not named:
             problems.append("t7-source-allele-name")
     carried = row.get("source_alleles") if "source_alleles" in row else None
