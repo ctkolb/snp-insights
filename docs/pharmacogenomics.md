@@ -77,8 +77,14 @@ NUDT15) and phenytoin (CYP2C9 and HLA-B). The report never combines genes (PGX-1
 treated as unknown: the T7 `actionable drugs` cell of a gene lists a medicine only when CPIC's recommendation
 text for the allele's result, with the partner gene at CPIC's `No Result`, differs from the text for the default
 (normal) result with the partner gene at `No Result`. A row with the partner at a normal result is never used,
-because it would assume a result the report does not have; a key with no `No Result` row for the gene, or
-with more than one text, derives nothing and the medicine is not named. (amended: r228-B) The derivation takes the
+because it would assume a result the report does not have; a key with no `No Result` row for the gene derives
+nothing and the medicine is not named. (amended: r231-D3) A key may hold several texts (CPIC rows per population
+or indication): the medicine is named when every recommendation text of the key differs from the normal text, and
+is not named when the key's only text equals it; a key whose texts differ among themselves where one equals the
+normal text derives nothing, and the derivation needs that the normal key holds exactly one text. The same rule
+reads a one-gene key. Beyond the four groups, the capture also keys CYP2C19 with CYP2D6 (the tricyclic
+antidepressants) and CYP2C19 with CYP2B6 (sertraline); CYP2D6 and HLA-B are out of scope, so the medicines keyed
+with them are not named (r231-D2), while sertraline is derived with CYP2B6 as the partner. (amended: r228-B) The derivation takes the
 declared partner gene as an input and reads a recommendation row only when its key is exactly the gene's result and the
 declared partner at `No Result`; a missing partner, a different partner, a third gene and a conflicting duplicate derive
 nothing. Enforcement: NEW-CHECK (S3 BUILD r224:

@@ -383,21 +383,26 @@ def actionable_derived(gene, allele_result, default_result, recommendations, *, 
     from the row whose key is exactly `{gene: result}` or, when the recommendation names a partner gene, exactly
     `{gene: result, partner_gene: PARTNER_UNKNOWN}`: `partner_gene` is the declared partner (None for a one-gene
     recommendation). A row with a missing partner, a different partner or an extra gene is never read. `recommendations` is
-    an iterable of {"genes": {gene: result}, "text": str}, the shape of a CPIC recommendation key. None when either text is
-    missing or a key holds more than one text: nothing is derived."""
+    an iterable of {"genes": {gene: result}, "text": str}, the shape of a CPIC recommendation key. Owner ruling D3
+    (r231): the allele's key may hold several texts (CPIC rows per population or indication); the medicine is actionable
+    when every one of them differs from the normal text, and not actionable when the key's only text equals it. None,
+    nothing derived: the normal key does not hold exactly one text, the allele's key has no text, or the key's texts
+    differ among themselves and one of them equals the normal text."""
     rows = [r for r in recommendations if isinstance(r, dict) and isinstance(r.get("genes"), dict)]
 
-    def text(result):
+    def texts(result):
         key = {gene: result}
         if partner_gene is not None:
             key[partner_gene] = PARTNER_UNKNOWN
-        found = {r.get("text") for r in rows if r["genes"] == key}
-        return found.pop() if len(found) == 1 else None
+        return {r.get("text") for r in rows if r["genes"] == key}
 
-    allele_text, default_text = text(allele_result), text(default_result)
-    if allele_text is None or default_text is None:
+    allele_texts, default_texts = texts(allele_result), texts(default_result)
+    if len(default_texts) != 1 or not allele_texts:
         return None
-    return allele_text != default_text
+    normal = next(iter(default_texts))
+    if normal not in allele_texts:
+        return True
+    return False if len(allele_texts) == 1 else None
 
 
 def ambiguous_drugs(gene, t7_rows, diplotypes, pairs):
