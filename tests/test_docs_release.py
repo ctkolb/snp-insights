@@ -4253,8 +4253,22 @@ def _r239_f12_texts():
     return True
 
 
+def _r239_f8_al064():
+    """r239 item 6 (F8): AL-064 states the exact partner comparison: only the `No Result` keys are read, a decisive
+    comparison names the medicine even when other keys depend on the partner, and the withholding cases."""
+    row = _al_row("AL-064")
+    for phrase in ("the report uses no key that assumes a partner result",
+                   "even when other keys of the medicine depend on the partner's result",
+                   "either key has no usable text", "the normal key has more than one text"):
+        _require("AL-064 says %r" % phrase, phrase in row)
+    _require("AL-064 no longer says every partner-dependent medicine is withheld",
+             "a medicine whose texts depend on the partner's result is not named" not in row)
+    return True
+
+
 R239_GATES = [
     ("R239.F12_al061_and_pgx8_state_the_guarantee", _r239_f12_texts),
+    ("R239.F8_al064_states_the_partner_comparison", _r239_f8_al064),
 ]
 
 
