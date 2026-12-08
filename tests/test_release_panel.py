@@ -8135,6 +8135,26 @@ def _run_s3b8_doc_records(attempt):
         return True
     attempt("S3B8.doc_record_checker", checker_synthetic)
 
+    def t9_states_what_the_record_supports():
+        """r228-H and r228-L: T9 says what the vendor record supports, leaves the every-probe judgment to review, and
+        summarizes the page without quoting it."""
+        text = read_doc()
+        body = " ".join(section_body(text, "T9 Document records table").split())
+        prose = body[:body.index("| doc id |")]
+        _require("the prose no longer says the record settles condition B", "settles" not in prose)
+        _require("the amendment is marked", "(amended: r228-H)" in prose)
+        _require("the record supplies the vendor statement for RC-1 (B)",
+                 "This record supplies the vendor statement for RC-1 (B)." in prose)
+        _require("review must establish the every-probe scope",
+                 "Review must establish that the statement applies to every probe in the array version used for a resolved row." in prose)
+        scope = doc_record_rows(text)[0]["scope the record states"]
+        _require("the scope holds no quotation: %r" % scope, '"' not in scope and "\u201c" not in scope)
+        _require("the scope says the page does not establish every probe", "does not establish coverage of every probe" in scope)
+        _require("the scope keeps the strand, build and the three gaps", all(
+            w in scope for w in ("forward strand", "GRCh37", "no chip version", "no date", "no exception list")))
+        return True
+    attempt("S3B8.doc_record_scope_is_a_summary_and_review_keeps_the_judgment", t9_states_what_the_record_supports)
+
 
 def _run_s3b8_codes(attempt):
     """BUILD r224 item 1 (D-B, survey S-2): nine reason codes and the decision value `deferred`; the list stays closed."""
