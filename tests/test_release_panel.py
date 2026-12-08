@@ -7948,6 +7948,7 @@ def run(check):
     _run_s3b8_typed_ids_and_tables(attempt)
     _run_s3b8_doc_records(attempt)
     _run_s3b9_build(attempt)
+    _run_s3b9_staged(attempt)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -8371,6 +8372,102 @@ def _run_s3b9_build(attempt):
             shutil.rmtree(directory)
         return True
     attempt("S3B9.build_cli_flag", cli_flag)
+
+
+# =============================================================================
+# v0.5.0 S3 BUILD #9 resume (build r231) item 1, owner ruling D1: the curated PGx data is STAGED in
+# data/targets.release-pgx.json, which the shipped build does not read (DP-33: no new-type finding in a shipped panel
+# until the S4 filter lands). `merge_staged_pgx` in tools/build_panel.py is the one S4 merge: the staged pgx_gene
+# entries are appended to the release targets and the staged tables become the `pgx` block of the curated evidence file.
+# =============================================================================
+STAGED_PGX_REL = "data/targets.release-pgx.json"
+
+
+def _s3b9_staged_world():
+    targets, pgx, dbsnp = _s3b9_world()
+    staged = {"note": "an example staged file", "variants": targets["variants"],
+              "pgx": dict(pgx, release="example-release"), "build_inputs": {}, "provenance": {}}
+    shipped = {"variants": [{"rsid": "rs9300001", "gene": "EXAMPLE1", "condition": "Example condition one",
+                             "category": "trait", "result_type": "trait", "effect_allele": "A",
+                             "assayability": "snp", "strand": "forward"}], "panel_version": "0.4.0"}
+    return shipped, {"entries": [], "panel_version": "0.4.0"}, staged, dbsnp
+
+
+def _s3b9_merge():
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    fn = getattr(importlib.import_module("build_panel"), "merge_staged_pgx", None)
+    _require("tools/build_panel.py has merge_staged_pgx (the S4 merge of the staged PGx file)", fn is not None)
+    return fn
+
+
+def _run_s3b9_staged(attempt):
+    def merges_without_changing_inputs():
+        merge = _s3b9_merge()
+        shipped, evidence_file, staged, dbsnp = _s3b9_staged_world()
+        before = json.dumps([shipped, evidence_file, staged], sort_keys=True)
+        with _s3b9_registry():
+            targets, merged_evidence = merge(shipped, evidence_file, staged)
+        _require("the merge leaves its inputs unchanged", json.dumps([shipped, evidence_file, staged], sort_keys=True) == before)
+        _require("the shipped entries come first and unchanged, the staged entries follow in order",
+                 targets["variants"] == shipped["variants"] + staged["variants"])
+        _require("the other targets keys are kept", targets["panel_version"] == "0.4.0")
+        _require("the staged tables become the pgx block of the evidence file",
+                 merged_evidence["pgx"] == staged["pgx"] and merged_evidence["entries"] == [])
+        targets["variants"] = targets["variants"][1:]
+        panel = _s3b9_build(targets, merged_evidence["pgx"], dbsnp)
+        _require("the merged block builds the pgx_genes map", panel["pgx_genes"] == staged["pgx"]["genes"])
+        return True
+    attempt("S3B9D1.merge_staged_pgx_appends_entries_and_tables", merges_without_changing_inputs)
+
+    def refusals():
+        merge = _s3b9_merge()
+        cases = []
+        shipped, ev, staged, _ = _s3b9_staged_world()
+        staged["variants"][0] = dict(staged["variants"][0], result_type="trait", category="trait")
+        cases.append(("a staged entry that is not a pgx_gene entry", shipped, ev, staged, "pgx_gene"))
+        shipped, ev, staged, _ = _s3b9_staged_world()
+        shipped["variants"].append(dict(staged["variants"][0]))
+        cases.append(("a staged rsID already in the targets", shipped, ev, staged, "already"))
+        shipped, ev, staged, _ = _s3b9_staged_world()
+        ev["pgx"] = staged["pgx"]
+        cases.append(("an evidence file that already has a pgx block", shipped, ev, staged, "already has a pgx block"))
+        shipped, ev, staged, _ = _s3b9_staged_world()
+        del staged["pgx"]
+        cases.append(("a staged file without tables", shipped, ev, staged, "pgx"))
+        shipped, ev, staged, _ = _s3b9_staged_world()
+        staged["variants"] = []
+        cases.append(("a staged file without entries", shipped, ev, staged, "entries"))
+        shipped, ev, staged, _ = _s3b9_staged_world()
+        staged["extra"] = 1
+        cases.append(("an unknown top-level key", shipped, ev, staged, "extra"))
+        shipped, ev, staged, _ = _s3b9_staged_world()
+        staged["pgx"]["genes"]["TPMT"]["t7"][0]["effect_allele"] = "G"
+        cases.append(("a staged table that fails the build checks", shipped, ev, staged, "effect allele"))
+        for why, s, e, st, words in cases:
+            try:
+                with _s3b9_registry():
+                    merge(s, e, st)
+                raise AssertionError("the merge accepted %s" % why)
+            except ValueError as exc:
+                _require("%s: the refusal names %r: %s" % (why, words, exc), words in str(exc))
+        return True
+    attempt("S3B9D1.merge_staged_pgx_refusals", refusals)
+
+    def shipped_release_reads_no_pgx():
+        """D1: the shipped targets, evidence file and panel hold no PGx data; the staged file is not a build input."""
+        targets = _v030_read_json("data/targets.release.json")
+        evidence_file = _v030_read_json("data/targets.release-evidence.json")
+        panel = _v030_read_json("data/targets.release-panel.json")
+        _require("the shipped targets hold no pgx_gene entry",
+                 all(v.get("result_type") != "pgx_gene" for v in targets["variants"]))
+        _require("the shipped evidence file has no pgx block", "pgx" not in evidence_file)
+        _require("the shipped panel has no pgx_genes map and no CPIC source",
+                 "pgx_genes" not in panel and all(s["source"] != "CPIC" for s in panel["sources"]))
+        with open(os.path.join(ROOT, "tools", "build_panel.py"), encoding="utf-8") as fh:
+            code = fh.read()
+        _require("the build CLI does not read the staged file", "targets.release-pgx" not in code)
+        return True
+    attempt("S3B9D1.shipped_release_reads_no_pgx", shipped_release_reads_no_pgx)
 
 
 def _run_s3b8_codes(attempt):
