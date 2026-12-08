@@ -7126,6 +7126,28 @@ def _s3b8_single_class_term_refused():
     return True
 
 
+@s3b8_gate("S3B8.phenotype_validator_matches_whole_registered_phrases")
+def _s3b8_phenotype_whole_phrases():
+    """r228-F: the registered phrase `possible intermediate metabolizer` is one phrase; the shorter registered term inside
+    it is not a second, unsupported term. A bare shorter term is still refused when the cited result does not carry it."""
+    run_mod = importlib.import_module("run")
+    multi = s2r7_pgx_doc(s2r7_scenario_genes("confirmed_term"))
+    _s2r7_gene(multi, "TESTG1")["pgx"]["phenotype_term"] = "possible intermediate metabolizer"
+    ir = run_mod.template_ir(multi, "h")
+    claim = next(s for s in ir["sections"] if s["section_id"] == "s_pgx")["claims"][0]
+    claim["text"] = 'The source term for this tested combination is "possible intermediate metabolizer".'
+    errs = _validate(multi, ir)
+    _require("the valid exact vocabulary term does not match a shorter term within it: %r" % errs, errs == [])
+    claim["text"] = 'The source term for this tested combination is "intermediate metabolizer".'
+    _require("the shorter term alone is refused when the cited result carries the longer one",
+             any(code == "R2" and "intermediate metabolizer" in message for code, message in _validate(multi, ir)))
+    claim["text"] = ('The source term for this tested combination is "possible intermediate metabolizer" '
+                     'and also "poor metabolizer".')
+    _require("a second, different term is still refused",
+             any(code == "R2" and "poor metabolizer" in message for code, message in _validate(multi, ir)))
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
