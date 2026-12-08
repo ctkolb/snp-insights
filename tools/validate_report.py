@@ -270,6 +270,11 @@ def check(findings_path, report, findings=None):
         warnings.append(("schema", "jsonschema not installed; structural checks skipped"))
 
     findings_by_id = {f["finding_id"]: f for f in findings["findings"]}
+    for f in findings["findings"]:
+        # PGX-10, PGX-13 (r228-D): a single-marker gene never carries a source phenotype term, whatever a claim prints.
+        pgx = f.get("pgx") or {}
+        if f.get("result_type") == "pgx_gene" and pgx.get("class") != "haplotype" and pgx.get("phenotype_term") is not None:
+            err("R2", f"finding {f.get('finding_id')}: a single-marker gene cannot carry a phenotype term")
     contradiction_ids = {c["contradiction_id"] for c in findings["contradictions"]}
 
     want = sha256_file(findings_path)
@@ -367,7 +372,16 @@ def check(findings_path, report, findings=None):
                 # marker is never shown under a source star name.
                 shown = {a for f in pgx_cited for a in (f.get("pgx") or {}).get("alleles_detected", ())}
                 low_text = text.lower()
-                printed = {(f.get("pgx") or {}).get("phenotype_term") for f in pgx_cited}
+                printed = set()
+                for finding in pgx_cited:
+                    pgx = finding.get("pgx") or {}
+                    # PGX-10 (r228-D): only a complete haplotype result with a confirmed allele and no unresolved phasing
+                    # authorizes its own term; the field of any other result is never trusted.
+                    if (finding.get("state") == "detected" and finding.get("chromosome") != "X"
+                            and pgx.get("class") == "haplotype" and pgx.get("completeness") == "complete"
+                            and pgx.get("phasing") in ("not_needed", "resolved") and pgx.get("alleles_detected")
+                            and pgx.get("phenotype_term") in PHENOTYPE_TERMS):
+                        printed.add(pgx["phenotype_term"])
                 for term in PHENOTYPE_TERMS:
                     if term in low_text and term not in printed:
                         # PGX-10, PGX-13, PGX-20 (r224-D-D1, D-D3): a source term only as the cited result's own term;
