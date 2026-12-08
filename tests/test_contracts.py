@@ -1815,6 +1815,12 @@ def _dp7_new_sections_render_only_with_a_finding():
             one = new_type_doc(kind)
             f = one["findings"][4]
             f["state"] = state
+            if kind == "drug" and state == "not_covered":
+                # pin move r246 item 1: a not_covered gene result has no measured marker (PGF-05a), so the invented gene
+                # table says so; the frame then renders from the gene result's own fields
+                f["pgx"].update(measured_count=0, completeness="none")
+                f["pgx"]["defining_markers"][0].update(state="not_covered", zygosity="unknown")
+                f["pgx"].update(alleles_detected=[], detected_markers=[])
             ir = stage3.template_ir(one, "0" * 64)
             secs = {s["section_id"]: s for s in ir["sections"]}
             _require("%s/%s renders its section" % (kind, state), sid in secs)
@@ -1829,6 +1835,9 @@ def _dp7_new_sections_render_only_with_a_finding():
             elif state == "detected":
                 # pin move r246 item 1: a detected gene result renders its PGX-20 frame (PGF-02, AS-1), not the core
                 want = R203_DRUG_TEXT["het"]
+            elif kind == "drug":
+                # pin move r246 item 1: a not_covered gene result renders PGF-05a, not the A7 marker sentence
+                want = r246_text("PGF-05a", "TESTG1")
             _require("%s/%s: the claim text: %r" % (kind, state, claims[0]["text"]), claims[0]["text"] == want)
             summary = " ".join(cl["text"] for cl in secs["s_summary"]["claims"])
             _require("%s/%s: the Summary counts it by its label" % (kind, state),
@@ -8118,8 +8127,10 @@ def _r245_label_equal_to_the_gene_is_not_repeated():
         _require("%s claim opens with %r: %r" % (gene, gene + ":", by_fid[genes[gene]["finding_id"]]),
                  by_fid[genes[gene]["finding_id"]].startswith(gene + ": "))
     labelled = dict(genes["NUDT15"], condition="Example label")
+    # pin move r246 item 1: a PGX-20 gene frame names the gene symbol and never a label, so the gene segment of a label
+    # that differs is checked on the A7 sentence the new types still build from a label
     _require("a label that differs keeps the gene segment",
-             run.readable_claim(labelled)["text"].startswith("Example label (NUDT15): "))
+             run.coverage_sentence(labelled).startswith("Example label (NUDT15): "))
     for kind in ("trait", "carrier_status"):
         f = dict(genes["NUDT15"], result_type=kind, condition=None, rsid=None)
         f.pop("pgx", None)
@@ -8660,12 +8671,13 @@ def _r246_staged_every_state():
                "ABCG2": "single", "NUDT15": "single"}
     options = (("detected", "het"), ("detected", "hom_alt"), ("detected", "unknown"), ("covered_reference", "hom_ref"),
                ("covered_nocall", "unknown"), ("covered_uninterpretable", "unknown"), ("not_covered", "unknown"))
-    seen, rendered = set(), 0
+    seen, rendered, expected = set(), 0, 0
     for finding in (f for f in doc["findings"] if f.get("result_type") == "pgx_gene"):
         table = staged[finding["gene"]]
         markers, _defs, _letters, _src = hap.allele_table(finding["gene"], table["t7"], table.get("allele_functions"))
         unresolved = hap.unresolved_table(finding["gene"], markers, table.get("unresolved_markers"))
         readable = [m for m in markers if m not in unresolved]
+        expected += len(options) ** len(readable)
         for combo in itertools.product(options, repeat=len(readable)):
             calls = {m: {"state": s, "zygosity": z, "strand": "forward"} for m, (s, z) in zip(readable, combo)}
             res = hap.call_gene(finding["gene"], classes[finding["gene"]], table["t7"], calls, table["t8"],
@@ -8680,7 +8692,8 @@ def _r246_staged_every_state():
             r246_clean(g, text)
             seen.add((res["state"], text.split(": ", 1)[1].split(" ", 1)[0]))
             rendered += 1
-    _require("every genotype of the seven staged genes was rendered: %d" % rendered, rendered > 600)
+    _require("every genotype of the seven staged genes was rendered: %d of %d" % (rendered, expected),
+             rendered == expected == 511)
     return True
 
 

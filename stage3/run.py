@@ -525,6 +525,33 @@ def pgx_gene_claim(f, inferred_sex=None):
     return {"claim_id": claim_id, "text": text, "citations": cite(paths)}
 
 
+def pgx_missing_claim(f):
+    """PGX-20 PGF-04 (covered_nocall, covered_uninterpretable), PGF-05a and PGF-05b (not_covered, by completeness) and
+    PGF-06 (not_assayable). None of them names a medicine, an allele or a term (a frame never lists a medicine without a
+    confirmed allele)."""
+    pgx, gene, state = f["pgx"], f["gene"], f["state"]
+    counts = (words(pgx["measured_count"]), words(pgx["defining_total"]))
+    if state in ("covered_nocall", "covered_uninterpretable"):
+        text = (f"{gene}: {counts[0]} of {counts[1]} defining markers were measured and none of those showed a tested "
+                f"allele; the others were not measured or returned no usable call. No statement about the gene's "
+                f"overall function is made.")
+        paths = ("state", "gene", "pgx.defining_total", "pgx.measured_count")
+    elif state == "not_covered" and pgx["completeness"] == "none":
+        text = (f"{gene}: none of the defining markers yielded a usable call; at least one defining marker was not "
+                f"measured by this array. That gives no information about whether the tested alleles are present.")
+        paths = ("state", "gene", "pgx.completeness")
+    elif state == "not_covered":
+        text = (f"{gene}: {counts[0]} of {counts[1]} defining markers were measured and none showed a tested allele; "
+                f"at least one other defining marker was not measured. That gives no information about whether the "
+                f"tested alleles are present at the markers that were not measured.")
+        paths = ("state", "gene", "pgx.defining_total", "pgx.measured_count", "pgx.completeness")
+    else:
+        text = f"{gene}: this gene cannot be assessed from array data."
+        paths = ("state", "gene")
+    return {"claim_id": "cl_" + f["finding_id"][2:], "text": text,
+            "citations": [_citation(f["finding_id"], p) for p in paths]}
+
+
 def new_type_claim(f, inferred_sex=None):
     """Foundation claim for a finding of a new result type (DP-7, DP-8).
 
@@ -557,6 +584,9 @@ def new_type_claim(f, inferred_sex=None):
                                "pgx.alleles_detected")]}
     if f["state"] == "detected" and f.get("result_type") == "pgx_gene" and all(k in pgx for k in PGX_FIELDS):
         return pgx_gene_claim(f, inferred_sex)  # PGF-01, PGF-02 (r246 item 1)
+    if (f.get("result_type") == "pgx_gene" and f["state"] != "detected" and f["state"] != "covered_reference"
+            and all(k in pgx for k in PGX_FIELDS)):
+        return pgx_missing_claim(f)  # PGF-04, PGF-05a, PGF-05b, PGF-06 (r246 item 1)
     if f["state"] == "detected":
         core = _x_detected_core(f, inferred_sex) if f.get("chromosome") == "X" else _detected_core(f)
         citations = _detected_citations(f)
