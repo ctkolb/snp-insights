@@ -162,7 +162,7 @@ defining marker the report cannot measure and the gene is `partial` (its row say
 `unresolved-strand`). Enforcement: EXISTING (`check_effect_alleles`, `check_strand`),
 NEW-CHECK (S2: reconciliation tokens) (amended: r186-scope).
 
-## C. Haplotype and phenotype calls (CYP2C19, CYP2C9, TPMT, DPYD)
+## C. Haplotype and phenotype calls (CYP2C19, CYP2C9, TPMT) (amended: r228-K)
 
 **PGX-8 What the caller computes.** For one gene: given the defining markers' calls
 (unordered allele pairs) and the allele-definition table (allele name to the set of

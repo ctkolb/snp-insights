@@ -70,7 +70,7 @@ T1 and the targets file:
 | category | result_type | holds |
 |---|---|---|
 | `prompt` | `discussion_prompt` | one marker, prompt kind `test` or `deeper` |
-| `pgx` | `pgx_gene` | one gene-level pharmacogenomic result, kind `drug` (single-marker genes are a gene result with one defining marker, PGX-13) |
+| `pgx` | `pgx_gene` | one gene-level pharmacogenomic result, kind `drug` (single-class gene results report one or more independent defining markers, marker by marker (PGX-13)) (amended: r228-K) |
 
 Reasons: a prompt is not a carrier status, an association or a trait, and every
 existing section contains one result type only (rule R9), so the prompts need their
