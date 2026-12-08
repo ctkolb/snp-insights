@@ -1436,6 +1436,10 @@ def _dp8_every_known_result_type_has_a_section():
     for rt in sorted(known):
         one = json.loads(json.dumps(doc))
         one["findings"][4]["result_type"] = rt
+        if rt == "discussion_prompt":
+            # pin move r245 item 2: a discussion prompt carries its prompt object (DP-5), and the closed frame reads
+            # its registered topic and guideline (DP-16); the section routing asserted here is unchanged
+            one["findings"][4]["prompt"] = {"kind": "test", "basis": "guideline", **R245_REGISTERED_PROMPTS["test"]}
         fid = one["findings"][4]["finding_id"]
         ir = stage3.template_ir(one, "0" * 64)
         _require("a %s finding is cited by its own section %s" % (rt, by_type[rt]),
@@ -1558,6 +1562,12 @@ def _sha_obj_canon(obj):
     return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
+R245_REGISTERED_PROMPTS = {
+    "test": {"topic_id": "lpa-blood-test", "source_ids": ["guideline:lpa-acc-aha-2026"]},
+    "deeper": {"topic_id": "serpina1-independent-test", "source_ids": ["guideline:serpina1-alpha1-foundation-2016"]},
+}
+
+
 def new_type_doc(kind):
     """A 1.3.0 findings document whose fifth finding is of a new type (invented values)."""
     doc, _ir, _md = char9_artifacts("raw.release.synthetic.txt")
@@ -1568,8 +1578,10 @@ def new_type_doc(kind):
     if kind in ("test", "deeper"):
         f["result_type"] = "discussion_prompt"
         f["rsid"] = "rs9000001"
-        f["prompt"] = {"kind": kind, "topic_id": "example-topic", "basis": "guideline",
-                       "source_ids": ["guideline:example-guideline"]}
+        # pin move r245 item 2: the closed frames (DP-16) are built from registry text only, so the invented prompt
+        # cites a registered topic and guideline of its kind (was: the unregistered "example-topic" and
+        # "guideline:example-guideline", which the foundation claim never read)
+        f["prompt"] = {"kind": kind, "basis": "guideline", **R245_REGISTERED_PROMPTS[kind]}
     else:
         f["result_type"] = "pgx_gene"
         f["rsid"] = None
@@ -1808,7 +1820,11 @@ def _dp7_new_sections_render_only_with_a_finding():
             claims = [cl for cl in secs[sid]["claims"] if f["finding_id"] in {c["finding_id"] for c in cl["citations"]}]
             _require("%s/%s: the finding is cited by its section" % (kind, state), len(claims) == 1)
             want = stage3._detected_core(f) if state == "detected" else stage3.coverage_sentence(f)
-            _require("%s/%s: the foundation claim text: %r" % (kind, state, claims[0]["text"]), claims[0]["text"] == want)
+            if kind == "test":
+                # pin move r245 item 2: a discussion prompt renders its closed frame (DP-16), the oracle's sentence,
+                # in place of the foundation claim (core or A7 sentence alone)
+                want = _s3b10_sentence(f)[1]
+            _require("%s/%s: the claim text: %r" % (kind, state, claims[0]["text"]), claims[0]["text"] == want)
             summary = " ".join(cl["text"] for cl in secs["s_summary"]["claims"])
             _require("%s/%s: the Summary counts it by its label" % (kind, state),
                      stage3.RESULT_TYPE_LABELS[new_ids[sid]] + " marker" in summary)
@@ -2030,7 +2046,8 @@ R203_DETECTED_TEXT = {
     ("risk_association", "hom_alt"): "Primary hyperoxaluria, type I (AGXT): two copies of the effect allele A were detected.",
     ("test", "het"): "Primary hyperoxaluria, type I (TESTG1): one copy of the effect allele A was detected.",
     ("test", "hom_alt"): "Primary hyperoxaluria, type I (TESTG1): two copies of the effect allele A were detected.",
-    ("test", "hemizygous"): "Primary hyperoxaluria, type I (TESTG1): the effect allele was detected; this report does not interpret the number of copies for this call.",
+    # pin move r245 item 2: DPF-04 names the effect allele <X> (DP-16); the foundation claim omitted it
+    ("test", "hemizygous"): "Primary hyperoxaluria, type I (TESTG1): the effect allele A was detected; this report does not interpret the number of copies for this call.",
     ("drug", "het"): "TESTG1 (TESTG1): one copy of the effect allele was detected.",
     ("drug", "hom_alt"): "TESTG1 (TESTG1): two copies of the effect allele were detected.",
     ("drug", "hemizygous"): "TESTG1 (TESTG1): the effect allele was detected; this report does not interpret the number of copies for this call.",
@@ -2060,7 +2077,10 @@ def _r203_f10_characterization_existing_claims():
         _doc, _ir, claim = _r203_detected_claim(kind, zygosity)
         _require("%s/%s text unchanged: %r" % (kind, zygosity, claim["text"]), claim["text"].startswith(want))
         if kind in ("test", "drug"):
-            _require("%s/%s: the new-type claim is the core only" % (kind, zygosity), claim["text"] == want)
+            # pin move r245 item 2: a `test` prompt is its core followed by the DPF-01 to DPF-04 tail (DP-16); a `drug`
+            # result keeps its core only (its PGX-20 frames are a later ticket)
+            tail = RC2_DP_TAIL if kind == "test" else ""
+            _require("%s/%s: the new-type claim is the core and its frame tail" % (kind, zygosity), claim["text"] == want + tail)
     return True
 
 
@@ -4173,6 +4193,12 @@ RC2_ONE = "%s (TESTG1): one copy of the effect allele G was detected." % RC2_LAB
 RC2_TWO = "%s (TESTG1): two copies of the effect allele G were detected." % RC2_LABEL
 RC2_NEUTRAL = ("%s (TESTG1): the effect allele G was detected; this report does not interpret the number of copies "
                "for this call." % RC2_LABEL)
+# pin move r245 item 2 (DP-16): an invented X discussion prompt cites the registered LPA topic and guideline, and its
+# claim is the RC-2 core sentence followed by the DPF-01 to DPF-04 tail (detected) or the A7 sentence followed by NS-1.
+RC2_PROMPT = {"kind": "test", "topic_id": "lpa-blood-test", "basis": "guideline", "source_ids": ["guideline:lpa-acc-aha-2026"]}
+RC2_DP_TAIL = (" A question to bring to a doctor: ask about a one-time lipoprotein(a) blood test. The ACC/AHA guideline "
+               "on the management of dyslipidemia addresses this question. This report cannot say whether it applies to you.")
+RC2_NS1 = " This result does not show whether a one-time lipoprotein(a) blood test matters for you."
 RC2_SEX_WORDS = re.compile(r"\b(male|female|males|females|man|woman|men|women|sex|sexes|boy|girl|his|hers?|xy|xx)\b", re.I)
 RC2_PHENOTYPE_WORDS = re.compile(r"\b(deficien\w*|metaboli[sz]er\w*|function\w*|activity|affected|disease|diagnos\w*)\b", re.I)
 
@@ -4228,6 +4254,8 @@ def _rc2_finding(zyg, a1, a2, result_type="discussion_prompt", chrom="X", state=
          "evidence": {"association": "none"}, "confidence": {}}
     if result_type == "pgx_gene":
         f["pgx"] = {"alleles_detected": ["*2"], "detected_markers": ["rs9000711"]}
+    if result_type == "discussion_prompt":
+        f["prompt"] = dict(RC2_PROMPT)  # pin move r245 item 2
     return f
 
 
@@ -4249,7 +4277,8 @@ def _s2_rc2_hemizygous_frame():
     for rt in NEW_TYPES:
         for zyg, a1, a2, sex, want in cases:
             got = stage3.readable_claim(_rc2_finding(zyg, a1, a2, rt), inferred_sex=sex)["text"]
-            _require("%s X %s %s%s sex %r: %r" % (rt, zyg, a1, a2, sex, got), got == want)
+            tail = RC2_DP_TAIL if rt == "discussion_prompt" else ""  # pin move r245 item 2: the DPF tail
+            _require("%s X %s %s%s sex %r: %r" % (rt, zyg, a1, a2, sex, got), got == want + tail)
             _require("no sex word in %r" % got, not RC2_SEX_WORDS.search(got))
             _require("no phenotype term in %r" % got, not RC2_PHENOTYPE_WORDS.search(got))
     _require("a hemizygous claim is never produced for an unknown sex",
@@ -4257,7 +4286,7 @@ def _s2_rc2_hemizygous_frame():
                  for z in ("hemizygous", "het", "hom_alt", "unknown") for rt in NEW_TYPES))
     for sex in ("male", "female", "unknown", None):
         auto = stage3.readable_claim(_rc2_finding("hom_alt", "G", "G", chrom="7"), inferred_sex=sex)["text"]
-        _require("an autosomal claim is unchanged for sex %r: %r" % (sex, auto), auto == RC2_TWO)
+        _require("an autosomal claim is unchanged for sex %r: %r" % (sex, auto), auto == RC2_TWO + RC2_DP_TAIL)
         legacy = stage3.readable_claim(dict(_rc2_finding("hemizygous", "G", "G"), result_type="trait",
                                             evidence={"association": "single_study"}), inferred_sex=sex)["text"]
         _require("an X trait claim keeps the existing neutral wording", legacy.startswith(
@@ -4328,7 +4357,8 @@ def _s2_rc2_x_sex_fixtures():
     variant = {"rsid": RC2_MARKER[0], "gene": "TESTG1", "condition": RC2_LABEL, "category": "prompt",
                "result_type": "discussion_prompt", "effect_allele": "G", "assayability": "snp", "strand": "forward",
                "chromosome": "X", "position": RC2_MARKER[2], "reference_allele": "A", "alternate_allele": "G",
-               "alternate_alleles": ["G"], "gnomad_af": None, "clinvar": None, "snpedia": None, "association": "none"}
+               "alternate_alleles": ["G"], "gnomad_af": None, "clinvar": None, "snpedia": None, "association": "none",
+               "prompt": dict(RC2_PROMPT)}  # pin move r245 item 2
     panel = {"panel_version": "0.0.0", "genome_build": "GRCh37", "strand": "forward", "merges": {}, "sources": [],
              "variants": [variant]}
     tmp = tempfile.mkdtemp(prefix="rc2x-")
@@ -4355,11 +4385,12 @@ def _s2_rc2_x_sex_fixtures():
                     _require("%s: inferred sex %s, got %s" % (kind, want_sex, sex), sex == want_sex)
                     _require("%s: %s %s, got %s %s" % (kind, want_state, want_zyg, f["state"], f["call"].get("zygosity")),
                              f["state"] == want_state and f["call"].get("zygosity") == want_zyg)
-                    _require("%s detected claim %r" % (kind, claim), claim == want_claim)
+                    _require("%s detected claim %r" % (kind, claim), claim == want_claim + RC2_DP_TAIL)
                 else:
                     want = {"not_covered": "not_covered", "no_call": "covered_nocall"}[state]
                     _require("%s/%s: state %s, got %s" % (kind, state, want, f["state"]), f["state"] == want)
-                    _require("%s/%s: the A7 sentence %r" % (kind, state, claim), claim == stage3.coverage_sentence(f))
+                    _require("%s/%s: the A7 sentence and NS-1 %r" % (kind, state, claim),
+                             claim == stage3.coverage_sentence(f) + RC2_NS1)
                 md = render_report.render(doc, ir)
                 _require("%s/%s: the Provenance line states the inferred sex" % (kind, state), "- Inferred sex: %s" % sex in md)
                 _require("%s/%s: the sex is printed once, in Provenance" % (kind, state),
@@ -4368,7 +4399,7 @@ def _s2_rc2_x_sex_fixtures():
         rows = _rc2_file_rows("female", "detected")[:-1] + [RC2_MARKER + ("G", "G")]
         doc = annotate.build_findings(_rc2_raw(tmp, "raw.rc2.female.homalt.synthetic.txt", rows), panel, {})
         claim = [s for s in stage3.template_ir(doc, "0" * 64)["sections"] if s["section_id"] == "s_discussion_prompts"][0]["claims"][0]["text"]
-        _require("female-like hom_alt: two copies, got %r" % claim, doc["provenance"]["inferred_sex"] == "female" and claim == RC2_TWO)
+        _require("female-like hom_alt: two copies, got %r" % claim, doc["provenance"]["inferred_sex"] == "female" and claim == RC2_TWO + RC2_DP_TAIL)
         # S2 FIX r211 F1: the sex inference itself. A Y call together with any heterozygous X call anywhere in the
         # file is conflicting evidence and infers `unknown`; every non-conflicting file keeps its earlier inference.
         def _sex(calls):
@@ -7798,7 +7829,13 @@ def _r245_prompt_claims_are_the_closed_frames():
             if f["state"] == "detected" and f["call"]["zygosity"] == "het":
                 base[f["rsid"]] = f
     for rs, f in sorted(base.items()):
-        for fid, change in S3B10_EXTRA_FRAMES:
+        extra = S3B10_EXTRA_FRAMES + (("DPF-07", {"state": "covered_nocall"}), ("DPF-08", {"state": "covered_uninterpretable"}),
+                                      ("DPF-09", {"state": "not_covered"}))
+        ref = run.finding_reference_allele(f)
+        _require("%s: the finding records its reference allele" % rs, ref)
+        extra += (("DPF-05", {"state": "covered_reference",
+                              "call": dict(f["call"], zygosity="hom_ref", allele1=ref, allele2=ref)}),)
+        for fid, change in extra:
             g = dict(f, **change)
             want_fid, want = _s3b10_sentence(g)
             got = run.readable_claim(g)["text"]
