@@ -975,8 +975,10 @@ def test_guard_standalone(check):
     peak = summary.get("peak_bytes", 10 ** 12)
     check("TMP11.peak_live_bytes_bounded (peak %s)" % peak if peak > PEAK_LIVE_BYTES else
           "TMP11.peak_live_bytes_bounded", peak <= PEAK_LIVE_BYTES)
-    check("TMP11.peak_bound_moved_to_42_mb_by_ruling_od_tmp11_option_a (was 36 MB; 2026-12-07; peak 33.1 MB at base)",
-          PEAK_LIVE_BYTES == 42 * 1000 * 1000)
+    # pin move r247 F-4: raised from 42 MB to 48 MB under the pre-approval of owner answer Q4 of the S4 r246 intake
+    # (2026-12-08): the measured peak at the tip, 42.27 MB, exceeded 42 MB
+    check("TMP11.peak_bound_moved_to_48_mb_by_ruling_q4_s4_r246_intake (was 42 MB; 2026-12-08; peak 42.27 MB at the r247 tip)",
+          PEAK_LIVE_BYTES == 48 * 1000 * 1000)
     copies = stats.get("copies", 10 ** 6)
     check("TMP11.full_copies_bounded (copies %s)" % copies if copies > MAX_FULL_COPIES else
           "TMP11.full_copies_bounded", copies <= MAX_FULL_COPIES)
