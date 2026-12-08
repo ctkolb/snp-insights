@@ -7703,6 +7703,34 @@ def _s3b10_wording_lists():
     return True
 
 
+# r241 item 1 (owner answer C1, option 1): the S2 gates that count shipped rows read them through
+# `shipped_t1_rows`, which ignores the T1 rows of the entries staged in the fast-track file (keyed by that file's rsIDs).
+# Wiring check: when one of the nine shipped rsIDs is declared staged, each of these gates sees eight rows and refuses.
+@s3b10_gate("R241.s2_gates_read_the_shipped_rows_through_the_staged_exemption")
+def _r241_gates_consult_the_exemption():
+    trp = _trp()
+    _require("test_release_panel has shipped_t1_rows (the one reader of the shipped rows)",
+             hasattr(trp, "shipped_t1_rows") and hasattr(trp, "staged_exempt_rsids"))
+    gates = {"RC.rc4_five_row_changes_on_the_shipped_t4": _rc_rc4_five_row_changes,
+             "RC.s2_table_pins_per_rule": _s2_table_pins_per_rule,
+             "RC.s2_t3_outcomes_pinned": _s2_t3_outcomes_pinned}
+    for name, fn in gates.items():
+        _require("%s passes on the real documents" % name, fn() is True)
+    saved = trp.staged_exempt_rsids
+    try:
+        trp.staged_exempt_rsids = lambda *a, **k: frozenset({"rs1800562"})
+        for name, fn in gates.items():
+            try:
+                fn()
+            except GateError:
+                continue
+            raise GateError("%s ignored the declared staged row rs1800562: the gate does not read the shipped rows through "
+                            "shipped_t1_rows" % name)
+    finally:
+        trp.staged_exempt_rsids = saved
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:

@@ -8011,6 +8011,7 @@ def run(check):
     _run_r240_records(attempt)
     _run_r240_strand(attempt)
     _run_r240_hbb(attempt)
+    _run_r241_exemption(attempt)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -10547,6 +10548,164 @@ def _run_r240_hbb(attempt):
         _has(check_strand([bad], []), "ambiguous-code: rs334", "the HBB row with its earlier code")
         return True
     attempt("R240.hbb_rs334_stays_excluded_palindromic", hbb_rs334_stays_excluded_palindromic)
+
+
+# =============================================================================
+# v0.5.0 S3 FIX r241 item 1 (owner answer C1, option 1): the gates that count or compare shipped rows ignore the T1 rows
+# of the entries staged in data/targets.release-fast-track.json, keyed by that file's rsIDs (read from the file, as the
+# pgx and prompt categories are already ignored). Nothing else of any gate changes: a row that is not staged still
+# counts, a staged rsID that the shipped targets also carry is refused, and the carrier bound still refuses an eighth
+# shipped carrier. At S4 the bound and the shipped-row pins apply again to the merged panel.
+# =============================================================================
+def _r241_carriers(start, n, **kw):
+    return [_t1(rsid="rs94%05d" % (start + i), cat="carrier", rt="carrier_status", allele="A", dec="included", **kw)
+            for i in range(n)]
+
+
+def _r241_entry(rs, category="carrier", result_type="carrier_status"):
+    return {"rsid": rs, "gene": "GENEQ", "condition": "Example recessive condition", "category": category,
+            "result_type": result_type, "effect_allele": "A", "assayability": "snp", "strand": "forward"}
+
+
+def _r241_staged_file(directory, rsids):
+    path = os.path.join(directory, "staged.json")
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump({"variants": [_r241_entry(rs) for rs in rsids]}, fh)
+    return path
+
+
+def _r241_param(fn, name):
+    import inspect
+    _require("%s takes %r (the rsIDs of the staged fast-track file)" % (fn.__name__, name),
+             name in inspect.signature(fn).parameters)
+
+
+def _run_r241_exemption(attempt):
+    def a_staged_carrier_row_does_not_count_toward_the_bound():
+        _r241_param(check_1bb_included_count_within_goal, "staged")
+        shipped = _r241_carriers(1, GOAL_BOUND)
+        staged = _r241_carriers(900, 1)
+        _clean(check_1bb_included_count_within_goal(shipped + staged, staged={staged[0]["rsID"]}),
+               "seven shipped carriers and one staged carrier")
+        _clean(check_1bb_included_count_within_goal(shipped, staged={staged[0]["rsID"]}), "the staged row is not even present")
+        # the control that passes today: without the staged set the eighth included carrier is refused
+        _has(check_1bb_included_count_within_goal(shipped + staged), "carrier has %d included rows" % (GOAL_BOUND + 1),
+             "the same rows without the staged set")
+        # the trait bound is separate and exempts the same way
+        traits = [_t1(rsid="rs95%05d" % i, dec="included") for i in range(GOAL_BOUND + 1)]
+        _has(check_1bb_included_count_within_goal(traits, staged=set()), "trait has %d" % (GOAL_BOUND + 1), "eight shipped traits")
+        _clean(check_1bb_included_count_within_goal(traits, staged={traits[0]["rsID"]}), "one of eight traits is staged")
+        return True
+    attempt("R241.a_staged_carrier_row_does_not_count_toward_the_bound", a_staged_carrier_row_does_not_count_toward_the_bound)
+
+    def an_included_carrier_row_not_in_the_staged_file_still_counts():
+        _r241_param(check_1bb_included_count_within_goal, "staged")
+        shipped = _r241_carriers(1, GOAL_BOUND)
+        staged = _r241_carriers(900, 1)
+        other = _r241_carriers(950, 1)
+        # an eighth SHIPPED carrier is refused even when a staged carrier is present
+        _has(check_1bb_included_count_within_goal(shipped + other + staged, staged={staged[0]["rsID"]}),
+             "carrier has %d included rows" % (GOAL_BOUND + 1), "seven shipped, one unstaged extra, one staged")
+        # a staged set that names another rsID exempts nothing here
+        _has(check_1bb_included_count_within_goal(shipped + other, staged={"rs9499999"}),
+             "carrier has %d included rows" % (GOAL_BOUND + 1), "the staged set names an rsID that has no row")
+        # an excluded or reserve row is still not counted, a staged row is not counted twice
+        _clean(check_1bb_included_count_within_goal(shipped + [dict(other[0], decision="excluded")], staged=set()),
+               "an excluded row is not counted")
+        return True
+    attempt("R241.an_included_carrier_row_not_in_the_staged_file_still_counts",
+            an_included_carrier_row_not_in_the_staged_file_still_counts)
+
+    def the_exempt_rsids_are_read_from_the_staged_file():
+        _require("staged_exempt_rsids exists", "staged_exempt_rsids" in globals())
+        directory = tempfile.mkdtemp(prefix="r241-exempt-")
+        try:
+            one = _r241_staged_file(directory, ["rs9400001", "rs9400002"])
+            _require("the rsIDs of the file given: %r" % sorted(staged_exempt_rsids([], one)),
+                     staged_exempt_rsids([], one) == {"rs9400001", "rs9400002"})
+            os.remove(one)
+            two = _r241_staged_file(directory, ["rs9400003"])
+            _require("another file gives another set (no second list in the code)",
+                     staged_exempt_rsids([], two) == {"rs9400003"})
+        finally:
+            shutil.rmtree(directory)
+        real = {e["rsid"] for e in _v030_read_json(S3B10_FT_REL)["variants"]}
+        shipped = {e["rsid"] for e in _entries(_v030_read_json("data/targets.release.json"))}
+        _require("the default is the real staged file minus the shipped targets: %r" % sorted(staged_exempt_rsids()),
+                 staged_exempt_rsids() == frozenset(real - shipped) and real)
+        return True
+    attempt("R241.the_exempt_rsids_are_read_from_the_staged_file", the_exempt_rsids_are_read_from_the_staged_file)
+
+    def a_staged_rsid_that_the_shipped_targets_carry_is_refused_as_before():
+        _require("check_row_bijections exists", "check_row_bijections" in globals())
+        shipped_entries = [_r241_entry("rs9400001", "trait", "trait")]
+        directory = tempfile.mkdtemp(prefix="r241-shared-")
+        try:
+            path = _r241_staged_file(directory, ["rs9400001", "rs9400002"])
+            _require("a staged rsID that the shipped targets carry is not exempt: %r" % sorted(staged_exempt_rsids(shipped_entries, path)),
+                     staged_exempt_rsids(shipped_entries, path) == {"rs9400002"})
+        finally:
+            shutil.rmtree(directory)
+        staged_entries = [_r241_entry("rs9400001"), _r241_entry("rs9400002")]
+        rows = [_t1(rsid="rs9400001", cat="carrier", rt="carrier_status", dec="included"),
+                _t1(rsid="rs9400002", cat="carrier", rt="carrier_status", dec="included")]
+        res = check_row_bijections(rows, shipped_entries, [], staged_entries)
+        _has(res, "staged-rsid-in-shipped: rs9400001", "the shared rsID")
+        # the row of the shared rsID counts as a shipped row, the row of the other is the staged row
+        _require("the other staged rsID raises nothing: %r" % list(res), not any("rs9400002" in e for e in res))
+        # a clean world: the shipped row has its shipped entry, the staged row its staged entry
+        _clean(check_row_bijections([rows[1], _t1(rsid="rs9400001", dec="included")], shipped_entries, [], [staged_entries[1]]),
+               "one shipped trait and one staged carrier")
+        return True
+    attempt("R241.a_staged_rsid_that_the_shipped_targets_carry_is_refused_as_before",
+            a_staged_rsid_that_the_shipped_targets_carry_is_refused_as_before)
+
+    def the_exemption_does_not_apply_to_a_row_that_is_not_in_the_staged_file():
+        _require("check_row_bijections exists", "check_row_bijections" in globals())
+        _require("shipped_t1_rows exists", "shipped_t1_rows" in globals())
+        staged_entries = [_r241_entry("rs9400002")]
+        staged_row = _t1(rsid="rs9400002", cat="carrier", rt="carrier_status", dec="included")
+        # a carrier row that looks like the staged one (same gene and label) but is not in the file: no entry anywhere
+        twin = _t1(rsid="rs9400003", gene="GENEQ", label="Example recessive condition", cat="carrier",
+                   rt="carrier_status", dec="included")
+        _has(check_row_bijections([staged_row, twin], [], [], staged_entries), "row-without-entry: rs9400003", "the twin of a staged row")
+        # a prompt-category row that is not in the staged file is refused (the category alone exempts nothing)
+        prompt = _t1(rsid="rs9400004", cat="prompt", rt="discussion_prompt", dec="included")
+        _has(check_row_bijections([staged_row, prompt], [], [], staged_entries), "row-without-entry: rs9400004", "an unstaged prompt row")
+        # a pgx-category row that is not in the staged PGx file is refused
+        pgx = _t1(rsid="rs9400005", cat="pgx", rt="pgx_gene", dec="included")
+        _has(check_row_bijections([staged_row, pgx], [], [], staged_entries), "row-without-entry: rs9400005", "an unstaged pgx row")
+        # a staged entry whose row is missing or not included is refused
+        _has(check_row_bijections([], [], [], staged_entries), "entry-without-row: rs9400002", "a staged entry with no row")
+        _has(check_row_bijections([dict(staged_row, decision="excluded")], [], [], staged_entries), "entry-without-row: rs9400002",
+             "a staged entry whose row is excluded")
+        # the shipped-row view keeps the twin and drops the staged row and the pgx and prompt categories
+        kept = shipped_t1_rows([staged_row, twin, prompt, pgx], exempt={"rs9400002"})
+        _require("shipped rows: %r" % [r["rsID"] for r in kept], [r["rsID"] for r in kept] == ["rs9400003"])
+        return True
+    attempt("R241.the_exemption_does_not_apply_to_a_row_that_is_not_in_the_staged_file",
+            the_exemption_does_not_apply_to_a_row_that_is_not_in_the_staged_file)
+
+    def the_real_gates_consult_the_exemption():
+        # wiring: with one shipped carrier declared staged (and the bound lowered to the six that remain) the real count
+        # gate is clean; with the bound lowered and nothing declared it fails; the real bijection gate sees the declaration
+        _require("the real gates have named entry points", "real_included_count_errors" in globals()
+                 and "real_bijection_errors" in globals())
+        text, t, targets = _real_world()
+        global GOAL_BOUND
+        saved_bound, saved_fn = GOAL_BOUND, globals().get("staged_exempt_rsids")
+        try:
+            GOAL_BOUND = 6
+            globals()["staged_exempt_rsids"] = lambda *a, **k: frozenset()
+            _has(real_included_count_errors(t["T1"]), "carrier has 7 included rows", "no declaration, bound 6")
+            globals()["staged_exempt_rsids"] = lambda *a, **k: frozenset({"rs1800562"})
+            _clean(real_included_count_errors(t["T1"]), "rs1800562 declared staged, bound 6")
+            _has(real_bijection_errors(t["T1"], targets), "entry-without-row: rs1800562", "the declared row leaves its shipped entry unmatched")
+        finally:
+            GOAL_BOUND = saved_bound
+            globals()["staged_exempt_rsids"] = saved_fn
+        return True
+    attempt("R241.the_real_gates_consult_the_exemption", the_real_gates_consult_the_exemption)
 
 
 def main():
