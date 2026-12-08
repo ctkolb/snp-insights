@@ -7148,6 +7148,42 @@ def _s3b8_phenotype_whole_phrases():
     return True
 
 
+@s3b8_gate("S3B8.source_allele_names_have_one_exact_form")
+def _s3b8_source_name_exact_form():
+    """r228-J: the short star token and its recorded full source name have one exact form: an unpadded one-line
+    description, exactly one space, then the parenthesized star token."""
+    hap = _hap()
+    row = s2r7_t7("DPYD", "rs9300101", "*2A", source_allele_name="c.100A>G (*2A)")
+    _require("the exact form is accepted", hap.t7_row_problems(row) == [])
+    _require("the short token alone is accepted", hap.t7_row_problems(dict(row, source_allele_name="*2A")) == [])
+    _require("a dash is accepted", hap.t7_row_problems(dict(row, source_allele_name="-")) == [])
+    for label, bad in (("another token", dict(row, allele_name="*13")),
+                       ("a padded short name", dict(row, allele_name="*2A ")),
+                       ("a padded short source name", dict(row, source_allele_name="*2A ")),
+                       ("a leading space", dict(row, source_allele_name=" c.100A>G (*2A)")),
+                       ("a trailing space", dict(row, source_allele_name="c.100A>G (*2A) ")),
+                       ("a doubled separator space", dict(row, source_allele_name="c.100A>G  (*2A)")),
+                       ("no separator space", dict(row, source_allele_name="c.100A>G(*2A)")),
+                       ("a tab separator", dict(row, source_allele_name="c.100A>G\t(*2A)")),
+                       ("a line break before the token", dict(row, source_allele_name="c.100A>G\n (*2A)")),
+                       ("a line break inside the description", dict(row, source_allele_name="c.100\nA>G (*2A)")),
+                       ("a carriage return inside the description", dict(row, source_allele_name="c.100\rA>G (*2A)")),
+                       ("a Unicode line separator", dict(row, source_allele_name="c.100 A>G (*2A)")),
+                       ("a blank description", dict(row, source_allele_name="  (*2A)")),
+                       ("an empty description", dict(row, source_allele_name=" (*2A)")),
+                       ("a trailing line break", dict(row, source_allele_name="c.100A>G (*2A)\n")),
+                       ("the token of another allele", dict(row, source_allele_name="c.100A>G (*13)"))):
+        _require("%s is refused: %r" % (label, hap.t7_row_problems(bad)),
+                 "t7-source-allele-name" in hap.t7_row_problems(bad) or "t7-allele-name" in hap.t7_row_problems(bad))
+    with s3b8_label_registry():
+        for label, bad in (("a padded label source name", s3b8_label_row(source_allele_name=" the variant")),
+                           ("a line break in a label source name", s3b8_label_row(source_allele_name="the\nvariant"))):
+            _require("%s is refused" % label, "t7-source-allele-name" in hap.t7_row_problems(bad))
+        _require("an unpadded label source name is accepted",
+                 hap.t7_row_problems(s3b8_label_row(source_allele_name="the variant")) == [])
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
