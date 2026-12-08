@@ -8476,14 +8476,17 @@ def _r246_selection_order():
             _require("%s: no term (PGX-10): %r" % (what, text), not term(g) and "metabolizer" not in text)
         for what, g in (("term null", r246_edit(f, phenotype_term=None)),
                         ("term outside the vocabulary", r246_edit(f, phenotype_term="normal metabolizer"))):
-            # a complete, unambiguous haplotype result with a confirmed allele and no printable term has no closed
-            # `<reason>` in PGX-20 (no staged gene can reach it): it is refused, never printed with free text
-            _require("%s: refused, no free text" % what, _raises(lambda g=g: r246_render(g)))
+            # pin move r247 F-2: a complete, unambiguous haplotype result with a confirmed allele and no printable term
+            # has the closed `<reason>` of PGX-20 (amended: r247-F2); the refusal of r246 is replaced by the rendered claim
+            _require("%s: the closed reason, no free text: %r" % (what, r246_render(g)["text"]),
+                     r246_render(g)["text"] == R247_NO_TERM_TEXT)
         x = json.loads(json.dumps(f))
         x["chromosome"] = "X"
-        # a haplotype gene on chromosome X: no term is printed (the validator's PGX-10 rule), and no closed reason applies
+        # a haplotype gene on chromosome X: no term is printed (the validator's PGX-10 rule); pin move r247 F-2: the state
+        # has the closed reason of PGX-20 and the neutral allele statement (no inferred sex is given)
         _require("a gene on chromosome X never prints a term (the validator's rule)",
-                 _raises(lambda: r246_render(x)) and not term(dict(x, pgx=dict(x["pgx"], **{"class": "single"}))))
+                 r246_render(x)["text"] == R247_NO_TERM_TEXT.replace(R247_AS1, ALLELE_STATEMENTS["AS-3"][1])
+                 and not term(x) and not term(dict(x, pgx=dict(x["pgx"], **{"class": "single"}))))
         empty = r246_edit(f, alleles_detected=[], detected_markers=["rs9000801"])
         _require("an empty confirmed set is PGF-02m before PGF-01: %r" % r246_render(empty)["text"],
                  r246_render(empty)["text"] == r247_marker_only(empty))
@@ -9043,6 +9046,79 @@ def _r247_pgf_02m_row():
         ir = run_mod.template_ir(dict(doc, findings=[empty if x is f else x for x in doc["findings"]]), "0" * 64)
         errors = _r245_validate(dict(doc, findings=[empty if x is f else x for x in doc["findings"]]), ir)
         _require("the report with a PGF-02m claim validates: %r" % errors, errors == [])
+    return True
+
+
+# ---- F-2 (owner answer Q2): the closed reason for a complete, unambiguous haplotype result with a confirmed allele and no
+# printable term (PGX-20, amended: r247-F2). It is unreachable for the staged genes.
+R247_REASON_NO_TERM = "the source table gives no phenotype term for this tested combination"
+R247_AS1 = r246_as1("one copy of *2")
+R247_NO_TERM_TEXT = r246_text("PGF-02", "TESTG1", "two", "two", alleles="", statement=R247_AS1, reason=R247_REASON_NO_TERM,
+                              drugs="zeta medicine and other medicine")
+
+
+@r247_gate("R247.no_term_reason_is_rendered_and_documented")
+def _r247_no_term_reason():
+    """F-2: the amended closed list names the reason, production prints it for the state (an invented haplotype gene whose
+    T8 has no row), the claim validates, and no other state takes it."""
+    run_mod = importlib.import_module("run")
+    body = open(os.path.join(ROOT, "docs", "pharmacogenomics.md"), encoding="utf-8").read()
+    _require("PGX-20 lists the reason in its closed list (amended: r247-F2)",
+             "`%s` (amended: r247-F2)" % R247_REASON_NO_TERM in body.split("`<reason>` closed list:")[1].split("A gene-specific scope line")[0])
+    _require("the production reason is the contract text", run_mod.PGX_REASONS.get("no_term") == R247_REASON_NO_TERM)
+    with r246_registry(R246_ACT):
+        doc = r246_doc(r246_genes("rs9000801", "rs9000803", drugs="otherdrug,zetadrug", t8_kind="none"))
+        f = [x for x in doc["findings"] if x.get("gene") == "TESTG1"][0]
+        _require("setup: complete, unambiguous, confirmed, no term (the T8 table has no row): %r" % f["pgx"],
+                 f["pgx"]["completeness"] == "complete" and f["pgx"]["phasing"] == "not_needed"
+                 and f["pgx"]["alleles_detected"] == ["*2"] and f["pgx"]["phenotype_term"] is None)
+        claims, ir = r246_claims(doc)
+        _require("the claim is PGF-02 with the closed reason: %r" % claims["TESTG1"]["text"],
+                 claims["TESTG1"]["text"] == R247_NO_TERM_TEXT)
+        _require("no digit or star outside the cited identifiers", not re.search(r"[0-9]", claims["TESTG1"]["text"].replace("TESTG1", "").replace("*2", "")))
+        r246_clean(f, claims["TESTG1"]["text"])
+        errors = _r245_validate(doc, ir)
+        _require("the report validates: %r" % errors, errors == [])
+        # no other state takes the new reason
+        for what, g in (("partial", r246_edit(f, completeness="partial")),
+                        ("unphased ambiguous", r246_edit(f, phasing="unphased_ambiguous")),
+                        ("single", r246_edit(f, **{"class": "single"}))):
+            try:
+                text = r246_render(g)["text"]
+            except ValueError:
+                continue  # an unphased result with no drug is refused or is PGF-02u; never the new reason
+            _require("%s does not take the new reason: %r" % (what, text), R247_REASON_NO_TERM not in text)
+        _require("a printable term still prints PGF-01, never the reason",
+                 R247_REASON_NO_TERM not in r246_render(r246_edit(f, phenotype_term=S2R7_VOCAB[1]))["text"])
+    return True
+
+
+@r247_gate("R247.no_term_reason_is_unreachable_for_the_staged_genes")
+def _r247_no_term_unreachable():
+    """F-2: for the staged haplotype genes (CYP2C19, CYP2C9, TPMT) no combination of per-marker states yields a complete,
+    unambiguous, confirmed result without a term, so the new reason never prints in the shipped panel."""
+    import itertools
+    haplotype = importlib.import_module("haplotype")
+    with open(os.path.join(ROOT, "data", "targets.release-pgx.json"), encoding="utf-8") as fh:
+        genes = json.load(fh)["pgx"]["genes"]
+    options = [("detected", "het"), ("detected", "hom_alt"), ("detected", "unknown"), ("covered_reference", "hom_ref"),
+               ("covered_nocall", "unknown"), ("covered_uninterpretable", "unknown"), ("not_covered", "unknown")]
+    checked = 0
+    for gene in ("CYP2C19", "CYP2C9", "TPMT"):
+        t = genes[gene]
+        markers, _defs, _letters, _src = haplotype.allele_table(gene, t["t7"], t.get("allele_functions"))
+        unresolved = haplotype.unresolved_table(gene, markers, t.get("unresolved_markers"))
+        ms = [m for m in markers if m not in unresolved]
+        for combo in itertools.product(options, repeat=len(ms)):
+            calls = {m: {"state": s, "zygosity": z, "strand": "forward"} for m, (s, z) in zip(ms, combo)}
+            r = haplotype.call_gene(gene, "haplotype", t["t7"], calls, t["t8"], allele_functions=t.get("allele_functions"),
+                                    superset_alleles=t.get("superset_alleles"), unresolved_markers=t.get("unresolved_markers"))
+            p = r["pgx"]
+            checked += 1
+            _require("%s %r: a complete, unambiguous, confirmed result has a term" % (gene, combo),
+                     not (r["state"] == "detected" and p["completeness"] == "complete" and p["phasing"] != "unphased_ambiguous"
+                          and p["alleles_detected"] and p["phenotype_term"] is None))
+    _require("the enumeration ran: %d" % checked, checked > 400)
     return True
 
 
