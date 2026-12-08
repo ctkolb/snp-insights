@@ -8060,6 +8060,7 @@ def run(check):
     _run_r240_strand(attempt)
     _run_r240_hbb(attempt)
     _run_r241_exemption(attempt)
+    _run_r241_cftr(attempt)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -10762,6 +10763,171 @@ def _run_r241_exemption(attempt):
             globals()["staged_exempt_rsids"] = saved_fn
         return True
     attempt("R241.the_real_gates_consult_the_exemption", the_real_gates_consult_the_exemption)
+
+
+# =============================================================================
+# v0.5.0 S3 FIX r241 item 2: CFTR rs113993960 (F508del) is staged as a carrier_status entry in the fast-track file.
+# Supplement 3 holds the per-condition ClinVar record (RCV000007523, Pathogenic, practice guideline, four stars), the
+# RC-5 identity of the deletion is normalized, NBK1250 states autosomal recessive and a deletion has no strand issue,
+# so every gate passes (owner decision r223: include if every contract gate passes). HBB rs334 stays excluded.
+# =============================================================================
+R241_CFTR_EVIDENCE = {"rsid": "rs113993960", "condition": "Cystic fibrosis", "clinvar_record": "clinvar:rcv:RCV000007523",
+                      "significance": "Pathogenic", "review_status": "practice guideline", "review_stars": 4}
+R241_CFTR_ENTRY = {"rsid": "rs113993960", "gene": "CFTR", "condition": "Cystic fibrosis", "category": "carrier",
+                   "result_type": "carrier_status", "effect_allele": "D", "assayability": "indel", "strand": "forward"}
+R241_SUPP3 = ("evidence/v0.5.0-supp3", "7d74affa19847cc048a249e8ad11c899504a30196e95e37cf9e8149bbb1086d4", 9)
+R241_CFTR_FIXTURE = "raw.fast-track.cftr.synthetic.txt"
+# case -> (genotype line edit or None, expected (state, zygosity), the rare_ppv caveat expected)
+R241_CFTR_CASES = {
+    "detected-carrier": (None, ("detected", "het"), True),
+    "detected-two-copies": ("rs113993960\t7\t117199644\tD\tD\n", ("detected", "hom_alt"), True),
+    "not-detected": ("rs113993960\t7\t117199644\tI\tI\n", ("covered_reference", "hom_ref"), False),
+    "missing": ("", ("not_covered", None), False),
+    "no-call": ("rs113993960\t7\t117199644\t0\t0\n", ("covered_nocall", "unknown"), False),
+}
+
+
+def _run_r241_cftr(attempt):
+    def cftr_is_staged_as_a_carrier_entry():
+        staged = _v030_read_json(S3B10_FT_REL)
+        by_rs = {e["rsid"]: e for e in staged["variants"]}
+        _require("CFTR is staged exactly: %r" % (by_rs.get("rs113993960"),), by_rs.get("rs113993960") == R241_CFTR_ENTRY)
+        _require("HBB rs334 is not staged", "rs334" not in by_rs and "rs334" not in staged["build_inputs"])
+        _require("the staged fast-track file grows by CFTR only: %r" % sorted(by_rs),
+                 sorted(by_rs) == ["rs10455872", "rs113993960", "rs28929474"])
+        _require("the evidence block is the derived entry of supplement 3: %r" % (staged["evidence"],),
+                 staged["evidence"] == [R241_CFTR_EVIDENCE])
+        _require("the evidence entry has exactly the six staged-evidence keys",
+                 sorted(staged["evidence"][0]) == sorted(["rsid", "condition", "clinvar_record", "significance",
+                                                         "review_status", "review_stars"]))
+        b = staged["build_inputs"]["rs113993960"]
+        _require("the build input places the deletion at its GRCh37 dbSNP placement: %r" % (b,),
+                 (b["chromosome"], b["position"], b["reference_allele"], b["alternate_alleles"], b["gnomad_variant"])
+                 == ("7", 117199645, "TCTT", ["T"], "7-117199644-ATCT-A"))
+        _require("the gnomAD frequency follows the build rule (the genome frequency of the pack, 251 of 31374), rare: %r" % (b,),
+                 (b["gnomad_af"], b["gnomad_frequency"]) == (0.008000254988206796, "genome")
+                 and abs(b["gnomad_af"] - 251 / 31374) < 1e-12 and 0.0001 <= b["gnomad_af"] < 0.01)
+        _require("every entry has its build input", sorted(staged["build_inputs"]) == sorted(by_rs))
+        packs = [(p["pack"], p["manifest_sha256"], p["entries"]) for p in staged["provenance"]["packs"]]
+        _require("the provenance names supplement 3 last, by manifest digest and entry count: %r" % (packs[-1],),
+                 packs[-1] == R241_SUPP3 and packs[:-1] == list(STAGED_PGX_PACKS))
+        _require("the provenance records the S-1 ruling and the C1 answer", staged["provenance"]["owner_decisions"][-2:]
+                 == ["code2-S-1", "code2-C1"])
+        _require("the capture time of supplement 3 is recorded", "evidence/v0.5.0-supp3 2026-12-08T13:10:21Z to "
+                 "2026-12-08T13:11:19Z" in staged["provenance"]["captured"])
+        merge = _s3b10_merge()
+        targets, evid = merge(_v030_read_json("data/targets.release.json"),
+                              _v030_read_json("data/targets.release-evidence.json"), staged)
+        _require("the merge appends the staged entries and the CFTR evidence last",
+                 [v["rsid"] for v in targets["variants"][-3:]] == [e["rsid"] for e in staged["variants"]]
+                 and evid["entries"][-1] == R241_CFTR_EVIDENCE and len(evid["entries"]) == 10)
+        return True
+    attempt("R241.cftr_is_staged_as_a_carrier_entry", cftr_is_staged_as_a_carrier_entry)
+
+    def cftr_curation_rows():
+        text = read_doc()
+        tables = doc_tables(text)
+        t1 = {r["rsID"]: r for r in tables["T1"]}
+        t2 = {r["rsID"]: r for r in tables["T2"]}
+        t3 = {r["rsID"]: r for r in tables["T3"]}
+        t5 = {r["rsID"]: split_ids(r["pack file index id"]) for r in tables["T5"]}
+        c = t1["rs113993960"]
+        _require("CFTR T1: included, no reason: %r" % ((c["decision"], c["reason code"]),),
+                 (c["decision"], c["reason code"]) == ("included", "-"))
+        _require("CFTR T1 cells: %r" % ([c[k] for k in ("gene", "chrom (GRCh37)", "result type", "category",
+                                                         "effect allele (fwd, GRCh37)", "build/strand")],),
+                 [c[k] for k in ("gene", "chrom (GRCh37)", "result type", "category", "effect allele (fwd, GRCh37)",
+                                 "build/strand")] == ["CFTR", "7", "carrier_status", "carrier", "D", "GRCh37/forward"])
+        _require("CFTR T1 cites the per-condition record", "clinvar:rcv:RCV000007523" in split_ids(c["sources (typed ids)"]))
+        _require("CFTR T1 carries the retrieval date of supplement 3", c["retrieved (UTC date)"] == "2026-12-08")
+        _require("CFTR T5 lists the per-condition record", "clinvar:rcv:RCV000007523" in t5["rs113993960"])
+        for word in ("supplement 3", "RCV000007523", "practice guideline", "RC-5", "NBK1250", "autosomal recessive",
+                     "rare-allele caveat", "evidence/v0.5.0-supp3", "7d74affa19847cc048a249e8ad11c899504a30196e95e37cf9e8149bbb1086d4",
+                     S3B10_PAGES["NBK1250"][0], S3B10_PAGES["NBK1250"][1], "data/targets.release-fast-track.json"):
+            _require("the CFTR rationale says %r" % word, word in c["rationale"])
+        _require("the CFTR rationale no longer says the record is missing", "evidence-not-in-pack" not in c["rationale"]
+                 and "cannot be re-run" not in c["rationale"] and "allele-not-mappable" not in c["rationale"])
+        x = t2["rs113993960"]
+        got = (x["pair allele (fwd GRCh37)"], x["pair condition"], x["matched record ids"], x["matched significance"],
+               x["matched review status"], x["stars"], x["considered records"], x["resolution"], x["pair outcome"])
+        _require("CFTR T2 maps the deletion to D and is eligible: %r" % (got,),
+                 got == ("D", "Cystic fibrosis", "7105", "P", "practice guideline", "4", "7105=D/match/P/4", "-", "eligible"))
+        y = t3["rs113993960"]
+        _require("CFTR T3 keeps the autosomal recessive row with the NBK1250 token",
+                 y["model"] == "AR" and "states:genereviews:NBK1250=AR" in split_ids(y["inheritance sources (typed ids)"]))
+        return True
+    attempt("R241.cftr_curation_rows", cftr_curation_rows)
+
+    def cftr_is_exempt_from_the_shipped_row_gates_and_nothing_else_is():
+        t1 = doc_tables(read_doc())["T1"]
+        _require("CFTR is exempt: %r" % sorted(staged_exempt_rsids()), "rs113993960" in staged_exempt_rsids())
+        _has(check_1bb_included_count_within_goal(t1), "carrier has %d included rows" % (GOAL_BOUND + 1),
+             "the rows without the exemption (the bound is not raised)")
+        _clean(check_1bb_included_count_within_goal(t1, staged=staged_exempt_rsids()), "the rows with the exemption")
+        shipped = [r for r in shipped_t1_rows(t1) if r["decision"] == "included"]
+        _require("nine shipped included rows remain: %d" % len(shipped), len(shipped) == 9
+                 and all(r["rsID"] != "rs113993960" for r in shipped))
+        _require("the shipped targets are untouched by the staging",
+                 all(e["rsid"] != "rs113993960" for e in _entries(read_targets())))
+        return True
+    attempt("R241.cftr_is_exempt_from_the_shipped_row_gates_and_nothing_else_is",
+            cftr_is_exempt_from_the_shipped_row_gates_and_nothing_else_is)
+
+    def cftr_end_to_end_states():
+        sys.path.insert(0, os.path.join(ROOT, "stage2"))
+        sys.path.insert(0, os.path.join(ROOT, "stage3"))
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        annotate = importlib.import_module("annotate")
+        stage3_run = importlib.import_module("run")
+        validate_report = importlib.import_module("validate_report")
+        combined = _staged_combined_build(_v030_read_json(STAGED_PGX_REL), _v030_read_json(S3B10_FT_REL))
+        built = [v for v in combined["variants"] if v["rsid"] == "rs113993960"]
+        _require("the combined panel holds one CFTR entry", len(built) == 1)
+        with open(os.path.join(ROOT, "fixtures", R241_CFTR_FIXTURE), encoding="utf-8") as fh:
+            base = fh.read()
+        _require("the raw file says it is invented", base.startswith("#Invented synthetic raw data"))
+        directory = tempfile.mkdtemp(prefix="r241-cftr-")
+        try:
+            for case, (line, (state, zyg), rare) in R241_CFTR_CASES.items():
+                text = base
+                if line is not None:
+                    old = "rs113993960\t7\t117199644\tI\tD\n"
+                    _require("the genotype line occurs once", text.count(old) == 1)
+                    text = text.replace(old, line)
+                raw = os.path.join(directory, case + ".txt")
+                with open(raw, "w", encoding="utf-8") as fh:
+                    fh.write(text)
+                doc = annotate.build_findings(raw, combined, {})
+                f = next((x for x in doc["findings"] if x.get("rsid") == "rs113993960"), None)
+                _require("%s: the document has a CFTR finding" % case, f is not None)
+                got = (f["state"], (f.get("call") or {}).get("zygosity"))
+                _require("%s: %r, want %r" % (case, got, (state, zyg)), got == (state, zyg))
+                _require("%s: a carrier_status finding of CFTR" % case,
+                         (f["result_type"], f["category"], f["gene"], f["condition"])
+                         == ("carrier_status", "carrier", "CFTR", "Cystic fibrosis"))
+                _require("%s: the ClinVar block is the staged evidence (Pathogenic, four stars)" % case,
+                         (f["evidence"]["clinvar"]["significance"], f["evidence"]["clinvar"]["review_stars"])
+                         == ("Pathogenic", 4))
+                caveats = [c["id"] if isinstance(c, dict) else c for c in f.get("caveats") or []]
+                _require("%s: rare_ppv %s: %r" % (case, "expected" if rare else "absent", caveats),
+                         ("rare_ppv" in caveats) == rare)
+                fp = os.path.join(directory, case + ".json")
+                with open(fp, "w", encoding="utf-8") as fh:
+                    json.dump(doc, fh, indent=2)
+                report = stage3_run.template_ir(doc, stage3_run.sha256_file(fp))
+                errors, _ = validate_report.check(fp, report, findings=doc)
+                _require("%s: the template report validates: %r" % (case, errors), errors == [])
+                try:
+                    import jsonschema
+                except ImportError:
+                    jsonschema = None
+                if jsonschema is not None:
+                    with open(os.path.join(ROOT, "schema", "findings.schema.json"), encoding="utf-8") as fh:
+                        jsonschema.validate(doc, json.load(fh))
+        finally:
+            shutil.rmtree(directory)
+        return True
+    attempt("R241.cftr_end_to_end_states", cftr_end_to_end_states)
 
 
 def main():
