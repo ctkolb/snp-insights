@@ -334,6 +334,11 @@ def x_exception(chrom, result_type):
 # decision `excluded` or `deferred`) may carry `-` in the chromosome cell (when the pack holds no gene record), the
 # build/strand cell and the effect-allele cell. Marker rows keep every requirement.
 _GENE_SYMBOL = re.compile(r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*")
+# r239 item 5 (review finding F7): the CPIC gene records the frozen pack evidence/v0.5.0 holds, with their chromosome
+# (capture/cpic/gene-<symbol>.json; the supplement packs hold none). A gene-level row of one of these genes uses the
+# record's chromosome and never takes the dash; CYP2D6 and HLA-B have no record (ruling R1).
+R1_GENE_RECORDS = {"ABCG2": "4", "CYP2B6": "19", "CYP2C19": "10", "CYP2C9": "10", "CYP3A5": "7", "DPYD": "1", "G6PD": "X",
+                   "NUDT15": "13", "SLCO1B1": "12", "TPMT": "6", "UGT1A1": "2", "VKORC1": "16"}
 
 
 def gene_level_pgx_row(r):
@@ -346,7 +351,7 @@ def check_chromosomes(t1_rows, entries):
     errors = []
     for r in t1_rows:
         rs, cls, dec = r.get("rsID"), chrom_class(r.get("chrom (GRCh37)")), r.get("decision")
-        if r.get("chrom (GRCh37)") == "-" and gene_level_pgx_row(r):
+        if r.get("chrom (GRCh37)") == "-" and gene_level_pgx_row(r) and r.get("gene") not in R1_GENE_RECORDS:
             continue
         if cls == "malformed":
             errors.append(f"chrom-malformed: {rs} chromosome cell {r.get('chrom (GRCh37)')!r}")
@@ -9913,11 +9918,16 @@ def _run_r239_fix(attempt):
              "CYP2B6 with a dash although the pack holds chromosome 19")
         _has(check_chromosomes([dict(rows["G6PD"], **{"chrom (GRCh37)": "-"})], []), "chrom-malformed",
              "G6PD with a dash although the pack holds its gene record")
-        invented = dict(rows["CYP2D6"], **{"rsID": "NAT2", "gene": "NAT2"})
-        _has(check_chromosomes([invented], []), "chrom-malformed", "an invented gene-level row with a dash")
         for gene in ("CYP2D6", "HLA-B"):
             _clean(check_chromosomes([rows[gene]], []), "%s keeps its dash (no gene record in the packs)" % gene)
         _clean(check_chromosomes([rows["CYP2B6"]], []), "CYP2B6 with chromosome 19")
+        for gene, chrom in R1_GENE_RECORDS.items():
+            row = dict(rows["CYP2D6"], **{"rsID": gene, "gene": gene})
+            _has(check_chromosomes([row], []), "chrom-malformed", "%s (gene record on %s) with a dash" % (gene, chrom))
+        t1 = {r["rsID"]: r for r in doc_tables(read_doc())["T1"] if gene_level_pgx_row(r)}
+        for gene, r in t1.items():
+            _require("%s: a gene-level row's chromosome is its gene record's, or a dash without one" % gene,
+                     r["chrom (GRCh37)"] == R1_GENE_RECORDS.get(gene, "-"))
         return True
     attempt("R239.F7_dash_only_without_a_gene_record", f7_dash_only_without_a_gene_record)
 
