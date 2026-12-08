@@ -7981,6 +7981,7 @@ def run(check):
     _run_s3b9_e2e(attempt)
     _run_s3b10_staged(attempt)
     _run_s3b10_curation(attempt)
+    _run_s3b10_e2e(attempt)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -9377,6 +9378,109 @@ def _run_s3b10_curation(attempt):
                   lambda s: s["variants"][0]["prompt"].update(kind="deeper"))
         return True
     attempt("S3B10B.checker_refuses_each_defect", checker_refuses_each_defect)
+
+
+# =============================================================================
+# v0.5.0 S3 BUILD #10 (r233) item 4: the synthetic end-to-end of the staged fast-track entries. Invented raw files run
+# through a temporary combined panel (the nine shipped entries, the staged PGx entries and the staged fast-track
+# entries), the annotator, the template IR and the report validator: a detected prompt marker (one and two copies), a
+# not-detected marker (no prompt), a missing marker, a no-call and an uninterpretable call. The wording lists over every
+# prompt sentence these findings produce are gated in tests/test_contracts.py (S3B10W).
+# =============================================================================
+S3B10_E2E_FIXTURES = ("raw.fast-track.synthetic.txt", "raw.fast-track.states.synthetic.txt")
+# case -> (fixture, [(old, new) genotype edits], {rsID: (state, call zygosity)})
+S3B10_E2E_CASES = {
+    "detected-one-copy": (0, [], {"rs10455872": ("detected", "het"), "rs28929474": ("detected", "het")}),
+    "detected-two-copies": (0, [("A\tG\n", "G\tG\n"), ("C\tT\n", "T\tT\n")],
+                            {"rs10455872": ("detected", "hom_alt"), "rs28929474": ("detected", "hom_alt")}),
+    "not-detected-and-missing": (1, [], {"rs10455872": ("covered_reference", "hom_ref"),
+                                         "rs28929474": ("not_covered", None)}),
+    "no-call": (0, [("A\tG\n", "0\t0\n"), ("C\tT\n", "0\t0\n")],
+                {"rs10455872": ("covered_nocall", "unknown"), "rs28929474": ("covered_nocall", "unknown")}),
+    "uninterpretable": (0, [("A\tG\n", "A\tQ\n"), ("C\tT\n", "C\tQ\n")],
+                        {"rs10455872": ("covered_uninterpretable", "unknown"),
+                         "rs28929474": ("covered_uninterpretable", "unknown")}),
+}
+
+
+def s3b10_e2e_docs():
+    """case -> the findings document of the invented raw file of that case, built on the combined panel."""
+    sys.path.insert(0, os.path.join(ROOT, "stage2"))
+    annotate = importlib.import_module("annotate")
+    combined = _staged_combined_build(_v030_read_json(STAGED_PGX_REL), _v030_read_json(S3B10_FT_REL))
+    out = {}
+    directory = tempfile.mkdtemp(prefix="s3b10-e2e-")
+    try:
+        for case, (fixture, edits, _expect) in S3B10_E2E_CASES.items():
+            path = os.path.join(ROOT, "fixtures", S3B10_E2E_FIXTURES[fixture])
+            _require("the invented raw file %s exists" % S3B10_E2E_FIXTURES[fixture], os.path.exists(path))
+            with open(path, encoding="utf-8") as fh:
+                text = fh.read()
+            _require("the raw file says it is invented", text.startswith("#Invented synthetic raw data"))
+            for old, new in edits:
+                _require("the edit %r applies once in %s" % (old, case), text.count(old) == 1)
+                text = text.replace(old, new)
+            raw = os.path.join(directory, case + ".txt")
+            with open(raw, "w", encoding="utf-8") as fh:
+                fh.write(text)
+            out[case] = annotate.build_findings(raw, combined, {})
+    finally:
+        shutil.rmtree(directory)
+    return out
+
+
+def _run_s3b10_e2e(attempt):
+    def staged_end_to_end():
+        sys.path.insert(0, os.path.join(ROOT, "stage3"))
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        stage3_run = importlib.import_module("run")
+        validate_report = importlib.import_module("validate_report")
+        staged = {e["rsid"]: e for e in _v030_read_json(S3B10_FT_REL)["variants"]}
+        docs = s3b10_e2e_docs()
+        _require("every case ran: %r" % sorted(docs), sorted(docs) == sorted(S3B10_E2E_CASES))
+        for case, doc in docs.items():
+            prompts = {f["rsid"]: f for f in doc["findings"] if f.get("result_type") == "discussion_prompt"}
+            _require("%s: one finding per staged prompt: %r" % (case, sorted(prompts)), sorted(prompts) == sorted(staged))
+            _require("%s: the document declares schema 1.3.0 (a new type is present)" % case,
+                     doc.get("schema_version") == "1.3.0")
+            for rs, (state, zyg) in S3B10_E2E_CASES[case][2].items():
+                f = prompts[rs]
+                got = (f["state"], (f.get("call") or {}).get("zygosity"))
+                _require("%s %s: %r, want %r" % (case, rs, got, (state, zyg)), got == (state, zyg))
+                _require("%s %s: the prompt object is the staged one" % (case, rs), f["prompt"] == staged[rs]["prompt"])
+                _require("%s %s: no tier word, association none" % (case, rs), f["evidence"]["association"] == "none")
+                _require("%s %s: the label and gene are the staged ones" % (case, rs),
+                         (f["condition"], f["gene"]) == (staged[rs]["condition"], staged[rs]["gene"]))
+            directory = tempfile.mkdtemp(prefix="s3b10-e2e-doc-")
+            try:
+                fp = os.path.join(directory, "findings.json")
+                with open(fp, "w", encoding="utf-8") as fh:
+                    json.dump(doc, fh, indent=2)
+                report = stage3_run.template_ir(doc, stage3_run.sha256_file(fp))
+                errors, _ = validate_report.check(fp, report, findings=doc)
+                try:
+                    import jsonschema
+                except ImportError:
+                    jsonschema = None
+                if jsonschema is not None:
+                    with open(os.path.join(ROOT, "schema", "findings.schema.json"), encoding="utf-8") as fh:
+                        jsonschema.validate(doc, json.load(fh))
+            finally:
+                shutil.rmtree(directory)
+            _require("%s: the template report validates: %r" % (case, errors), errors == [])
+            sections = {s["section_id"]: s for s in report["sections"]}
+            _require("%s: the report has the discussion-prompt section" % case, "s_discussion_prompts" in sections)
+            texts = [c.get("text") or "" for c in sections["s_discussion_prompts"]["claims"]]
+            _require("%s: one claim per prompt finding" % case, len(texts) == len(staged))
+            for rs, e in staged.items():
+                f = next(x for x in doc["findings"] if x.get("rsid") == rs)
+                mine = [t for t in texts if t.startswith(e["condition"])]
+                _require("%s %s: one claim opens with the label" % (case, rs), len(mine) == 1)
+                if f["state"] != "detected":
+                    _require("%s %s: a non-detected marker carries no prompt sentence (DP-10)" % (case, rs),
+                             "ask about" not in mine[0] and "question to bring" not in mine[0])
+        return True
+    attempt("S3B10E.staged_end_to_end_through_the_validator", staged_end_to_end)
 
 
 def _run_s3b9_r1(attempt):

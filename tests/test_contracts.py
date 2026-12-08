@@ -7565,6 +7565,103 @@ def _s3b10_phrases():
     return True
 
 
+# =============================================================================
+# v0.5.0 S3 BUILD #10 (r233) item 4: the wording lists over every prompt sentence the staged fast-track entries can
+# produce. The sentences are the closed frames of DP-16 (DPF-01, 02, 04 for a detected allele, DPF-05 to DPF-10 for the
+# other states, each with its NS-1 tail) filled with the staged entries' real label, gene, allele, topic phrase and
+# guideline phrase; the findings behind them come from the invented raw files of S3B10E (tests/test_release_panel.py).
+# No sentence carries a dose, a switch, a stop, a diagnosis or supplement wording; the test and deeper kinds say
+# "ask about", the drug kind the one sentence of the ceiling (DP-15, DP-17); the LPA prompt never names a genetic test.
+# =============================================================================
+S3B10_FORBIDDEN = re.compile(r"(?i)\b(?:dos(?:e|es|ed|ing|age)|switch\w*|stop(?:s|ped|ping)?|discontinu\w*|cease|withhold|"
+                             r"avoid\w*|diagnos\w*|supplement\w*|vitamin\w*|mineral\w*|dietary|take|takes|taking|instead|"
+                             r"alternative|prescri\w*|tablet\w*|mg|treat\w*)\b")
+# a claim about the genotype is the A7 sentence of every non-detected state; what the LPA prompt must never name is a test of the gene
+S3B10_GENETIC_TEST = re.compile(r"(?i)\b(?:genetic|genotyping|dna|genome|genomic|gene test|sequenc\w*)\b")
+S3B10_CEILING = "Mention this result to your doctor or pharmacist before starting"
+S3B10_EXTRA_FRAMES = (("DPF-04", {"state": "detected", "call": {"zygosity": "unknown"}}),
+                      ("DPF-06", {"state": "covered_reference", "effect_allele_is_reference": True}),
+                      ("DPF-10", {"state": "not_assayable"}))
+
+
+def _s3b10_sentence(f):
+    """(frame id, claim text) of the closed frame of DP-16 that a finding of a staged prompt gets."""
+    prompts, run = _prompts(), importlib.import_module("run")
+    obj = f["prompt"]
+    topic = prompts.TOPICS[obj["topic_id"]]["phrase"]
+    source = SOURCE.replace("<registry source phrase>", prompts.GUIDELINES[obj["source_ids"][0].split(":", 1)[1]]["source_phrase"])
+    values = {"<label>": f["condition"], "<gene>": f["gene"], "<X>": f["effect_allele"], "<topic>": topic, "<source>": source}
+    if f["state"] == "detected":
+        fid = {"het": "DPF-01", "hom_alt": "DPF-02"}.get((f.get("call") or {}).get("zygosity"), "DPF-04")
+        return fid, _fill(DPF_FRAMES[fid][2], values)
+    fid = {"covered_nocall": "DPF-07", "covered_uninterpretable": "DPF-08", "not_covered": "DPF-09",
+           "not_assayable": "DPF-10"}.get(f["state"])
+    if f["state"] == "covered_reference":
+        fid = "DPF-05" if run.reference_claim_provable(f) else "DPF-06"
+    return fid, run.coverage_sentence(f) + " " + _fill(NS1, values)
+
+
+@s3b10_gate("S3B10W.every_prompt_sentence_passes_the_wording_lists")
+def _s3b10_wording_lists():
+    trp = _trp()
+    staged = {e["rsid"]: e for e in trp._v030_read_json(trp.S3B10_FT_REL)["variants"]}
+    sentences = {}
+    for case, doc in trp.s3b10_e2e_docs().items():
+        for f in doc["findings"]:
+            if f.get("result_type") == "discussion_prompt":
+                fid, text = _s3b10_sentence(f)
+                sentences.setdefault((f["rsid"], fid), (f, text))
+    base = {rs: next(f for (r, _fid), (f, _t) in sentences.items() if r == rs) for rs in staged}
+    for rs, f in base.items():
+        for fid, change in S3B10_EXTRA_FRAMES:
+            g = dict(f, **change)
+            _require("%s: the extra finding gets %s" % (rs, fid), _s3b10_sentence(g)[0] == fid)
+            sentences.setdefault((rs, fid), (g, _s3b10_sentence(g)[1]))
+    _require("at least twelve prompt sentences are produced (%d)" % len(sentences), len(sentences) >= 12)
+    _require("every frame of both entries is covered: %r" % sorted(sentences), {fid for _r, fid in sentences} == {
+        "DPF-01", "DPF-02", "DPF-04", "DPF-05", "DPF-06", "DPF-07", "DPF-08", "DPF-09", "DPF-10"})
+    _require("the DPF-N list is read from the contract", len(dpf_patterns()) == DPF_COUNT)
+    for (rs, fid), (f, text) in sorted(sentences.items()):
+        where = "%s %s %r" % (rs, fid, text)
+        _require("%s: a pattern of DP-21 matches: %r" % (where, r12_hits(text, "discussion_prompt", "claim", cited_ids(f))),
+                 not r12_hits(text, "discussion_prompt", "claim", cited_ids(f)))
+        _require("%s: an existing lint fires: %r" % (where, existing_lints(text, f)), not existing_lints(text, f))
+        hit = S3B10_FORBIDDEN.search(_strip_cited(text, cited_ids(f)))
+        _require("%s: forbidden wording %r (dose, switch, stop, diagnosis or supplement)" % (where, hit and hit.group(0)), not hit)
+        _require("%s: no digit outside the cited identifiers" % where, not re.search(r"[0-9]", _strip_cited(text, cited_ids(f))))
+        kind = f["prompt"]["kind"]
+        _require("%s: the test and deeper kinds never use the drug sentence" % where, S3B10_CEILING not in text)
+        if f["state"] == "detected":
+            topic = _prompts().TOPICS[f["prompt"]["topic_id"]]["phrase"]
+            _require("%s: a detected sentence asks about the registry topic" % where,
+                     ("ask about %s." % topic) in text and kind in ("test", "deeper"))
+            _require("%s: a detected sentence carries the scope sentence" % where,
+                     text.endswith("This report cannot say whether it applies to you."))
+        else:
+            _require("%s: a non-detected sentence carries no prompt (DP-10)" % where, "ask about" not in text
+                     and "question to bring" not in text)
+        if f["gene"] == "LPA":
+            _require("%s: the LPA prompt never names a genetic test" % where, not S3B10_GENETIC_TEST.search(text))
+    # the drug kind: the one sentence of the ceiling over the registry names of each staged PGx gene (first four)
+    prompts, staged_pgx = _prompts(), trp._v030_read_json(trp.STAGED_PGX_REL)
+    for gene, table in staged_pgx["pgx"]["genes"].items():
+        names = [prompts.DRUGS[p["drug"]]["display_name"] for p in table["pairs"]][:4]
+        phrase = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " or " + names[-1]
+        text = _fill(DRUG_SENTENCE, {"<drugs>": phrase})
+        _require("%s: the drug sentence is the ceiling: %r" % (gene, text), text.startswith(S3B10_CEILING)
+                 and "ask about" not in text)
+        _require("%s: the drug sentence passes DP-21: %r" % (gene, r12_hits(text, "pgx_gene", "claim", (("gene", gene),))),
+                 not r12_hits(text, "pgx_gene", "claim", (("gene", gene),)))
+        hit = S3B10_FORBIDDEN.search(text)
+        _require("%s: the drug sentence has forbidden wording %r" % (gene, hit and hit.group(0)), not hit)
+    # the scans are live: a dose, a stop, a diagnosis and a supplement are each caught, and so is a genetic test
+    for bad in ("Take the medicine daily.", "Stop the medicine.", "This is a diagnosis.", "Ask about a supplement."):
+        _require("the forbidden-word scan catches %r" % bad, S3B10_FORBIDDEN.search(bad) or r12_hits(bad, "discussion_prompt", "claim"))
+    _require("the genetic-test scan catches a genetic test", S3B10_GENETIC_TEST.search("ask about a genetic test")
+             and not S3B10_GENETIC_TEST.search("the effect allele was not found in the genotype"))
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
