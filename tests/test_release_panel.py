@@ -7964,6 +7964,7 @@ def run(check):
     _run_s3b9_build(attempt)
     _run_s3b9_staged(attempt)
     _run_s3b9_r1(attempt)
+    _run_s3b9_curation(attempt)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -8488,6 +8489,255 @@ def _run_s3b9_staged(attempt):
         _require("the build CLI does not read the staged file", "targets.release-pgx" not in code)
         return True
     attempt("S3B9D1.shipped_release_reads_no_pgx", shipped_release_reads_no_pgx)
+
+
+# r232 item C (r231 item 3, ruling D1): the staged PGx file is checked on every run. Its tables pass the build checks
+# through the one S4 merge; the curation records (T1, T6, T7, T8, the strand resolution table) and the registries of
+# tools/prompts.py match it cell for cell; a deterministic combined build keeps the nine shipped findings.
+STAGED_PGX_PACKS = (
+    ("evidence/v0.5.0", "7831cd381d84bff9bf4b543eb10bf75d2338895f8cb57f7bec99183a4fb30133", 762),
+    ("evidence/v0.5.0-supp1", "ee53afbf0c8f3a328400d1ab7a62c54e6ba319e24d3ae44a5cd994738db028a3", 5),
+    ("evidence/v0.5.0-supp2", "3e35093618e42ce8a037a9b824fb3e53dd3cb4918609eed6d29bfbd343432fa1", 144),
+)
+STAGED_PGX_COUNTS = {"entries": 13, "t7": 15, "t8": 28, "pairs": 33, "drugs": 28, "topics": 7}
+STAGED_PGX_GENES = ("CYP2C19", "CYP2C9", "TPMT", "DPYD", "SLCO1B1", "ABCG2", "NUDT15")
+# The PGx T1 rows without a staged entry: rsID cell -> (gene, chromosome, decision, reason code). The chromosome of a
+# gene-level row is its CPIC gene record's; CYP2D6 and HLA-B have none in the packs (ruling R1).
+STAGED_PGX_NOT_INCLUDED = {
+    "rs9923231": ("VKORC1", "16", "excluded", "drug-not-named"),
+    "rs776746": ("CYP3A5", "7", "excluded", "owner-declined"),
+    "G6PD": ("G6PD", "X", "excluded", "definition-needs-multiple-markers"),
+    "UGT1A1": ("UGT1A1", "2", "excluded", "proxy-marker"),
+    "CYP2B6": ("CYP2B6", "19", "deferred", "-"),
+    "CYP2D6": ("CYP2D6", "-", "excluded", "owner-declined"),
+    "HLA-B": ("HLA-B", "-", "excluded", "owner-declined"),
+}
+STAGED_COMBINED_DIGEST = "138431c226ade3452ca7578a36d400da122a5c89568126154c778e653d1b60ac"
+_T7_KEYS = {"rsID": "rsid", "allele name": "allele_name", "effect allele (fwd, GRCh37)": "effect_allele",
+            "strand reconciliation": "strand_reconciliation", "function term": "function_term",
+            "phenotype contribution": "phenotype_contribution", "actionable drugs": "actionable_drugs",
+            "source id": "source_id", "license confirmed": "license_confirmed", "retrieved": "retrieved",
+            "source allele name": "source_allele_name", "source alleles": "source_alleles", "gene": "gene"}
+
+
+def check_staged_pgx(text, staged, registries):
+    """The curation records of docs/panel-curation.md and the registries against the staged PGx file. `registries` is
+    {"TOPICS", "CPIC_PAIRS", "DRUGS"}. Returns the usual result list."""
+    errors = []
+    genes = (staged.get("pgx") or {}).get("genes") or {}
+    entries = staged.get("variants") or []
+    inputs = staged.get("build_inputs") or {}
+    # T7 and T8, row for row in the staged order
+    want7 = [{h: r.get(k) for h, k in _T7_KEYS.items()} for g in genes.values() for r in g.get("t7") or []]
+    got7 = [{h: r[h] for h in _T7_KEYS} for r in t7_rows(text)]
+    for i in range(max(len(want7), len(got7))):
+        a, b = (got7[i] if i < len(got7) else None), (want7[i] if i < len(want7) else None)
+        if a != b:
+            errors.append(f"t7-differs: row {i + 1} doc {a!r} staged {b!r}")
+    want8 = [{"gene": r.get("gene"), "alleles": ";".join(r.get("alleles") or []), "term": r.get("term"),
+              "source id": r.get("source_id")} for g in genes.values() for r in g.get("t8") or []]
+    got8 = [dict(r) for r in t8_rows(text)]
+    if got8 != want8:
+        errors.append(f"t8-differs: doc {len(got8)} rows, staged {len(want8)} rows, first difference "
+                      f"{next(((a, b) for a, b in zip(got8, want8) if a != b), None)!r}")
+    # T6 pgx rows and the registries
+    pairs = {p.get("source_id"): (gene, p.get("drug"), p.get("level")) for gene, g in genes.items()
+             for p in g.get("pairs") or []}
+    t6 = {r["source id"]: r for r in t6_rows(text) if r["category"] == "pgx"}
+    for sid in sorted(set(t6) | set(pairs)):
+        r, p = t6.get(sid), pairs.get(sid)
+        if r is None or p is None or (r["row id"], r["rsID or gene"], r["kind"], r["source kind"], r["level"]) \
+                != ("pgx-%s-%s" % (p[0].lower(), p[1]), p[0], "drug", "cpic", p[2]):
+            errors.append(f"t6-differs: {sid} doc {None if r is None else r['row id']!r} staged {p!r}")
+    if registries["CPIC_PAIRS"] != {s: {"gene": g, "drug": d, "level": lv} for s, (g, d, lv) in pairs.items()}:
+        errors.append("registry-pairs: CPIC_PAIRS differs from the staged pairs")
+    if sorted(registries["DRUGS"]) != sorted({d for _, d, _ in pairs.values()}) or any(
+            v != {"display_name": k} for k, v in registries["DRUGS"].items()):
+        errors.append("registry-drugs: DRUGS differs from the staged pairs' drugs")
+    if sorted(registries["TOPICS"]) != sorted(g.get("topic_id") for g in genes.values()):
+        errors.append("registry-topics: TOPICS differs from the staged topic ids")
+    # T1: the included PGx rows are the staged entries; the other PGx rows are the recorded dispositions
+    rows = [r for r in doc_tables(text)["T1"] if r["category"] == "pgx"]
+    included = {r["rsID"]: r for r in rows if r["decision"] == "included"}
+    by_rs = {e.get("rsid"): e for e in entries}
+    for rs in sorted(set(included) | set(by_rs)):
+        r, e = included.get(rs), by_rs.get(rs)
+        if r is None or e is None:
+            errors.append(f"t1-entry-bijection: {rs} row {r is not None} entry {e is not None}")
+            continue
+        resolved = e.get("strand") == "resolved"
+        want = (e.get("gene"), (inputs.get(rs) or {}).get("chromosome"), e.get("effect_allele"), "pgx_gene",
+                "GRCh37/forward;strand-resolved" if resolved else "GRCh37/forward")
+        got = (r["gene"], r["chrom (GRCh37)"], r["effect allele (fwd, GRCh37)"], r["result type"], r["build/strand"])
+        if got != want:
+            errors.append(f"t1-cells: {rs} doc {got!r} staged {want!r}")
+        if resolved:
+            res = [x for x in strand_resolution_rows(text) if x["rsID"] == rs]
+            doc_id = res[0]["data-side source"] if len(res) == 1 else ""
+            if not doc_id.startswith("doc:") or doc_id not in split_ids(r["sources (typed ids)"]):
+                errors.append(f"t1-resolved-without-doc-record: {rs}")
+    others = {r["rsID"]: (r["gene"], r["chrom (GRCh37)"], r["decision"], r["reason code"]) for r in rows
+              if r["decision"] != "included"}
+    if others != STAGED_PGX_NOT_INCLUDED:
+        errors.append(f"t1-dispositions: {others!r}")
+    for gene, *_ in STAGED_PGX_NOT_INCLUDED.values():
+        if gene in genes or any(e.get("gene") == gene for e in entries):
+            errors.append(f"excluded-gene-staged: {gene}")
+    return _result(errors, len(want7) + len(want8) + len(pairs) + len(rows))
+
+
+def _staged_registries():
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    prompts = importlib.import_module("prompts")
+    return {"TOPICS": prompts.TOPICS, "CPIC_PAIRS": prompts.CPIC_PAIRS, "DRUGS": prompts.DRUGS}
+
+
+def _staged_combined_build(staged):
+    """The nine shipped entries plus the staged ones, built offline into a temporary panel from the in-repository cache
+    of the shipped panel and the staged build inputs (GRCh37 placement and the gnomAD frequency of the effect allele,
+    from the frozen pack). Returns the combined panel."""
+    merge = _s3b9_merge()
+    shipped_panel = read_panel()
+    directory = tempfile.mkdtemp(prefix="s3b9-combined-")
+    try:
+        targets, evidence_file = merge(_v030_read_json("data/targets.release.json"),
+                                       _v030_read_json("data/targets.release-evidence.json"), staged)
+        paths = {}
+        for name, obj in (("targets.json", targets), ("evidence.json", evidence_file)):
+            paths[name] = os.path.join(directory, name)
+            with open(paths[name], "w", encoding="utf-8") as fh:
+                json.dump(obj, fh, indent=2)
+        _v030_write_cache(directory, shipped_panel, doc_tables(read_doc())["T4"])
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        fr = importlib.import_module("fetch_reference")
+        coords = {v["rsid"]: (v["chromosome"], v["position"], v["reference_allele"], v["alternate_alleles"])
+                  for v in shipped_panel["variants"]}
+        effect = {e["rsid"]: e["effect_allele"] for e in staged["variants"]}
+        lines = []
+        for rs, b in staged["build_inputs"].items():
+            coords[rs] = (b["chromosome"], b["position"], b["reference_allele"], b["alternate_alleles"])
+            lines.append("\t".join([b["chromosome"], str(b["position"]), rs, b["reference_allele"], effect[rs], ".",
+                                    "PASS", "AF=%r" % b["gnomad_af"]]))
+        fr.write_dbsnp_tsv(os.path.join(directory, "dbsnp.tsv"), coords)
+        with open(os.path.join(directory, "gnomad.small.vcf"), "a", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
+        labels = {s["source"]: s for s in shipped_panel["sources"]}
+        out = os.path.join(directory, "combined.json")
+        cmd = [sys.executable, "-B", os.path.join(ROOT, "tools", "build_panel.py"), "--targets", paths["targets.json"],
+               "--curated-evidence", paths["evidence.json"], "--cache", directory,
+               "--retrieved-at", shipped_panel["sources"][0]["retrieved_at"],
+               "--dbsnp-release", labels["dbSNP"]["release"], "--clinvar-release", labels["ClinVar"]["release"],
+               "--gnomad-release", labels["gnomAD"]["release"], "--gwas-release", labels["GWAS Catalog"]["release"],
+               "-o", out]
+        proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        _require("the combined build failed: " + proc.stderr.strip()[-400:], proc.returncode == 0)
+        with open(out, encoding="utf-8") as fh:
+            return json.load(fh)
+    finally:
+        shutil.rmtree(directory)
+
+
+def _run_s3b9_curation(attempt):
+    def staged_file_records_the_packs():
+        staged = _v030_read_json(STAGED_PGX_REL)
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        keys = importlib.import_module("build_panel").STAGED_PGX_KEYS
+        _require("the staged file has exactly the staged keys", sorted(staged) == sorted(keys))
+        prov = staged["provenance"]
+        _require("the provenance names the three frozen packs by manifest digest and entry count",
+                 [(p.get("pack"), p.get("manifest_sha256"), p.get("entries")) for p in prov.get("packs") or []]
+                 == list(STAGED_PGX_PACKS))
+        _require("the provenance records the owner rulings D1 to D6 and R1",
+                 prov.get("owner_rulings") == ["D1", "D2", "D3", "D4", "D5", "D6", "R1"])
+        _require("the provenance records the CC0 licence decision", "OD-S3-LIC-1" in str(prov.get("license")))
+        _require("the provenance records the capture times and the build command",
+                 all(isinstance(prov.get(k), str) and prov[k] for k in ("captured", "build_command")))
+        genes = staged["pgx"]["genes"]
+        counts = {"entries": len(staged["variants"]), "t7": sum(len(g["t7"]) for g in genes.values()),
+                  "t8": sum(len(g["t8"]) for g in genes.values()), "pairs": sum(len(g["pairs"]) for g in genes.values()),
+                  "drugs": len({p["drug"] for g in genes.values() for p in g["pairs"]}), "topics": len(genes)}
+        _require("the staged counts are %r, got %r" % (STAGED_PGX_COUNTS, counts), counts == STAGED_PGX_COUNTS)
+        _require("the staged genes are the seven included genes in order", list(genes) == list(STAGED_PGX_GENES))
+        _require("every entry has its build inputs", sorted(staged["build_inputs"]) == sorted(
+            e["rsid"] for e in staged["variants"]))
+        return True
+    attempt("S3B9C.staged_file_records_the_packs", staged_file_records_the_packs)
+
+    def staged_tables_pass_the_build_checks():
+        merge = _s3b9_merge()
+        staged = _v030_read_json(STAGED_PGX_REL)
+        targets, evidence_file = merge(_v030_read_json("data/targets.release.json"),
+                                       _v030_read_json("data/targets.release-evidence.json"), staged)
+        _require("the merged targets hold the nine shipped and the staged entries",
+                 len(targets["variants"]) == 9 + STAGED_PGX_COUNTS["entries"])
+        _require("the merged evidence file holds the staged tables", evidence_file["pgx"] == staged["pgx"])
+        return True
+    attempt("S3B9C.staged_tables_pass_the_build_checks", staged_tables_pass_the_build_checks)
+
+    def records_match_the_staged_file():
+        _clean(check_staged_pgx(read_doc(), _v030_read_json(STAGED_PGX_REL), _staged_registries()),
+               "the curation records and the registries against the staged file")
+        return True
+    attempt("S3B9C.curation_records_match_the_staged_file", records_match_the_staged_file)
+
+    def checker_refuses_each_defect():
+        text, regs = read_doc(), _staged_registries()
+        base = _v030_read_json(STAGED_PGX_REL)
+
+        def variant(fn):
+            s = json.loads(json.dumps(base))
+            fn(s)
+            return s
+        g = lambda s, name: s["pgx"]["genes"][name]  # noqa: E731
+        cases = [
+            ("a T7 row dropped", lambda s: g(s, "CYP2C19")["t7"].pop(), "t7-differs"),
+            ("an effect letter flipped", lambda s: g(s, "TPMT")["t7"][0].update(effect_allele="C"), "t7-differs"),
+            ("an orientation token changed", lambda s: g(s, "CYP2C9")["t7"][0].update(
+                strand_reconciliation=g(s, "CYP2C9")["t7"][0]["strand_reconciliation"].replace("same", "opposite")),
+             "t7-differs"),
+            ("a T8 term changed", lambda s: g(s, "CYP2C19")["t8"][0].update(term="normal metabolizer"), "t8-differs"),
+            ("a pair level changed", lambda s: g(s, "CYP2C9")["pairs"][0].update(level="C"), "t6-differs"),
+            ("a pair dropped", lambda s: g(s, "SLCO1B1")["pairs"].pop(), "registry-pairs"),
+            ("an entry moved off its chromosome", lambda s: s["build_inputs"]["rs4244285"].update(chromosome="9"),
+             "t1-cells"),
+            ("an entry without a T1 row", lambda s: s["variants"].append(dict(s["variants"][0], rsid="rs9399999")),
+             "t1-entry-bijection"),
+            ("an excluded gene given a table", lambda s: s["pgx"]["genes"].update(VKORC1=g(s, "ABCG2")),
+             "excluded-gene-staged"),
+        ]
+        for label, fn, code in cases:
+            _has(check_staged_pgx(text, variant(fn), regs), code, label)
+        drift = dict(regs, DRUGS=dict(regs["DRUGS"], madeupdrug={"display_name": "madeupdrug"}))
+        _has(check_staged_pgx(text, base, drift), "registry-drugs", "a drug outside the staged pairs")
+        drift = dict(regs, TOPICS={})
+        _has(check_staged_pgx(text, base, drift), "registry-topics", "the topics missing")
+        return True
+    attempt("S3B9C.staged_checker_refuses_each_defect", checker_refuses_each_defect)
+
+    def combined_build():
+        staged = _v030_read_json(STAGED_PGX_REL)
+        shipped_panel = read_panel()
+        combined = _staged_combined_build(staged)
+        digest = hashlib.sha256(json.dumps(combined, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        _require("the combined build digest is pinned (got %s)" % digest, digest == STAGED_COMBINED_DIGEST)
+        _require("a second combined build is byte-identical", _staged_combined_build(staged) == combined)
+        nine = shipped_panel["variants"]
+        _require("the nine shipped entries are byte-identical in the combined panel",
+                 [json.dumps(v, sort_keys=True) for v in combined["variants"][:len(nine)]]
+                 == [json.dumps(v, sort_keys=True) for v in nine])
+        _require("the combined panel holds the staged entries after the nine",
+                 [v["rsid"] for v in combined["variants"][len(nine):]] == [e["rsid"] for e in staged["variants"]])
+        sys.path.insert(0, os.path.join(ROOT, "stage2"))
+        annotate = importlib.import_module("annotate")
+        for raw in R2E_FIXTURES:
+            path = os.path.join(ROOT, "fixtures", raw)
+            base = annotate.build_findings(path, shipped_panel)
+            both = annotate.build_findings(path, combined)
+            old = [json.dumps(f, sort_keys=True) for f in base["findings"]]
+            new = [json.dumps(f, sort_keys=True) for f in both["findings"] if f.get("result_type") != "pgx_gene"]
+            _require("%s: the nine existing findings are byte-identical" % raw, old == new and len(old) == 9)
+        return True
+    attempt("S3B9D1.combined_build_keeps_the_nine_findings", combined_build)
 
 
 def _run_s3b9_r1(attempt):
