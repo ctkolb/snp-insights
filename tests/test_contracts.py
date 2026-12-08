@@ -6564,7 +6564,9 @@ def _s3b8_partner_key_derivation():
     single = [_rec({"TESTG1": "Normal Function"}, "a"), _rec({"TESTG1": "Decreased Function"}, "b")]
     _require("a one-gene recommendation has no partner", fn("TESTG1", "Decreased Function", "Normal Function", single) is True)
     _require("a missing allele row gives None", fn("TESTG1", "Absent Function", "Normal Function", rows, partner_gene="TESTG2") is None)
-    dup = rows + [_rec({"TESTG1": "Decreased Function", "TESTG2": "No Result"}, "yet another text")]
+    # pin move r231-D3: a key whose texts differ among themselves derives nothing only when one of them equals the
+    # normal text (the duplicate used to be a second differing text, which D3 now counts as actionable)
+    dup = rows + [_rec({"TESTG1": "Decreased Function", "TESTG2": "No Result"}, "plain text")]
     _require("two texts for one key give None", fn("TESTG1", "Decreased Function", "Normal Function", dup, partner_gene="TESTG2") is None)
     return True
 
@@ -7020,7 +7022,8 @@ def _s3b8_partner_key_requires_the_exact_two_genes():
                  _rec({gene: "Normal", "WRONG": "No Result"}, "example B")]
         extra = [_rec({gene: "Decreased", partner: "No Result", "THIRD": "No Result"}, "example A"), default]
         partner_known = [_rec({gene: "Decreased", partner: "Normal"}, "example A"), default]
-        conflicting = [detected, default, _rec({gene: "Decreased", partner: "No Result"}, "conflicting")]
+        # pin move r231-D3: the conflicting duplicate repeats the normal text (two differing texts are now actionable)
+        conflicting = [detected, default, _rec({gene: "Decreased", partner: "No Result"}, "example B")]
         for label, rows in (("the partner key missing from the allele row", missing),
                             ("a different gene as the partner", wrong),
                             ("a third gene in the key", extra),
@@ -7340,6 +7343,72 @@ def _s3b9_carrier_functions_wired():
         except annotate.PanelRefused:
             refused = True
         _require("the panel is refused with %s" % label, refused)
+    return True
+
+
+@s3b9_gate("S3B9D3.partner_rule_every_text_of_the_key_differs")
+def _s3b9d3_every_text_differs():
+    """Owner ruling D3 (r231): a medicine counts as actionable for an allele when every recommendation text of the
+    allele's key (the partner gene at `No Result` when one is declared) differs from the normal text; a key whose
+    texts differ among themselves where one equals the normal text, a missing, wrong or conflicting partner, and a
+    normal key without exactly one text derive nothing. Branches on invented genes."""
+    fn = _hap().actionable_derived
+    for partner in (None, "TESTG2"):
+        def key(result):
+            return {"TESTG1": result} if partner is None else {"TESTG1": result, partner: "No Result"}
+
+        def call(rows, result="Decreased"):
+            kwargs = {} if partner is None else {"partner_gene": partner}
+            return fn("TESTG1", result, "Normal", rows, **kwargs)
+        normal = _rec(key("Normal"), "normal text")
+        tag = "partner %s" % partner
+        every = [normal, _rec(key("Decreased"), "first population"), _rec(key("Decreased"), "second population")]
+        _require("%s: every text of the key differs from the normal text: actionable" % tag, call(every) is True)
+        one_equal = [normal, _rec(key("Decreased"), "first population"), _rec(key("Decreased"), "normal text")]
+        _require("%s: one text of the key equals the normal text: nothing derived" % tag, call(one_equal) is None)
+        single_equal = [normal, _rec(key("Decreased"), "normal text")]
+        _require("%s: a single text equal to the normal text: not actionable" % tag, call(single_equal) is False)
+        single_differs = [normal, _rec(key("Decreased"), "first population")]
+        _require("%s: a single differing text: actionable" % tag, call(single_differs) is True)
+        two_normals = [normal, _rec(key("Normal"), "another normal"), _rec(key("Decreased"), "first population")]
+        _require("%s: a normal key with two texts: nothing derived" % tag, call(two_normals) is None)
+        _require("%s: no row for the allele's key: nothing derived" % tag, call([normal]) is None)
+        repeated = every + [_rec(key("Decreased"), "first population")]
+        _require("%s: a repeated identical row does not change the result" % tag, call(repeated) is True)
+    # partner branches with several texts for the key
+    normal = _rec({"TESTG1": "Normal", "TESTG2": "No Result"}, "normal text")
+    rows = [normal, _rec({"TESTG1": "Decreased", "TESTG2": "No Result"}, "first population"),
+            _rec({"TESTG1": "Decreased", "TESTG2": "No Result"}, "second population")]
+    missing = [_rec({"TESTG1": "Normal"}, "normal text"), _rec({"TESTG1": "Decreased"}, "first population"),
+               _rec({"TESTG1": "Decreased"}, "second population")]
+    _require("missing partner: a declared partner never reads rows without it",
+             fn("TESTG1", "Decreased", "Normal", missing, partner_gene="TESTG2") is None)
+    _require("wrong partner: rows of another partner gene are never read",
+             fn("TESTG1", "Decreased", "Normal", rows, partner_gene="TESTG3") is None)
+    _require("no declared partner: two-gene rows are never read", fn("TESTG1", "Decreased", "Normal", rows) is None)
+    known = rows + [_rec({"TESTG1": "Decreased", "TESTG2": "Normal"}, "normal text")]
+    _require("a row with the partner at a known result is never used",
+             fn("TESTG1", "Decreased", "Normal", known, partner_gene="TESTG2") is True)
+    conflicting = rows + [_rec({"TESTG1": "Decreased", "TESTG2": "No Result"}, "normal text")]
+    _require("a conflicting duplicate (one text equal to the normal text) derives nothing",
+             fn("TESTG1", "Decreased", "Normal", conflicting, partner_gene="TESTG2") is None)
+    return True
+
+
+@s3b9_gate("S3B9D3.partner_paragraph_records_the_d3_rule")
+def _s3b9d3_doc():
+    """PGX-3 partner paragraph (amendment marker r231-D3): the every-text rule, the derive-nothing cases, and the
+    CYP2C19 groups keyed with CYP2D6 or CYP2B6 (adjacent finding 3 of r230)."""
+    flat = " ".join(_doc_text(PGX_DOC).split())
+    partner = flat[flat.index("**Partner key (amended: r224-C-7).**"):flat.index("**PGX-4 ")]
+    for needle in ("(amended: r231-D3)",
+                   "every recommendation text of the key differs from the normal text",
+                   "a key whose texts differ among themselves where one equals the normal text derives nothing",
+                   "the normal key holds exactly one text",
+                   "CYP2C19 with CYP2D6 (the tricyclic antidepressants)", "CYP2C19 with CYP2B6 (sertraline)",
+                   "CYP2D6 and HLA-B are out of scope, so the medicines keyed with them are not named (r231-D2)"):
+        _require("the partner key paragraph says %r" % needle, needle in partner)
+    _require("the old more-than-one-text clause is replaced", "or with more than one text, derives nothing" not in partner)
     return True
 
 
