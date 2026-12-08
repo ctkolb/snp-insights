@@ -2068,9 +2068,9 @@ R203_DETECTED_TEXT = {
 # pin move r246 item 1: the provisional `drug` core texts (a per-call core without an allele name) are replaced by the
 # PGX-20 frames PGF-02 with AS-1 (het, hom_alt) and AS-3 (a call whose copies are not interpreted)
 R203_DRUG_TEXT = {
-    "het": "TESTG1: one of one defining markers were measured. Detected: one copy of *2. No source phenotype term is given because this gene is reported marker by marker. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.",
-    "hom_alt": "TESTG1: one of one defining markers were measured. Detected: two copies of *2. No source phenotype term is given because this gene is reported marker by marker. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.",
-    "hemizygous": "TESTG1: one of one defining markers were measured. The effect allele was detected; this report does not interpret the number of copies for this call. No source phenotype term is given because this gene is reported marker by marker. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.",
+    "het": "TESTG1: the one defining marker was measured. Detected: one copy of *2. No source phenotype term is given because this gene is reported marker by marker. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.",
+    "hom_alt": "TESTG1: the one defining marker was measured. Detected: two copies of *2. No source phenotype term is given because this gene is reported marker by marker. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.",
+    "hemizygous": "TESTG1: the one defining marker was measured. The effect allele was detected; this report does not interpret the number of copies for this call. No source phenotype term is given because this gene is reported marker by marker. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.",
 }
 
 
@@ -8206,8 +8206,36 @@ def r246_text(fid, gene, measured="", total="", alleles="", term="", drugs="", s
     tmpl = PGF_FRAMES[fid][1]
     if "<drugs>" in tmpl and not drugs:
         tmpl = tmpl.replace(R246_DRUG_SENTENCE, "")
-    return _fill(tmpl, {"<allele statement>": statement, "<gene>": gene, "<measured>": measured, "<total>": total,
+    text = _fill(tmpl, {"<allele statement>": statement, "<gene>": gene, "<measured>": measured, "<total>": total,
                         "<alleles>": alleles, "<term>": term, "<drugs>": drugs, "<reason>": reason})
+    return r247_singular(fid, text, measured) if total == "one" else text
+
+
+# r247 F-3 (PGX-20, amended: r247-F3): a gene with one defining marker uses the singular forms in the frames that print
+# "<measured> of <total> defining markers"; every other word of each frame is kept (PGF-03, PGF-05a, PGF-06 and PGF-02u
+# are not among them). The pairs are (plural wording filled with the counts, singular wording).
+R247_SINGULAR = {
+    "PGF-01": [("one of one defining markers were measured.", "the one defining marker was measured.")],
+    "PGF-02": [("one of one defining markers were measured.", "the one defining marker was measured.")],
+    "PGF-02m": [("one of one defining markers yielded usable calls.", "the one defining marker yielded a usable call."),
+                ("from these calls.", "from this call.")],
+    "PGF-04": [("zero of one defining markers were measured and none of those showed a tested allele; the others were not "
+                "measured or returned no usable call.",
+                "the one defining marker was not measured or returned no usable call, so no tested allele was shown."),
+               ("one of one defining markers were measured and none of those showed a tested allele; the others were not "
+                "measured or returned no usable call.",
+                "the one defining marker was measured and showed no tested allele.")],
+    "PGF-05b": [("zero of one defining markers were measured and none showed a tested allele; at least one other defining "
+                 "marker was not measured.", "the one defining marker was not measured, so no tested allele was shown."),
+                ("one of one defining markers were measured and none showed a tested allele; at least one other defining "
+                 "marker was not measured.", "the one defining marker was measured and showed no tested allele.")],
+}
+
+
+def r247_singular(fid, text, measured):
+    for plural, singular in R247_SINGULAR.get(fid, ()):
+        text = text.replace(plural, singular)
+    return text
 
 
 def r246_as1(alleles):
@@ -9119,6 +9147,115 @@ def _r247_no_term_unreachable():
                      not (r["state"] == "detected" and p["completeness"] == "complete" and p["phasing"] != "unphased_ambiguous"
                           and p["alleles_detected"] and p["phenotype_term"] is None))
     _require("the enumeration ran: %d" % checked, checked > 400)
+    return True
+
+
+# ---- F-3 (owner answer Q3): one-marker grammar (PGX-20, amended: r247-F3)
+R247_TAIL = "This statement covers the tested markers only; other alleles and copy-number changes were not assessed."
+R247_PGF04_TAIL = "No statement about the gene's overall function is made."
+R247_PGF05B_TAIL = ("That gives no information about whether the tested alleles are present at the markers that were not "
+                    "measured.")
+R247_ONE_MARKER_OPENINGS = (  # the exact singular wording of the amendment, one per frame and measured count
+    "the one defining marker was measured.",  # PGF-01, PGF-02
+    "the one defining marker yielded a usable call.",  # PGF-02m
+    "from this call.",  # PGF-02m
+    "the one defining marker was not measured or returned no usable call, so no tested allele was shown.",  # PGF-04, zero
+    "the one defining marker was measured and showed no tested allele.",  # PGF-04 and PGF-05b, one
+    "the one defining marker was not measured, so no tested allele was shown.",  # PGF-05b, zero
+)
+
+
+def _r247_one_marker_finding():
+    """TESTG2 with one defining marker (class single), detected het *2: the state the frames of one marker read."""
+    rows = [s2r7_t7("TESTG2", "rs9000801", "*2", "otherdrug,zetadrug")]
+    genes = {"TESTG2": ([s2r7_marker("rs9000801", "TESTG2")], s2r7_gene_table("TESTG2", rows))}
+    doc = r246_doc(genes)
+    return doc, [x for x in doc["findings"] if x.get("gene") == "TESTG2"][0]
+
+
+def _r247_validate_with(doc, g):
+    run_mod = importlib.import_module("run")
+    swapped = dict(doc, findings=[g if x["finding_id"] == g["finding_id"] else x for x in doc["findings"]])
+    return _r245_validate(swapped, run_mod.template_ir(swapped, "0" * 64))
+
+
+@r247_gate("R247.one_marker_gene_uses_the_singular_forms")
+def _r247_one_marker():
+    """F-3: with `<total>` one, PGF-01, PGF-02, PGF-02m, PGF-04 and PGF-05b use the singular forms (every other word of the
+    frame kept); PGF-03, PGF-05a, PGF-06 and PGF-02u are unchanged; a gene with two markers keeps the plural."""
+    run_mod = importlib.import_module("run")
+    with r246_registry(R246_ACT):
+        doc, f = _r247_one_marker_finding()
+        _require("setup: one defining marker, detected: %r" % f["pgx"], f["pgx"]["defining_total"] == 1
+                 and f["pgx"]["measured_count"] == 1 and f["state"] == "detected")
+        render = lambda g: run_mod.new_type_claim(g)["text"]  # noqa: E731
+        drug = " Mention this result to your doctor or pharmacist before starting zeta medicine."
+        want = {
+            "PGF-02": "TESTG2: the one defining marker was measured. Detected: one copy of *2. No source phenotype term is "
+                      "given because this gene is reported marker by marker." + drug + " " + R247_TAIL,
+            "PGF-02m": "TESTG2: the one defining marker yielded a usable call. Tested marker alleles were detected, but no named "
+                       "allele can be established from this call. " + R247_TAIL,
+            "PGF-04 zero": "TESTG2: the one defining marker was not measured or returned no usable call, so no tested allele was "
+                           "shown. " + R247_PGF04_TAIL,
+            "PGF-04 one": "TESTG2: the one defining marker was measured and showed no tested allele. " + R247_PGF04_TAIL,
+            "PGF-05b zero": "TESTG2: the one defining marker was not measured, so no tested allele was shown. " + R247_PGF05B_TAIL,
+            "PGF-05b one": "TESTG2: the one defining marker was measured and showed no tested allele. " + R247_PGF05B_TAIL,
+            "PGF-01": 'TESTG2: the one defining marker was measured. Detected: one copy of *2. The source term for this tested '
+                      'combination is "%s".' % S2R7_VOCAB[1] + drug + " " + R247_TAIL,
+        }
+        edits = {
+            "PGF-02": f,
+            "PGF-02m": r246_edit(f, alleles_detected=[], detected_markers=["rs9000801"]),
+            "PGF-04 zero": dict(r246_edit(f, alleles_detected=[], detected_markers=[], measured_count=0, completeness="none"),
+                                state="covered_nocall"),
+            "PGF-04 one": dict(r246_edit(f, alleles_detected=[], detected_markers=[]), state="covered_uninterpretable"),
+            "PGF-05b zero": dict(r246_edit(f, alleles_detected=[], detected_markers=[], measured_count=0,
+                                           completeness="partial"), state="not_covered"),
+            "PGF-05b one": dict(r246_edit(f, alleles_detected=[], detected_markers=[], completeness="partial"),
+                                state="not_covered"),
+            "PGF-01": r246_edit(f, **{"class": "haplotype", "phenotype_term": S2R7_VOCAB[1]}),
+        }
+        for name, g in edits.items():
+            text = render(g)
+            _require("%s: %r, want %r" % (name, text, want[name]), text == want[name])
+            _require("%s: no plural form for one marker" % name, "one of one" not in text and "zero of one" not in text
+                     and "defining markers" not in text)
+            r246_clean(g, text)
+            errors = _r247_validate_with(doc, g)
+            _require("%s: the report validates: %r" % (name, errors), errors == [])
+        # unchanged frames of a one-marker gene
+        ref = dict(r246_edit(f, alleles_detected=[], detected_markers=[]), state="covered_reference")
+        _require("PGF-03 keeps the r245 singular", render(ref) == "TESTG2: the one defining marker was measured and showed no "
+                 "tested allele. This covers the tested markers only; other alleles and copy-number changes were not assessed, "
+                 "so no statement about the gene's overall function is made.")
+        none = dict(r246_edit(f, alleles_detected=[], detected_markers=[], measured_count=0, completeness="none"),
+                    state="not_covered")
+        _require("PGF-05a is unchanged: %r" % render(none), render(none) == "TESTG2: none of the defining markers yielded a usable "
+                 "call; at least one defining marker was not measured by this array. That gives no information about whether the "
+                 "tested alleles are present.")
+        nonass = dict(f, state="not_assayable")
+        _require("PGF-06 is unchanged", render(nonass) == "TESTG2: this gene cannot be assessed from array data.")
+        amb = r246_edit(f, alleles_detected=[], phasing="unphased_ambiguous", ambiguous_drugs=["zetadrug"],
+                        **{"class": "haplotype"})
+        text02u = importlib.import_module("prompts").pgf_02u_text(amb)
+        _require("PGF-02u is byte-identical and keeps its wording: %r" % render(amb), text02u is not None and render(amb) == text02u
+                 and "one of one defining markers were measured. Tested marker alleles were detected, but the markers cannot" in text02u)
+        # two or more markers keep the plural
+        two = r246_doc(r246_genes("rs9000801", "rs9000803", drugs="otherdrug,zetadrug"))
+        g2 = [x for x in two["findings"] if x.get("gene") == "TESTG1"][0]
+        for name, g in (("PGF-01", g2), ("PGF-02m", r246_edit(g2, alleles_detected=[], detected_markers=["rs9000801"])),
+                        ("PGF-04", dict(r246_edit(g2, alleles_detected=[], detected_markers=[], measured_count=1), state="covered_nocall")),
+                        ("PGF-05b", dict(r246_edit(g2, alleles_detected=[], detected_markers=[], measured_count=1,
+                                                   completeness="partial"), state="not_covered"))):
+            text = render(g)
+            _require("%s keeps the plural for two markers: %r" % (name, text), "of two defining markers" in text
+                     and "the one defining marker" not in text)
+    body = open(os.path.join(ROOT, "docs", "pharmacogenomics.md"), encoding="utf-8").read()
+    amendment = body.split("(amended: r247-F3)")
+    _require("PGX-20 carries the amendment marker r247-F3", len(amendment) >= 2)
+    paragraph = amendment[0][-4000:] + amendment[1][:3000]
+    for opening in R247_ONE_MARKER_OPENINGS:
+        _require("the amendment states %r" % opening, opening in paragraph)
     return True
 
 
