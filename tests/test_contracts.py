@@ -2072,7 +2072,13 @@ R203_DRUG_TEXT = {
     "hom_alt": "TESTG1: one of one defining markers were measured. Detected: two copies of *2. No source phenotype term is given because this gene is reported marker by marker. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.",
     "hemizygous": "TESTG1: one of one defining markers were measured. The effect allele was detected; this report does not interpret the number of copies for this call. No source phenotype term is given because this gene is reported marker by marker. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.",
 }
-R203_MARKER_ONLY = "TESTG1: tested marker alleles were detected, but no named allele can be established from these calls."
+
+
+def r247_marker_only(f):
+    """PGF-02m (PGX-20, r247 item 1): the table row filled with the counts of the finding (as words), never the
+    provisional text of r203 that had no counts and no scope sentence."""
+    pgx = f["pgx"]
+    return r246_text("PGF-02m", f["gene"], _WORDS[pgx["measured_count"]], _WORDS[pgx["defining_total"]])
 
 
 def _r203_detected_claim(kind, zygosity, alleles=None):
@@ -2114,8 +2120,9 @@ def _r203_f10_marker_only_pgx_claim_states_detection_only():
     for zygosity in ("het", "hom_alt", "hemizygous", "unknown"):
         doc, ir, claim = _r203_detected_claim("drug", zygosity, alleles=[])
         text = claim["text"]
-        _require("%s: the marker-only text: %r" % (zygosity, text), text == R203_MARKER_ONLY)
-        _require("%s: no copy count" % zygosity, not re.search(r"\bcop(?:y|ies)\b", text))
+        _require("%s: the marker-only text: %r" % (zygosity, text), text == r247_marker_only(doc["findings"][4]))
+        # pin move r247 F-1: the table row's scope sentence says "copy-number changes"; a copy count is still refused
+        _require("%s: no copy count" % zygosity, not re.search(r"\bcop(?:y|ies)\b(?!-number)", text))
         paths = [c["field_path"] for c in claim["citations"]]
         _require("%s: cites the marker fields: %r" % (zygosity, paths),
                  {"state", "gene", "pgx.detected_markers", "pgx.alleles_detected"} <= set(paths))
@@ -4316,7 +4323,8 @@ def _s2_rc2_hemizygous_frame():
         _require("an X trait claim keeps the existing neutral wording", legacy.startswith(
             RC2_LABEL + " (TESTG1): the effect allele was detected; this report does not interpret"))
     marker_only = _rc2_finding("hemizygous", "G", "G", "pgx_gene")
-    marker_only["pgx"] = {"alleles_detected": [], "detected_markers": ["rs9000711"]}
+    # pin move r247 F-1: PGF-02m cites and prints both counts (PGX-20), so the stub carries them like every real finding
+    marker_only["pgx"] = {"alleles_detected": [], "detected_markers": ["rs9000711"], "defining_total": 1, "measured_count": 1}
     _require("a marker-only pgx claim on X gives no copy statement",
              "single X chromosome copy" not in stage3.readable_claim(marker_only, inferred_sex="male")["text"])
     return True
@@ -6157,7 +6165,7 @@ def _s2r7_assembly_renders_and_validates():
         _require("%s: validates: %r" % (name, errors[:3]), not errors)
         claims = [cl for s in ir["sections"] if s["section_id"] == "s_pgx" for cl in s["claims"]]
         if name == "marker_only":
-            _require("marker-only text", claims[0]["text"] == R203_MARKER_ONLY)
+            _require("marker-only text", claims[0]["text"] == r247_marker_only(f))
         _require("%s: no *1 and no diplotype string" % name,
                  not any(re.search(r"\*1(?![0-9])|\*[0-9]+[A-Z]?/\*", cl["text"]) for cl in claims))
     return True
@@ -7049,7 +7057,7 @@ def _s3b8_02u_claim_checks(run_mod, prompt, doc, f):
     for phasing in ("not_needed", "resolved"):
         wrong = dict(f, pgx=dict(f["pgx"], phasing=phasing))
         _require("PGF-02u needs the unphased-ambiguous phasing (%s)" % phasing, run_mod.new_type_claim(wrong)["text"] ==
-                 "TESTG1: tested marker alleles were detected, but no named allele can be established from these calls.")
+                 r247_marker_only(wrong))
     five = dict(f, pgx=dict(f["pgx"], ambiguous_drugs=["zetadrug", "otherdrug", "zetadrug2", "a", "b"]))
     prompts_mod = importlib.import_module("prompts")
     saved = dict(prompts_mod.DRUGS)
@@ -7065,7 +7073,7 @@ def _s3b8_02u_claim_checks(run_mod, prompt, doc, f):
     _require("the narrator exclusion covers the frame", _raises(lambda: prompt.build_messages(doc, "0" * 64)))
     other = _s2r7_gene(s2r7_pgx_doc(s2r7_scenario_genes("marker_only")), "TESTG1")
     _require("PGF-02m is unchanged for the other cases", run_mod.new_type_claim(other)["text"] ==
-             "TESTG1: tested marker alleles were detected, but no named allele can be established from these calls.")
+             r247_marker_only(other))
     return True
 
 
@@ -8190,7 +8198,6 @@ R246_DRUG_SENTENCE = " Mention this result to your doctor or pharmacist before s
 R246_REASON_PARTIAL = "some defining markers were not measured or returned no usable call"
 R246_REASON_PHASE = "the markers cannot be assigned to a chromosome from array data"
 R246_REASON_SINGLE = "this gene is reported marker by marker"
-R246_MARKER_ONLY = "TESTG1: tested marker alleles were detected, but no named allele can be established from these calls."
 
 
 def r246_text(fid, gene, measured="", total="", alleles="", term="", drugs="", statement="", reason=""):
@@ -8479,7 +8486,7 @@ def _r246_selection_order():
                  _raises(lambda: r246_render(x)) and not term(dict(x, pgx=dict(x["pgx"], **{"class": "single"}))))
         empty = r246_edit(f, alleles_detected=[], detected_markers=["rs9000801"])
         _require("an empty confirmed set is PGF-02m before PGF-01: %r" % r246_render(empty)["text"],
-                 r246_render(empty)["text"] == R246_MARKER_ONLY)
+                 r246_render(empty)["text"] == r247_marker_only(empty))
         amb = r246_edit(f, alleles_detected=[], phasing="unphased_ambiguous", ambiguous_drugs=["zetadrug"])
         want = pgf_02u = importlib.import_module("prompts").pgf_02u_text(amb)
         _require("PGF-02u is selected before PGF-02m and PGF-01: %r" % r246_render(amb)["text"],
@@ -8488,7 +8495,7 @@ def _r246_selection_order():
                         ("PGF-02m with prompt drugs", dict(empty, prompt=dict(empty["prompt"], drugs=["zetadrug"])))):
             _require("%s names no medicine: %r" % (what, r246_render(g)["text"]),
                      "medicine" not in r246_render(g)["text"] and "Mention" not in r246_render(g)["text"])
-        r246_clean(empty, R246_MARKER_ONLY)
+        r246_clean(empty, r247_marker_only(empty))
     return True
 
 
@@ -8982,6 +8989,61 @@ def run(check):
         attempt(name, fn)
     for name, fn in R246_GATES:
         attempt(name, fn)
+    for name, fn in R247_GATES:
+        attempt(name, fn)
+
+
+# =============================================================================
+# v0.5.0 S4 FIX r247 (owner answers Q1 to Q3 of the r246 intake). F-1: PGF-02m renders the reviewed PGX-20 table row (the
+# counts as words and the scope sentence), citing both counts, and names no medicine. PGF-02u stays byte-identical.
+# =============================================================================
+R247_GATES = []
+
+
+def r247_gate(name):
+    def register(fn):
+        R247_GATES.append((name, fn))
+        return fn
+    return register
+
+
+R247_PGF02M = ("%s: %s of %s defining markers yielded usable calls. Tested marker alleles were detected, but no named allele "
+               "can be established from these calls. This statement covers the tested markers only; other alleles and "
+               "copy-number changes were not assessed.")
+
+
+@r247_gate("R247.pgf_02m_renders_the_table_row")
+def _r247_pgf_02m_row():
+    """F-1: the shipped provisional text is replaced by the table row with counts as words, both counts cited."""
+    run_mod = importlib.import_module("run")
+    with r246_registry(R246_ACT):
+        doc = r246_doc(r246_genes("rs9000801", "rs9000807", drugs="otherdrug,zetadrug"))
+        f = [x for x in doc["findings"] if x.get("gene") == "TESTG1"][0]
+        empty = r246_edit(f, alleles_detected=[], detected_markers=["rs9000801"])
+        for measured in (1, 2):
+            g = r246_edit(empty, measured_count=measured)
+            claim = run_mod.new_type_claim(g)
+            want = R247_PGF02M % ("TESTG1", _WORDS[measured], "two")
+            _require("the claim is the table row (%d measured): %r" % (measured, claim["text"]), claim["text"] == want)
+            _require("the row equals the oracle row", want == r246_text("PGF-02m", "TESTG1", _WORDS[measured], "two"))
+            cited = {c["field_path"] for c in claim["citations"]}
+            _require("it cites both counts: %r" % sorted(cited),
+                     {"state", "gene", "pgx.defining_total", "pgx.measured_count", "pgx.detected_markers",
+                      "pgx.alleles_detected"} <= cited)
+            _require("no medicine, no copy count, no digit", "Mention" not in claim["text"] and "medicine" not in claim["text"]
+                     and not re.search(r"\bcop(?:y|ies)\b(?!-number)|[0-9]", claim["text"].replace("TESTG1", "")))
+            r246_clean(g, claim["text"])
+        for phasing in ("not_needed", "resolved"):
+            h = r246_edit(empty, phasing=phasing, ambiguous_drugs=["zetadrug"])
+            _require("PGF-02m for a non-ambiguous phasing: %r" % run_mod.new_type_claim(h)["text"],
+                     run_mod.new_type_claim(h)["text"] == R247_PGF02M % ("TESTG1", _WORDS[empty["pgx"]["measured_count"]], "two"))
+        # a registry medicine never enters PGF-02m, even when the finding lists prompt drugs
+        p = dict(empty, prompt=dict(empty["prompt"], drugs=["zetadrug"]))
+        _require("PGF-02m names no medicine with prompt drugs", run_mod.new_type_claim(p)["text"] == R247_PGF02M % ("TESTG1", _WORDS[empty["pgx"]["measured_count"]], "two"))
+        ir = run_mod.template_ir(dict(doc, findings=[empty if x is f else x for x in doc["findings"]]), "0" * 64)
+        errors = _r245_validate(dict(doc, findings=[empty if x is f else x for x in doc["findings"]]), ir)
+        _require("the report with a PGF-02m claim validates: %r" % errors, errors == [])
+    return True
 
 
 def main():
