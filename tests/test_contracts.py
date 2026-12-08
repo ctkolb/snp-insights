@@ -8735,8 +8735,7 @@ def _r246_gene_caveats_carried():
             _require("%s carries %s once" % (gene, key), f["caveats"].count(caveats.CAVEAT_REGISTRY[key]) == 1)
         for key in ("dpyd_coverage", "g6pd_scope", "tpmt_coverage"):
             text = caveats.CAVEAT_REGISTRY.get(key)
-            _require("%s: %s only for its own gene" % (gene, key), (text in f["caveats"]) == (own.get(gene) == key and text is not None)
-                     or (text is None and key == "tpmt_coverage"))
+            _require("%s: %s only for its own gene" % (gene, key), (text in f["caveats"]) == (own.get(gene) == key))
     section = [s for s in ir["sections"] if s["section_id"] == "s_pgx"][0]
     by_text = {t: k for k, t in caveats.CAVEAT_REGISTRY.items()}
     carried = {by_text[c] for f in genes.values() for c in f["caveats"]}
@@ -8759,7 +8758,7 @@ def _r246_gene_caveats_carried():
         tdoc = r245_staged_pgx_doc(edits)
         t = _r246_gene_findings(tdoc)["TPMT"]
         _require("TPMT edit %s: state %s" % (state, t["state"]), t["state"] == want_state)
-        want = [k for k in R246_FIXED] + (["tpmt_coverage"] if "tpmt_coverage" in caveats.CAVEAT_REGISTRY else [])
+        want = list(R246_FIXED) + ["tpmt_coverage"]
         for key in want:
             _require("TPMT %s carries %s" % (state, key), caveats.CAVEAT_REGISTRY[key] in t["caveats"])
         tir = run.template_ir(tdoc, "0" * 64)
@@ -8773,7 +8772,7 @@ def _r246_gene_caveats_carried():
                 s["caveat_ids"] = [c for c in s["caveat_ids"] if c != want[-1]]
         errors = _r245_validate(tdoc, cut)
         _require("TPMT %s: the validator refuses a section without %s: %r" % (state, want[-1], errors),
-                 any(code == "R6" and want[-1] in msg for code, msg in errors) or want[-1] in R246_FIXED)
+                 any(code == "R6" and want[-1] in msg for code, msg in errors))
     return True
 
 

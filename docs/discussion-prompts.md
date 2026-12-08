@@ -420,6 +420,7 @@ EQ-10 caveat pgx_population pgx_gene
 EQ-11 caveat g6pd_scope pgx_gene
 EQ-12 phenotype-sentence pgx_phenotype_terms pgx_gene
 EQ-13 caveat dpyd_coverage pgx_gene
+EQ-14 caveat tpmt_coverage pgx_gene
 ```
 <!-- dp-exact-exempt:end -->
 

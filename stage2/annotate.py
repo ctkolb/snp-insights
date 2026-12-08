@@ -588,6 +588,8 @@ def assemble_pgx_gene(gene, variants, marker_findings, table, manifest_source):
         caveat_keys.append("g6pd_scope")
     if gene == "DPYD":
         caveat_keys.append("dpyd_coverage")  # r224 D-D1: the coverage fact of a detection-only gene
+    if gene == "TPMT":
+        caveat_keys.append("tpmt_coverage")  # r246 D-4: the unread marker rs1800462, in every state
     levels = [mf["confidence"]["annotation_mapping"]["level"] for mf in marker_findings
               if mf["coverage"]["state"] == "covered"]
     basis = ["%s: %s" % (v["rsid"], b) for v, mf in zip(variants, marker_findings)

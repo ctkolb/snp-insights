@@ -29,11 +29,15 @@ CAVEAT_REGISTRY = {
     # r224 D-D1, PGX-21: the coverage fact of the DPYD detection-only result (two of 21 no-function alleles; HapB3).
     "dpyd_coverage": ("This result covers two of the twenty-one DPYD alleles that CPIC lists as having no function. "
                       "The common decreased-function haplotype HapB3 is not tested."),
+    # r246 D-4, PGX-21, EQ-14: TPMT never reads its marker rs1800462 (its orientation on this array cannot be
+    # established, PGX-7), so every TPMT gene result says so. This is the one place the text is written.
+    "tpmt_coverage": ("This result does not read the TPMT rs1800462 marker, because its orientation on this array "
+                      "cannot be established from public records. The TPMT *2 allele is therefore not assessed."),
 }
 
 # The ids registered for the two new result types only (DP-22, PGX-21). They are never offered to a model: the
 # full-mode payload lists the other ids, as before the new types (r218 B-2).
-NEW_TYPE_CAVEAT_IDS = ("prompt_scope", "pgx_limits", "pgx_population", "g6pd_scope", "dpyd_coverage")
+NEW_TYPE_CAVEAT_IDS = ("prompt_scope", "pgx_limits", "pgx_population", "g6pd_scope", "dpyd_coverage", "tpmt_coverage")
 
 # DP-23: report notices (exempt from R12 only by exact equality of the whole text, EQ-08). A notice is not a caveat id:
 # it is never selected for a section and never offered to a model. `prompt_notice` is the last Limitations line, rendered

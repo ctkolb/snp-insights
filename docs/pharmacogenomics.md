@@ -440,11 +440,11 @@ S4 rendered both ways).
 
 **PGX-21 Caveats of a gene result.** Registry ids (fixed text): `array_limits`
 (existing), `prompt_scope` (DP-22), `pgx_limits`, `pgx_population` (PGX-19),
-`g6pd_scope` (G6PD only, PGX-14), `dpyd_coverage` (DPYD only, amended: r224-D-D1), `rare_ppv` (existing, for a detected rare allele),
+`g6pd_scope` (G6PD only, PGX-14), `dpyd_coverage` (DPYD only, amended: r224-D-D1), `tpmt_coverage` (TPMT only, amended: r246-D4), `rare_ppv` (existing, for a detected rare allele),
 and the state caveats; `strand_resolved` (RC-1) when a marker was resolved by RC-1.
 Every section `s_pgx` carries `array_limits`, `prompt_scope`, `pgx_limits` and
 `pgx_population`; a G6PD gene result also carries `g6pd_scope`; a DPYD gene result also carries `dpyd_coverage`
-(amended: r224-D-D1). Each of these fixed
+(amended: r224-D-D1); a TPMT gene result also carries `tpmt_coverage` in every state (amended: r246-D4). Each of these fixed
 texts is registered for `pgx_gene` in the R12 exact-equality registry (DP-21) and is
 exempt only by exact equality of its whole text; a text that differs in any character,
 or a sentence of one glued into a claim, is scanned (amended: r185-S2).
@@ -455,6 +455,7 @@ or a sentence of one glued into a claim, is scanned (amended: r185-S2).
 | `pgx_population` | `The tested alleles do not include every allele that matters in every population. A result showing none of the tested alleles does not describe alleles that are more common in other populations, and this report does not infer your ancestry.` |
 | `g6pd_scope` | `G6PD deficiency has many causes, and this array tests only some of them.` |
 | `dpyd_coverage` | `This result covers two of the twenty-one DPYD alleles that CPIC lists as having no function. The common decreased-function haplotype HapB3 is not tested.` |
+| `tpmt_coverage` | `This result does not read the TPMT rs1800462 marker, because its orientation on this array cannot be established from public records. The TPMT *2 allele is therefore not assessed.` |
 
 Enforcement: CODE (tools/caveats.py, stage3/run.py), NEW-CHECK (S1: texts pinned and
 registered; S4).
