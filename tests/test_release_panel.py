@@ -7989,6 +7989,7 @@ def run(check):
     _run_s3b10_e2e(attempt)
     _run_r239_fix(attempt)
     _run_r240_merge(attempt)
+    _run_r240_curation(attempt)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -10247,6 +10248,100 @@ def _run_r240_merge(attempt):
         case("the pairs value is an object", "pairs", lambda s: table(s).update(pairs={}))
         return True
     attempt("R240.pgx_merge_refuses_malformed_input", pgx_merge_refuses_malformed_input)
+
+
+# =============================================================================
+# v0.5.0 S3 FIX r240 item 1 (review finding Sol F3, DP-12, owner ruling): the T1 sources cell of each staged prompt row
+# cites the guideline ids of its staged entry; the typed-id grammar of the checker knows `guideline:`; a malformed or
+# unregistered guideline id is refused; the T1 cells follow the staged entry (result type, strand), not constants.
+# =============================================================================
+def _run_r240_curation(attempt):
+    def typed_id_grammar_knows_guidelines():
+        for good in ("guideline:lpa-acc-aha-2026", "guideline:abc", "guideline:a" + "b" * 60, "guideline:a1-2"):
+            _require("%s is accepted" % good, typed_id_ok(good))
+        for bad in ("guideline:", "guideline:ab", "guideline:Abc", "guideline:1abc", "guideline:abc\n", " guideline:abc",
+                    "guideline:ab_c", "guideline:a" + "b" * 61, "guideline:abc;dbsnp:rs1", "Guideline:abc", "guideline:-abc"):
+            _require("%r is rejected" % bad, not typed_id_ok(bad))
+        _require("the grammar is the documented one", _TYPED_RES.get("guideline") == S3B8_TYPED_GRAMMARS["guideline"])
+        ok = _t1(rsid="rs9100051", sources="dbsnp:rs9100051;guideline:lpa-acc-aha-2026", dec="included")
+        _clean(check_provenance([ok]), "a T1 row citing a well formed guideline id")
+        bad = _t1(rsid="rs9100052", sources="dbsnp:rs9100052;guideline:Not_A_Guideline", dec="included")
+        _has(check_provenance([bad]), "typed-id-invalid: rs9100052", "a T1 row citing a malformed guideline id")
+        return True
+    attempt("R240.typed_id_grammar_knows_guidelines", typed_id_grammar_knows_guidelines)
+
+    def t1_sources_cite_the_staged_guidelines():
+        t1 = {r["rsID"]: r for r in doc_tables(read_doc())["T1"]}
+        staged = _v030_read_json(S3B10_FT_REL)
+        for entry in staged["variants"]:
+            if entry["result_type"] != "discussion_prompt":
+                continue
+            got = sorted(i for i in split_ids(t1[entry["rsid"]]["sources (typed ids)"]) if i.startswith("guideline:"))
+            _require("%s: the T1 sources cite exactly the staged guideline ids %r, got %r"
+                     % (entry["rsid"], entry["prompt"]["source_ids"], got), got == sorted(entry["prompt"]["source_ids"]))
+        body = " ".join(section_body(read_doc(), "Typed ids").split())
+        _require("the r228-I text is amended for the T1 cell", "(amended: r240-1)" in body)
+        _require("the amendment names the T1 sources cell and guideline ids",
+                 "T1 sources cell" in body.split("(amended: r240-1)", 1)[-1] and "guideline:" in body.split("(amended: r240-1)", 1)[-1])
+        _require("no clause of the r228-I text is removed", "A T1 sources cell accepts only the first list above" in body
+                 and "and the `doc:` id also needs a record (RC-1.2)" in body)
+        return True
+    attempt("R240.t1_sources_cite_the_staged_guidelines", t1_sources_cite_the_staged_guidelines)
+
+    def checker_validates_the_t1_to_staged_relationship():
+        text, regs, base = read_doc(), _s3b10_registries(), _v030_read_json(S3B10_FT_REL)
+
+        def doc_case(why, words, edit):
+            errors = check_staged_fast_track(edit(text), base, regs)
+            _require("%s: the checker reports %r in %r" % (why, words, errors), any(words in str(e) for e in errors))
+
+        def file_case(why, words, fn):
+            s = json.loads(json.dumps(base))
+            fn(s)
+            errors = check_staged_fast_track(text, s, regs)
+            _require("%s: the checker reports %r in %r" % (why, words, errors), any(words in str(e) for e in errors))
+
+        _clean(check_staged_fast_track(text, base, regs), "the real records against the real staged file")
+        def sources(rsid, fn):
+            return lambda t: _s3b10_edit_sources(t, rsid, fn)
+
+        def without(sid):
+            return lambda ids: [i for i in ids if i != sid]
+
+        def with_(*more):
+            return lambda ids: [i for i in ids if not i.startswith("guideline:")] + list(more)
+
+        doc_case("a T1 row without its guideline id", "t1-guideline-missing: rs10455872",
+                 sources("rs10455872", without("guideline:lpa-acc-aha-2026")))
+        doc_case("a T1 row with a second registered guideline id", "t1-guideline-differs: rs10455872",
+                 sources("rs10455872", with_("guideline:lpa-acc-aha-2026", "guideline:serpina1-alpha1-foundation-2016")))
+        doc_case("a T1 row with an unregistered guideline id", "t1-guideline-unregistered: rs10455872",
+                 sources("rs10455872", with_("guideline:lpa-acc-aha-2026", "guideline:made-up-guideline")))
+        doc_case("a T1 row with the guideline of the other prompt", "t1-guideline-differs: rs10455872",
+                 sources("rs10455872", with_("guideline:serpina1-alpha1-foundation-2016")))
+        doc_case("an excluded prompt row citing a guideline id", "t1-guideline-on-other-row: rs17580",
+                 sources("rs17580", lambda ids: ids + ["guideline:serpina1-alpha1-foundation-2016"]))
+        file_case("a staged prompt that cites another guideline than its T1 row", "t1-guideline-",
+                  lambda s: s["variants"][0]["prompt"].update(source_ids=["guideline:serpina1-alpha1-foundation-2016"]))
+        file_case("a staged result type that differs from its row", "t1-cells",
+                  lambda s: s["variants"][0].update(result_type="carrier_status"))
+        file_case("a staged strand that differs from its row", "t1-cells", lambda s: s["variants"][0].update(strand="resolved"))
+        return True
+    attempt("R240.checker_validates_the_t1_to_staged_relationship", checker_validates_the_t1_to_staged_relationship)
+
+
+def _s3b10_edit_sources(text, rsid, fn):
+    """The text with the T1 sources cell of the one T1 row of `rsid` replaced by `fn(ids)` (a test helper)."""
+    out, hit = [], 0
+    for ln in text.split("\n"):
+        c = ln.split("|")
+        if len(c) == 19 and c[1].strip() == rsid and c[16].strip() in ("included", "excluded", "reserve", "deferred"):
+            ids = fn([i for i in c[12].strip().split(";") if i])
+            c[12] = " %s " % (";".join(ids) or "-")
+            ln, hit = "|".join(c), hit + 1
+        out.append(ln)
+    assert hit == 1, (rsid, hit)
+    return "\n".join(out)
 
 
 def main():
