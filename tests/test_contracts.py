@@ -7235,6 +7235,29 @@ def _s3b8_pgf_02u_one_rule():
     return True
 
 
+@s3b8_gate("S3B8.partner_label_and_name_form_are_recorded_in_the_contract")
+def _s3b8_partner_label_name_form_doc():
+    """r228-B, r228-C, r228-J: the contract records the declared partner gene, the registered-label-only rule with the
+    verified carrier list, and the one exact form of source names."""
+    flat = " ".join(_doc_text(PGX_DOC).split())
+    partner = flat[flat.index("**Partner key (amended: r224-C-7).**"):flat.index("**PGX-4 ")]
+    for needle in ("(amended: r228-B)", "declared partner gene", "exactly the gene's result and the declared partner at `No Result`",
+                   "a missing partner, a different partner, a third gene and a conflicting duplicate derive nothing"):
+        _require("the partner key paragraph says %r" % needle, needle in partner)
+    _require("the original partner-key sentences stay", "A row with the partner at a normal result is never used" in partner)
+    pgx5 = flat[flat.index("For a `single` gene whose defining marker is carried"):flat.index("**PGX-6 ")]
+    for needle in ("(amended: r228-C)", "accepts only its registered label", "a star-named row for it is an error",
+                   "a `-` in `source_alleles` needs a `source_allele_name` that is not a star name",
+                   "verified function of every carrier", "a missing carrier list cannot support"):
+        _require("PGX-5 says %r" % needle, needle in pgx5)
+    _require("the original function-term sentence stays",
+             "may not assert \"No function\" unless every allele that carries the marker has no function (amended: r224-D-D2)" in pgx5)
+    names = flat[flat.index("`allele_name` is the star-allele name of the source"):flat.index("For a `single` gene whose defining marker")]
+    for needle in ("(amended: r228-J)", "one exact form", "no leading or trailing space", "exactly one space"):
+        _require("the source-name paragraph says %r" % needle, needle in names)
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
