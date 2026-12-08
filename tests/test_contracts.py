@@ -6556,16 +6556,16 @@ def _s3b8_partner_key_derivation():
         _rec({"TESTG1": "Poor Function", "TESTG2": "No Result"}, "plain text"),            # equal with partner unknown
     ]
     _require("partner unknown: the decreased result is actionable",
-             fn("TESTG1", "Decreased Function", "Normal Function", rows) is True)
-    _require("partner unknown: an equal text is not actionable", fn("TESTG1", "Poor Function", "Normal Function", rows) is False)
+             fn("TESTG1", "Decreased Function", "Normal Function", rows, partner_gene="TESTG2") is True)
+    _require("partner unknown: an equal text is not actionable", fn("TESTG1", "Poor Function", "Normal Function", rows, partner_gene="TESTG2") is False)
     only_normal = [r for r in rows if r["genes"].get("TESTG2") != "No Result"]
     _require("without a No Result row nothing is derived (never read as normal)",
-             fn("TESTG1", "Decreased Function", "Normal Function", only_normal) is None)
+             fn("TESTG1", "Decreased Function", "Normal Function", only_normal, partner_gene="TESTG2") is None)
     single = [_rec({"TESTG1": "Normal Function"}, "a"), _rec({"TESTG1": "Decreased Function"}, "b")]
     _require("a one-gene recommendation has no partner", fn("TESTG1", "Decreased Function", "Normal Function", single) is True)
-    _require("a missing allele row gives None", fn("TESTG1", "Absent Function", "Normal Function", rows) is None)
+    _require("a missing allele row gives None", fn("TESTG1", "Absent Function", "Normal Function", rows, partner_gene="TESTG2") is None)
     dup = rows + [_rec({"TESTG1": "Decreased Function", "TESTG2": "No Result"}, "yet another text")]
-    _require("two texts for one key give None", fn("TESTG1", "Decreased Function", "Normal Function", dup) is None)
+    _require("two texts for one key give None", fn("TESTG1", "Decreased Function", "Normal Function", dup, partner_gene="TESTG2") is None)
     return True
 
 

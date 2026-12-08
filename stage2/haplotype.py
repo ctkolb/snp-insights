@@ -364,16 +364,21 @@ def call_gene(gene, gene_class, t7_rows, marker_calls, t8_rows=(), chromosome=No
 PARTNER_UNKNOWN = "No Result"
 
 
-def actionable_derived(gene, allele_result, default_result, recommendations):
-    """PGX-3, PGX-22: is a medicine actionable for a result of `gene`? True when the CPIC recommendation text for
-    `allele_result` differs from the text for `default_result`, both read from the rows whose partner genes (if any)
-    are all `PARTNER_UNKNOWN`. `recommendations` is an iterable of {"genes": {gene: result}, "text": str}, the shape of a
-    CPIC recommendation key. None when either text is missing or a key holds more than one text: nothing is derived."""
+def actionable_derived(gene, allele_result, default_result, recommendations, *, partner_gene=None):
+    """PGX-3, PGX-22 (amended: r228-B): is a medicine actionable for a result of `gene`? True when the CPIC
+    recommendation text for `allele_result` differs from the text for `default_result`. The text of a result is read only
+    from the row whose key is exactly `{gene: result}` or, when the recommendation names a partner gene, exactly
+    `{gene: result, partner_gene: PARTNER_UNKNOWN}`: `partner_gene` is the declared partner (None for a one-gene
+    recommendation). A row with a missing partner, a different partner or an extra gene is never read. `recommendations` is
+    an iterable of {"genes": {gene: result}, "text": str}, the shape of a CPIC recommendation key. None when either text is
+    missing or a key holds more than one text: nothing is derived."""
     rows = [r for r in recommendations if isinstance(r, dict) and isinstance(r.get("genes"), dict)]
 
     def text(result):
-        found = {r.get("text") for r in rows if r["genes"].get(gene) == result
-                 and all(v == PARTNER_UNKNOWN for g, v in r["genes"].items() if g != gene)}
+        key = {gene: result}
+        if partner_gene is not None:
+            key[partner_gene] = PARTNER_UNKNOWN
+        found = {r.get("text") for r in rows if r["genes"] == key}
         return found.pop() if len(found) == 1 else None
 
     allele_text, default_text = text(allele_result), text(default_result)
