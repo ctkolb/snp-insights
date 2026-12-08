@@ -551,7 +551,7 @@ def _accepted_limits_rows_append_only():
         _require("%s differs from the approved text" % rid, _sha(new[rid]) == digest)
     appended = raw[LIMITS_BASE_BYTES:].decode("utf-8").split("\n")
     appended = [l for l in appended if l.strip()]
-    _require("only the approved rows AL-014..AL-059 were appended",
+    _require("only the approved rows AL-014..AL-064 were appended",
              [l[2:8] for l in appended]
              == sorted(NEW_ROW_SHA256) + sorted(CLOSURE_ROWS) + sorted(APPENDED_ROWS))
     return True
@@ -1777,6 +1777,50 @@ AL_059_ROW = (
     'set), or a file with a wrong sex inference produces a single-copy claim. |'
 )
 
+AL_060_ROW = (
+    '| AL-060 | S3 | DPYD coverage: the DPYD result tests two of the twenty-one CPIC no-function alleles, `*2A` (rs'
+    '3918290) and `*13` (rs55886062). HapB3, c.2846A>T and copy-number changes are not tested, so a result with nei'
+    'ther allele does not describe DPYD function; the report carries the `dpyd_coverage` caveat. | MEDIUM | Owner r'
+    'uling D5 (v0.5.0 S3 BUILD #9, r231): accepted as a limit; DPYD stays a detection-only `single` gene (owner dec'
+    'isions r223). | 2026-12-08 | A capture verifies another DPYD marker the array measures, or copy number becomes'
+    ' assayable. |'
+)
+
+AL_061_ROW = (
+    '| AL-061 | S3 | Superset alleles: a marker-only call names the allele that CPIC defines by that marker letter '
+    'alone. Alleles that carry the same letter plus other positions are reported under that simplest name: CYP2C19 '
+    '`*44`, `*45` and `*4` (by ambiguity code) at rs12248560; CYP2C9 `*35`, `*61`, `*92`, `*18` and `*68`; NUDT15 `'
+    '*2` is reported as `*3`, because the pack gives `*2` no location. CYP2C19 `*3` and `*17` also need rs3758581, '
+    'which is not tested. | LOW | Owner ruling D5 (v0.5.0 S3 BUILD #9, r231): accepted as a limit; the T7 table nam'
+    'es only the simplest allele per marker. | 2026-12-08 | A capture adds the other defining positions to the test'
+    'ed markers, or a superset allele has a different CPIC function from its simplest name. |'
+)
+
+AL_062_ROW = (
+    '| AL-062 | S3 | TPMT unphased: a genotype heterozygous at both rs1800460 and rs1142345 reads as `*1/*3A` or `*'
+    '3B/*3C`, which have different CPIC terms. The array gives no phase, so the report gives the PGF-02u frame with'
+    ' the thiopurines and no phenotype term. | LOW | Owner ruling D5 (v0.5.0 S3 BUILD #9, r231): accepted as a limi'
+    't; PGX-11 and PGX-20 PGF-02u apply. | 2026-12-08 | Phased input becomes available, or the PGF-02u frame change'
+    's. |'
+)
+
+AL_063_ROW = (
+    '| AL-063 | S3 | Other letters at a multi-allelic marker: a call with a letter other than the curated effect al'
+    'lele at a multi-allelic marker (for example rs1142345 G, TPMT `*41`, no function) counts as no tested allele a'
+    't that marker. | LOW | Owner ruling D5 (v0.5.0 S3 BUILD #9, r231): accepted as a limit; T7 holds one effect le'
+    'tter per marker and allele. | 2026-12-08 | A second letter at a tested marker gets its own T7 row. |'
+)
+
+AL_064_ROW = (
+    '| AL-064 | S3 | Partner gene unknown: a two-gene CPIC medicine is named only when every recommendation text fo'
+    "r the gene's result, with the partner gene at `No Result`, differs from the normal text (PGX-3, ruling D3); a "
+    "medicine whose texts depend on the partner's result is not named, and medicines keyed with CYP2D6 or HLA-B are"
+    ' never named (ruling D2). | LOW | Owner rulings D3 and D5 (v0.5.0 S3 BUILD #9, r231): accepted as a limit; the'
+    ' report never combines genes (PGX-13). | 2026-12-08 | The report combines genes, or CPIC changes the partner k'
+    'eys. |'
+)
+
+
 APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-033": AL_033_ROW,
                  "AL-034": AL_034_ROW,
@@ -1804,7 +1848,13 @@ APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-056": AL_056_ROW,
                  "AL-057": AL_057_ROW,
                  "AL-058": AL_058_ROW,
-                 "AL-059": AL_059_ROW}
+                 "AL-059": AL_059_ROW,
+                 # pin move r232 item D (owner ruling D5): the five S3 rows AL-060 to AL-064 follow AL-059
+                 "AL-060": AL_060_ROW,
+                 "AL-061": AL_061_ROW,
+                 "AL-062": AL_062_ROW,
+                 "AL-063": AL_063_ROW,
+                 "AL-064": AL_064_ROW}
 NARRATION_NOT_VERIFIED = "not verified against a live model"
 FAILURE_EXAMPLE = (
     "template IR failed validation (bug):",
@@ -1933,20 +1983,22 @@ def _r6_template_failure_example_is_real():
 def _r6_accepted_limits_al031_al032_verbatim():
     text = _read(LIMITS)
     found = _rows(text, set(APPENDED_ROWS))
-    _require("AL-031..AL-059 all present", sorted(found) == sorted(APPENDED_ROWS))
+    _require("AL-031..AL-064 all present", sorted(found) == sorted(APPENDED_ROWS))
     for rid, row in APPENDED_ROWS.items():
         _require("%s differs from the approved text" % rid, found[rid] == row)
         _require("%s appears once" % rid, text.count(row) == 1)
     order = [l[2:8] for l in text.split("\n") if re.match(r"\| AL-\d{3} \|", l)]
     tail = len(APPENDED_ROWS)
-    _require("AL-031 starts the appended rows, which end the register in order at AL-059",
+    _require("AL-031 starts the appended rows, which end the register in order at AL-064",
              order == sorted(order) and order[-tail:] == sorted(APPENDED_ROWS)
              and order[-tail:][:2] == ["AL-031", "AL-032"])
     _require("AL-030 sits directly before AL-031", order[-tail - 1] == "AL-030")
     # pin move (RC-0.5, Q-14, S2 BUILD #5): AL-058 (RC-1) and AL-059 (RC-2) follow AL-057
-    _require("AL-055 to AL-059 end the register in order (RC-0.5, Q-14)",
-             order[-5:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059"])
-    _require("nothing follows the AL-059 row", text.endswith(AL_059_ROW + "\n"))
+    # pin move r232 item D (owner ruling D5): AL-060 to AL-064 (S3) follow AL-059
+    _require("AL-055 to AL-064 end the register in order (RC-0.5, Q-14, ruling D5)",
+             order[-10:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+                             "AL-060", "AL-061", "AL-062", "AL-063", "AL-064"])
+    _require("nothing follows the AL-064 row", text.endswith(AL_064_ROW + "\n"))
     return True
 
 

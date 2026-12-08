@@ -7975,6 +7975,7 @@ def run(check):
     _run_s3b9_staged(attempt)
     _run_s3b9_r1(attempt)
     _run_s3b9_curation(attempt)
+    _run_s3b9_e2e(attempt)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -8749,6 +8750,79 @@ def _run_s3b9_curation(attempt):
             _require("%s: the nine existing findings are byte-identical" % raw, old == new and len(old) == 9)
         return True
     attempt("S3B9D1.combined_build_keeps_the_nine_findings", combined_build)
+
+
+# r232 item D (r231 item 4): the synthetic end-to-end of the staged tables. The invented raw file runs through a
+# temporary combined panel (the nine shipped entries plus the staged ones), the annotator, the template IR and the
+# report validator. Per gene: (coverage state, completeness, alleles detected, detected markers, marker states).
+STAGED_E2E_FIXTURE = "raw.pgx-staged.synthetic.txt"
+STAGED_E2E_EXPECT = {
+    # a no-call at one defining marker
+    "CYP2C19": ("covered", "partial", [], [], ["covered_nocall", "covered_reference", "covered_reference"]),
+    # none detected
+    "CYP2C9": ("covered", "complete", [], [], ["covered_reference", "covered_reference"]),
+    # the unphased-ambiguous TPMT genotype (PGF-02u): detected markers, no named allele
+    "TPMT": ("covered", "complete", [], ["rs1800460", "rs1142345"], ["covered_reference", "detected", "detected"]),
+    # a detected single-marker allele, detection only
+    "DPYD": ("covered", "complete", ["*2A"], ["rs3918290"], ["detected", "covered_reference"]),
+    # a marker-label result
+    "SLCO1B1": ("covered", "complete", ["the rs4149056 variant"], ["rs4149056"], ["detected"]),
+    # letters other than the reference and effect letters count as no tested allele (AL-063)
+    "ABCG2": ("covered", "complete", [], [], ["covered_reference"]),
+    # an uncallable marker: not measured by the array
+    "NUDT15": ("not_covered", "none", [], [], ["not_covered"]),
+}
+
+
+def _run_s3b9_e2e(attempt):
+    def staged_end_to_end():
+        sys.path.insert(0, os.path.join(ROOT, "stage2"))
+        sys.path.insert(0, os.path.join(ROOT, "stage3"))
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        annotate = importlib.import_module("annotate")
+        stage3_run = importlib.import_module("run")
+        validate_report = importlib.import_module("validate_report")
+        raw = os.path.join(ROOT, "fixtures", STAGED_E2E_FIXTURE)
+        _require("the invented raw file exists", os.path.exists(raw))
+        with open(raw, encoding="utf-8") as fh:
+            _require("the raw file says it is invented", fh.readline().startswith("#Invented synthetic raw data"))
+        staged = _v030_read_json(STAGED_PGX_REL)
+        combined = _staged_combined_build(staged)
+        doc = annotate.build_findings(raw, combined, {})
+        pgx = {f["gene"]: f for f in doc["findings"] if f.get("result_type") == "pgx_gene"}
+        _require("one finding per staged gene: %r" % sorted(pgx), sorted(pgx) == sorted(STAGED_E2E_EXPECT))
+        for gene, (coverage, completeness, alleles, detected, states) in STAGED_E2E_EXPECT.items():
+            f, p = pgx[gene], pgx[gene]["pgx"]
+            got = (f["coverage"]["state"], p["completeness"], p["alleles_detected"], p["detected_markers"],
+                   [m["state"] for m in p["defining_markers"]])
+            _require("%s: %r, want %r" % (gene, got, (coverage, completeness, alleles, detected, states)),
+                     got == (coverage, completeness, alleles, detected, states))
+            _require("%s: no source phenotype term" % gene, p["phenotype_term"] is None)
+        _require("TPMT is unphased-ambiguous with the thiopurines",
+                 pgx["TPMT"]["pgx"]["phasing"] == "unphased_ambiguous"
+                 and pgx["TPMT"]["pgx"]["ambiguous_drugs"] == ["azathioprine", "mercaptopurine", "thioguanine"])
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        caveats = importlib.import_module("caveats")
+        _require("the DPYD finding carries the dpyd_coverage caveat (AL-060)",
+                 caveats.CAVEAT_REGISTRY["dpyd_coverage"] in pgx["DPYD"]["caveats"])
+        directory = tempfile.mkdtemp(prefix="s3b9-e2e-")
+        try:
+            fp = os.path.join(directory, "findings.json")
+            with open(fp, "w", encoding="utf-8") as fh:
+                json.dump(doc, fh, indent=2)
+            report = stage3_run.template_ir(doc, stage3_run.sha256_file(fp))
+            errors, _ = validate_report.check(fp, report, findings=doc)
+        finally:
+            shutil.rmtree(directory)
+        _require("the template report of the staged findings validates: %r" % errors, errors == [])
+        texts = [c.get("text") or "" for s in report.get("sections", []) for c in s.get("claims", [])]
+        for gene in STAGED_E2E_EXPECT:
+            _require("the template report has a claim for %s" % gene, any(t.startswith(gene) for t in texts))
+        _require("the TPMT claim is the PGF-02u frame with the three thiopurines", any(
+            t.startswith("TPMT:") and "cannot be assigned to a chromosome" in t
+            and "azathioprine, mercaptopurine and thioguanine" in t for t in texts))
+        return True
+    attempt("S3B9E.staged_end_to_end_through_the_validator", staged_end_to_end)
 
 
 def _run_s3b9_r1(attempt):

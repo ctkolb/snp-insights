@@ -3100,9 +3100,13 @@ def _rc_text_is_final_and_generic():
     rows = re.findall(r"^\| (AL-\d{3}) \| ([^|]*?) \|", _read(os.path.join(DOCS, "accepted-limits.md")), re.M)
     # pin move (RC-0.5, Q-14, S2 BUILD #4): AL-057, the RC-4 supersession row, follows AL-056
     # pin move (RC-0.5, Q-14, S2 BUILD #5): AL-058 (RC-1) and AL-059 (RC-2) follow AL-057
-    _require("the register ends at AL-056 (the only S1 row, owner-accepted S1-R194-N01), then AL-057 to AL-059 (S2): %r"
-             % rows[-5:], [r[0] for r in rows[-5:]] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059"]
-             and rows[-4][1] == "S1" and [r[1] for r in rows[-3:]] == ["S2", "S2", "S2"])
+    # pin move r232 item D (owner ruling D5): AL-060 to AL-064, the five S3 rows, follow AL-059
+    _require("the register ends at AL-056 (the only S1 row, owner-accepted S1-R194-N01), then AL-057 to AL-059 (S2), "
+             "then AL-060 to AL-064 (S3): %r" % rows[-10:],
+             [r[0] for r in rows[-10:]] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+                                           "AL-060", "AL-061", "AL-062", "AL-063", "AL-064"]
+             and rows[-9][1] == "S1" and [r[1] for r in rows[-8:-5]] == ["S2", "S2", "S2"]
+             and [r[1] for r in rows[-5:]] == ["S3"] * 5)
     _require("Q-8 fallback sentence present", "no palindromic entry without a public data-side forward-strand statement" in _flat(text))
     return True
 
@@ -3560,9 +3564,11 @@ def _s2_last_row_pin_moves():
     rows = [ln for ln in text.split("\n") if re.match(r"\| AL-\d{3} \|", ln)]
     ids = [r[2:8] for r in rows]
     # pin move (RC-0.5, S2 BUILD #5): the register now ends at AL-059
-    _require("the register is in order and ends AL-055 to AL-059: %r" % ids[-5:],
-             ids == sorted(ids) and ids[-5:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059"])
-    for row, rule, old in ((rows[-3], "RC-4", "AL-021 and AL-048"), (rows[-2], "RC-1", "AL-014"), (rows[-1], "RC-2", "AUTO-1")):
+    # pin move r232 item D (owner ruling D5): AL-060 to AL-064 (S3) follow the three S2 rows
+    _require("the register is in order and ends AL-055 to AL-059, then AL-060 to AL-064: %r" % ids[-10:],
+             ids == sorted(ids) and ids[-10:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+                                                  "AL-060", "AL-061", "AL-062", "AL-063", "AL-064"])
+    for row, rule, old in ((rows[-8], "RC-4", "AL-021 and AL-048"), (rows[-7], "RC-1", "AL-014"), (rows[-6], "RC-2", "AUTO-1")):
         cells = [c.strip() for c in row.strip().strip("|").split("|")]
         _require("%s has the seven cells of the register: %d" % (cells[0], len(cells)), len(cells) == 7)
         _require("%s is the S2 row of %s, naming %s" % (cells[0], rule, old), cells[1] == "S2"
