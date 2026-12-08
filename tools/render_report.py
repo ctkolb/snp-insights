@@ -14,7 +14,7 @@ import argparse
 import json
 import sys
 
-from caveats import CAVEAT_REGISTRY, LIMITATIONS, STANDING_NOTICE, TEMPLATE_NOTICE, TIER_DEFINITIONS
+from caveats import CAVEAT_REGISTRY, STANDING_NOTICE, TEMPLATE_NOTICE, TIER_DEFINITIONS, limitations_for
 import validate_report
 
 
@@ -88,7 +88,7 @@ def render(findings, report):
         lines += ["- Annotation sources and releases are listed under Provenance; each section's "
                   "Read more links, where present, point to the public records.", ""]
         lines += ["## Limitations", ""]
-        lines += [f"- {item}" for item in LIMITATIONS]
+        lines += [f"- {item}" for item in limitations_for(findings)]  # DP-23: prompt_notice only with a new type
         lines.append("")
 
     return "\n".join(lines) + "\n"

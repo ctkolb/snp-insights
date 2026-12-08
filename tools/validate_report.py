@@ -293,6 +293,9 @@ def check(findings_path, report, findings=None):
         caveat_ids = set(section.get("caveat_ids", []))
         if "array_limits" not in caveat_ids:
             err("R6", f"section {sid}: missing required caveat_id 'array_limits'")
+        if sid in NEW_TYPE_SECTIONS.values() and "prompt_scope" not in caveat_ids:
+            # DP-22 (r245 item 3): every new-type section carries prompt_scope as well as array_limits.
+            err("R6", f"section {sid}: missing required caveat_id 'prompt_scope'")
         for cvid in caveat_ids:
             if cvid not in CAVEAT_REGISTRY:
                 err("R6", f"section {sid}: unknown caveat_id {cvid!r}")

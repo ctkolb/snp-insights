@@ -625,10 +625,11 @@ def _release_sections(findings):
         group = sorted(group, key=lambda f: order.get(f["state"], len(order)))
         caveat_ids = required_caveats(group)
         if result_type in NEW_RESULT_TYPES:
-            # PGX-21, DP-22 (r217-F7): a new-type section carries every registered caveat its findings carry.
+            # PGX-21, DP-22 (r217-F7): a new-type section carries every registered caveat its findings carry, and
+            # always prompt_scope (r245 item 3).
             by_text = {text: key for key, text in CAVEAT_REGISTRY.items()}
-            caveat_ids = sorted(set(caveat_ids) | {by_text[c] for f in group for c in f.get("caveats", ())
-                                                   if c in by_text})
+            caveat_ids = sorted(set(caveat_ids) | {"prompt_scope"} | {by_text[c] for f in group for c in f.get("caveats", ())
+                                                                    if c in by_text})
         sections.append({
             "section_id": section_id,
             "title": title,

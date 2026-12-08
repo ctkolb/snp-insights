@@ -35,6 +35,25 @@ CAVEAT_REGISTRY = {
 # full-mode payload lists the other ids, as before the new types (r218 B-2).
 NEW_TYPE_CAVEAT_IDS = ("prompt_scope", "pgx_limits", "pgx_population", "g6pd_scope", "dpyd_coverage")
 
+# DP-23: report notices (exempt from R12 only by exact equality of the whole text, EQ-08). A notice is not a caveat id:
+# it is never selected for a section and never offered to a model. `prompt_notice` is the last Limitations line, rendered
+# only when the document holds a finding of a new type, so a report without one is byte-identical to before.
+REPORT_NOTICES = {
+    "prompt_notice": ("Discussion prompts name a question and a source; they do not describe your own result, need "
+                      "or risk."),
+}
+# The result types whose presence renders `prompt_notice` (DP-3, DP-23).
+NOTICE_RESULT_TYPES = ("discussion_prompt", "pgx_gene")
+
+
+def limitations_for(findings):
+    """The Limitations lines of a template release report: LIMITATIONS, then `prompt_notice` when a new type is present."""
+    lines = list(LIMITATIONS)
+    if any(f.get("result_type") in NOTICE_RESULT_TYPES for f in findings.get("findings", ())):
+        lines.append(REPORT_NOTICES["prompt_notice"])
+    return lines
+
+
 # finding.state -> required caveat id
 STATE_CAVEAT = {
     "not_covered": "not_covered",
