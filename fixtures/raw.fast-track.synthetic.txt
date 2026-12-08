@@ -1,0 +1,8 @@
+#Invented synthetic raw data for the staged fast-track end-to-end tests; not a real person.
+#Data was collected using AncestryDNA array version: TESTARRAY-1
+#Data is formatted using AncestryDNA converter version: TESTCONVERTER-1
+#Genetic data is provided below as five TAB delimited columns.
+#using human reference build 37.1 coordinates.
+rsid	chromosome	position	allele1	allele2
+rs10455872	6	161010118	A	G
+rs28929474	14	94844947	C	T
