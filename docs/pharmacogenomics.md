@@ -67,8 +67,9 @@ out of this release; adding one needs a contract amendment. Enforcement: NEW-CHE
 definition and functionality tables of the same gene (PGX-17). A drug is named in the
 claim only if its pair meets the bar *and* CPIC lists a non-default recommendation for
 at least one confirmed allele (PGX-8; the curated `actionable` flag per allele and drug,
-table T7) (amended: r190-F01). GWAS, ClinVar and PharmGKB level alone never suffice. Enforcement: NEW-CHECK (S1:
-bar on invented rows), CURATOR + REVIEW.
+table T7) (amended: r190-F01). For PGF-02u, PGX-20 applies the same CPIC bar and requires an actionable allele in each
+consistent diplotype, not a confirmed allele (amended: r228-G). GWAS, ClinVar and PharmGKB level alone never suffice.
+Enforcement: NEW-CHECK (S1: bar on invented rows), CURATOR + REVIEW.
 
 **Partner key (amended: r224-C-7).** CPIC keys the recommendation rows of four medicine groups on two
 genes together: rosuvastatin (ABCG2 and SLCO1B1), fluvastatin (CYP2C9 and SLCO1B1), thiopurines (TPMT and
@@ -179,8 +180,8 @@ rendered).
 gene is a `haplotype` gene; (b) `completeness` is `complete`; (c) at least one named
 allele is confirmed (`alleles_detected` is not empty, PGX-8) (amended: r190-F01); (d) the consistent diplotype set maps to exactly one phenotype term
 of the closed vocabulary of the CPIC diplotype-to-phenotype table (PGX-17), that is
-`phasing` is `not_needed` or `resolved`; (e) the capture records the term in the T7
-row. Otherwise `phenotype_term` is null and the frame states why (PGF-02). In the
+`phasing` is `not_needed` or `resolved`; (e) the capture records the term in the T8
+row (amended: r228-O). T8 holds the diplotype-to-phenotype term (PGX-22). Otherwise `phenotype_term` is null and the frame states why (PGF-02). In the
 all-reference and no-detection cases no term is printed (PGX-12). The term is
 introduced by the fixed phrase "The source term for this tested combination is" and
 the whole sentence `The source term for this tested combination is "<term>".`, with a
@@ -210,9 +211,10 @@ contract (invented letters): a gene whose allele X needs markers M1 and M2 toget
 whose alleles Y and Z need M1 alone and M2 alone: genotype het at M1 and het at M2 is
 `X/reference` (cis) or `Y/Z` (trans), which have different phenotypes, so the result is
 `unphased_ambiguous`. No named allele is in both diplotypes, so the confirmed set is
-empty: the claim is PGF-02m and names no medicine (amended: r190-F01). When the genotype is unphased-ambiguous and a
+empty: the claim is PGF-02m and names no medicine (amended: r190-F01). That sentence holds before the current selection
+of PGX-20 applies (amended: r228-G). When the genotype is unphased-ambiguous and a
 registered medicine is actionable in every consistent diplotype, the claim is PGF-02u when `<drugs>` is not empty,
-otherwise PGF-02m (amended: r224-D-D3). The same applies to the real TPMT markers if the capture
+otherwise PGF-02m (amended: r224-D-D3); PGX-20 holds the current selection. The same applies to the real TPMT markers if the capture
 confirms the definitions. DPYD is not part of this discussion (amended: r224-D-D1): its markers are two independent
 single-marker alleles, so two heterozygous markers give two alleles, one copy each, with no ambiguity. A gene whose every plausible genotype is ambiguous at the
 common alleles is excluded at curation (reason `unphased-not-supported`). Enforcement:
@@ -271,7 +273,8 @@ are not assessed. Enforcement: EXISTING (not_assayable path), NEW-CHECK (S2) (am
 
 **PGX-16 Gene-drug pairs carried through to the claim.** The drugs a claim names are
 the registry drugs (DP-18) whose `cpic:` pair meets the bar for that gene and whose
-T7 row is `actionable` for a confirmed allele (PGX-8) (amended: r190-F01). At most four drugs per gene claim (owner
+T7 row is `actionable` for a confirmed allele (PGX-8) (amended: r190-F01). For PGF-02u, PGX-20 applies the same CPIC
+bar and requires an actionable allele in each consistent diplotype (amended: r228-G). At most four drugs per gene claim (owner
 decision Q-13), ordered by CPIC level then alphabetically; if more qualify the claim
 ends with the fixed clause "and other medicines in the same guideline" (registry
 phrase). Enforcement: NEW-CHECK (S2: ordering and cap on invented rows) (amended: r186-scope), CODE.
@@ -360,7 +363,8 @@ PGF-01 is written with AS-1 and is used only when every detected defining marker
 `het` or `hom_alt`. AS-2 and AS-3 occur only for a single-marker gene (PGF-02 with the
 reason `this gene is reported marker by marker`); for a haplotype gene a detected marker
 whose call is not `het` or `hom_alt` gives no counted copy, so no named allele is
-confirmed and the claim is PGF-02m. AS-2 applies only to an included X-linked
+confirmed and the claim is PGF-02m unless the current selection of PGX-20 gives PGF-02u for an unphased-ambiguous genotype
+(amended: r228-G). AS-2 applies only to an included X-linked
 single-marker gene; if the RC-2 wording or the capture gate fails, the gene stays
 excluded (PGX-14).
 
@@ -368,12 +372,13 @@ Marker label (amended: r224-D-D2): for a marker that has a closed marker label (
 as the allele name, for example "one copy of the rs4149056 variant", and never a source star name; DP-21 is unchanged
 because the rsID of the label is a cited field.
 
-Frame selection for a `detected` gene result, in this order (amended: r190-F01): (1) the confirmed
+Before amendment r224-D-D3: Frame selection for a `detected` gene result, in this order (amended: r190-F01): (1) the confirmed
 set is empty: PGF-02m; (2) a phenotype term is printed (PGX-10): PGF-01; (3) otherwise
 PGF-02 with its allele statement. The marker-only check runs first, so no detected frame
-renders an empty `<alleles>` list, and PGF-02m never names a medicine.
+renders an empty `<alleles>` list, and PGF-02m never names a medicine. Only PGF-02u can name a medicine when the
+confirmed set is empty (amended: r228-G).
 
-Frame selection, amended (amended: r224-D-D3), for a `detected` gene result: (1) the confirmed set is empty, `phasing` is
+Current frame selection (amended: r224-D-D3), for a `detected` gene result: (1) the confirmed set is empty, `phasing` is
 `unphased_ambiguous` and `<drugs>` is not empty: PGF-02u; (2) the confirmed set is empty: PGF-02m; (3) a phenotype term is
 printed (PGX-10): PGF-01; (4) otherwise PGF-02 with its allele statement. For PGF-02u, `<drugs>` are the registry drugs
 actionable in every consistent diplotype of the genotype (PGX-3, PGX-16: the T7 row of an allele of each reading marks the
