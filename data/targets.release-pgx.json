@@ -52,16 +52,6 @@
       "strand": "forward"
     },
     {
-      "rsid": "rs1800462",
-      "gene": "TPMT",
-      "condition": "TPMT pharmacogenomics",
-      "category": "pgx",
-      "result_type": "pgx_gene",
-      "effect_allele": "G",
-      "assayability": "snp",
-      "strand": "resolved"
-    },
-    {
       "rsid": "rs1800460",
       "gene": "TPMT",
       "condition": "TPMT pharmacogenomics",
@@ -317,7 +307,8 @@
           "*4": "*17",
           "*44": "*17",
           "*45": "*17"
-        }
+        },
+        "unresolved_markers": []
       },
       "CYP2C9": {
         "topic_id": "cpic-cyp2c9-medicines",
@@ -448,7 +439,8 @@
           "*61": "*2",
           "*68": "*3",
           "*92": "*2"
-        }
+        },
+        "unresolved_markers": []
       },
       "TPMT": {
         "topic_id": "cpic-tpmt-medicines",
@@ -672,7 +664,10 @@
           }
         ],
         "allele_functions": {},
-        "superset_alleles": {}
+        "superset_alleles": {},
+        "unresolved_markers": [
+          "rs1800462"
+        ]
       },
       "DPYD": {
         "topic_id": "cpic-dpyd-medicines",
@@ -723,7 +718,8 @@
         ],
         "t8": [],
         "allele_functions": {},
-        "superset_alleles": {}
+        "superset_alleles": {},
+        "unresolved_markers": []
       },
       "SLCO1B1": {
         "topic_id": "cpic-slco1b1-medicines",
@@ -789,7 +785,8 @@
           "*40": "Uncertain function",
           "*47": "No function"
         },
-        "superset_alleles": {}
+        "superset_alleles": {},
+        "unresolved_markers": []
       },
       "ABCG2": {
         "topic_id": "cpic-abcg2-medicines",
@@ -822,7 +819,8 @@
         "allele_functions": {
           "rs2231142 variant (T)": "Decreased function"
         },
-        "superset_alleles": {}
+        "superset_alleles": {},
+        "unresolved_markers": []
       },
       "NUDT15": {
         "topic_id": "cpic-nudt15-medicines",
@@ -863,7 +861,8 @@
         ],
         "t8": [],
         "allele_functions": {},
-        "superset_alleles": {}
+        "superset_alleles": {},
+        "unresolved_markers": []
       }
     }
   },
@@ -928,17 +927,6 @@
       "gnomad_af": 0.0490021041892495,
       "gnomad_frequency": "genome",
       "gnomad_variant": "10-96741053-A-C"
-    },
-    "rs1800462": {
-      "chromosome": "6",
-      "position": 18143955,
-      "reference_allele": "C",
-      "alternate_alleles": [
-        "G"
-      ],
-      "gnomad_af": 0.0012417218543046358,
-      "gnomad_frequency": "genome",
-      "gnomad_variant": "6-18143955-C-G"
     },
     "rs1800460": {
       "chromosome": "6",

@@ -292,15 +292,29 @@ def _t8_key(pair):
     return tuple(sorted((a for a in pair if a != REFERENCE), key=star_key))
 
 
+def unresolved_table(gene, markers, unresolved_markers):
+    """PGX-7 (amended: r239-7): the defining markers of a gene that are palindromic and that RC-1 does not resolve, as a
+    frozenset. Such a marker stays a defining marker of its T7 rows, has no panel entry and is never read: the caller
+    gives it the state `not_covered` whatever call it is handed, so the gene result is never `complete`. Raises
+    ValueError unless the value is a list of distinct T7 defining markers."""
+    if unresolved_markers is None:
+        return frozenset()
+    if not isinstance(unresolved_markers, list) or len(set(map(str, unresolved_markers))) != len(unresolved_markers) \
+            or any(not isinstance(m, str) or m not in markers for m in unresolved_markers):
+        raise ValueError("%s: the unresolved markers are not distinct T7 defining markers" % gene)
+    return frozenset(unresolved_markers)
+
+
 def call_gene(gene, gene_class, t7_rows, marker_calls, t8_rows=(), chromosome=None, copy_number=False,
-              allele_functions=None, superset_alleles=None):
+              allele_functions=None, superset_alleles=None, unresolved_markers=None):
     """Call one gene. Returns {"state", "pgx", "consistent_count", "consistent_terms"}.
 
     `marker_calls` maps a defining rsID to {"state", "zygosity", "strand"} as the annotator computed it; an
     absent rsID is not covered. `pgx` is exactly the PGX-5 object; the two other keys are the PGX-8 outputs
     (the number of consistent diplotypes and their terms) and are not part of the finding. `superset_alleles` is the
     gene's superset map (`superset_table`, amended: r239-1): an allele or a term is given only when every consistent
-    diplotype, superset readings included, agrees on it."""
+    diplotype, superset readings included, agrees on it. `unresolved_markers` lists the defining markers whose strand
+    RC-1 does not resolve (`unresolved_table`, amended: r239-7): they are never read."""
     if gene_class not in GENE_CLASSES:
         raise ValueError("%s: unknown gene class %r" % (gene, gene_class))
     markers, defs, letters, source = allele_table(gene, t7_rows, allele_functions)
@@ -308,6 +322,7 @@ def call_gene(gene, gene_class, t7_rows, marker_calls, t8_rows=(), chromosome=No
         # PGX-2 (r224-D-D1): independent markers, each defining one named allele on its own and no marker in two alleles.
         raise ValueError("%s: a single-marker gene has independent markers, each defining one allele (PGX-13)" % gene)
     superset = superset_table(gene, gene_class, defs, superset_alleles)
+    unresolved = unresolved_table(gene, markers, unresolved_markers)
     t8 = {}
     for row in t8_rows:
         if not isinstance(row, dict) or row.get("gene") != gene:
@@ -322,7 +337,8 @@ def call_gene(gene, gene_class, t7_rows, marker_calls, t8_rows=(), chromosome=No
 
     per_marker = []
     for rsid in markers:
-        call = marker_calls.get(rsid) or {}
+        # r239-7 (PGX-7): an unresolved palindromic defining marker is never read, whatever call is handed in
+        call = {} if rsid in unresolved else (marker_calls.get(rsid) or {})
         state = call.get("state", "not_covered")
         if state not in MARKER_STATES:
             raise ValueError("%s %s: unknown marker state %r" % (gene, rsid, state))

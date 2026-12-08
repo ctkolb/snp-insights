@@ -102,7 +102,8 @@ the gene's chromosome; `position` is the smallest GRCh37 position of the definin
 markers; `finding_id` is derived from (gene, chromosome, position) by the existing rule.
 `condition` is `null`; the T1 label is the fixed text `<gene> pharmacogenomics`.
 `effect_allele` is absent (alleles are in `pgx`). A defining marker belongs to one gene
-result only and is not another entry's rsID (DP-4). Enforcement: NEW-CHECK (S2: T1/T7
+result only and is not another entry's rsID (DP-4). (amended: r239-7) Every T7 defining marker has exactly one entry,
+except a marker the gene table lists as unresolved (PGX-7), which has none. Enforcement: NEW-CHECK (S2: T1/T7
 bijection) (amended: r186-scope), CODE (S2).
 
 **PGX-5 The `pgx` object (names and meanings; schema 1.3.0, DP-5).**
@@ -173,7 +174,11 @@ reference letter is the *variant* allele of the source (a known case for some
 genes), `effect_allele_is_reference` is true and the existing A7 wording rules apply.
 A palindromic marker needs RC-1; if RC-1 does not resolve it, that marker is a
 defining marker the report cannot measure and the gene is `partial` (its row says
-`unresolved-strand`). Enforcement: EXISTING (`check_effect_alleles`, `check_strand`),
+`unresolved-strand`). (amended: r239-7) Such a marker keeps its T7 rows and is listed in the gene table's
+`unresolved_markers`; it has no panel entry, so the release build never places or reads it, and the caller gives it
+the state `not_covered` whatever call it is handed. Its T1 row is a strand-ambiguous exclusion with the reason code the
+strand gate (`check_strand`) requires, `palindromic`. TPMT rs1800462 is such a marker (owner ruling D1 on review
+r237): TPMT `*2` is not callable and every TPMT result is `partial`. Enforcement: EXISTING (`check_effect_alleles`, `check_strand`),
 NEW-CHECK (S2: reconciliation tokens) (amended: r186-scope).
 
 ## C. Haplotype and phenotype calls (CYP2C19, CYP2C9, TPMT) (amended: r228-K)

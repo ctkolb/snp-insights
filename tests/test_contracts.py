@@ -3714,8 +3714,9 @@ def _s2c5_t1_palindromic_rows_pinned():
     flagged = sorted(r["rsID"] for r in t1 if r["build/strand"].partition(";")[2] and r["category"] != "pgx")
     _require("only the palindromic exclusion carries a strand flag: %r" % flagged, flagged == sorted(S2C5_PALINDROMIC_ROWS_SHA256))
     pgx = {r["rsID"]: r["build/strand"] for r in t1 if r["build/strand"].partition(";")[2] and r["category"] == "pgx"}
-    _require("the only flagged PGx row is rs1800462, strand-resolved: %r" % pgx,
-             pgx == {"rs1800462": "GRCh37/forward;strand-resolved"})
+    # pin move r239 item 7 (owner ruling D1): rs1800462 stays unresolved, a strand-ambiguous exclusion
+    _require("the only flagged PGx row is rs1800462, strand-ambiguous: %r" % pgx,
+             pgx == {"rs1800462": "GRCh37/forward;strand-ambiguous"})
     return True
 
 
@@ -3857,9 +3858,8 @@ def _s2_rc1_checkers_accept_strand_resolved():
              trp.find_table(trp.parse_tables(trp.read_doc()), RC1_RES_HEADER)["header"] == RC1_RES_HEADER)
     # pin move r232 item C: S3 curates one palindromic marker, the staged TPMT *2 (rs1800462), on the alleles route
     res = trp.strand_resolution_rows(trp.read_doc())
-    _require("the strand resolution table holds the one S3 row (rs1800462, alleles route): %r" % res,
-             [(r["rsID"], r["route"], r["data-side source"]) for r in res]
-             == [("rs1800462", "alleles", "doc:vendor-raw-data-strand")])
+    # pin move r239 item 7 (owner ruling D1): the vendor record does not resolve rs1800462, so the table has no row
+    _require("the strand resolution table has no row: %r" % res, res == [])
     return True
 
 

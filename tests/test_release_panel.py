@@ -8528,7 +8528,8 @@ STAGED_PGX_PACKS = (
     ("evidence/v0.5.0-supp1", "ee53afbf0c8f3a328400d1ab7a62c54e6ba319e24d3ae44a5cd994738db028a3", 5),
     ("evidence/v0.5.0-supp2", "3e35093618e42ce8a037a9b824fb3e53dd3cb4918609eed6d29bfbd343432fa1", 144),
 )
-STAGED_PGX_COUNTS = {"entries": 13, "t7": 15, "t8": 28, "pairs": 33, "drugs": 28, "topics": 7}
+# pin move r239 item 7 (owner ruling D1): rs1800462 has no staged entry
+STAGED_PGX_COUNTS = {"entries": 12, "t7": 15, "t8": 28, "pairs": 33, "drugs": 28, "topics": 7}
 STAGED_PGX_GENES = ("CYP2C19", "CYP2C9", "TPMT", "DPYD", "SLCO1B1", "ABCG2", "NUDT15")
 # The PGx T1 rows without a staged entry: rsID cell -> (gene, chromosome, decision, reason code). The chromosome of a
 # gene-level row is its CPIC gene record's; CYP2D6 and HLA-B have none in the packs (ruling R1).
@@ -8540,9 +8541,13 @@ STAGED_PGX_NOT_INCLUDED = {
     "CYP2B6": ("CYP2B6", "19", "deferred", "-"),
     "CYP2D6": ("CYP2D6", "-", "excluded", "owner-declined"),
     "HLA-B": ("HLA-B", "-", "excluded", "owner-declined"),
+    # pin move r239 item 7 (owner ruling D1): the TPMT *2 marker stays unresolved; its T1 row is a strand-ambiguous
+    # exclusion (reason `palindromic`, the code the strand gate requires) while T7 keeps it as an unread defining marker
+    "rs1800462": ("TPMT", "6", "excluded", "palindromic"),
 }
 # pin move r239 item 1 (F12): each staged table records its superset map, which the panel's pgx_genes map carries
-STAGED_COMBINED_DIGEST = "cfaac79959f9c6c207b0d9b2db4c0deb6bbe059270881c1af580b6891f40052a"
+# pin move r239 item 7 (owner ruling D1): rs1800462 has no entry and TPMT lists it as unresolved
+STAGED_COMBINED_DIGEST = "b7fd8f83ffbe694aab2c8ea7bcc0b09971470ce0b2e7ea105657305f2069bd4e"
 _T7_KEYS = {"rsID": "rsid", "allele name": "allele_name", "effect allele (fwd, GRCh37)": "effect_allele",
             "strand reconciliation": "strand_reconciliation", "function term": "function_term",
             "phenotype contribution": "phenotype_contribution", "actionable drugs": "actionable_drugs",
@@ -8613,7 +8618,14 @@ def check_staged_pgx(text, staged, registries):
               if r["decision"] != "included"}
     if others != STAGED_PGX_NOT_INCLUDED:
         errors.append(f"t1-dispositions: {others!r}")
-    for gene, *_ in STAGED_PGX_NOT_INCLUDED.values():
+    for rs, (gene, *_) in STAGED_PGX_NOT_INCLUDED.items():
+        if rs != gene and rs in {r.get("rsid") for r in (genes.get(gene) or {}).get("t7") or []}:
+            # r239 item 7: an excluded marker row of an included gene: the marker has no entry and its gene's table
+            # lists it as an unresolved defining marker (PGX-7)
+            if any(e.get("rsid") == rs for e in entries) or rs not in ((genes.get(gene) or {}).get("unresolved_markers")
+                                                                         or []):
+                errors.append(f"excluded-marker-staged: {rs}")
+            continue
         if gene in genes or any(e.get("gene") == gene for e in entries):
             errors.append(f"excluded-gene-staged: {gene}")
     return _result(errors, len(want7) + len(want8) + len(pairs) + len(rows))
@@ -8765,8 +8777,17 @@ def _run_s3b9_curation(attempt):
         _has(check_staged_pgx(text.replace(line, line.replace("| CYP2D6 | CYP2D6 | - |", "| CYP2D6 | CYP2D6 | 22 |")),
                               base, regs), "t1-dispositions", "a gene-level row given an untraced chromosome")
         _require("rs1800462 cites its doc: record", "doc:vendor-raw-data-strand" in rows["rs1800462"]["sources (typed ids)"])
+        # pin move r239 item 7 (owner ruling D1): no staged marker is resolved any more, so the case stages a resolved
+        # rs1800462 entry with an included, strand-resolved T1 row that lacks its doc: record (and no resolution row)
         line = next(ln for ln in text.split("\n") if ln.startswith("| rs1800462 | TPMT |"))
-        _has(check_staged_pgx(text.replace(line, line.replace(";doc:vendor-raw-data-strand", "")), base, regs),
+        resolved_line = line.replace(";doc:vendor-raw-data-strand", "").replace(
+            "GRCh37/forward;strand-ambiguous", "GRCh37/forward;strand-resolved").replace(
+            "| excluded | palindromic |", "| included | - |")
+        resolved = variant(lambda s: (s["variants"].append({
+            "rsid": "rs1800462", "gene": "TPMT", "condition": "TPMT pharmacogenomics", "category": "pgx",
+            "result_type": "pgx_gene", "effect_allele": "G", "assayability": "snp", "strand": "resolved"}),
+            s["build_inputs"].update(rs1800462={"chromosome": "6"})))
+        _has(check_staged_pgx(text.replace(line, resolved_line), resolved, regs),
              "t1-resolved-without-doc-record", "the resolved marker without its doc: record")
         return True
     attempt("S3B9C.staged_checker_refuses_each_defect", checker_refuses_each_defect)
@@ -8807,7 +8828,8 @@ STAGED_E2E_EXPECT = {
     # none detected
     "CYP2C9": ("covered", "complete", [], [], ["covered_reference", "covered_reference"]),
     # the unphased-ambiguous TPMT genotype (PGF-02u): detected markers, no named allele
-    "TPMT": ("covered", "complete", [], ["rs1800460", "rs1142345"], ["covered_reference", "detected", "detected"]),
+    # pin move r239 item 7 (owner ruling D1): rs1800462 is never read, so TPMT is partial
+    "TPMT": ("covered", "partial", [], ["rs1800460", "rs1142345"], ["not_covered", "detected", "detected"]),
     # a detected single-marker allele, detection only
     "DPYD": ("covered", "complete", ["*2A"], ["rs3918290"], ["detected", "covered_reference"]),
     # a marker-label result
@@ -8880,9 +8902,14 @@ def _run_s3b9_e2e(attempt):
 # staged fast-track entries, whose canonical digest is pinned.
 # =============================================================================
 S3B10_FT_REL = "data/targets.release-fast-track.json"
+# r239 item 7: the header and separator of the strand resolution table (an anchor for a row-insertion case)
+S3B10_RES_HEAD = ("| rsID | allele pair | route | dbSNP alleles | ClinVar alleles | risk-allele frequency | gnomAD frequency "
+                  "| complement frequency | evidence sources (typed ids) | data-side source | gwas continental group "
+                  "| gnomAD continental group |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 S3B10_FT_COUNTS = {"entries": 2, "evidence": 0}
 # pin move r239 item 1 (F12): the staged PGx tables in the combined panel record their superset maps
-S3B10_FT_DIGEST = "2f47e19f8d21229cddce213448591dda48c4831c79342ebe07b07628f675c5d7"
+# pin move r239 item 7 (owner ruling D1): the staged PGx part of the combined panel changes as above
+S3B10_FT_DIGEST = "1716bac8427138404d24535667f8019b728f0c71374000ed28641260ecfd0df4"
 S3B10_SHIPPED_SHA256 = {
     "data/targets.release.json": "25ea15ff1067f61d887801b099c415c319c0dca70dd6cf1d1f1381027a2f0cfa",
     "data/targets.release-panel.json": "40231a7b568ac35acd3290c1e2545bf5fad3f48e5e04e9cb3dc5dd8efad05366",
@@ -9301,8 +9328,9 @@ def check_staged_fast_track(text, staged, registries):
         if rs not in t5 and rs in ("rs17580",):
             errors.append(f"t5-missing: {rs}")
     # the strand resolution table keeps its one row: no palindromic marker of this build is kept
+    # pin move r239 item 7 (owner ruling D1): the table has no row, rs1800462 stays unresolved
     resolved = sorted(x["rsID"] for x in strand_resolution_rows(text))
-    if resolved != ["rs1800462"]:
+    if resolved != []:
         errors.append(f"strand-rows: {resolved!r}")
     for rs, r in t1.items():
         if rs in _s3b10_expected_t1() and "strand-resolved" in r["build/strand"]:
@@ -9399,8 +9427,10 @@ def _run_s3b10_curation(attempt):
                  sub("| guideline:lpa-acc-aha-2026 | guideline |", "| guideline:lpa-acc-aha-2026 | clinvar |"))
         doc_case("a T5 row without the guideline id", "t5-guideline-missing: rs10455872",
                  sub(";gnomad:6-161010118-A-G;guideline:lpa-acc-aha-2026 |", ";gnomad:6-161010118-A-G |"))
-        doc_case("a strand resolution row removed", "strand-rows",
-                 sub("| rs1800462 | C/G | alleles | C>G | C>G | - | - | - | dbsnp:rs1800462;clinvar:vcv:12721 | doc:vendor-raw-data-strand | - | - |\n", ""))
+        # pin move r239 item 7 (owner ruling D1): the table is empty, so the case adds a row instead of removing one
+        doc_case("a strand resolution row added", "strand-rows",
+                 sub(S3B10_RES_HEAD, S3B10_RES_HEAD + "| rs1800462 | C/G | alleles | C>G | C>G | - | - | - "
+                     "| dbsnp:rs1800462;clinvar:vcv:12721 | doc:vendor-raw-data-strand | - | - |\n"))
         doc_case("a fast-track row marked strand-resolved", "strand-resolved-on-fast-track-row: rs334",
                  cell("rs334", 9, "GRCh37/forward;strand-resolved"))
         doc_case("an AR row without the pack statement token", "t3-statement: rs334", sub(";states:genereviews:NBK1377=AR", ""))
@@ -9945,7 +9975,7 @@ def _run_r239_fix(attempt):
         text = read_doc()
         row = next(r for r in doc_tables(text)["T1"] if r["rsID"] == "rs1800462")
         got = (row["decision"], row["reason code"], row["build/strand"])
-        _require("the rs1800462 T1 row: %r" % (got,), got == ("excluded", "unresolved-strand",
+        _require("the rs1800462 T1 row: %r" % (got,), got == ("excluded", "palindromic",
                                                               "GRCh37/forward;strand-ambiguous"))
         _require("no strand resolution row for rs1800462",
                  all(x["rsID"] != "rs1800462" for x in strand_resolution_rows(text)))

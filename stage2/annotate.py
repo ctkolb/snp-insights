@@ -491,8 +491,10 @@ def pgx_tables(panel, pgx_variants):
         # function term) let a labelled marker assert No function only when every carrier has it (PGX-5, r228-C).
         markers, _defs, letters, _source = haplotype.allele_table(gene, tables[gene].get("t7") or [],
                                                                   tables[gene].get("allele_functions"))
+        # r239-7 (PGX-7): an unresolved palindromic defining marker has no entry; every other T7 marker has exactly one
+        unresolved = haplotype.unresolved_table(gene, markers, tables[gene].get("unresolved_markers"))
         rsids = [v["rsid"] for v in variants]
-        if sorted(rsids) != sorted(markers) or len(set(rsids)) != len(rsids):
+        if sorted(rsids) != sorted(m for m in markers if m not in unresolved) or len(set(rsids)) != len(rsids):
             raise ValueError("%s: the pgx_gene entries are not the T7 defining markers" % gene)
         for v in variants:
             if v["rsid"] in other or v["rsid"] in seen:
@@ -541,7 +543,8 @@ def assemble_pgx_gene(gene, variants, marker_findings, table, manifest_source):
     chrom = variants[0]["chromosome"]
     result = haplotype.call_gene(gene, GENE_REGISTRY["pgx_gene"][gene], table.get("t7") or [], calls,
                                  table.get("t8") or [], chromosome=chrom, allele_functions=table.get("allele_functions"),
-                                 superset_alleles=table.get("superset_alleles"))
+                                 superset_alleles=table.get("superset_alleles"),
+                                 unresolved_markers=table.get("unresolved_markers"))
     state, pgx = result["state"], result["pgx"]
     if state == "detected" and pgx["phasing"] == "unphased_ambiguous" and not pgx["alleles_detected"]:
         # PGX-20 PGF-02u (r224-D-D3): the drugs actionable in every consistent reading, only when there are some.

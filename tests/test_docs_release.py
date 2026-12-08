@@ -1801,12 +1801,17 @@ AL_061_ROW = (
     'ds a term for a diplotype with a superset allele. |'
 )
 
+# pin move r239 items 6 and 7 (F8, owner ruling D1): the TPMT readings with rs1800462 unresolved
 AL_062_ROW = (
-    '| AL-062 | S3 | TPMT unphased: a genotype heterozygous at both rs1800460 and rs1142345 reads as `*1/*3A` or `*'
-    '3B/*3C`, which have different CPIC terms. The array gives no phase, so the report gives the PGF-02u frame with'
-    ' the thiopurines and no phenotype term. | LOW | Owner ruling D5 (v0.5.0 S3 BUILD #9, r231): accepted as a limi'
-    't; PGX-11 and PGX-20 PGF-02u apply. | 2026-12-08 | Phased input becomes available, or the PGF-02u frame change'
-    's. |'
+    '| AL-062 | S3 | TPMT unphased and partial: the report never reads rs1800462 (`*2`), a palindromic marker whose'
+    ' strand stays unresolved (owner ruling D1, r239), so every TPMT result is partial and gives no phenotype term,'
+    ' and `*2` is never named. A genotype heterozygous at both rs1800460 and rs1142345 reads as `*1/*3A`, `*3B/*3C`'
+    ' or `*2/*3A`, which have different CPIC terms; the array gives no phase, so the report gives the PGF-02u frame'
+    ' with the thiopurines and names no allele. A result with no tested allele at both of those markers does not ex'
+    'clude `*2`. | LOW | Owner ruling D5 (v0.5.0 S3 BUILD #9, r231): accepted as a limit; PGX-11 and PGX-20 PGF-02u'
+    ' apply; owner ruling D1 on review r237 (r239): rs1800462 stays unresolved. | 2026-12-08 | Phased input becomes'
+    ' available, the PGF-02u frame changes, or a public source states that every probe is on the forward strand of '
+    'the stated build. |'
 )
 
 AL_063_ROW = (
@@ -2215,7 +2220,8 @@ V040_GROWTH = (4, 48, 0, 4)  # candidates, T1 rows after v0.4.0, included, exclu
 V050_POOL = ("rs4244285", "rs4986893", "rs12248560", "rs1799853", "rs1057910", "rs1800462", "rs1800460", "rs1142345",
              "rs3918290", "rs55886062", "rs4149056", "rs2231142", "rs116855232", "rs9923231", "rs776746",
              "G6PD", "UGT1A1", "CYP2B6", "CYP2D6", "HLA-B")
-V050_GROWTH = (20, 68, 13, 6, 1)  # rows, T1 rows after the PGx rows, included (staged), excluded, deferred
+# pin move r239 item 7 (owner ruling D1): rs1800462 is excluded (strand unresolved), so twelve rows stay included
+V050_GROWTH = (20, 68, 12, 7, 1)  # rows, T1 rows after the PGx rows, included (staged), excluded, deferred
 # v0.5.0 S3 BUILD #10 (r233 item 2, pin move): the fast-track and carrier-batch rows (the PiS prompt candidate and the 25
 # S0 carrier rows, all excluded); eight earlier rows moved decision (named in docs/loop-spec.md); two prompts are staged.
 V050_FT_POOL = (
@@ -4275,7 +4281,9 @@ def _r239_d1_texts():
     row = _al_row("AL-062")
     for phrase in ("rs1800462", "unresolved", "every TPMT result is partial", "`*2/*3A`", "no tested allele"):
         _require("AL-062 says %r" % phrase, phrase in row)
-    t9 = _section(_read(CURATION), "T9 Document records table")
+    body = _read(CURATION)
+    start = body.index("### T9 Document records table")
+    t9 = body[start:body.index("\n## ", start)]
     flat = _flat(t9)
     _require("T9 carries the r239-7 amendment", "(amended: r239-7)" in t9)
     _require("T9 says every-probe coverage is not established",
