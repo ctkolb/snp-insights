@@ -2125,7 +2125,8 @@ RC4_STATUS_CHANGES = {"rs10455872": ("single-study", "replicated"),
 # pin move r233 item 2: rs1799945 and rs334 are palindromic markers whose exclusion code is no longer `palindromic`
 # (owner decision r223 answer 1 accepts the vendor sentence as the RC-1 (B) source; the exclusions are no-guideline and
 # evidence-not-in-pack), so the strand-ambiguous flag leaves them; rs11887534 is the one shipped palindromic row
-RC1_SHIPPED_PALINDROMIC = ("rs11887534",)
+# pin move r240 item 7: rs334 (HBB) is a strand-ambiguous exclusion `palindromic` again (RC-1 (B) not met, owner ruling D1)
+RC1_SHIPPED_PALINDROMIC = ("rs11887534", "rs334")
 RC_MATRIX = {
     "G6PD A- (rs1050828)": {"RC-2", "RC-6"},
     "HFE H63D (rs1799945)": {"RC-1", "RC-6"},
@@ -3625,8 +3626,10 @@ def _s2_method_sections_hash_moves():
 # CHARACTERIZATION: these pass on the base 4ad63b1 and are never edited by the RC-1 and RC-2 commits that follow.
 # A row hash is sha256 of the T1 cells in T1_HEADER order joined by U+001F.
 # pin move r233 item 2: rs334 and rs1799945 leave this pin (see RC1_SHIPPED_PALINDROMIC)
+# pin move r240 item 7: the row of rs334 joins the pin (excluded palindromic, strand-ambiguous; RC-1 (B) not met)
 S2C5_PALINDROMIC_ROWS_SHA256 = {
-    "rs11887534": "bd7d0e67cf64b66f27ed45c60096d374c9f1d85dd74adab6a0c04c8c323334ca"}
+    "rs11887534": "bd7d0e67cf64b66f27ed45c60096d374c9f1d85dd74adab6a0c04c8c323334ca",
+    "rs334": "d77d2e0adb8c77c57ff36e6f6174cecdad05acaae47c406ae1efe8d5cba5cbb1"}
 S2C5_X_ROWS_SHA256 = {
     "rs1050828": "52e15e1d5651e7b7bca79501a2b7e84c9c315161effc8e6a0c2f5470850f4d7e",
     "rs6152": "5d799d55270b37043b4ef48c0dc5f9f8c905106578f0d591d8ff4aa441a7382e"}

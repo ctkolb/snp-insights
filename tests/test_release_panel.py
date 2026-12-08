@@ -9209,8 +9209,10 @@ S3B10_T1 = {
                 "GRCh37/forward", "excluded", "guideline-not-population"),
     "rs1799945": ("HFE", "6", "Hereditary hemochromatosis iron studies", "discussion_prompt", "prompt", "G",
                   "GRCh37/forward", "excluded", "no-guideline"),
+    # pin move r240 item 7: HBB rs334 is excluded `palindromic` again and flagged strand-ambiguous (supplement 3 closes the
+    # missing-record gap, the strand gap of RC-1 (B) remains); was (GRCh37/forward, evidence-not-in-pack)
     "rs334": ("HBB", "11", "Sickle cell disease", "carrier_status", "carrier", "A",
-              "GRCh37/forward", "excluded", "evidence-not-in-pack"),
+              "GRCh37/forward;strand-ambiguous", "excluded", "palindromic"),
     "rs33930165": ("HBB", "11", "Hemoglobin C disease", "carrier_status", "carrier", "T", "GRCh37/forward",
                    "excluded", "inheritance-unresolved"),
     "rs113993960": ("CFTR", "7", "Cystic fibrosis", "carrier_status", "carrier", "D", "GRCh37/forward", "excluded",
@@ -9239,7 +9241,7 @@ S3B10_CHANGED_ROWS = {
     "rs3798220": ("trait", "trait", "excluded", "no-independent-confirmation"),
     "rs28929474": ("carrier_status", "carrier", "excluded", "inheritance-unresolved"),
     "rs1799945": ("carrier_status", "carrier", "excluded", "palindromic"),
-    "rs334": ("carrier_status", "carrier", "excluded", "palindromic"),
+    # pin move r240 item 7: rs334 is no longer a change of this build against 4c5ec61 (it returns to excluded, palindromic)
     "rs113993960": ("carrier_status", "carrier", "excluded", "allele-not-mappable"),
     "rs671": ("trait", "trait", "excluded", "single-study"),
     "rs4988235": ("trait", "trait", "excluded", "no-independent-confirmation"),
@@ -9455,7 +9457,8 @@ def _run_s3b10_curation(attempt):
             errors = check_staged_fast_track(text, s, regs)
             _require("%s: the checker reports %r in %r" % (why, words, errors), any(words in str(e) for e in errors))
 
-        doc_case("a changed reason code (rs334)", "t1-differs: rs334", cell("rs334", 17, "palindromic"))
+        # pin move r240 item 7: rs334 is `palindromic` now, so the changed code is another one
+        doc_case("a changed reason code (rs334)", "t1-differs: rs334", cell("rs334", 17, "evidence-not-in-pack"))
         doc_case("a changed decision (rs3798220)", "t1-differs: rs3798220", cell("rs3798220", 16, "included"))
         doc_case("an excluded prompt given the included decision (rs17580)", "t1-differs: rs17580", cell("rs17580", 16, "included"))
         doc_case("a carrier-batch row with another code (rs80356891)", "t1-differs: rs80356891", cell("rs80356891", 17, "palindromic"))
