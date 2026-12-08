@@ -2940,6 +2940,19 @@ LOOP_SPEC_S3B9_LINES = (
     '- **Exact-tail pin (build r232).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
 )
 
+LOOP_SPEC_S3B10_HEADING = '## v0.5.0 run: S3 BUILD #10 fast-track and carrier curation (decisions log)'
+LOOP_SPEC_S3B10_LINES = (
+    '- **Evidence packs (build r233, 2026-12-08).** Every curated cell traces to the three frozen packs, each verified with `shasum -a 256 -c MANIFEST.sha256` before use, the digest and the file count compared with the manifest: the capture pack (762 entries, manifest sha256 7831cd381d84bff9bf4b543eb10bf75d2338895f8cb57f7bec99183a4fb30133), supplement 1 (5 entries, ee53afbf0c8f3a328400d1ab7a62c54e6ba319e24d3ae44a5cd994738db028a3) and supplement 2 (144 entries, 3e35093618e42ce8a037a9b824fb3e53dd3cb4918609eed6d29bfbd343432fa1). No guideline or vendor text enters the repository: a guideline record is kept by identifier and hashes only (the class excerpt and the record file), and an inheritance statement is cited by the pack file of the owner-saved page and its sha256.',
+    '- **Owner decisions that bind this build.** r223 answers: 1 (the vendor sentence is accepted as the RC-1 (B) source; the reviewers still judge "every probe"), 5 (SERPINA1 PiZ as a `deeper` prompt on recommendation 1g, the reviewers may reject it for population; PiS stays excluded), 6 (LPA rs10455872 as a prompt whose topic is the blood test only; rs3798220 excluded), 7 (MEFV stays `inheritance-unresolved`), 10 (array presence stays `unknown-provisional`) and the standing rule that CFTR F508del is included only if every contract gate passes; r221 E-3 (HFE H63D stays excluded unless the evidence changes); r230 D1 (a new-type entry is staged, not shipped, until the S4 frames and the DP-33 filter land).',
+    '- **Staged-file design.** `data/targets.release-fast-track.json` holds the two staged discussion_prompt entries (each with its `prompt` object: kind, topic id, basis `guideline`, guideline source ids), an empty `evidence` list (no carrier_status entry passed every gate), the build inputs of each marker (GRCh37 placement and gnomAD frequency) and the provenance. `merge_staged_fast_track` in tools/build_panel.py is the one S4 merge, run after `merge_staged_pgx`: it appends the staged entries and any curated carrier evidence, refuses a shipped or repeated rsID, an unknown key, a wrong type or category, a prompt that fails `check_prompt_entry` (registered gene, topic of the same kind, basis, registered guideline ids) and a carrier without its evidence, and changes none of its inputs. The registries of tools/prompts.py gain the two guideline records (body, title, year, identifier, class excerpt hash and record hash, no text), two topics (`lpa-blood-test` of kind test, `serpina1-independent-test` of kind deeper) and the two discussion_prompt genes. The gates `S3B10A.*` check the file on every run: through the merge, the DP gates and the build; the combined build of the nine shipped, the staged PGx and the staged fast-track entries has the pinned canonical digest 1ce130286211a808b794b38562810573da157d74bfdbb8a8590f39f25819a4e1 and keeps the nine findings byte-identical; the shipped targets, evidence file and panel are byte-identical. `S3B10E` runs invented raw files through the combined panel, the template and the validator, and `S3B10W` scans every prompt sentence of the closed frames (eighteen) with the DP-21 patterns and a forbidden-word list.',
+    "- **Dispositions.** Included and staged: rs10455872 (LPA, kind test, guideline record lpa-acc-aha-2026, the one-time blood test, never a genetic test) and rs28929474 (SERPINA1 PiZ, kind deeper, recommendation 1g of serpina1-alpha1-foundation-2016; the population is symptomatic individuals and the reader's symptoms are unknown, so the report cannot say whether it applies, and the reviewers may reject the row for population). Excluded: rs3798220 `single-study`; rs17580 (PiS) `guideline-not-population`; rs1799945 (HFE H63D) `no-guideline`; rs334 (HBB) and rs113993960 (CFTR) `evidence-not-in-pack`, because the frozen packs hold the VCV-level ClinVar rows only and the per-condition record the pair rule needs is missing (the RC-5 window maps the CFTR record to the deletion D, and NBK1377 and NBK1250 state autosomal recessive); rs33930165 `inheritance-unresolved`; the six MEFV rows `inheritance-unresolved`; rs671 and rs4988235 `ancestry-informative` (spreads 0.2554 and 0.6005); rs762551 `no-independent-confirmation`; and the 25 rows of the S0 carrier batch `evidence-not-in-pack` (no inheritance source for their genes in the packs; rs4987049 is palindromic and its RC-1 (A) passes). No palindromic marker is kept, so the strand resolution table keeps its one row.",
+    '- **Changed rows (named pin moves).** Eight existing T1 rows change: rs10455872 (trait, `single-study`, to the included prompt), rs3798220 (`no-independent-confirmation` to `single-study`), rs28929474 (carrier, `inheritance-unresolved`, to the included prompt), rs1799945 (`palindromic` to the prompt row `no-guideline`), rs334 (`palindromic` to `evidence-not-in-pack`), rs113993960 (`allele-not-mappable` to `evidence-not-in-pack`), rs671 (`single-study` to `ancestry-informative`) and rs4988235 (`no-independent-confirmation` to `ancestry-informative`); 26 T1 rows are added (94 rows).',
+    '- **Pin moves (build r233).** `check_staged_pgx` compares the registry topics of kind drug; `R1B.targets_bijection_with_included_rows` matches the included prompt rows to the staged fast-track entries; `R1B.pool_rows_complete`; `R1B.v030_s1_rows_recorded` and `R1B.v030_s1_replication_recomputed` (RC4_S3_PENDING is deleted, as RC-4.3 says S3 does, and `V030_S1_ROWS` holds the decided claims); `RC.s2_rc4_s3_pending_map_pinned`, `RC.rc4_five_row_changes_on_the_shipped_t4`, `RC.rc1_no_change_on_shipped_rows`, `RC.interaction_matrix_rows`, `RC.s2_table_pins_per_rule`, `RC.s2_t3_outcomes_pinned` (16 T3 rows), `RC.s2_t1_palindromic_rows_pinned` and `RC.s2_rc6_replication_section`; `S3B.curation_release_paragraph_matches_tables` and its contradiction gate (two of ten v0.3.0 rows included, a fast-track growth sentence); the section-order assertions of the earlier records move one place and the S3 BUILD #9 record becomes the second-to-last section. The strand-ambiguous flag leaves rs334 and rs1799945 because the flag marks a palindromic exclusion only. The characterization pins of the nine-entry panel, report and annotator output are unchanged.',
+    '- **S4 merge item.** After the PGX-20 frames and the DP-33 filter land, S4 merges this file too: `merge_staged_fast_track` after `merge_staged_pgx`, then the rebuild; it renders the prompt sentences of the closed frames DPF-01 to DPF-10 (this build produces and scans them but the template still shows the foundation claim), names the characterization pin moves (the nine findings stay byte-identical) and updates the five count documents for the two prompt entries.',
+    '- **Register (build r233).** No accepted-limits row is added without the owner: the gaps this build believes need one are listed with proposed text in the report of the build (the population of recommendation 1g, the unpinned Lp(a) genetic-testing sentence, the VCV-level ClinVar rows, the one vendor sentence for every probe).',
+    '- **Exact-tail pin (build r233).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
 LOOP_SPEC_S3C1_HEADING = '## v0.5.0 run: S3 code review 1 fixes (BUILD #8 areas)'
 LOOP_SPEC_S3C1_LINES = (
     '- **S3 code review 1 fixes (fix r228, 2026-12-08).** The fifteen findings of the paired code review of build r224 were fixed in one round: A (r228-A, the report validator compares a PGF-02u claim to the exact frame text and its medicines), B (r228-B, the partner key reads a recommendation row only for the declared partner gene at `No Result`), C (r228-C, a registered shared marker accepts only its label, and No function needs the verified function of every carrier), D (r228-D, a single-class gene result never carries a phenotype term), E (r228-E, the `doc:` record gate reads the sources of every T1 row), F (r228-F, the embedded phrase `possible intermediate metabolizer` is matched whole), G (r228-G, one PGF-02u selection rule across PGX-3, PGX-11, PGX-16 and PGX-20), H (r228-H, the T9 prose says what the vendor record supports), I (r228-I, the typed-id text names the prefixes each table accepts), J (r228-J, one exact form of a short star token and a recorded source name), K (r228-K, DP-3 and the title of PGX section C), L (r228-L, the T9 scope is a summary without quotation), M (r228-M, no literal model or role names in the denylist, and American spelling), N (r228-N, the PGF-02u confirmed-set guard is pinned) and O (r228-O, PGX-10 (e) names T8). Each group has its own tests-only red commit and its fix commit; N is tests-only, because the guard was already correct.',
@@ -2991,12 +3004,14 @@ def _v050p_loop_spec_part_p():
     want_s3c1 = "\n" + LOOP_SPEC_S3C1_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S3C1_LINES) + "\n"
     # pin move r232 item E: the exact-tail assertion is extended by the S3 BUILD #9 record
     want_s3b9 = "\n" + LOOP_SPEC_S3B9_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S3B9_LINES) + "\n"
+    # pin move r233 item 6: the exact-tail assertion is extended by the S3 BUILD #10 record
+    want_s3b10 = "\n" + LOOP_SPEC_S3B10_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S3B10_LINES) + "\n"
     _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes, S1 code review, "
              "S1 confirm review, S2 foundation, S2 BUILD #4, the two S2 code review 1 fix, the S2 BUILD #5, the S2 BUILD #6, the S2 code review 2 fixes A, the S2 code review 2 fixes B, the S2 BUILD #7 and the S2 code review 3 fixes records, is not exactly the pinned text (a line was removed, "
              "changed, added or continued): %r" % tail[:200],
              tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d + want_s1n + want_s2f + want_s2r4 + want_s2c1 + want_s2c2
              + want_s2r5 + want_s2r6 + want_s2c3a + want_s2c3b + want_s2r7 + want_s2c4 + want_s3b8 + want_s3c1
-             + want_s3b9)
+             + want_s3b9 + want_s3b10)
     _require("one Part P heading", raw.decode("utf-8").count(LOOP_SPEC_PARTP_HEADING) == 1)
     return True
 
@@ -3936,9 +3951,10 @@ def _v050s2c3a_loop_spec_section():
     _require("the three findings are named", all(f in head for f in ("S2-R210-F1", "S2-R210-F2 = S2-R209-F1", "S2-R210-F3")))
     _require("no accepted-limits row is added", "No accepted-limits row is added" in LOOP_SPEC_S2C3A_LINES[3])
     _require("the record is followed only by the fixes B, the S2 BUILD #7 and the code review 3 fixes records",
-             [ln for _, ln in _headings(text)][-7:] == [LOOP_SPEC_S2C3A_HEADING, LOOP_SPEC_S2C3B_HEADING,
+             [ln for _, ln in _headings(text)][-8:] == [LOOP_SPEC_S2C3A_HEADING, LOOP_SPEC_S2C3B_HEADING,
                                                         LOOP_SPEC_S2R7_HEADING, LOOP_SPEC_S2C4_HEADING, LOOP_SPEC_S3B8_HEADING,
-                                                        LOOP_SPEC_S3C1_HEADING, LOOP_SPEC_S3B9_HEADING])  # pin move r232 E
+                                                        LOOP_SPEC_S3C1_HEADING, LOOP_SPEC_S3B9_HEADING,
+                                                        LOOP_SPEC_S3B10_HEADING])  # pin move r232 E, r233 item 6
     return True
 
 
@@ -3955,9 +3971,10 @@ def _v050s2c3b_loop_spec_section():
         "S2-R210-F4", "S2-R210-F5 = S2-R209-F2", "S2-R210-F6 = S2-R209-F3", "S2-R210-F7", "S2-R210-F8", "S2-R210-F9")))
     _require("no accepted-limits row is added", "No accepted-limits row is added" in LOOP_SPEC_S2C3B_LINES[3])
     _require("the record is followed only by the S2 BUILD #7 and the code review 3 fixes records",
-             [ln for _, ln in _headings(text)][-6:] == [LOOP_SPEC_S2C3B_HEADING, LOOP_SPEC_S2R7_HEADING,
+             [ln for _, ln in _headings(text)][-7:] == [LOOP_SPEC_S2C3B_HEADING, LOOP_SPEC_S2R7_HEADING,
                                                         LOOP_SPEC_S2C4_HEADING, LOOP_SPEC_S3B8_HEADING, LOOP_SPEC_S3C1_HEADING,
-                                                        LOOP_SPEC_S3B9_HEADING])  # pin move r232 E
+                                                        LOOP_SPEC_S3B9_HEADING,
+                                                        LOOP_SPEC_S3B10_HEADING])  # pin move r232 E, r233 item 6
     return True
 
 
@@ -3990,9 +4007,10 @@ def _v050s2r7_loop_spec_section():
     _require("the record explains the missing-module red of the caller (r217-F9)",
              "failed only with a missing-module error" in LOOP_SPEC_S2R7_LINES[0])
     _require("the record is followed only by the code review 3 fixes record",
-             [ln for _, ln in _headings(text)][-5:] == [LOOP_SPEC_S2R7_HEADING, LOOP_SPEC_S2C4_HEADING,
+             [ln for _, ln in _headings(text)][-6:] == [LOOP_SPEC_S2R7_HEADING, LOOP_SPEC_S2C4_HEADING,
                                                         LOOP_SPEC_S3B8_HEADING, LOOP_SPEC_S3C1_HEADING,
-                                                        LOOP_SPEC_S3B9_HEADING])  # pin move r232 E
+                                                        LOOP_SPEC_S3B9_HEADING,
+                                                        LOOP_SPEC_S3B10_HEADING])  # pin move r232 E, r233 item 6
     return True
 
 
@@ -4014,7 +4032,7 @@ def _v050s2c4_loop_spec_section():
     register = next(ln for ln in LOOP_SPEC_S2C4_LINES if ln.startswith("- **Register "))
     _require("no accepted-limits row is added", "No accepted-limits row is added" in register)
     _require("the record is the second-to-last section (the S3 BUILD #8 record follows it)",
-             [ln for _, ln in _headings(text)][-4] == LOOP_SPEC_S2C4_HEADING)  # pin move r232 E
+             [ln for _, ln in _headings(text)][-5] == LOOP_SPEC_S2C4_HEADING)  # pin move r232 E, r233 item 6
     return True
 
 
@@ -4049,8 +4067,9 @@ def _v050s3b8_loop_spec_section():
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     _require("no accepted-limits row is added", "No accepted-limits row is added" in body)
     _require("the record is the second-to-last section (the S3 code review 1 fixes record follows it)",
-             [ln for _, ln in _headings(text)][-3:] == [LOOP_SPEC_S3B8_HEADING, LOOP_SPEC_S3C1_HEADING,
-                                                        LOOP_SPEC_S3B9_HEADING])  # pin move r232 E
+             [ln for _, ln in _headings(text)][-4:] == [LOOP_SPEC_S3B8_HEADING, LOOP_SPEC_S3C1_HEADING,
+                                                        LOOP_SPEC_S3B9_HEADING,
+                                                        LOOP_SPEC_S3B10_HEADING])  # pin move r232 E, r233 item 6
     return True
 
 
@@ -4079,7 +4098,8 @@ def _v050s3c1_loop_spec_section():
     _require("no accepted-limits row is added", "No accepted-limits row is added" in body)
     # pin move r232 item E: the S3 BUILD #9 record follows this one
     _require("the record is the second-to-last section (the S3 BUILD #9 record follows it)",
-             [ln for _, ln in _headings(text)][-2:] == [LOOP_SPEC_S3C1_HEADING, LOOP_SPEC_S3B9_HEADING])
+             [ln for _, ln in _headings(text)][-3:] == [LOOP_SPEC_S3C1_HEADING, LOOP_SPEC_S3B9_HEADING,
+                                                        LOOP_SPEC_S3B10_HEADING])  # pin move r233 item 6
     return True
 
 
@@ -4113,7 +4133,42 @@ def _v050s3b9_loop_spec_section():
     record = "\n".join(text[text.index(LOOP_SPEC_S3B9_HEADING):].splitlines())
     problems = _generic_problems_in(record, "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the last section", [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_S3B9_HEADING)
+    # pin move r233 item 6: the S3 BUILD #10 record follows this one
+    _require("the record is the second-to-last section (the S3 BUILD #10 record follows it)",
+             [ln for _, ln in _headings(text)][-2:] == [LOOP_SPEC_S3B9_HEADING, LOOP_SPEC_S3B10_HEADING])
+    return True
+
+
+def _v050s3b10_loop_spec_section():
+    """The S3 BUILD #10 fast-track and carrier curation record (build r233) is the last section of docs/loop-spec.md: the
+    pack identities, the owner decisions that bind the build, the staged-file design and the one S4 merge, every
+    disposition, the changed rows and the pin moves, the S4 merge item and the register line; no model name, machine path
+    or amount."""
+    text = _read(LOOP_SPEC)
+    _require("one S3 BUILD #10 heading", text.count(LOOP_SPEC_S3B10_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S3B10_HEADING):].splitlines()
+    for line in LOOP_SPEC_S3B10_LINES:
+        _require("S3 BUILD #10 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_S3B10_LINES)
+    for digest in ("7831cd381d84bff9bf4b543eb10bf75d2338895f8cb57f7bec99183a4fb30133",
+                   "ee53afbf0c8f3a328400d1ab7a62c54e6ba319e24d3ae44a5cd994738db028a3",
+                   "3e35093618e42ce8a037a9b824fb3e53dd3cb4918609eed6d29bfbd343432fa1",
+                   "1ce130286211a808b794b38562810573da157d74bfdbb8a8590f39f25819a4e1"):
+        _require("the digest %s is recorded" % digest[:8], digest in body)
+    for word in ("r223 answers", "r230 D1", "`merge_staged_fast_track`", "`merge_staged_pgx`",
+                 "`data/targets.release-fast-track.json`", "**S4 merge item.**", "**Changed rows (named pin moves).**",
+                 "`S3B10A.*`", "`S3B10E`", "`S3B10W`", "No accepted-limits row is added without the owner"):
+        _require("the record lacks %r" % word, word in body)
+    for rs in ("rs10455872", "rs28929474", "rs3798220", "rs17580", "rs1799945", "rs334", "rs113993960", "rs33930165",
+               "rs671", "rs4988235", "rs762551", "rs4987049", "MEFV"):
+        _require("the disposition of %s is recorded" % rs, rs in LOOP_SPEC_S3B10_LINES[3] or rs in LOOP_SPEC_S3B10_LINES[4])
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    record = "\n".join(text[text.index(LOOP_SPEC_S3B10_HEADING):].splitlines())
+    problems = _generic_problems_in(record, "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    _require("the record is the last section", [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_S3B10_HEADING)
     return True
 
 
@@ -4301,6 +4356,7 @@ def run(check):
     attempt("V050S3B8.loop_spec_s3_build8_amendments_record", _v050s3b8_loop_spec_section)
     attempt("V050S3C1.loop_spec_s3_code_review1_fixes_record", _v050s3c1_loop_spec_section)
     attempt("V050S3B9.loop_spec_s3_build9_pgx_curation_record", _v050s3b9_loop_spec_section)
+    attempt("V050S3B10.loop_spec_s3_build10_fast_track_record", _v050s3b10_loop_spec_section)
 
 
 def main():
