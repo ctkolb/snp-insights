@@ -1040,7 +1040,7 @@
       "D6",
       "R1"
     ],
-    "captured": "evidence/v0.5.0 2026-12-07T03:00:44Z to 2026-12-07T03:37:46Z (its capture-log.tsv); evidence/v0.5.0-supp1 2026-12-07T03:54:41Z, approximate (its CPIC licence statement); evidence/v0.5.0-supp2 2026-12-07T13:51:41Z to 2026-12-07T21:31:12Z (its capture-log.tsv)",
+    "captured": "evidence/v0.5.0 2026-12-07T03:00:44Z to 2026-12-07T03:37:46Z (its capture-log.tsv); evidence/v0.5.0-supp1 2026-12-07T03:54:41Z, approximate (its CPIC license statement); evidence/v0.5.0-supp2 2026-12-07T13:51:41Z to 2026-12-07T21:31:12Z (its capture-log.tsv)",
     "build_command": "S4: merge_staged_pgx(data/targets.release.json, data/targets.release-evidence.json, data/targets.release-pgx.json) in tools/build_panel.py, then python tools/build_panel.py --targets <merged targets> --curated-evidence <merged evidence file> --cache <cache with the build_inputs placements and frequencies> (offline; the gate S3B9D1.combined_build_keeps_the_nine_findings runs it on every test run)"
   }
 }

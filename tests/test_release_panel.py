@@ -8661,7 +8661,7 @@ def _run_s3b9_curation(attempt):
                  == list(STAGED_PGX_PACKS))
         _require("the provenance records the owner rulings D1 to D6 and R1",
                  prov.get("owner_rulings") == ["D1", "D2", "D3", "D4", "D5", "D6", "R1"])
-        _require("the provenance records the CC0 licence decision", "OD-S3-LIC-1" in str(prov.get("license")))
+        _require("the provenance records the CC0 license decision", "OD-S3-LIC-1" in str(prov.get("license")))
         _require("the provenance records the capture times and the build command",
                  all(isinstance(prov.get(k), str) and prov[k] for k in ("captured", "build_command")))
         genes = staged["pgx"]["genes"]
