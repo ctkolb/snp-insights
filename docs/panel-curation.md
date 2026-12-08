@@ -486,8 +486,10 @@ DP-12, also the allele-definition source of a gene, PGX-5), `cpic:<gene>-<drug>`
 clinical annotation) and `refseq:<accession>:<start>-<end>` (grammar
 `[A-Z]{2}_[0-9]{6,9}\.[0-9]{1,3}:[1-9][0-9]*-[1-9][0-9]*`; the reference window of RC-5: positions are 1-based
 and inclusive, the end is not before the start, and the pack sequence holds exactly end minus start plus one
-letters; only `parse_window` in tools/evidence.py reads it). They are accepted in tables T6, T7 and T8 and in
-the pack; a T1 sources cell accepts only the first list above, and the `doc:` id also needs a record (RC-1.2).
+letters; only `parse_window` in tools/evidence.py reads it). (amended: r228-I) T6 uses guideline:, cpic: and
+pharmgkb: by source kind. T7 and T8 use guideline: for the gene allele-definition source. The pack stores refseq:
+reference windows for RC-5. A T1 sources cell accepts only the first list above, and the `doc:` id also needs a
+record (RC-1.2).
 
 A `doc:` id must name a record in the Document records table (T9) with a pack file (the queries-file row that
 found the document), the saved page hash and the scope the page states. The checker verifies that the id, the

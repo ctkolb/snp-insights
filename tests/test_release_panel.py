@@ -3470,7 +3470,9 @@ RESERVE_BOUND = 3
 # refseq: with their grammars; was cda384e1d5648d192148b60757e1b4dd1ca5e568967c9b96f02913add1333a2d.
 # Re-pinned by v0.5.0 S3 BUILD r224 item 3 (RC-0.4): the Typed ids section states the record rule and the review step
 # of a `doc:` source; was 740b4e841ed2ce5d896fcdba40bee7bdcac818a032a11e9dbfd9dc9a3f7fe45a.
-METHOD_HASH_1BA = "58e6e6e2b41774570d0a69b0c1e7ba816e98444730e5f832e7cecde23a56eac1"
+# Re-pinned by v0.5.0 S3 FIX r228 (I, RC-0.4): the Typed ids section names which prefixes each table accepts;
+# was 58e6e6e2b41774570d0a69b0c1e7ba816e98444730e5f832e7cecde23a56eac1.
+METHOD_HASH_1BA = "afc7651d0ac075c3d0bd4f987ab280de132afdcbb4e80e1a80fd4d63f204477a"
 PACK_IDS = ("N0a", "N0b", "N0c", "N0d")
 
 
