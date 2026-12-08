@@ -1,0 +1,108 @@
+{
+  "note": "Staged curated fast-track data (S3 BUILD #10, owner ruling D1 of r230): two discussion_prompt entries and no carrier_status entry (the two carrier candidates failed a gate, see table T1 of docs/panel-curation.md). The shipped release build does not read this file (DP-33); S4 merges it with merge_staged_fast_track in tools/build_panel.py after merge_staged_pgx. Tables T1, T5, T6 and the strand and document records of docs/panel-curation.md record every value.",
+  "variants": [
+    {
+      "rsid": "rs10455872",
+      "gene": "LPA",
+      "condition": "Lipoprotein(a) levels",
+      "category": "prompt",
+      "result_type": "discussion_prompt",
+      "effect_allele": "G",
+      "assayability": "snp",
+      "strand": "forward",
+      "prompt": {
+        "kind": "test",
+        "topic_id": "lpa-blood-test",
+        "basis": "guideline",
+        "source_ids": [
+          "guideline:lpa-acc-aha-2026"
+        ]
+      }
+    },
+    {
+      "rsid": "rs28929474",
+      "gene": "SERPINA1",
+      "condition": "Alpha-one antitrypsin PiZ marker",
+      "category": "prompt",
+      "result_type": "discussion_prompt",
+      "effect_allele": "T",
+      "assayability": "snp",
+      "strand": "forward",
+      "prompt": {
+        "kind": "deeper",
+        "topic_id": "serpina1-independent-test",
+        "basis": "guideline",
+        "source_ids": [
+          "guideline:serpina1-alpha1-foundation-2016"
+        ]
+      }
+    }
+  ],
+  "evidence": [],
+  "build_inputs": {
+    "rs10455872": {
+      "chromosome": "6",
+      "position": 161010118,
+      "reference_allele": "A",
+      "alternate_alleles": [
+        "G"
+      ],
+      "gnomad_af": 0.044403389182646365,
+      "gnomad_frequency": "genome",
+      "gnomad_variant": "6-161010118-A-G"
+    },
+    "rs28929474": {
+      "chromosome": "14",
+      "position": 94844947,
+      "reference_allele": "C",
+      "alternate_alleles": [
+        "A",
+        "G",
+        "T"
+      ],
+      "gnomad_af": 0.012076986807724174,
+      "gnomad_frequency": "genome",
+      "gnomad_variant": "14-94844947-C-T"
+    }
+  },
+  "provenance": {
+    "packs": [
+      {
+        "pack": "evidence/v0.5.0",
+        "manifest_sha256": "7831cd381d84bff9bf4b543eb10bf75d2338895f8cb57f7bec99183a4fb30133",
+        "entries": 762
+      },
+      {
+        "pack": "evidence/v0.5.0-supp1",
+        "manifest_sha256": "ee53afbf0c8f3a328400d1ab7a62c54e6ba319e24d3ae44a5cd994738db028a3",
+        "entries": 5
+      },
+      {
+        "pack": "evidence/v0.5.0-supp2",
+        "manifest_sha256": "3e35093618e42ce8a037a9b824fb3e53dd3cb4918609eed6d29bfbd343432fa1",
+        "entries": 144
+      }
+    ],
+    "retrieved": "2026-12-07",
+    "owner_decisions": [
+      "r223-answer-1",
+      "r223-answer-5",
+      "r223-answer-6",
+      "r223-answer-7",
+      "r223-answer-10",
+      "r230-D1"
+    ],
+    "captured": "evidence/v0.5.0 2026-12-07T03:00:44Z to 2026-12-07T03:37:46Z (its capture-log.tsv); evidence/v0.5.0-supp2 2026-12-07T13:51:41Z to 2026-12-07T21:31:12Z (its capture-log.tsv); guideline records recorded 2026-12-07T14:15:43Z (lpa-acc-aha-2026) and 2026-12-07T19:57:13Z (serpina1-alpha1-foundation-2016)",
+    "guidelines": {
+      "lpa-acc-aha-2026": {
+        "excerpt_sha256": "f3c3142eeb9a9ac7c86276402dfda5ec58c767d39aa7444fd512f92644fc004d",
+        "record_sha256": "cfda83a04ad520191ad1705e609d64430330878cd7030d6fd65a45f1d73b45cb"
+      },
+      "serpina1-alpha1-foundation-2016": {
+        "excerpt_sha256": "cb052100114509018d02641d7e47ec44c487297501fd30d1afe432321ea704bd",
+        "record_sha256": "c01c7d2d21c2eeb1e1875ffa6286897705248fe8ede2ff45baebdc21835875e5"
+      }
+    },
+    "build_command": "S4: merge_staged_pgx(data/targets.release.json, data/targets.release-evidence.json, data/targets.release-pgx.json), then merge_staged_fast_track(<merged targets>, <merged evidence file>, data/targets.release-fast-track.json) in tools/build_panel.py, then python tools/build_panel.py --targets <merged targets> --curated-evidence <merged evidence file> --cache <cache with the build_inputs placements and frequencies> (offline; the gate S3B10A.combined_build_keeps_the_nine_findings runs it on every test run)"
+  }
+}

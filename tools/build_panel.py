@@ -498,6 +498,110 @@ def merge_staged_pgx(targets, evidence_file, staged):
     return merged_targets, merged_evidence
 
 
+STAGED_FAST_TRACK_KEYS = ("note", "variants", "evidence", "build_inputs", "provenance")
+FAST_TRACK_TYPES = {"discussion_prompt": "prompt", "carrier_status": "carrier"}
+FAST_TRACK_ENTRY_KEYS = ("rsid", "gene", "condition", "category", "result_type", "effect_allele", "assayability", "strand")
+PROMPT_OBJECT_KEYS = ("kind", "topic_id", "basis", "source_ids")
+FAST_TRACK_EVIDENCE_KEYS = ("rsid", "condition", "clinvar_record", "significance", "review_status", "review_stars")
+
+
+def check_prompt_entry(e):
+    """DP-2, DP-5, DP-9, DP-12, DP-18 on one staged discussion_prompt entry (build r233): its gene is in the prompt gene
+    registry, its `prompt` object has exactly the keys kind, topic_id, basis and source_ids, the kind is a discussion-
+    prompt kind (`test` or `deeper`), the topic is registered with that same kind, the basis is `guideline`, and every
+    source id is `guideline:<id>` of a registered guideline record. Raises ValueError with curated public values only."""
+    label = e.get("rsid")
+    if not prompts.gene_in_registry(e.get("gene"), "discussion_prompt"):
+        raise ValueError(f"gene {e.get('gene')!r} of {label} is not in the discussion_prompt gene registry")
+    obj = e.get("prompt")
+    if not isinstance(obj, dict) or sorted(obj) != sorted(PROMPT_OBJECT_KEYS):
+        raise ValueError(f"{label}: a discussion_prompt entry has a prompt object with exactly the keys "
+                         f"{', '.join(PROMPT_OBJECT_KEYS)}")
+    kind = obj.get("kind")
+    if kind not in prompts.PROMPT_KINDS or prompts.PROMPT_KINDS[kind] != "discussion_prompt":
+        raise ValueError(f"{label}: the prompt kind {kind!r} is not a discussion_prompt kind")
+    topic = prompts.TOPICS.get(obj.get("topic_id"))
+    if not isinstance(topic, dict):
+        raise ValueError(f"{label}: the topic {obj.get('topic_id')!r} is not a registered topic")
+    if topic.get("kind") != kind:
+        raise ValueError(f"{label}: the topic {obj.get('topic_id')!r} is a {topic.get('kind')!r} topic, not {kind!r}")
+    if obj.get("basis") != "guideline":
+        raise ValueError(f"{label}: the basis of a {kind} prompt is 'guideline'")
+    ids = obj.get("source_ids")
+    if not isinstance(ids, list) or not ids or len(set(ids)) != len(ids):
+        raise ValueError(f"{label}: a prompt cites at least one distinct guideline id")
+    for sid in ids:
+        if not isinstance(sid, str) or not sid.startswith("guideline:") or sid[len("guideline:"):] not in prompts.GUIDELINES:
+            raise ValueError(f"{label}: the source id {sid!r} is not a registered guideline id")
+
+
+def merge_staged_fast_track(targets, evidence_file, staged):
+    """Owner ruling D1 (build r233, like `merge_staged_pgx`): the one S4 merge of the staged fast-track file. The file
+    holds the curated discussion_prompt entries and any carrier_status entry that passed every curation gate
+    (`variants`, targets format, a prompt entry with its `prompt` object), the curated ClinVar evidence entry of each
+    carrier (`evidence`, the shape of `data/targets.release-evidence.json`), the per-marker build inputs and the
+    provenance; the shipped release build does not read it (DP-33). Returns new (targets, evidence file) objects: the
+    staged entries appended after the targets already there, the staged evidence appended to the `entries` of the
+    evidence file. The inputs are not changed. Refused: a non-object input, an unknown key, no entry, an entry that is
+    not a discussion_prompt of category prompt or a carrier_status of category carrier, an unknown entry key, a repeated
+    or already shipped rsID, a prompt entry that fails `check_prompt_entry`, a carrier without its evidence entry (or
+    evidence without its carrier, or for a shipped rsID). Raises ValueError with curated public values only."""
+    if not isinstance(staged, dict) or not isinstance(targets, dict) or not isinstance(evidence_file, dict):
+        raise ValueError("the staged fast-track file, the targets and the evidence file must be JSON objects")
+    unknown = sorted(set(staged) - set(STAGED_FAST_TRACK_KEYS))
+    if unknown:
+        raise ValueError(f"the staged fast-track file has unknown keys: {', '.join(unknown)}")
+    entries, evidence = staged.get("variants"), staged.get("evidence")
+    if not isinstance(entries, list) or not entries:
+        raise ValueError("the staged fast-track file has no entries")
+    if not isinstance(evidence, list):
+        raise ValueError("the staged fast-track file has no evidence list")
+    shipped = {v.get("rsid") for v in targets.get("variants") or []}
+    seen = set()
+    for e in entries:
+        if not isinstance(e, dict) or FAST_TRACK_TYPES.get(e.get("result_type")) != e.get("category"):
+            raise ValueError("a staged entry is not a discussion_prompt entry of category prompt or a carrier_status "
+                             "entry of category carrier")
+        label = e.get("rsid")
+        extra = sorted(set(e) - set(FAST_TRACK_ENTRY_KEYS) - {"prompt"})
+        if extra or any(k not in e for k in FAST_TRACK_ENTRY_KEYS):
+            raise ValueError(f"{label}: a staged entry has exactly the keys {', '.join(FAST_TRACK_ENTRY_KEYS)}"
+                             f"{' and prompt' if e['result_type'] == 'discussion_prompt' else ''}")
+        if label in shipped:
+            raise ValueError(f"{label} is already in the release targets")
+        if label in seen:
+            raise ValueError(f"{label} is repeated in the staged fast-track file")
+        seen.add(label)
+        if e["result_type"] == "discussion_prompt":
+            check_prompt_entry(e)
+        elif "prompt" in e:
+            raise ValueError(f"{label}: a carrier_status entry has no prompt object")
+    carriers = {e["rsid"]: e for e in entries if e["result_type"] == "carrier_status"}
+    have = {x.get("rsid") for x in (evidence_file.get("entries") or [])}
+    ev_ids = []
+    for x in evidence:
+        if not isinstance(x, dict) or sorted(x) != sorted(FAST_TRACK_EVIDENCE_KEYS):
+            raise ValueError(f"a staged evidence entry has exactly the keys {', '.join(FAST_TRACK_EVIDENCE_KEYS)}")
+        rs = x["rsid"]
+        ev_ids.append(rs)
+        if rs not in carriers:
+            raise ValueError(f"the staged evidence for {rs} has no staged carrier_status entry")
+        if rs in have:
+            raise ValueError(f"the evidence file already has an entry for {rs}")
+        if x["condition"] != carriers[rs]["condition"]:
+            raise ValueError(f"the staged evidence condition of {rs} differs from its entry")
+        stars = x["review_stars"]
+        if isinstance(stars, bool) or not isinstance(stars, int) or not 0 <= stars <= 4:
+            raise ValueError(f"the review stars of the staged evidence for {rs} are an integer from 0 to 4")
+    if sorted(ev_ids) != sorted(carriers) or len(set(ev_ids)) != len(ev_ids):
+        raise ValueError("every staged carrier_status entry has exactly one staged evidence entry")
+    merged_targets = json.loads(json.dumps(targets))
+    merged_targets["variants"] = merged_targets.get("variants", []) + json.loads(json.dumps(entries))
+    merged_evidence = json.loads(json.dumps(evidence_file))
+    merged_evidence["entries"] = list(merged_evidence.get("entries") or []) + json.loads(json.dumps(evidence))
+    return merged_targets, merged_evidence
+
+
 def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, snpedia=None, merges=None, aliases=None, curated=None,
           pgx=None):
     refuse_draft(targets)
