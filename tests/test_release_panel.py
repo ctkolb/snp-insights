@@ -7976,6 +7976,7 @@ def run(check):
     _run_s3b9_r1(attempt)
     _run_s3b9_curation(attempt)
     _run_s3b9_e2e(attempt)
+    _run_s3b10_staged(attempt)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -8607,16 +8608,30 @@ def _staged_registries():
     return {"TOPICS": prompts.TOPICS, "CPIC_PAIRS": prompts.CPIC_PAIRS, "DRUGS": prompts.DRUGS}
 
 
-def _staged_combined_build(staged):
+def _s3b10_merge():
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    fn = getattr(importlib.import_module("build_panel"), "merge_staged_fast_track", None)
+    _require("tools/build_panel.py has merge_staged_fast_track (the S4 merge of the staged fast-track file)", fn is not None)
+    return fn
+
+
+def _staged_combined_build(staged, fast_track=None):
     """The nine shipped entries plus the staged ones, built offline into a temporary panel from the in-repository cache
     of the shipped panel and the staged build inputs (GRCh37 placement and the gnomAD frequency of the effect allele,
-    from the frozen pack). Returns the combined panel."""
+    from the frozen pack). With `fast_track` (the staged fast-track file, r233) its entries follow the staged PGx
+    entries, merged by `merge_staged_fast_track`. Returns the combined panel."""
     merge = _s3b9_merge()
     shipped_panel = read_panel()
     directory = tempfile.mkdtemp(prefix="s3b9-combined-")
     try:
         targets, evidence_file = merge(_v030_read_json("data/targets.release.json"),
                                        _v030_read_json("data/targets.release-evidence.json"), staged)
+        build_inputs = dict(staged["build_inputs"])
+        staged_entries = list(staged["variants"])
+        if fast_track is not None:
+            targets, evidence_file = _s3b10_merge()(targets, evidence_file, fast_track)
+            build_inputs.update(fast_track["build_inputs"])
+            staged_entries += list(fast_track["variants"])
         paths = {}
         for name, obj in (("targets.json", targets), ("evidence.json", evidence_file)):
             paths[name] = os.path.join(directory, name)
@@ -8627,9 +8642,9 @@ def _staged_combined_build(staged):
         fr = importlib.import_module("fetch_reference")
         coords = {v["rsid"]: (v["chromosome"], v["position"], v["reference_allele"], v["alternate_alleles"])
                   for v in shipped_panel["variants"]}
-        effect = {e["rsid"]: e["effect_allele"] for e in staged["variants"]}
+        effect = {e["rsid"]: e["effect_allele"] for e in staged_entries}
         lines = []
-        for rs, b in staged["build_inputs"].items():
+        for rs, b in build_inputs.items():
             coords[rs] = (b["chromosome"], b["position"], b["reference_allele"], b["alternate_alleles"])
             lines.append("\t".join([b["chromosome"], str(b["position"]), rs, b["reference_allele"], effect[rs], ".",
                                     "PASS", "AF=%r" % b["gnomad_af"]]))
@@ -8836,6 +8851,267 @@ def _run_s3b9_e2e(attempt):
             and "azathioprine, mercaptopurine and thioguanine" in t for t in texts))
         return True
     attempt("S3B9E.staged_end_to_end_through_the_validator", staged_end_to_end)
+
+
+# =============================================================================
+# v0.5.0 S3 BUILD #10 (r233) item 1: the staged fast-track file. Like data/targets.release-pgx.json it is a curated
+# data file that the shipped build does not read (DP-33: a discussion prompt is a new-type finding, and the narration
+# payload filter lands in S4; a carrier entry is staged too because every shipped-panel entry moves count pins in files
+# this build may not touch). `merge_staged_fast_track` in tools/build_panel.py is the one S4 merge, run after
+# `merge_staged_pgx`. The gates here check the file on every run: through the merge and the build, against the
+# registries and the DP gates, and as the combined panel of the nine shipped entries, the staged PGx entries and the
+# staged fast-track entries, whose canonical digest is pinned.
+# =============================================================================
+S3B10_FT_REL = "data/targets.release-fast-track.json"
+S3B10_FT_COUNTS = {"entries": 2, "evidence": 0}
+S3B10_FT_DIGEST = "1ce130286211a808b794b38562810573da157d74bfdbb8a8590f39f25819a4e1"
+S3B10_SHIPPED_SHA256 = {
+    "data/targets.release.json": "25ea15ff1067f61d887801b099c415c319c0dca70dd6cf1d1f1381027a2f0cfa",
+    "data/targets.release-panel.json": "40231a7b568ac35acd3290c1e2545bf5fad3f48e5e04e9cb3dc5dd8efad05366",
+    "data/targets.release-evidence.json": "f9ef7d59e96f9347e460698beb9c1b9e858058fe2ba198a45a6ede86323f6c96",
+}
+S3B10_FT_KEYS = ("note", "variants", "evidence", "build_inputs", "provenance")
+
+
+def _s3b10_world():
+    """Invented shipped targets and an invented staged fast-track file (registered prompt ids, invented rsIDs)."""
+    shipped = {"variants": [{"rsid": "rs9300001", "gene": "EXAMPLE1", "condition": "Example condition one",
+                             "category": "trait", "result_type": "trait", "effect_allele": "A",
+                             "assayability": "snp", "strand": "forward"}], "panel_version": "0.4.0"}
+    evidence_file = {"entries": [], "panel_version": "0.4.0"}
+    staged = {"note": "an example", "build_inputs": {}, "provenance": {}, "variants": [
+        {"rsid": "rs9310001", "gene": "LPA", "condition": "Example quantity", "category": "prompt",
+         "result_type": "discussion_prompt", "effect_allele": "G", "assayability": "snp", "strand": "forward",
+         "prompt": {"kind": "test", "topic_id": "lpa-blood-test", "basis": "guideline",
+                    "source_ids": ["guideline:lpa-acc-aha-2026"]}},
+        {"rsid": "rs9310002", "gene": "SERPINA1", "condition": "Example gene marker", "category": "prompt",
+         "result_type": "discussion_prompt", "effect_allele": "T", "assayability": "snp", "strand": "forward",
+         "prompt": {"kind": "deeper", "topic_id": "serpina1-independent-test", "basis": "guideline",
+                    "source_ids": ["guideline:serpina1-alpha1-foundation-2016"]}},
+        {"rsid": "rs9310003", "gene": "EXAMPLE2", "condition": "Example recessive condition", "category": "carrier",
+         "result_type": "carrier_status", "effect_allele": "A", "assayability": "snp", "strand": "forward"}],
+        "evidence": [{"rsid": "rs9310003", "condition": "Example recessive condition",
+                      "clinvar_record": "clinvar:rcv:RCV009000001", "significance": "Pathogenic",
+                      "review_status": "criteria provided, multiple submitters, no conflicts", "review_stars": 2}]}
+    return shipped, evidence_file, staged
+
+
+def _run_s3b10_staged(attempt):
+    def merges_without_changing_inputs():
+        merge = _s3b10_merge()
+        shipped, evidence_file, staged = _s3b10_world()
+        before = json.dumps([shipped, evidence_file, staged], sort_keys=True)
+        targets, merged = merge(shipped, evidence_file, staged)
+        _require("the merge leaves its inputs unchanged", json.dumps([shipped, evidence_file, staged], sort_keys=True) == before)
+        _require("the shipped entries come first and unchanged, the staged entries follow in order",
+                 targets["variants"] == shipped["variants"] + staged["variants"])
+        _require("the other targets keys are kept", targets["panel_version"] == "0.4.0")
+        _require("the carrier's curated evidence is appended to the entries of the evidence file",
+                 merged["entries"] == staged["evidence"] and merged["panel_version"] == "0.4.0")
+        # it composes after the PGx merge: a pgx block already in the evidence file is kept
+        pgx_first = dict(evidence_file, pgx={"release": "x", "genes": {}})
+        _, both = merge(shipped, pgx_first, staged)
+        _require("a pgx block of the PGx merge is kept", both["pgx"] == pgx_first["pgx"])
+        return True
+    attempt("S3B10A.merge_staged_fast_track_appends_entries_and_evidence", merges_without_changing_inputs)
+
+    def refusals():
+        merge = _s3b10_merge()
+
+        def case(why, words, edit):
+            shipped, ev, staged = _s3b10_world()
+            edit(shipped, ev, staged)
+            try:
+                merge(shipped, ev, staged)
+            except ValueError as exc:
+                _require("%s: the refusal names %r: %s" % (why, words, exc), words in str(exc))
+                return
+            raise AssertionError("the merge accepted %s" % why)
+
+        def entry(s, i=0):
+            return s["variants"][i]
+
+        case("a staged rsID already in the targets", "already in the release targets",
+             lambda sh, e, s: sh["variants"].append(dict(entry(s))))
+        case("a repeated staged rsID", "repeated", lambda sh, e, s: s["variants"].append(dict(entry(s))))
+        case("an unknown top-level key", "extra", lambda sh, e, s: s.update(extra=1))
+        case("no entries", "no entries", lambda sh, e, s: s.update(variants=[]))
+        case("no evidence list", "no evidence list", lambda sh, e, s: s.pop("evidence"))
+        case("a trait entry", "is not a discussion_prompt entry",
+             lambda sh, e, s: entry(s).update(result_type="trait", category="trait", prompt=None) or entry(s).pop("prompt"))
+        case("a pgx_gene entry", "is not a discussion_prompt entry",
+             lambda sh, e, s: entry(s).update(result_type="pgx_gene", category="pgx"))
+        case("a prompt entry of another category", "is not a discussion_prompt entry",
+             lambda sh, e, s: entry(s).update(category="carrier"))
+        case("a risk_association entry", "is not a discussion_prompt entry",
+             lambda sh, e, s: entry(s, 2).update(result_type="risk_association"))
+        case("an unknown entry key", "exactly the keys", lambda sh, e, s: entry(s).update(route="gwas"))
+        case("an entry without its allele", "exactly the keys", lambda sh, e, s: entry(s).pop("effect_allele"))
+        case("a prompt entry without its prompt object", "prompt object", lambda sh, e, s: entry(s).pop("prompt"))
+        case("a prompt object with an extra key", "prompt object", lambda sh, e, s: entry(s)["prompt"].update(note="x"))
+        case("a gene outside the prompt gene registry", "gene registry", lambda sh, e, s: entry(s).update(gene="TESTG1"))
+        case("a pgx gene as a prompt gene", "gene registry", lambda sh, e, s: entry(s).update(gene="CYP2C19"))
+        case("the drug kind on a prompt", "not a discussion_prompt kind", lambda sh, e, s: entry(s)["prompt"].update(kind="drug"))
+        case("an unknown kind", "not a discussion_prompt kind", lambda sh, e, s: entry(s)["prompt"].update(kind="advice"))
+        case("a kind and topic that disagree", "not 'deeper'", lambda sh, e, s: entry(s)["prompt"].update(kind="deeper"))
+        case("a topic of the other prompt kind", "not 'test'",
+             lambda sh, e, s: entry(s)["prompt"].update(topic_id="serpina1-independent-test"))
+        case("an unregistered topic", "not a registered topic", lambda sh, e, s: entry(s)["prompt"].update(topic_id="made-up-topic"))
+        case("a drug topic on a prompt", "not 'test'",
+             lambda sh, e, s: entry(s)["prompt"].update(topic_id="cpic-cyp2c19-medicines"))
+        case("a basis other than guideline", "basis", lambda sh, e, s: entry(s)["prompt"].update(basis="cpic"))
+        case("no guideline id", "at least one", lambda sh, e, s: entry(s)["prompt"].update(source_ids=[]))
+        case("a repeated guideline id", "at least one distinct",
+             lambda sh, e, s: entry(s)["prompt"].update(source_ids=["guideline:lpa-acc-aha-2026"] * 2))
+        case("an unregistered guideline id", "registered guideline id",
+             lambda sh, e, s: entry(s)["prompt"].update(source_ids=["guideline:made-up-guideline"]))
+        case("a source id that is not a guideline", "registered guideline id",
+             lambda sh, e, s: entry(s)["prompt"].update(source_ids=["cpic:cyp2c19-citalopram"]))
+        case("a carrier with a prompt object", "no prompt object",
+             lambda sh, e, s: entry(s, 2).update(prompt=dict(entry(s)["prompt"])))
+        case("a carrier without its evidence", "exactly one staged evidence entry", lambda sh, e, s: s.update(evidence=[]))
+        case("evidence without its carrier", "no staged carrier_status entry",
+             lambda sh, e, s: s["evidence"].append(dict(s["evidence"][0], rsid="rs9310009")))
+        case("evidence whose condition differs", "condition", lambda sh, e, s: s["evidence"][0].update(condition="Other"))
+        case("evidence already in the evidence file", "already has an entry",
+             lambda sh, e, s: e["entries"].append(dict(s["evidence"][0])))
+        case("evidence with stars out of range", "stars", lambda sh, e, s: s["evidence"][0].update(review_stars=5))
+        case("evidence with an extra key", "exactly the keys", lambda sh, e, s: s["evidence"][0].update(note="x"))
+        return True
+    attempt("S3B10A.merge_staged_fast_track_refusals", refusals)
+
+    def staged_file_records_the_packs():
+        staged = _v030_read_json(S3B10_FT_REL)
+        _require("the staged file has exactly the staged keys", sorted(staged) == sorted(S3B10_FT_KEYS))
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        keys = importlib.import_module("build_panel").STAGED_FAST_TRACK_KEYS
+        _require("the module and the test name the same keys", sorted(keys) == sorted(S3B10_FT_KEYS))
+        prov = staged["provenance"]
+        _require("the provenance names the three frozen packs by manifest digest and entry count",
+                 [(p.get("pack"), p.get("manifest_sha256"), p.get("entries")) for p in prov.get("packs") or []]
+                 == list(STAGED_PGX_PACKS))
+        _require("the provenance records the owner decisions", prov.get("owner_decisions") == [
+            "r223-answer-1", "r223-answer-5", "r223-answer-6", "r223-answer-7", "r223-answer-10", "r230-D1"])
+        _require("the provenance records the capture times and the S4 build command",
+                 all(isinstance(prov.get(k), str) and prov[k] for k in ("captured", "build_command")))
+        _require("the build command names both merges", "merge_staged_pgx" in prov["build_command"]
+                 and "merge_staged_fast_track" in prov["build_command"])
+        counts = {"entries": len(staged["variants"]), "evidence": len(staged["evidence"])}
+        _require("the staged counts are %r, got %r" % (S3B10_FT_COUNTS, counts), counts == S3B10_FT_COUNTS)
+        _require("every entry has its build inputs",
+                 sorted(staged["build_inputs"]) == sorted(e["rsid"] for e in staged["variants"]))
+        prompts = _staged_prompts_module()
+        cited = sorted({s[len("guideline:"):] for e in staged["variants"] for s in e["prompt"]["source_ids"]})
+        _require("the provenance holds the record hashes of exactly the cited guidelines",
+                 sorted(prov["guidelines"]) == cited)
+        for gid, hashes in prov["guidelines"].items():
+            _require("%s: the staged hashes equal the registry's" % gid, hashes == {
+                k: prompts.GUIDELINES[gid][k] for k in ("excerpt_sha256", "record_sha256")})
+        return True
+    attempt("S3B10A.staged_file_records_the_packs", staged_file_records_the_packs)
+
+    def staged_entries_pass_the_merge_and_the_dp_gates():
+        merge_pgx, merge = _s3b9_merge(), _s3b10_merge()
+        staged = _v030_read_json(S3B10_FT_REL)
+        prompts = _staged_prompts_module()
+        shipped = _v030_read_json("data/targets.release.json")
+        evidence_file = _v030_read_json("data/targets.release-evidence.json")
+        targets, ev = merge_pgx(shipped, evidence_file, _v030_read_json(STAGED_PGX_REL))
+        targets, ev = merge(targets, ev, staged)
+        _require("the merged targets hold the nine, the staged PGx and the staged fast-track entries",
+                 len(targets["variants"]) == 9 + STAGED_PGX_COUNTS["entries"] + S3B10_FT_COUNTS["entries"])
+        _require("the merged evidence file keeps its nine entries and the pgx block",
+                 ev["entries"] == evidence_file["entries"] and "pgx" in ev)
+        rsids = [v["rsid"] for v in targets["variants"]]
+        _require("DP-4: every rsID of the combined targets has one entry (one marker, one route)",
+                 len(rsids) == len(set(rsids)))
+        patterns = [re.compile(rx, re.I) for rx in _s3b10_dpf_regexes()]
+        _require("the DPF-N list is read from the contract", len(patterns) == 19)
+        for e in staged["variants"]:
+            rs, obj = e["rsid"], e["prompt"]
+            topic, rec = prompts.TOPICS[obj["topic_id"]], prompts.GUIDELINES[obj["source_ids"][0].split(":", 1)[1]]
+            _require("%s: DP-2 the kind %r equals the topic kind %r" % (rs, obj["kind"], topic["kind"]),
+                     obj["kind"] == topic["kind"] and obj["kind"] in ("test", "deeper"))
+            _require("%s: DP-9 the guideline record is complete (identifier, class excerpt hash, status)" % rs,
+                     all(rec[k] for k in ("body", "title", "year", "identifier", "excerpt_sha256", "record_sha256")))
+            _require("%s: DP-32 the label %r holds no forbidden pattern" % (rs, e["condition"]),
+                     not [p.pattern for p in patterns if p.search(e["condition"])])
+            b = staged["build_inputs"][rs]
+            _require("%s: criterion 4, the pair is not palindromic" % rs,
+                     frozenset((b["reference_allele"], e["effect_allele"])) not in (frozenset("AT"), frozenset("CG")))
+            _require("%s: the effect allele is among the dbSNP alleles" % rs,
+                     e["effect_allele"] in b["alternate_alleles"] + [b["reference_allele"]])
+        lpa = [e for e in staged["variants"] if e["gene"] == "LPA"]
+        _require("one LPA prompt with the blood-test topic only", len(lpa) == 1
+                 and lpa[0]["prompt"]["topic_id"] == "lpa-blood-test" and lpa[0]["prompt"]["kind"] == "test")
+        for text in (prompts.TOPICS["lpa-blood-test"]["phrase"], prompts.GUIDELINES["lpa-acc-aha-2026"]["source_phrase"],
+                     lpa[0]["condition"]):
+            _require("the LPA prompt text %r names no genetic test" % text,
+                     not re.search(r"(?i)\b(?:genetic|genotyp\w*|dna|genome|genomic|gene test|sequenc\w*)\b", text))
+        return True
+    attempt("S3B10A.staged_entries_pass_the_merge_and_the_dp_gates", staged_entries_pass_the_merge_and_the_dp_gates)
+
+    def combined_build():
+        staged_pgx, staged_ft = _v030_read_json(STAGED_PGX_REL), _v030_read_json(S3B10_FT_REL)
+        shipped_panel = read_panel()
+        combined = _staged_combined_build(staged_pgx, staged_ft)
+        digest = hashlib.sha256(json.dumps(combined, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        _require("the combined build digest is pinned (got %s)" % digest, digest == S3B10_FT_DIGEST)
+        _require("a second combined build is byte-identical", _staged_combined_build(staged_pgx, staged_ft) == combined)
+        nine = shipped_panel["variants"]
+        _require("the nine shipped entries are byte-identical in the combined panel",
+                 [json.dumps(v, sort_keys=True) for v in combined["variants"][:len(nine)]]
+                 == [json.dumps(v, sort_keys=True) for v in nine])
+        tail = combined["variants"][len(nine):]
+        _require("the combined panel holds the staged PGx entries, then the staged fast-track entries in order",
+                 [v["rsid"] for v in tail] == [e["rsid"] for e in staged_pgx["variants"] + staged_ft["variants"]])
+        for v, e in zip(tail[-len(staged_ft["variants"]):], staged_ft["variants"]):
+            _require("%s: the built entry keeps its prompt object and has no tier word" % e["rsid"],
+                     v["prompt"] == e["prompt"] and v["association"] == "none")
+        sys.path.insert(0, os.path.join(ROOT, "stage2"))
+        annotate = importlib.import_module("annotate")
+        new_types = ("pgx_gene", "discussion_prompt")
+        for raw in R2E_FIXTURES:
+            path = os.path.join(ROOT, "fixtures", raw)
+            base = annotate.build_findings(path, shipped_panel)
+            both = annotate.build_findings(path, combined)
+            old = [json.dumps(f, sort_keys=True) for f in base["findings"]]
+            new = [json.dumps(f, sort_keys=True) for f in both["findings"] if f.get("result_type") not in new_types]
+            _require("%s: the nine existing findings are byte-identical" % raw, old == new and len(old) == 9)
+            got = [f for f in both["findings"] if f.get("result_type") == "discussion_prompt"]
+            _require("%s: one finding per staged prompt, each with its prompt object" % raw,
+                     [f["rsid"] for f in got] == [e["rsid"] for e in staged_ft["variants"]]
+                     and all(f["prompt"] == e["prompt"] for f, e in zip(got, staged_ft["variants"])))
+        return True
+    attempt("S3B10A.combined_build_keeps_the_nine_findings", combined_build)
+
+    def shipped_files_unchanged():
+        for rel, want in S3B10_SHIPPED_SHA256.items():
+            with open(os.path.join(ROOT, rel), "rb") as fh:
+                got = hashlib.sha256(fh.read()).hexdigest()
+            _require("%s is byte-identical to the shipped file (got %s)" % (rel, got), got == want)
+        _require("panel_version stays 0.4.0", _v030_read_json("data/targets.release.json")["panel_version"] == "0.4.0")
+        targets = _v030_read_json("data/targets.release.json")
+        _require("the shipped targets hold no discussion_prompt entry",
+                 all(v.get("result_type") != "discussion_prompt" for v in targets["variants"]))
+        with open(os.path.join(ROOT, "tools", "build_panel.py"), encoding="utf-8") as fh:
+            code = fh.read()
+        _require("the build CLI does not read the staged fast-track file", "targets.release-fast-track" not in code)
+        return True
+    attempt("S3B10A.shipped_files_unchanged_and_the_build_reads_no_fast_track", shipped_files_unchanged)
+
+
+def _staged_prompts_module():
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    return importlib.import_module("prompts")
+
+
+def _s3b10_dpf_regexes():
+    """The DPF-N-01 to DPF-N-19 regular expressions of the pinned block of docs/discussion-prompts.md."""
+    with open(os.path.join(ROOT, "docs", "discussion-prompts.md"), encoding="utf-8") as fh:
+        text = fh.read()
+    block = re.search(r"<!-- dp-forbidden-patterns:begin -->\n(.*?)<!-- dp-forbidden-patterns:end -->", text, re.S).group(1)
+    return [m.group(1) for m in re.finditer(r"^DPF-N-\d{2} [a-z-]+ (\S.*)$", block, re.M)]
 
 
 def _run_s3b9_r1(attempt):
