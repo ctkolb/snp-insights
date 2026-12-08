@@ -384,6 +384,11 @@ not measure and keeps "not measured", so the existing rule R10 (a claim for a
 `not_covered` finding says "not measured") applies unchanged; PGF-05b's last sentence
 speaks only of the markers that were not measured (amended: r190-F02, r186-B3).
 
+A gene with one defining marker (`<total>` is one) uses the singular form of PGF-03,
+so no claim reads "all one defining markers":
+`<gene>: the one defining marker was measured and showed no tested allele. This covers the tested markers only; other alleles and copy-number changes were not assessed, so no statement about the gene's overall function is made.`
+Every other PGF-03 claim uses the row above (amended: r245-D5).
+
 Allele statement of PGF-02 (exact text, bound to the call of the detected defining
 marker) (amended: r190-F03):
 

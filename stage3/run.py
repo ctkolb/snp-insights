@@ -159,6 +159,8 @@ def _label(f):
 
 def _gene_seg(f):
     gene = f.get("gene")
+    if gene and f.get("result_type") in NEW_RESULT_TYPES and _label(f) == gene:
+        return ""  # owner D-5 (r245 item 4): a new-type label that falls back to the gene does not repeat it
     return f" ({gene})" if gene else ""
 
 
@@ -477,10 +479,13 @@ def new_type_claim(f, inferred_sex=None):
                 [_citation(f["finding_id"], "pgx.alleles_detected")]
         return {"claim_id": "cl_" + f["finding_id"][2:], "text": core, "citations": citations}
     if f["state"] == "covered_reference" and f.get("result_type") == "pgx_gene" and f.get("pgx"):
-        # PGX-12, PGF-03 (r217-F1): none of the tested alleles, never a reference genotype for the gene.
+        # PGX-12, PGF-03 (r217-F1): none of the tested alleles, never a reference genotype for the gene. A gene with
+        # one defining marker uses the singular form (PGX-20, amended: r245-D5).
+        total = f["pgx"]["defining_total"]
+        head = ("the one defining marker was measured and showed no tested allele" if total == 1 else
+                f"all {words(total)} defining markers were measured and none showed a tested allele")
         return {"claim_id": "cl_" + f["finding_id"][2:],
-                "text": (f"{f['gene']}: all {words(f['pgx']['defining_total'])} defining markers were measured and "
-                         f"none showed a tested allele. This covers the tested markers only; other alleles and "
+                "text": (f"{f['gene']}: {head}. This covers the tested markers only; other alleles and "
                          f"copy-number changes were not assessed, so no statement about the gene's overall function "
                          f"is made."),
                 "citations": [_citation(f["finding_id"], p) for p in
