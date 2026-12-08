@@ -41,7 +41,9 @@ PENDING_ACTIVATION = set()
 # on the same tree (base 29.2 MB), so the old bound failed on noise, not on a leak.
 # Moved again from 36 * 1000 * 1000 by owner decision TMP11 option A (2026-12-07, S3 BUILD r224 item 8): the peak
 # measured 33.1 MB at the v0.5.0 S2 base and grows with the tracked tree the guard test copies.
-PEAK_LIVE_BYTES = 42 * 1000 * 1000
+# Moved again from 42 * 1000 * 1000 by the pre-approval of owner answer Q4 of the S4 r246 intake (2026-12-08, S4 FIX r247 F-4):
+# the peak measured 42.27 MB at the tip, above 42 MB.
+PEAK_LIVE_BYTES = 48 * 1000 * 1000
 MAX_FULL_COPIES = 14
 
 # Shared by this process and the child programs below: a byte-level picture of
