@@ -8566,7 +8566,10 @@ def check_staged_pgx(text, staged, registries):
     if sorted(registries["DRUGS"]) != sorted({d for _, d, _ in pairs.values()}) or any(
             v != {"display_name": k} for k, v in registries["DRUGS"].items()):
         errors.append("registry-drugs: DRUGS differs from the staged pairs' drugs")
-    if sorted(registries["TOPICS"]) != sorted(g.get("topic_id") for g in genes.values()):
+    # pin move r233 item 3: the registry now also holds the two discussion-prompt topics (kinds `test` and `deeper`);
+    # the staged PGx file owns the drug-kind topics only
+    if sorted(k for k, row in registries["TOPICS"].items() if row.get("kind") == "drug") \
+            != sorted(g.get("topic_id") for g in genes.values()):
         errors.append("registry-topics: TOPICS differs from the staged topic ids")
     # T1: the included PGx rows are the staged entries; the other PGx rows are the recorded dispositions
     rows = [r for r in doc_tables(text)["T1"] if r["category"] == "pgx"]

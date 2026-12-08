@@ -54,12 +54,17 @@ GENE_REGISTRY = {
         "CYP3A5": "single",
         "G6PD": "single",
     },
-    "discussion_prompt": {},
+    # S3 BUILD #10 (r233): the two genes of the staged fast-track discussion prompts (one marker each). The class word
+    # is the registry's shape for every gene; a prompt gene has no phenotype caller, so `single` only names that.
+    "discussion_prompt": {
+        "LPA": "single",
+        "SERPINA1": "single",
+    },
 }
 
 # DP-18 phrase registries. Shapes:
 #   TOPICS      topic id -> {"kind": a PROMPT_KINDS key, "phrase": str}
-#   GUIDELINES  guideline id -> {"source_phrase": str, "body": str, "year": str, "identifier": str}
+#   GUIDELINES  guideline id -> {"source_phrase", "body", "title", "year", "identifier", "excerpt_sha256", "record_sha256"}
 #   CPIC_PAIRS  pair id -> {"gene": str, "drug": a DRUGS key, "level": "A" or "B"}
 #   DRUGS       drug id -> {"display_name": str}
 # S3 BUILD #9 (r231): one drug topic per included pharmacogenomics gene; the CPIC level A or B pairs with a
@@ -74,8 +79,37 @@ TOPICS = {
     "cpic-slco1b1-medicines": {"kind": "drug", "phrase": "medicines with a CPIC guideline for this gene"},
     "cpic-abcg2-medicines": {"kind": "drug", "phrase": "medicines with a CPIC guideline for this gene"},
     "cpic-nudt15-medicines": {"kind": "drug", "phrase": "medicines with a CPIC guideline for this gene"},
+    # S3 BUILD #10 (r233): the two staged discussion prompts. The Lp(a) topic names the blood test only; the guideline
+    # does not advise genetic testing for it, so no Lp(a) prompt text names one (DP-15).
+    "lpa-blood-test": {"kind": "test", "phrase": "a one-time lipoprotein(a) blood test"},
+    "serpina1-independent-test": {
+        "kind": "deeper", "phrase": "a more detailed test that checks this gene result by an independent method"},
 }
-GUIDELINES = {}
+# S3 BUILD #10 (r233): the guideline records of the two staged prompts, from the frozen supplement-2 records (no
+# guideline text is stored: body, title, year, typed identifier, and the hashes of the class excerpt and of the pack
+# record file). The staged entries cite them as `guideline:<id>`; only the source phrase is shown to a reader.
+GUIDELINES = {
+    "lpa-acc-aha-2026": {
+        "source_phrase": "ACC/AHA guideline on the management of dyslipidemia",
+        "body": "American College of Cardiology and American Heart Association",
+        "title": "2026 ACC/AHA/AACVPR/ABC/ACPM/ADA/AGS/APhA/ASPC/NLA/PCNA Guideline on the Management of Dyslipidemia: "
+                 "A Report of the American College of Cardiology/American Heart Association Joint Committee on "
+                 "Clinical Practice Guidelines",
+        "year": "2026",
+        "identifier": "doi:10.1016/j.jacc.2025.11.016",
+        "excerpt_sha256": "f3c3142eeb9a9ac7c86276402dfda5ec58c767d39aa7444fd512f92644fc004d",
+        "record_sha256": "cfda83a04ad520191ad1705e609d64430330878cd7030d6fd65a45f1d73b45cb",
+    },
+    "serpina1-alpha1-foundation-2016": {
+        "source_phrase": "Alpha-one Foundation guideline on alpha-one antitrypsin in adults",
+        "body": "Alpha-1 Foundation",
+        "title": "The Diagnosis and Management of Alpha-1 Antitrypsin Deficiency in the Adult",
+        "year": "2016",
+        "identifier": "doi:10.15326/jcopdf.3.3.2015.0182",
+        "excerpt_sha256": "cb052100114509018d02641d7e47ec44c487297501fd30d1afe432321ea704bd",
+        "record_sha256": "c01c7d2d21c2eeb1e1875ffa6286897705248fe8ede2ff45baebdc21835875e5",
+    },
+}
 CPIC_PAIRS = {
     "cpic:cyp2c19-citalopram": {"gene": "CYP2C19", "drug": "citalopram", "level": "A"},
     "cpic:cyp2c19-clopidogrel": {"gene": "CYP2C19", "drug": "clopidogrel", "level": "A"},
