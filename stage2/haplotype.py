@@ -79,9 +79,10 @@ def t7_row_problems(row):
         problems.append("t7-gene")
     if not (isinstance(rsid, str) and RSID_RE.fullmatch(rsid)):
         problems.append("t7-rsid")
-    is_label = isinstance(name, str) and isinstance(gene, str) and isinstance(rsid, str) \
-        and MARKER_LABELS.get((gene, rsid)) == name and MARKER_LABEL_RE.fullmatch(name) is not None
-    if not (isinstance(name, str) and (STAR_ALLELE_RE.fullmatch(name) or is_label)):
+    registered_label = MARKER_LABELS.get((gene, rsid)) if isinstance(gene, str) and isinstance(rsid, str) else None
+    is_label = registered_label is not None and name == registered_label and MARKER_LABEL_RE.fullmatch(name) is not None
+    valid_name = is_label if registered_label is not None else isinstance(name, str) and STAR_ALLELE_RE.fullmatch(name)
+    if not valid_name:
         problems.append("t7-allele-name")
     elif name == REFERENCE_STAR:
         problems.append("t7-allele-name-reference")  # PGX-9: the reference allele is never a defining allele
@@ -100,7 +101,10 @@ def t7_row_problems(row):
     carried = row.get("source_alleles") if "source_alleles" in row else None
     if is_label:
         names = carried.split(";") if isinstance(carried, str) and carried != "-" else []
-        if not (carried == "-" or (isinstance(carried, str) and names and all(
+        source_name = row.get("source_allele_name")
+        named_nonstar = (isinstance(source_name, str) and bool(source_name.strip())
+                         and source_name != "-" and not STAR_ALLELE_RE.search(source_name))
+        if not ((carried == "-" and named_nonstar) or (isinstance(carried, str) and names and all(
                 STAR_ALLELE_RE.fullmatch(n) for n in names) and names == sorted(set(names), key=star_key))):
             problems.append("t7-source-alleles")  # D-D2: required for a label row; star names in star order, no repeat
     elif "source_alleles" in row and carried != "-":
@@ -139,13 +143,13 @@ def t7_row_problems(row):
 def label_function_problems(row, allele_functions):
     """PGX-5 (r224-D-D2): the T7 `function term` of a labelled marker asserts "No function" only when every allele that
     carries the marker has that function. `allele_functions` maps a source star name to its function term (the CPIC allele
-    function table). Returns codes; a star-named row or a `-` source list is not judged."""
+    function table). Returns codes; a star-named row is not judged."""
     name = row.get("allele_name")
     carried = row.get("source_alleles")
-    if not (isinstance(name, str) and MARKER_LABEL_RE.fullmatch(name) and isinstance(carried, str) and carried != "-"):
+    if not (isinstance(name, str) and MARKER_LABEL_RE.fullmatch(name) and row.get("function_term") == "No function"):
         return []
-    if row.get("function_term") != "No function":
-        return []
+    if not isinstance(carried, str) or carried in ("", "-"):
+        return ["t7-label-function-unknown"]
     names = carried.split(";")
     if any(n not in allele_functions for n in names):
         return ["t7-label-function-unknown"]
@@ -171,9 +175,11 @@ def t8_row_problems(row):
     return problems
 
 
-def allele_table(gene, t7_rows):
+def allele_table(gene, t7_rows, allele_functions=None):
     """(markers in table order, {allele: frozenset(markers)}, {marker: effect letter}, source id) of one gene.
 
+    `allele_functions` maps a source star name to its CPIC function term (r228-C): a labelled marker asserts "No function"
+    only when this evidence lists every carrier as No function; without it such a row is an error.
     Raises ValueError on a malformed or inconsistent table (PGX-22, PGX-7)."""
     rows = list(t7_rows)
     if not rows:
@@ -187,7 +193,7 @@ def allele_table(gene, t7_rows):
         if key in keys:
             raise ValueError("%s %s %s: a second T7 row for this marker and allele" % (gene, key[0], key[1]))
         keys.add(key)
-        problems = t7_row_problems(row)
+        problems = t7_row_problems(row) + label_function_problems(row, allele_functions or {})
         if problems:
             raise ValueError("%s %s %s: %s" % (gene, row.get("rsid"), row.get("allele_name"), ", ".join(problems)))
         rsid, name, letter = row["rsid"], row["allele_name"], row["effect_allele"]
@@ -249,7 +255,8 @@ def _t8_key(pair):
     return tuple(sorted((a for a in pair if a != REFERENCE), key=star_key))
 
 
-def call_gene(gene, gene_class, t7_rows, marker_calls, t8_rows=(), chromosome=None, copy_number=False):
+def call_gene(gene, gene_class, t7_rows, marker_calls, t8_rows=(), chromosome=None, copy_number=False,
+              allele_functions=None):
     """Call one gene. Returns {"state", "pgx", "consistent_count", "consistent_terms"}.
 
     `marker_calls` maps a defining rsID to {"state", "zygosity", "strand"} as the annotator computed it; an
@@ -257,7 +264,7 @@ def call_gene(gene, gene_class, t7_rows, marker_calls, t8_rows=(), chromosome=No
     (the number of consistent diplotypes and their terms) and are not part of the finding."""
     if gene_class not in GENE_CLASSES:
         raise ValueError("%s: unknown gene class %r" % (gene, gene_class))
-    markers, defs, letters, source = allele_table(gene, t7_rows)
+    markers, defs, letters, source = allele_table(gene, t7_rows, allele_functions)
     if gene_class == "single" and (len(markers) != len(defs) or any(len(m) != 1 for m in defs.values())):
         # PGX-2 (r224-D-D1): independent markers, each defining one named allele on its own and no marker in two alleles.
         raise ValueError("%s: a single-marker gene has independent markers, each defining one allele (PGX-13)" % gene)

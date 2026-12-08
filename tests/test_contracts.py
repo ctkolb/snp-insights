@@ -6699,7 +6699,8 @@ class s3b8_label_registry:
 
 
 def s3b8_label_row(**over):
-    row = s2r7_t7("TESTG2", "rs9000801", S3B8_LABEL, source_allele_name="-", source_alleles="*5;*15;*40;*47")
+    row = s2r7_t7("TESTG2", "rs9000801", S3B8_LABEL, source_allele_name="-", source_alleles="*5;*15;*40;*47",
+                  function_term="Uncertain function")  # r228-C: "No function" needs verified carrier functions
     row.update(over)
     return row
 
@@ -6774,7 +6775,9 @@ def _s3b8_label_function():
     _require("another term is not judged", fn(dict(row, function_term="Uncertain function"), funcs) == [])
     _require("a carrier without a recorded function is refused", fn(row, {"*5": "No function"}) == ["t7-label-function-unknown"])
     _require("a star row is not judged", fn(s2r7_t7("TESTG2", "rs9000801", "*5", function_term="No function"), funcs) == [])
-    _require("a `-` source list is not judged", fn(dict(row, source_alleles="-"), {}) == [])
+    _require("a dash cannot prove unanimous function (r228-C)",
+             fn(dict(row, source_alleles="-"), {}) == ["t7-label-function-unknown"])
+    _require("a dash source list with another term is not judged", fn(dict(row, source_alleles="-", function_term="Uncertain function"), {}) == [])
     return True
 
 
