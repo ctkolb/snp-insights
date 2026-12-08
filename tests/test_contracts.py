@@ -7184,6 +7184,20 @@ def _s3b8_source_name_exact_form():
     return True
 
 
+@s3b8_gate("S3B8.pgf_02u_requires_empty_confirmed_set")
+def _s3b8_pgf02u_requires_empty_confirmed_set():
+    """r228-N: a confirmed allele never selects PGF-02u; the renderer's empty-confirmed-set check is protected."""
+    run_mod = importlib.import_module("run")
+    with s2r7_registry():
+        f = _s2r7_gene(s2r7_pgx_doc(s3b8_ambiguous_genes()), "TESTG1")
+        _require("the unmodified finding selects PGF-02u", "cannot be assigned to a chromosome" in run_mod.new_type_claim(f)["text"])
+        f["pgx"]["alleles_detected"] = ["*2"]
+        claim = run_mod.new_type_claim(f)
+    _require("a confirmed allele never selects PGF-02u",
+             "cannot be assigned to a chromosome" not in claim["text"] and "before starting" not in claim["text"])
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
