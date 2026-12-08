@@ -40,6 +40,9 @@ from collections import defaultdict
 import evidence
 import prompts
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "stage2"))
+import haplotype  # noqa: E402  (the pure T7/T8 grammar and caller of stage2; no I/O)
+
 
 # Ticket 2D: the result_type vocabulary and the only allowed (category,
 # result_type) pairs (INV-06). Shared with tests/test_release_panel.py's checkers.
@@ -396,7 +399,70 @@ def refuse_entry_strand(t, v, label):
                              f"dbSNP alleles hold the effect allele")
 
 
-def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, snpedia=None, merges=None, aliases=None, curated=None):
+def check_pgx_tables(pgx, target_list):
+    """docs/pharmacogenomics.md PGX-22, PGX-2, PGX-3, PGX-13 (build r230): the curated PGx tables file against the
+    release targets, so a curation error fails at build time. `pgx` is {"genes": {gene: table}}; a table holds
+    `topic_id`, `copy_number`, `pairs`, `t7`, `t8` and `allele_functions`. Every pgx_gene entry's gene has a table and
+    every table has entries; the T7 rows pass the table reader (grammar, orientation tokens, license, label and
+    source-name rules, verified carrier functions); the entries are exactly the T7 markers with the T7 letters; a
+    single-class gene has no T8 row and its markers are independent; every pair, topic and actionable drug is a
+    registered one of this gene. Raises ValueError with curated public values only."""
+    genes = (pgx or {}).get("genes")
+    if not isinstance(genes, dict):
+        raise ValueError("the PGx tables file has no genes map")
+    entries = {}
+    for t in target_list:
+        if t.get("result_type") == "pgx_gene":
+            entries.setdefault(t.get("gene"), []).append(t)
+    for gene in entries:
+        if gene not in genes:
+            raise ValueError(f"the pgx_gene entries of {gene}: the gene has no table in the PGx tables file")
+    for gene, table in genes.items():
+        if gene not in entries:
+            raise ValueError(f"the PGx table of {gene} has no pgx_gene entry")
+        if not prompts.gene_in_registry(gene, "pgx_gene"):
+            raise ValueError(f"{gene} is not in the pgx_gene gene registry")
+        if table.get("copy_number") is not False:
+            raise ValueError(f"{gene}: a copy-number or hybrid-allele gene is out of scope (copy_number must be false)")
+        cls = prompts.GENE_REGISTRY["pgx_gene"][gene]
+        try:
+            markers, _defs, letters, _source = haplotype.allele_table(gene, table.get("t7") or [],
+                                                                      table.get("allele_functions"))
+            if cls == "single" and table.get("t8"):
+                raise ValueError(f"{gene}: a single-marker gene has no T8 row (PGX-13)")
+            # the caller's own checks of the class and the T8 rows, on no calls
+            haplotype.call_gene(gene, cls, table.get("t7") or [], {}, table.get("t8") or [],
+                                allele_functions=table.get("allele_functions"))
+        except ValueError as exc:
+            raise ValueError(f"PGx table of {gene}: {exc}") from None
+        rsids = [t.get("rsid") for t in entries[gene]]
+        if sorted(rsids) != sorted(markers) or len(set(rsids)) != len(rsids):
+            raise ValueError(f"{gene}: the pgx_gene entries are not the T7 defining markers")
+        for t in entries[gene]:
+            if t.get("effect_allele") != letters[t["rsid"]]:
+                raise ValueError(f"{gene} {t['rsid']}: the entry effect allele differs from T7")
+        topic = prompts.TOPICS.get(table.get("topic_id"))
+        if not isinstance(topic, dict) or topic.get("kind") != "drug":
+            raise ValueError(f"{gene}: the topic {table.get('topic_id')!r} is not a registered drug topic")
+        seen = set()
+        for p in table.get("pairs") or []:
+            source, drug, level = p.get("source_id"), p.get("drug"), p.get("level")
+            if (source in seen or source != f"cpic:{gene.lower()}-{drug}" or drug not in prompts.DRUGS
+                    or level not in haplotype.CPIC_LEVELS
+                    or prompts.CPIC_PAIRS.get(source) != {"gene": gene, "drug": drug, "level": level}):
+                raise ValueError(f"{gene}: the pair {source} is not a registered CPIC level A or B pair of this gene")
+            seen.add(source)
+        paired = {p["drug"] for p in table.get("pairs") or []}
+        for row in table.get("t7") or []:
+            drugs = row.get("actionable_drugs")
+            for drug in ([] if drugs == "-" else str(drugs).split(",")):
+                if drug not in prompts.DRUGS or drug not in paired:
+                    raise ValueError(f"{gene} {row.get('rsid')}: actionable drug {drug!r} is not a registered drug "
+                                     f"of a pair of this gene")
+
+
+def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, snpedia=None, merges=None, aliases=None, curated=None,
+          pgx=None):
     refuse_draft(targets)
     clinvar = clinvar or {}
     gnomad = gnomad or {}
@@ -439,6 +505,10 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
     if not has_curated and release_format \
             and any(t.get("category") == "carrier" for t in target_list):
         raise ValueError("release-format targets with a carrier entry require --curated-evidence")
+    # r230 item 1: with the curated PGx tables file the tables are checked against the entries (the CLI refuses
+    # pgx_gene entries without the file; the annotator refuses entries whose gene has no table).
+    if pgx is not None:
+        check_pgx_tables(pgx, target_list)
     if has_curated:
         by_rsid = {t.get("rsid"): t for t in target_list if t.get("rsid")}
         for t in target_list:
@@ -489,7 +559,8 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
                   "source_version": f"curated {entry['clinvar_record']}"}
             cv_matched = True
         else:
-            cv = clinvar.get(rsid) if rsid else None
+            # r230 item 1: a pgx_gene marker carries no ClinVar block; the gene result's evidence is CPIC (DP-5 item 4)
+            cv = clinvar.get(rsid) if rsid and t.get("result_type") != "pgx_gene" else None
             cv_matched = bool(cv and not (release_format and t.get("category") == "trait")
                               and cv.get("phenotype") and t.get("condition")
                               and evidence.condition_matches(cv.get("phenotype"), t.get("condition"), aliases))
@@ -536,7 +607,7 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
         v["association"] = assoc
         variants.append(v)
 
-    return {
+    panel = {
         "panel_version": targets.get("panel_version", "0.1.0"),
         "genome_build": targets.get("genome_build", "GRCh37"),
         "strand": targets.get("strand", "forward"),
@@ -544,6 +615,9 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
         "merges": merges,
         "variants": variants,
     }
+    if pgx is not None:
+        panel["pgx_genes"] = pgx["genes"]  # the map stage2/annotate.py reads (PGX-4, PGX-22)
+    return panel
 
 
 def main(argv=None):
@@ -556,6 +630,8 @@ def main(argv=None):
     ap.add_argument("--snpedia", help="rsid<TAB>magnitude, or JSON; optional")
     ap.add_argument("--dbsnp-merge", help="dbSNP RsMergeArch file (old->new rsID map)")
     ap.add_argument("--curated-evidence", help="curated ClinVar evidence file for release targets")
+    ap.add_argument("--pgx-tables", help="curated PGx tables file (per gene: topic, pairs, T7, T8) for release targets")
+    ap.add_argument("--pgx-release", default="cpic", help="release label of the CPIC source snapshot")
     ap.add_argument("--cache", help="directory from fetch_reference.py; fills unset source paths")
     ap.add_argument("--merge-direction", choices=["high-to-low", "low-to-high"], default="high-to-low")
     ap.add_argument("--dbsnp-release", default="b156")
@@ -579,6 +655,14 @@ def main(argv=None):
     if args.curated_evidence:
         with open(args.curated_evidence) as fh:
             curated = {e["rsid"]: e for e in json.load(fh).get("entries", [])}
+
+    pgx = None
+    if args.pgx_tables:
+        with open(args.pgx_tables) as fh:
+            pgx = json.load(fh)
+    elif any(v.get("result_type") == "pgx_gene" for v in targets["variants"]):
+        print("release-format targets with a pgx_gene entry require --pgx-tables", file=sys.stderr)
+        return 1
 
     if args.cache:
         def resolve(explicit, *names):
@@ -620,10 +704,14 @@ def main(argv=None):
         sources.append(snap("GWAS Catalog", args.gwas_release, "free (EMBL-EBI)"))
     if args.snpedia:
         sources.append(snap("SNPedia", args.snpedia_release, "CC BY-NC-SA 3.0"))
+    if pgx is not None:
+        # PGX-17, owner decision OD-S3-LIC-1: CPIC curated content under CC0 1.0
+        sources.append(snap("CPIC", args.pgx_release, "CC0 1.0 (CPIC curated content)"))
 
     try:
         panel = build(targets, sources, clinvar=clinvar, gnomad=gnomad, dbsnp=dbsnp,
-                      gwas=gwas, snpedia=snpedia, merges=merges, aliases=aliases, curated=curated)
+                      gwas=gwas, snpedia=snpedia, merges=merges, aliases=aliases, curated=curated,
+                      pgx=pgx)
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 1

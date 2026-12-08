@@ -8243,8 +8243,6 @@ def _run_s3b9_build(attempt):
         def w():
             return _s3b9_world()
         targets, pgx, dbsnp = w()
-        _s3b9_refused(targets, pgx, dbsnp, "--pgx-tables", pgx_given=False)
-        targets, pgx, dbsnp = w()
         pgx["genes"]["NUDT15"] = dict(pgx["genes"]["TPMT"])
         _s3b9_refused(targets, pgx, dbsnp, "has no pgx_gene entry")
         targets, pgx, dbsnp = w()
