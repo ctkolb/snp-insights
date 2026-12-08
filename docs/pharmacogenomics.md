@@ -427,7 +427,9 @@ medicine is actionable in every reading, the claim is PGF-02m.
 
 `<reason>` closed list: `some defining markers were not measured or returned no
 usable call`; `the markers cannot be assigned to a chromosome from array data`; `this
-gene is reported marker by marker`. A gene-specific scope line is never part of a
+gene is reported marker by marker`;
+`the source table gives no phenotype term for this tested combination` (amended: r247-F2), for a complete,
+unambiguous haplotype result with a confirmed allele and no printable term (no staged gene can reach it). A gene-specific scope line is never part of a
 claim; it is a registered caveat (`g6pd_scope`, PGX-21) (amended: r185-S2). A frame
 never lists a medicine in a state without a confirmed allele; PGF-01 and PGF-02 list
 drugs only if `<drugs>` (the drugs actionable for a confirmed allele) is non-empty, otherwise the drug sentence is omitted and the
