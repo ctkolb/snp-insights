@@ -10925,6 +10925,10 @@ def _run_r241_cftr(attempt):
         _require("the CFTR rationale no longer says the record is missing", "evidence-not-in-pack" not in c["rationale"]
                  and "cannot be re-run" not in c["rationale"] and "allele-not-mappable" not in c["rationale"]
                  and "missing:" not in c["rationale"])
+        # the limitation is stated where a reader of the curation sees it: no rare_ppv caveat is attached (D-67-2)
+        _require("the CFTR limitations disclose that no rare_ppv caveat is attached to a detected copy",
+                 "rare_ppv" in c["limitations"] and "D-67-2" in c["limitations"] and "clinical-grade test" in c["limitations"])
+        _require("the CFTR rationale states the same gap", "`rare_ppv`" in c["rationale"] and "D-67-2" in c["rationale"])
         x = t2["rs113993960"]
         got = (x["pair allele (fwd GRCh37)"], x["pair condition"], x["matched record ids"], x["matched significance"],
                x["matched review status"], x["stars"], x["considered records"], x["resolution"], x["pair outcome"])
