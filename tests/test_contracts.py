@@ -7198,6 +7198,43 @@ def _s3b8_pgf02u_requires_empty_confirmed_set():
     return True
 
 
+def _s3b8_pgx_clause(text, n):
+    """The flattened text of one PGX clause (up to the next clause or section heading)."""
+    start = text.index("**PGX-%d " % n)
+    ends = [i for i in (text.find("**PGX-%d " % (n + 1), start), text.find("\n## ", start)) if i != -1]
+    return " ".join(text[start:min(ends)].split())
+
+
+@s3b8_gate("S3B8.pgf_02u_selection_is_stated_as_one_rule")
+def _s3b8_pgf_02u_one_rule():
+    """r228-G and r228-O: PGX-3, PGX-11, PGX-16, PGX-20 and AS-3 agree on one current PGF-02u selection and one evidence
+    rule; no clause is removed; PGX-10 (e) points to the T8 row."""
+    text = _doc_text(PGX_DOC)
+    flat = " ".join(text.split())
+    bar = "For PGF-02u, PGX-20 applies the same CPIC bar and requires an actionable allele in each consistent diplotype"
+    for n in (3, 16):
+        clause = _s3b8_pgx_clause(text, n)
+        _require("PGX-%d carries the PGF-02u exception" % n, bar in clause and "(amended: r228-G)" in clause)
+    pgx11 = _s3b8_pgx_clause(text, 11)
+    _require("PGX-11 refers to the current PGX-20 selection after the empty confirmed set",
+             "the current selection of PGX-20" in pgx11 and "(amended: r228-G)" in pgx11)
+    pgx20 = _s3b8_pgx_clause(text, 20)
+    _require("the first selection is marked as superseded", "Before amendment r224-D-D3: Frame selection for a `detected` gene result" in pgx20)
+    _require("the second selection is the current one", "Current frame selection (amended: r224-D-D3)" in pgx20)
+    _require("only PGF-02u can name a medicine for an empty confirmed set",
+             "Only PGF-02u can name a medicine when the confirmed set is empty" in pgx20 and "(amended: r228-G)" in pgx20)
+    _require("an uncountable haplotype call is directed by the current selection",
+             "the claim is PGF-02m unless the current selection of PGX-20 gives PGF-02u" in flat)
+    _require("the original selection sentence and the PGF-02m clause stay", PGX20_SELECTION in flat)
+    as3 = flat[flat.index("PGF-01 is written with AS-1"):flat.index("Marker label (amended: r224-D-D2)")]
+    _require("AS-3 text refers to the current selection", "the current selection of PGX-20" in as3)
+    pgx10 = _s3b8_pgx_clause(text, 10)
+    _require("PGX-10 (e) records the term in the T8 row (amended: r228-O)",
+             "(e) the capture records the term in the T8 row" in pgx10 and "(amended: r228-O)" in pgx10
+             and "(e) the capture records the term in the T7 row" not in pgx10)
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
