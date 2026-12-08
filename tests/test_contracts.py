@@ -7038,6 +7038,64 @@ def _s3b8_partner_key_requires_the_exact_two_genes():
     return True
 
 
+@s3b8_gate("S3B8.marker_label_cannot_be_replaced_by_one_carrier")
+def _s3b8_marker_label_cannot_be_replaced():
+    """r228-C: a registered shared marker accepts only its registered label; a dash cannot replace both source fields
+    or stand for verified carrier functions."""
+    hap = _hap()
+    with s3b8_label_registry():
+        row = s3b8_label_row()
+        _require("the full source list is accepted", hap.t7_row_problems(row) == [])
+        star = dict(row, allele_name="*5", source_alleles="-")
+        _require("the shared marker cannot use a star name", "t7-allele-name" in hap.t7_row_problems(star))
+        star_plain = s2r7_t7("TESTG2", "rs9000801", "*5")
+        _require("a plain star-named row of the shared marker is refused", "t7-allele-name" in hap.t7_row_problems(star_plain))
+        _require("the star-named row is refused by the table reader too", _raises(lambda: hap.allele_table("TESTG2", [star_plain])))
+        missing = dict(row, source_alleles="-", source_allele_name="-", function_term="No function")
+        _require("a dash cannot replace both source fields", "t7-source-alleles" in hap.t7_row_problems(missing))
+        missing_other = dict(row, source_alleles="-", source_allele_name="-", function_term="Uncertain function")
+        _require("a dash cannot replace both source fields for any function term",
+                 "t7-source-alleles" in hap.t7_row_problems(missing_other))
+        starred_source = dict(row, source_alleles="-", source_allele_name="the variant (*5)")
+        _require("a dash needs a source name that is not a star name", "t7-source-alleles" in hap.t7_row_problems(starred_source))
+        _require("a named non-star source with a dash is accepted", hap.t7_row_problems(
+            dict(row, source_alleles="-", source_allele_name="rs9000801 variant (T)")) == [])
+        _require("unanimity requires evidence", "t7-label-function-unknown" in hap.label_function_problems(missing, {}))
+        dash_named = dict(row, source_alleles="-", source_allele_name="rs9000801 variant (T)", function_term="No function")
+        _require("a dash source list gives no verified carriers", hap.label_function_problems(dash_named, {"*5": "No function"})
+                 == ["t7-label-function-unknown"])
+    return True
+
+
+@s3b8_gate("S3B8.marker_label_no_function_is_checked_by_the_table_reader")
+def _s3b8_label_no_function_in_table_reader():
+    """r228-C: the production T7 path (allele_table, and call_gene through it) applies the function-term check."""
+    from inspect import signature
+    hap = _hap()
+    funcs = {"*5": "No function", "*15": "No function", "*40": "Uncertain function", "*47": "No function"}
+    all_no = dict(funcs, **{"*40": "No function"})
+    with s3b8_label_registry():
+        row = s3b8_label_row(function_term="No function")
+        _require("No function with no carrier function evidence is refused", _raises(lambda: hap.allele_table("TESTG2", [row])))
+        _require("allele_table and call_gene take the carrier functions",
+                 "allele_functions" in signature(hap.allele_table).parameters
+                 and "allele_functions" in signature(hap.call_gene).parameters)
+        _require("No function with an uncertain carrier is refused",
+                 _raises(lambda: hap.allele_table("TESTG2", [row], allele_functions=funcs)))
+        _require("No function with every carrier No function is accepted",
+                 hap.allele_table("TESTG2", [row], allele_functions=all_no)[0] == ["rs9000801"])
+        other = s3b8_label_row(function_term="Uncertain function")
+        _require("another term needs no carrier evidence", hap.allele_table("TESTG2", [other])[0] == ["rs9000801"])
+        calls = {"rs9000801": {"state": "detected", "zygosity": "het", "strand": "forward"}}
+        _require("call_gene refuses the unsupported No function",
+                 _raises(lambda: hap.call_gene("TESTG2", "single", [row], calls, [], chromosome="10")))
+        _require("call_gene refuses an uncertain carrier",
+                 _raises(lambda: hap.call_gene("TESTG2", "single", [row], calls, [], chromosome="10", allele_functions=funcs)))
+        res = hap.call_gene("TESTG2", "single", [row], calls, [], chromosome="10", allele_functions=all_no)
+        _require("call_gene accepts a verified unanimous list", res["pgx"]["alleles_detected"] == [S3B8_LABEL])
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
