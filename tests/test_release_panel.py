@@ -9627,7 +9627,8 @@ def _run_s3b10_curation(attempt):
 
     def provenance_block_names_the_v050_packs():
         body = section_body(read_doc(), "Provenance block") or ""
-        for pack, digest, entries in STAGED_PGX_PACKS:
+        # pin move r241 item 2: supplement 3 is a pack of the staged carrier's evidence, so the block records it as well
+        for pack, digest, entries in STAGED_PGX_PACKS + (R241_SUPP3,):
             _require("the Provenance block names %s" % pack, ("`%s`" % pack) in body)
             _require("the Provenance block records the manifest digest of %s" % pack, digest in body)
             _require("the Provenance block records the entry count of %s" % pack, ("(%d entries)" % entries) in body)
