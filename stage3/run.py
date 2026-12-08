@@ -443,6 +443,7 @@ def discussion_prompt_claim(f, inferred_sex=None):
 # PGX-20 (r246 item 1): the fixed parts of the gene frames PGF-01 and PGF-02 with the allele statements AS-1 to AS-3.
 PGX_DRUG_SENTENCE = "Mention this result to your doctor or pharmacist before starting {drugs}."
 PGX_SCOPE = "This statement covers the tested markers only; other alleles and copy-number changes were not assessed."
+PGX_MARKER_ONLY = "Tested marker alleles were detected, but no named allele can be established from these calls."
 AS_HEMIZYGOUS = "The effect allele was detected on the single X chromosome copy."
 AS_UNCOUNTED = "The effect allele was detected; this report does not interpret the number of copies for this call."
 PGX_REASONS = {
@@ -576,12 +577,15 @@ def new_type_claim(f, inferred_sex=None):
                               ("state", "result_type", "gene", "pgx.defining_total", "pgx.measured_count",
                                "pgx.phasing", "pgx.detected_markers", "pgx.alleles_detected", "pgx.ambiguous_drugs")]}
     if f["state"] == "detected" and f.get("result_type") == "pgx_gene" and not pgx.get("alleles_detected"):
+        # PGF-02m (PGX-20, r247 F-1): the reviewed table row with the counts as words and the scope sentence; it names no
+        # allele, no copy count and no medicine.
         return {"claim_id": "cl_" + f["finding_id"][2:],
-                "text": f"{_label(f)}: tested marker alleles were detected, but no named allele "
-                        f"can be established from these calls.",
+                "text": " ".join([f"{f['gene']}: {words(pgx['measured_count'])} of {words(pgx['defining_total'])} "
+                                  f"defining markers yielded usable calls.",
+                                  PGX_MARKER_ONLY, PGX_SCOPE]),
                 "citations": [_citation(f["finding_id"], p) for p in
-                              ("state", "result_type", "gene", "pgx.detected_markers",
-                               "pgx.alleles_detected")]}
+                              ("state", "result_type", "gene", "pgx.defining_total", "pgx.measured_count",
+                               "pgx.detected_markers", "pgx.alleles_detected")]}
     if f["state"] == "detected" and f.get("result_type") == "pgx_gene" and all(k in pgx for k in PGX_FIELDS):
         return pgx_gene_claim(f, inferred_sex)  # PGF-01, PGF-02 (r246 item 1)
     if (f.get("result_type") == "pgx_gene" and f["state"] != "detected" and f["state"] != "covered_reference"
