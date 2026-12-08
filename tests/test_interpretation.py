@@ -1403,6 +1403,18 @@ def _run_r65(attempt):
         f = _finding([("rs900001", 1, 1000, "I", "D")], iv)
         _require("indel effect rarity is unknown",
                  f["confidence"]["array_reliability"]["rarity_class"] == "unknown")
+        # pin move r245 item 1 (owner answer R2): a deletion effect allele `D` takes the frequency of the record
+        # alternate when the record has exactly one alternate allele and it is shorter than the reference allele (the
+        # sequence-allele shape, reference TCTT and alternate T). The single-letter I/D record shape above (and every
+        # insertion `I`) stays unknown: neither of its letters is shorter than the other.
+        for effect, ref, alts, want in (("D", "TCTT", ["T"], "rare"), ("I", "TCTT", ["T"], "unknown"),
+                                        ("I", "T", ["TCTT"], "unknown"), ("D", "T", ["TCTT"], "unknown"),
+                                        ("D", "TCTT", ["T", "TC"], "unknown")):
+            dv = _variant("rs900001", "1", 1000, ref, alts[0], effect=effect, assay="indel")
+            dv.update(category="carrier", result_type="carrier_status", gnomad_af=0.008, alternate_alleles=alts)
+            f = _finding([("rs900001", 1, 1000, "I", "D")], dv)
+            got = f["confidence"]["array_reliability"]["rarity_class"]
+            _require(f"indel effect={effect} ref={ref} alts={alts}: rarity {got!r}, want {want!r}", got == want)
         # missing frequency: unknown
         v = _release(effect_allele="A", gnomad_af=None)
         _require("missing frequency rarity is unknown", _rc(v) == "unknown")
@@ -1441,8 +1453,41 @@ def _run_r67_rarity(attempt):
             check_rc("T", af, "unknown", extra=["A", "T"])
         for effect in ("I", "D"):
             check_rc(effect, 0.02, "unknown", ref="I", alt="D", assay="indel")
+        # pin move r245 item 1 (owner answer R2): a deletion `D` of a sequence-allele record with exactly one alternate,
+        # shorter than the reference, takes rarity_class(gnomad_af) in every class; the I/D-letter rows above stay
+        # unknown (equal lengths), and so do an insertion, a longer alternate and a multi-alternate record.
+        for af, want in ((0.2, "common"), (0.02, "low_frequency"), (0.008, "rare"), (0.00001, "ultra_rare"),
+                         (None, "unknown")):
+            check_rc("D", af, want, ref="TCTT", alt="T", assay="indel", extra=["T"])
+        check_rc("I", 0.008, "unknown", ref="TCTT", alt="T", assay="indel", extra=["T"])
+        check_rc("D", 0.008, "unknown", ref="T", alt="TCTT", assay="indel", extra=["TCTT"])
+        check_rc("D", 0.008, "unknown", ref="TCTT", alt="T", assay="indel", extra=["T", "TC"])
         return True
     attempt("R67.release_rarity_branch_matrix", rarity_branch_matrix)
+
+    def deletion_call_carries_rare_ppv():
+        """r245 item 1 (owner answer R2): a detected `D` call (one copy and two copies) of a ClinVar `P`-group record
+        whose gnomad_af is 0.008 is rare and carries rare_ppv; the same record with the insertion `I` as effect allele,
+        and the I/D-letter record shape, carry neither. Synthetic record only."""
+        import annotate
+        ppv = annotate.CAVEAT_REGISTRY["rare_ppv"]
+
+        def one(effect, ref, alts, call):
+            v = _variant("rs900001", "1", 1000, ref, alts[0], effect=effect, assay="indel")
+            v.update(category="carrier", result_type="carrier_status", gnomad_af=0.008, alternate_alleles=alts,
+                     clinvar={"significance": "Pathogenic", "review_stars": 4, "review_status_text": "practice guideline"})
+            return _finding([("rs900001", 1, 1000, *call)], v)
+        for call, zyg in ((("I", "D"), "het"), (("D", "D"), "hom_alt")):
+            f = one("D", "TCTT", ["T"], call)
+            _require(f"deletion {zyg}: state {f['state']!r}", f["state"] == "detected" and f["call"]["zygosity"] == zyg)
+            _require(f"deletion {zyg}: rarity rare", f["confidence"]["array_reliability"]["rarity_class"] == "rare")
+            _require(f"deletion {zyg}: rare_ppv attached: {f['caveats']!r}", ppv in f["caveats"])
+        f = one("I", "TCTT", ["T"], ("I", "D"))
+        _require("insertion: no rare_ppv", f["state"] == "detected" and ppv not in f["caveats"])
+        f = one("D", "I", ["D"], ("I", "D"))
+        _require("I/D-letter record: no rare_ppv", f["state"] == "detected" and ppv not in f["caveats"])
+        return True
+    attempt("R245.deletion_call_carries_rare_ppv", deletion_call_carries_rare_ppv)
 
 
 def run(check):
