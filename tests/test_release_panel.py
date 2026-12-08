@@ -397,6 +397,8 @@ _TYPED_RES = {
     "manifest": r"[A-Za-z0-9._-]+",
     # v0.5.0 S2 BUILD #5 (RC-1.2): a public vendor document, the data-side source of a strand resolution.
     "doc": r"[a-z0-9][a-z0-9-]{1,60}",
+    # v0.5.0 S3 FIX r240 item 1 (DP-12): a guideline record id, cited in the T1 sources cell of a staged prompt row.
+    "guideline": r"[a-z][a-z0-9-]{2,60}",
     # v0.4.0 S1 (owner decision O-9; contract C-50).
     "gnomad": r"[0-9XY]+-\d+-[ACGT]+-[ACGT]+",
 }
@@ -3511,7 +3513,9 @@ RESERVE_BOUND = 3
 # of a `doc:` source; was 740b4e841ed2ce5d896fcdba40bee7bdcac818a032a11e9dbfd9dc9a3f7fe45a.
 # Re-pinned by v0.5.0 S3 FIX r228 (I, RC-0.4): the Typed ids section names which prefixes each table accepts;
 # was 58e6e6e2b41774570d0a69b0c1e7ba816e98444730e5f832e7cecde23a56eac1.
-METHOD_HASH_1BA = "afc7651d0ac075c3d0bd4f987ab280de132afdcbb4e80e1a80fd4d63f204477a"
+# Re-pinned by v0.5.0 S3 FIX r240 (item 1, RC-0.4): the Typed ids section amends the r228-I text so a T1 sources cell may
+# cite the guideline ids of a staged prompt; was afc7651d0ac075c3d0bd4f987ab280de132afdcbb4e80e1a80fd4d63f204477a.
+METHOD_HASH_1BA = "57e1884729e4b6b5beb0eac27da6eba911ab2cd15b369d2d2d155b0632d81f07"
 PACK_IDS = ("N0a", "N0b", "N0c", "N0d")
 
 
@@ -8031,6 +8035,7 @@ def _run_s3b8_typed_ids_and_tables(attempt):
                  and _T6_ID_RES["cpic"] == "cpic:" + S3B8_TYPED_GRAMMARS["cpic"]
                  and _T6_ID_RES["pharmgkb"] == "pharmgkb:" + S3B8_TYPED_GRAMMARS["pharmgkb"])
         _require("the doc grammar is the code grammar", _TYPED_RES["doc"] == S3B8_TYPED_GRAMMARS["doc"])
+        _require("the guideline grammar is the code grammar", _TYPED_RES["guideline"] == S3B8_TYPED_GRAMMARS["guideline"])
         for sentence in ("1-based", "inclusive", "the end is not before the start"):
             _require("the refseq entry says %r" % sentence, sentence in body)
         return True
@@ -9293,14 +9298,30 @@ def check_staged_fast_track(text, staged, registries):
         if r is None or e is None:
             errors.append(f"t1-entry-bijection: {rs} row {r is not None} entry {e is not None}")
             continue
+        # r240 item 1: the result type and the strand come from the staged entry, not from constants
         want = (e.get("gene"), (inputs.get(rs) or {}).get("chromosome"), e.get("condition"), e.get("effect_allele"),
-                "discussion_prompt", "GRCh37/forward")
+                e.get("result_type"), {"forward": "GRCh37/forward", "resolved": "GRCh37/forward;strand-resolved"}.get(e.get("strand") if isinstance(e.get("strand"), str) else None))
         got = (r["gene"], r["chrom (GRCh37)"], r["label used in report"], r["effect allele (fwd, GRCh37)"],
                r["result type"], r["build/strand"])
         if got != want:
             errors.append(f"t1-cells: {rs} doc {got!r} staged {want!r}")
         if "doc:" in r["sources (typed ids)"] or "strand-resolved" in r["build/strand"]:
             errors.append(f"t1-prompt-not-palindromic: {rs} is a non-palindromic marker and needs no strand record")
+    # r240 item 1 (DP-12): the T1 sources cell of a prompt row cites the guideline ids of its staged entry, exactly; a
+    # row of another kind cites none; every cited guideline is registered
+    for rs, r in sorted(t1.items()):
+        cited = [i for i in split_ids(r["sources (typed ids)"]) if i.startswith("guideline:")]
+        for i in cited:
+            if i.split(":", 1)[1] not in registries["GUIDELINES"]:
+                errors.append(f"t1-guideline-unregistered: {rs} {i}")
+        e = by_rs.get(rs)
+        if r["category"] == "prompt" and r["decision"] == "included" and e is not None:
+            want_ids = (e.get("prompt") or {}).get("source_ids") or []
+            errors.extend(f"t1-guideline-missing: {rs} lacks {i}" for i in want_ids if i not in cited)
+            errors.extend(f"t1-guideline-differs: {rs} cites {i}" for i in cited
+                          if i not in want_ids and i.split(":", 1)[1] in registries["GUIDELINES"])
+        elif cited:
+            errors.append(f"t1-guideline-on-other-row: {rs} cites {', '.join(cited)}")
     # DP-4, one route: a prompt rsID has one T1 row (the table is keyed by rsID) and no health or trait evidence row
     for rs in sorted(by_rs):
         for name in ("T2", "T3"):
@@ -9433,7 +9454,9 @@ def _run_s3b10_curation(attempt):
         doc_case("a T6 row of another source kind", "t6-cells: prompt-lpa-test",
                  sub("| guideline:lpa-acc-aha-2026 | guideline |", "| guideline:lpa-acc-aha-2026 | clinvar |"))
         doc_case("a T5 row without the guideline id", "t5-guideline-missing: rs10455872",
-                 sub(";gnomad:6-161010118-A-G;guideline:lpa-acc-aha-2026 |", ";gnomad:6-161010118-A-G |"))
+                 # r240 item 1: the T1 row cites the guideline id too, so the anchor names the T5 neighbor
+                 sub(";pmid:39972214;gnomad:6-161010118-A-G;guideline:lpa-acc-aha-2026 |",
+                     ";pmid:39972214;gnomad:6-161010118-A-G |"))
         # pin move r239 item 7 (owner ruling D1): the table is empty, so the case adds a row instead of removing one
         doc_case("a strand resolution row added", "strand-rows",
                  sub(S3B10_RES_HEAD, S3B10_RES_HEAD + "| rs1800462 | C/G | alleles | C>G | C>G | - | - | - "
@@ -10263,9 +10286,9 @@ def _run_r240_curation(attempt):
                     "guideline:ab_c", "guideline:a" + "b" * 61, "guideline:abc;dbsnp:rs1", "Guideline:abc", "guideline:-abc"):
             _require("%r is rejected" % bad, not typed_id_ok(bad))
         _require("the grammar is the documented one", _TYPED_RES.get("guideline") == S3B8_TYPED_GRAMMARS["guideline"])
-        ok = _t1(rsid="rs9100051", sources="dbsnp:rs9100051;guideline:lpa-acc-aha-2026", dec="included")
+        ok = _t1(rsid="rs9100051", src="dbsnp:rs9100051;guideline:lpa-acc-aha-2026", dec="included")
         _clean(check_provenance([ok]), "a T1 row citing a well formed guideline id")
-        bad = _t1(rsid="rs9100052", sources="dbsnp:rs9100052;guideline:Not_A_Guideline", dec="included")
+        bad = _t1(rsid="rs9100052", src="dbsnp:rs9100052;guideline:Not_A_Guideline", dec="included")
         _has(check_provenance([bad]), "typed-id-invalid: rs9100052", "a T1 row citing a malformed guideline id")
         return True
     attempt("R240.typed_id_grammar_knows_guidelines", typed_id_grammar_knows_guidelines)
