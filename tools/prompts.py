@@ -88,6 +88,13 @@ TOPICS = {
 # S3 BUILD #10 (r233): the guideline records of the two staged prompts, from the frozen supplement-2 records (no
 # guideline text is stored: body, title, year, typed identifier, and the hashes of the class excerpt and of the pack
 # record file). The staged entries cite them as `guideline:<id>`; only the source phrase is shown to a reader.
+# r240 item 2 (review finding Sol F4, DP-9, DP-12, DP-18): the prompt topic each registered guideline supports. A staged
+# prompt may cite a guideline only when this map resolves the guideline to the prompt's own topic; being registered
+# establishes neither the topic nor the kind (tools/build_panel.py check_prompt_entry).
+GUIDELINE_TOPICS = {
+    "lpa-acc-aha-2026": "lpa-blood-test",
+    "serpina1-alpha1-foundation-2016": "serpina1-independent-test",
+}
 GUIDELINES = {
     "lpa-acc-aha-2026": {
         "source_phrase": "ACC/AHA guideline on the management of dyslipidemia",
@@ -109,6 +116,17 @@ GUIDELINES = {
         "excerpt_sha256": "cb052100114509018d02641d7e47ec44c487297501fd30d1afe432321ea704bd",
         "record_sha256": "c01c7d2d21c2eeb1e1875ffa6286897705248fe8ede2ff45baebdc21835875e5",
     },
+}
+# r240 item 3 (review finding Sol F5, PGX-2, DP-18): the gene each drug topic belongs to. A staged PGx table cites the
+# drug topic of its own gene only (tools/build_panel.py merge_staged_pgx).
+DRUG_TOPIC_GENES = {
+    "cpic-cyp2c19-medicines": "CYP2C19",
+    "cpic-cyp2c9-medicines": "CYP2C9",
+    "cpic-tpmt-medicines": "TPMT",
+    "cpic-dpyd-medicines": "DPYD",
+    "cpic-slco1b1-medicines": "SLCO1B1",
+    "cpic-abcg2-medicines": "ABCG2",
+    "cpic-nudt15-medicines": "NUDT15",
 }
 # PGX-3, PGX-22 (r239 item 2, review finding F1): the medicines CPIC's recommendation key for each T7 allele's result
 # supports, derived at curation from the frozen capture by `actionable_derived` (stage2/haplotype.py, ruling D3) with the

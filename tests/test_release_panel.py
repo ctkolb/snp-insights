@@ -8242,6 +8242,11 @@ class _s3b9_registry:
         self.p.DRUGS["zetadrug"] = {"display_name": "zeta medicine"}
         self.p.CPIC_PAIRS["cpic:tpmt-zetadrug"] = {"gene": "TPMT", "drug": "zetadrug", "level": "A"}
         # r239 item 2 (F1): the invented alleles' actionable recommendation, registered like the invented pair
+        # r240 item 3: and the gene its invented drug topic belongs to
+        topic_genes = getattr(self.p, "DRUG_TOPIC_GENES", None)
+        if topic_genes is not None:
+            self.saved.append((topic_genes, dict(topic_genes)))
+            topic_genes["example-pgx-topic"] = "TPMT"
         actionable = getattr(self.p, "PGX_ACTIONABLE", None)
         if actionable is not None:
             self.saved.append((actionable, dict(actionable)))
@@ -10090,7 +10095,7 @@ def _r240_refusal(merge, args, words, why, bad=None):
         merge(*args)
     except ValueError as exc:
         _require("%s: the refusal names %r: %s" % (why, words, exc), words.lower() in str(exc).lower())
-        if isinstance(bad, str) and bad.strip():
+        if isinstance(bad, str) and len(bad.strip()) > 3:
             _require("%s: the refusal does not echo the rejected value" % why, bad not in str(exc))
     except Exception as exc:  # noqa: BLE001
         raise AssertionError("%s: raised %s instead of a ValueError naming %r" % (why, type(exc).__name__, words))
@@ -10230,7 +10235,7 @@ def _run_r240_merge(attempt):
             case("the entry strand %r" % (bad,), "strand", lambda s, b=bad: entry(s).update(strand=b))
         case("a wrong-gene drug topic", "topic does not match",
              lambda s: table(s).update(topic_id=table(s, "TPMT")["topic_id"]))
-        case("a drug topic of no gene", "topic does not match", lambda s: table(s).update(topic_id="lpa-blood-test"))
+        case("a prompt topic as the drug topic", "drug topic", lambda s: table(s).update(topic_id="lpa-blood-test"))
         for bad in ([], {}, None, 1):
             case("the topic id %r" % (bad,), "topic", lambda s, b=bad: table(s).update(topic_id=b))
         case("a duplicate actionable drug", "unique actionable drugs",

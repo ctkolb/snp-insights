@@ -34,6 +34,7 @@ import argparse
 import gzip
 import json
 import os
+import re
 import sys
 from collections import defaultdict
 
@@ -423,6 +424,12 @@ def check_pgx_tables(pgx, target_list):
             raise ValueError(f"the PGx table of {gene} has no pgx_gene entry")
         if not prompts.gene_in_registry(gene, "pgx_gene"):
             raise ValueError(f"{gene} is not in the pgx_gene gene registry")
+        if not isinstance(table, dict):
+            raise ValueError(f"{gene}: the PGx table must be a JSON object")
+        for key, name in (("t7", "T7"), ("t8", "T8"), ("pairs", "pairs")):
+            rows = table.get(key)
+            if rows is not None and (not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows)):
+                raise ValueError(f"{gene}: the {name} rows must be a list of objects")
         if table.get("copy_number") is not False:
             raise ValueError(f"{gene}: a copy-number or hybrid-allele gene is out of scope (copy_number must be false)")
         cls = prompts.GENE_REGISTRY["pgx_gene"][gene]
@@ -446,9 +453,10 @@ def check_pgx_tables(pgx, target_list):
         for t in entries[gene]:
             if t.get("effect_allele") != letters[t["rsid"]]:
                 raise ValueError(f"{gene} {t['rsid']}: the entry effect allele differs from T7")
-        topic = prompts.TOPICS.get(table.get("topic_id"))
+        topic_id = table.get("topic_id")
+        topic = prompts.TOPICS.get(topic_id) if isinstance(topic_id, str) else None
         if not isinstance(topic, dict) or topic.get("kind") != "drug":
-            raise ValueError(f"{gene}: the topic {table.get('topic_id')!r} is not a registered drug topic")
+            raise ValueError(f"{gene}: the topic of the table is not a registered drug topic")
         seen = set()
         for p in table.get("pairs") or []:
             source, drug, level = p.get("source_id"), p.get("drug"), p.get("level")
@@ -460,10 +468,43 @@ def check_pgx_tables(pgx, target_list):
         paired = {p["drug"] for p in table.get("pairs") or []}
         for row in table.get("t7") or []:
             drugs = row.get("actionable_drugs")
-            for drug in ([] if drugs == "-" else str(drugs).split(",")):
+            listed = [] if drugs == "-" else str(drugs).split(",")
+            if len(set(listed)) != len(listed):
+                raise ValueError(f"{gene} {row.get('rsid')}: a T7 row lists unique actionable drugs only (a medicine "
+                                 f"is repeated)")
+            for drug in listed:
                 if drug not in prompts.DRUGS or drug not in paired:
                     raise ValueError(f"{gene} {row.get('rsid')}: actionable drug {drug!r} is not a registered drug "
                                      f"of a pair of this gene")
+
+
+STAGED_ENTRY_KEYS = ("rsid", "gene", "condition", "category", "result_type", "effect_allele", "assayability", "strand")
+_STAGED_ALLELES = {"snp": ("A", "C", "G", "T"), "indel": ("I", "D")}
+_STAGED_EVIDENCE_RECORD_RE = re.compile(r"clinvar:rcv:RCV[0-9]{9}")
+
+
+def _check_staged_rsid(entry, what):
+    """r240 item 3 (review findings Sol F5, Luna F1): the `rsid` of a staged entry has the exact identifier grammar of
+    the repository (`rs` and ASCII digits, no padding, no newline, a string). The refusal names the field and does not
+    print the rejected value. Runs before the value is hashed or compared."""
+    if "rsid" in entry and not prompts.identifier_ok("rsid", entry["rsid"]):
+        raise ValueError(f"{what} has an invalid rsID in its rsid field (rs and digits only)")
+
+
+def _check_staged_entry_fields(entry):
+    """r240 item 3: the assayability, effect allele and strand of a staged entry, after its keys are known to be
+    present. The effect allele is a base for `snp` and `I` or `D` for `indel`; the strand is `forward` or `resolved`.
+    Refusals name the field, never print the rejected value."""
+    label = entry["rsid"]
+    assay = entry["assayability"]
+    if not isinstance(assay, str) or assay not in _STAGED_ALLELES:
+        raise ValueError(f"{label}: the assayability of a staged entry is 'snp' or 'indel'")
+    allele = entry["effect_allele"]
+    if not isinstance(allele, str) or allele not in _STAGED_ALLELES[assay]:
+        raise ValueError(f"{label}: the effect allele of a staged entry is not valid for its assayability")
+    strand = entry["strand"]
+    if not isinstance(strand, str) or strand not in ENTRY_STRANDS:
+        raise ValueError(f"{label}: the strand of a staged entry is 'forward' or 'resolved'")
 
 
 STAGED_PGX_KEYS = ("note", "variants", "pgx", "build_inputs", "provenance")
@@ -486,13 +527,20 @@ def merge_staged_pgx(targets, evidence_file, staged):
         raise ValueError("the staged PGx file has no entries")
     pgx = staged.get("pgx")
     if not isinstance(pgx, dict) or not isinstance(pgx.get("genes"), dict):
-        raise ValueError("the staged PGx file has no pgx tables block")
+        raise ValueError("the staged PGx file has no pgx tables block with a genes map")
     if "pgx" in evidence_file:
         raise ValueError("the evidence file already has a pgx block")
     shipped = {v.get("rsid") for v in targets.get("variants") or []}
     for e in entries:
         if not isinstance(e, dict) or e.get("result_type") != "pgx_gene" or e.get("category") != "pgx":
             raise ValueError("a staged entry is not a pgx_gene entry of category pgx")
+        _check_staged_rsid(e, "a staged PGx entry")
+        unknown = sorted(str(k) for k in set(e) - set(STAGED_ENTRY_KEYS))
+        if unknown:
+            raise ValueError(f"{e.get('rsid')}: unknown entry key: {', '.join(unknown)}")
+        if any(k not in e for k in STAGED_ENTRY_KEYS):
+            raise ValueError(f"{e.get('rsid')}: a staged PGx entry has exactly the keys {', '.join(STAGED_ENTRY_KEYS)}")
+        _check_staged_entry_fields(e)
         if e.get("rsid") in shipped:
             raise ValueError(f"{e.get('rsid')} is already in the release targets")
     merged_targets = json.loads(json.dumps(targets))
@@ -500,6 +548,10 @@ def merge_staged_pgx(targets, evidence_file, staged):
     merged_evidence = json.loads(json.dumps(evidence_file))
     merged_evidence["pgx"] = json.loads(json.dumps(pgx))
     check_pgx_tables(merged_evidence["pgx"], merged_targets["variants"])
+    # r240 item 3 (review finding Sol F5): a table cites the drug topic of its own gene only
+    for gene, table in merged_evidence["pgx"]["genes"].items():
+        if prompts.DRUG_TOPIC_GENES.get(table.get("topic_id")) != gene:
+            raise ValueError(f"{gene}: the drug topic of the table does not match the gene (topic does not match)")
     # r239 item 2 (review finding F1, PGX-3): a medicine is actionable for an allele only when the curated derivation
     # for that allele's result key supports it (tools/prompts.py PGX_ACTIONABLE); the gene-level pair is not enough
     for gene, table in merged_evidence["pgx"]["genes"].items():
@@ -515,7 +567,7 @@ def merge_staged_pgx(targets, evidence_file, staged):
 
 STAGED_FAST_TRACK_KEYS = ("note", "variants", "evidence", "build_inputs", "provenance")
 FAST_TRACK_TYPES = {"discussion_prompt": "prompt", "carrier_status": "carrier"}
-FAST_TRACK_ENTRY_KEYS = ("rsid", "gene", "condition", "category", "result_type", "effect_allele", "assayability", "strand")
+FAST_TRACK_ENTRY_KEYS = STAGED_ENTRY_KEYS
 PROMPT_OBJECT_KEYS = ("kind", "topic_id", "basis", "source_ids")
 FAST_TRACK_EVIDENCE_KEYS = ("rsid", "condition", "clinvar_record", "significance", "review_status", "review_stars")
 
@@ -533,21 +585,27 @@ def check_prompt_entry(e):
         raise ValueError(f"{label}: a discussion_prompt entry has a prompt object with exactly the keys "
                          f"{', '.join(PROMPT_OBJECT_KEYS)}")
     kind = obj.get("kind")
-    if kind not in prompts.PROMPT_KINDS or prompts.PROMPT_KINDS[kind] != "discussion_prompt":
-        raise ValueError(f"{label}: the prompt kind {kind!r} is not a discussion_prompt kind")
-    topic = prompts.TOPICS.get(obj.get("topic_id"))
+    if not isinstance(kind, str) or kind not in prompts.PROMPT_KINDS or prompts.PROMPT_KINDS[kind] != "discussion_prompt":
+        raise ValueError(f"{label}: the prompt kind is not a discussion_prompt kind")
+    topic_id = obj.get("topic_id")
+    topic = prompts.TOPICS.get(topic_id) if isinstance(topic_id, str) else None
     if not isinstance(topic, dict):
-        raise ValueError(f"{label}: the topic {obj.get('topic_id')!r} is not a registered topic")
+        raise ValueError(f"{label}: the topic of the prompt is not a registered topic")
     if topic.get("kind") != kind:
-        raise ValueError(f"{label}: the topic {obj.get('topic_id')!r} is a {topic.get('kind')!r} topic, not {kind!r}")
+        raise ValueError(f"{label}: the topic {topic_id!r} is a {topic.get('kind')!r} topic, not {kind!r}")
     if obj.get("basis") != "guideline":
         raise ValueError(f"{label}: the basis of a {kind} prompt is 'guideline'")
     ids = obj.get("source_ids")
-    if not isinstance(ids, list) or not ids or len(set(ids)) != len(ids):
+    if not isinstance(ids, list) or not ids:
         raise ValueError(f"{label}: a prompt cites at least one distinct guideline id")
     for sid in ids:
         if not isinstance(sid, str) or not sid.startswith("guideline:") or sid[len("guideline:"):] not in prompts.GUIDELINES:
-            raise ValueError(f"{label}: the source id {sid!r} is not a registered guideline id")
+            raise ValueError(f"{label}: a source id of the prompt is not a registered guideline id")
+        # r240 item 2 (review finding Sol F4): the guideline must support this prompt's own topic
+        if prompts.GUIDELINE_TOPICS.get(sid[len("guideline:"):]) != topic_id:
+            raise ValueError(f"{label}: the guideline does not match the prompt topic")
+    if len(set(ids)) != len(ids):
+        raise ValueError(f"{label}: a prompt cites at least one distinct guideline id")
 
 
 def merge_staged_fast_track(targets, evidence_file, staged):
@@ -574,14 +632,18 @@ def merge_staged_fast_track(targets, evidence_file, staged):
     shipped = {v.get("rsid") for v in targets.get("variants") or []}
     seen = set()
     for e in entries:
-        if not isinstance(e, dict) or FAST_TRACK_TYPES.get(e.get("result_type")) != e.get("category"):
+        result_type = e.get("result_type") if isinstance(e, dict) else None
+        if (not isinstance(result_type, str) or result_type not in FAST_TRACK_TYPES
+                or FAST_TRACK_TYPES[result_type] != e.get("category")):
             raise ValueError("a staged entry is not a discussion_prompt entry of category prompt or a carrier_status "
                              "entry of category carrier")
+        _check_staged_rsid(e, "a staged fast-track entry")
         label = e.get("rsid")
         extra = sorted(set(e) - set(FAST_TRACK_ENTRY_KEYS) - {"prompt"})
         if extra or any(k not in e for k in FAST_TRACK_ENTRY_KEYS):
             raise ValueError(f"{label}: a staged entry has exactly the keys {', '.join(FAST_TRACK_ENTRY_KEYS)}"
                              f"{' and prompt' if e['result_type'] == 'discussion_prompt' else ''}")
+        _check_staged_entry_fields(e)
         if label in shipped:
             raise ValueError(f"{label} is already in the release targets")
         if label in seen:
@@ -595,8 +657,9 @@ def merge_staged_fast_track(targets, evidence_file, staged):
     have = {x.get("rsid") for x in (evidence_file.get("entries") or [])}
     ev_ids = []
     for x in evidence:
-        if not isinstance(x, dict) or sorted(x) != sorted(FAST_TRACK_EVIDENCE_KEYS):
+        if not isinstance(x, dict) or sorted(str(k) for k in x) != sorted(FAST_TRACK_EVIDENCE_KEYS):
             raise ValueError(f"a staged evidence entry has exactly the keys {', '.join(FAST_TRACK_EVIDENCE_KEYS)}")
+        _check_staged_rsid(x, "a staged evidence entry")
         rs = x["rsid"]
         ev_ids.append(rs)
         if rs not in carriers:
@@ -608,6 +671,11 @@ def merge_staged_fast_track(targets, evidence_file, staged):
         stars = x["review_stars"]
         if isinstance(stars, bool) or not isinstance(stars, int) or not 0 <= stars <= 4:
             raise ValueError(f"the review stars of the staged evidence for {rs} are an integer from 0 to 4")
+        for key in ("significance", "review_status"):
+            if not isinstance(x[key], str) or not x[key].strip():
+                raise ValueError(f"the {key} of the staged evidence for {rs} is a non-blank string")
+        if not isinstance(x["clinvar_record"], str) or _STAGED_EVIDENCE_RECORD_RE.fullmatch(x["clinvar_record"]) is None:
+            raise ValueError(f"the clinvar_record of the staged evidence for {rs} is clinvar:rcv:RCV and nine digits")
     if sorted(ev_ids) != sorted(carriers) or len(set(ev_ids)) != len(ev_ids):
         raise ValueError("every staged carrier_status entry has exactly one staged evidence entry")
     merged_targets = json.loads(json.dumps(targets))
