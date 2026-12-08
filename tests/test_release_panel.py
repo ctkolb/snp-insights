@@ -7947,6 +7947,7 @@ def run(check):
     _run_s3b8_codes(attempt)
     _run_s3b8_typed_ids_and_tables(attempt)
     _run_s3b8_doc_records(attempt)
+    _run_s3b9_build(attempt)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -8156,6 +8157,194 @@ def _run_s3b8_doc_records(attempt):
             w in scope for w in ("forward strand", "GRCh37", "no chip version", "no date", "no exception list")))
         return True
     attempt("S3B8.doc_record_scope_is_a_summary_and_review_keeps_the_judgment", t9_states_what_the_record_supports)
+
+
+# =============================================================================
+# v0.5.0 S3 BUILD #9 (build r230) item 1: the curated PGx tables file and its build flag (`--pgx-tables`). The release
+# build reads one table per gene (topic id, copy-number flag, CPIC pairs, T7 and T8 rows, verified carrier functions),
+# refuses a malformed or unmatched table, and emits the panel's `pgx_genes` map that stage2/annotate.py reads.
+# =============================================================================
+S3B9_SRC = "guideline:cpic-tpmt-alleles"
+
+
+def _s3b9_t7(rsid, name, letter="T", drugs="zetadrug", **over):
+    row = {"gene": "TPMT", "rsid": rsid, "allele_name": name, "effect_allele": letter,
+           "strand_reconciliation": "orientation:same;dbsnp:%s;%s" % (rsid, S3B9_SRC), "function_term": "No function",
+           "phenotype_contribution": "No function", "actionable_drugs": drugs, "source_id": S3B9_SRC,
+           "license_confirmed": "yes", "retrieved": "2026-12-07", "source_allele_name": "-", "source_alleles": "-"}
+    row.update(over)
+    return row
+
+
+def _s3b9_world():
+    """Invented markers of a registered gene (TPMT) and one invented drug, registered for the block."""
+    entries = [{"rsid": rs, "gene": "TPMT", "condition": "TPMT pharmacogenomics", "category": "pgx",
+                "result_type": "pgx_gene", "effect_allele": "T", "assayability": "snp", "strand": "forward"}
+               for rs in ("rs9300101", "rs9300102")]
+    table = {"topic_id": "example-pgx-topic", "copy_number": False,
+             "pairs": [{"drug": "zetadrug", "level": "A", "source_id": "cpic:tpmt-zetadrug"}],
+             "t7": [_s3b9_t7("rs9300101", "*2"), _s3b9_t7("rs9300102", "*3")],
+             "t8": [{"gene": "TPMT", "alleles": ["*2"], "term": "intermediate metabolizer", "source_id": S3B9_SRC}],
+             "allele_functions": {}}
+    dbsnp = {rs: {"chromosome": "6", "position": int(rs[2:]), "reference_allele": "C", "alternate_alleles": ["T"],
+                  "alternate_allele": "T"} for rs in ("rs9300101", "rs9300102")}
+    return {"variants": entries, "panel_version": "0.4.0"}, {"genes": {"TPMT": table}}, dbsnp
+
+
+class _s3b9_registry:
+    def __enter__(self):
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        self.p = importlib.import_module("prompts")
+        self.saved = [(r, dict(r)) for r in (self.p.TOPICS, self.p.DRUGS, self.p.CPIC_PAIRS)]
+        self.p.TOPICS["example-pgx-topic"] = {"kind": "drug", "phrase": "an example medicine topic"}
+        self.p.DRUGS["zetadrug"] = {"display_name": "zeta medicine"}
+        self.p.CPIC_PAIRS["cpic:tpmt-zetadrug"] = {"gene": "TPMT", "drug": "zetadrug", "level": "A"}
+        return self
+
+    def __exit__(self, *exc):
+        for reg, saved in self.saved:
+            reg.clear()
+            reg.update(saved)
+        return False
+
+
+def _s3b9_build(targets, pgx, dbsnp, pgx_given=True):
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    build_panel = importlib.import_module("build_panel")
+    with _s3b9_registry():
+        if pgx_given:
+            return build_panel.build(targets, sources=[], dbsnp=dbsnp, pgx=pgx)
+        return build_panel.build(targets, sources=[], dbsnp=dbsnp)
+
+
+def _s3b9_refused(targets, pgx, dbsnp, words, pgx_given=True):
+    try:
+        _s3b9_build(targets, pgx, dbsnp, pgx_given)
+    except ValueError as exc:
+        _require("the refusal names %r: %s" % (words, exc), words in str(exc))
+        return True
+    raise AssertionError("the build accepted a table it must refuse (%s)" % words)
+
+
+def _run_s3b9_build(attempt):
+    def accepts_and_emits_the_map():
+        targets, pgx, dbsnp = _s3b9_world()
+        panel = _s3b9_build(targets, pgx, dbsnp)
+        _require("the panel carries the pgx_genes map of the tables file", panel.get("pgx_genes") == pgx["genes"])
+        _require("a pgx_gene entry carries no ClinVar block and association none",
+                 all(v["clinvar"] is None and v["association"] == "none" for v in panel["variants"]))
+        plain = {"variants": [], "panel_version": "0.4.0"}
+        _require("a build without the flag and without a pgx entry has no pgx_genes key",
+                 "pgx_genes" not in _s3b9_build(plain, None, {}, pgx_given=False))
+        return True
+    attempt("S3B9.build_emits_the_pgx_genes_map", accepts_and_emits_the_map)
+
+    def refusals():
+        def w():
+            return _s3b9_world()
+        targets, pgx, dbsnp = w()
+        _s3b9_refused(targets, pgx, dbsnp, "--pgx-tables", pgx_given=False)
+        targets, pgx, dbsnp = w()
+        pgx["genes"]["NUDT15"] = dict(pgx["genes"]["TPMT"])
+        _s3b9_refused(targets, pgx, dbsnp, "has no pgx_gene entry")
+        targets, pgx, dbsnp = w()
+        del pgx["genes"]["TPMT"]
+        _s3b9_refused(targets, pgx, dbsnp, "has no table")
+        targets, pgx, dbsnp = w()
+        pgx["genes"]["TPMT"]["t7"][0]["license_confirmed"] = "no"
+        _s3b9_refused(targets, pgx, dbsnp, "t7-license-unconfirmed")
+        targets, pgx, dbsnp = w()
+        pgx["genes"]["TPMT"]["t7"][0]["strand_reconciliation"] = "orientation:sideways;dbsnp:rs9300101;" + S3B9_SRC
+        _s3b9_refused(targets, pgx, dbsnp, "t7-reconciliation-orientation")
+        targets, pgx, dbsnp = w()
+        pgx["genes"]["TPMT"]["t7"][0]["effect_allele"] = "G"
+        _s3b9_refused(targets, pgx, dbsnp, "effect allele")
+        targets, pgx, dbsnp = w()
+        pgx["genes"]["TPMT"]["t7"][0]["actionable_drugs"] = "unlisteddrug"
+        _s3b9_refused(targets, pgx, dbsnp, "not a registered drug")
+        targets, pgx, dbsnp = w()
+        pgx["genes"]["TPMT"]["t8"][0]["term"] = "normal metabolizer"
+        _s3b9_refused(targets, pgx, dbsnp, "t8-term-vocabulary")
+        targets, pgx, dbsnp = w()
+        pgx["genes"]["TPMT"]["pairs"][0]["level"] = "C"
+        _s3b9_refused(targets, pgx, dbsnp, "registered CPIC level A or B pair")
+        targets, pgx, dbsnp = w()
+        pgx["genes"]["TPMT"]["pairs"][0]["source_id"] = "cpic:tpmt-otherdrug"
+        _s3b9_refused(targets, pgx, dbsnp, "registered CPIC level A or B pair")
+        targets, pgx, dbsnp = w()
+        pgx["genes"]["TPMT"]["copy_number"] = True
+        _s3b9_refused(targets, pgx, dbsnp, "copy-number")
+        targets, pgx, dbsnp = w()
+        targets["variants"].pop()
+        _s3b9_refused(targets, pgx, dbsnp, "T7 defining markers")
+        targets, pgx, dbsnp = w()
+        pgx["genes"]["TPMT"]["topic_id"] = "no-such-topic"
+        _s3b9_refused(targets, pgx, dbsnp, "registered drug topic")
+        return True
+    attempt("S3B9.build_refuses_malformed_or_unmatched_tables", refusals)
+
+    def single_gene_rules():
+        """A single-class gene never carries a T8 row (PGX-13: never a phenotype term), and a registered shared marker
+        accepts only its label (PGX-5, r228-C)."""
+        targets, pgx, dbsnp = _s3b9_world()
+        for e in targets["variants"]:
+            e["gene"], e["condition"] = "DPYD", "DPYD pharmacogenomics"
+        rows = json.loads(json.dumps(pgx["genes"].pop("TPMT")).replace("TPMT", "DPYD").replace("tpmt", "dpyd"))
+        pgx["genes"]["DPYD"] = rows
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        p = importlib.import_module("prompts")
+        saved = dict(p.CPIC_PAIRS)
+        try:
+            p.CPIC_PAIRS["cpic:dpyd-zetadrug"] = {"gene": "DPYD", "drug": "zetadrug", "level": "A"}
+            _s3b9_refused(targets, pgx, dbsnp, "single-marker gene has no T8 row")
+            rows["t8"] = []
+            panel = _s3b9_build(targets, pgx, dbsnp)
+            _require("a single gene without T8 rows builds", panel["pgx_genes"]["DPYD"]["t8"] == [])
+        finally:
+            p.CPIC_PAIRS.clear()
+            p.CPIC_PAIRS.update(saved)
+        # a label marker named by a star name
+        targets, pgx, dbsnp = _s3b9_world()
+        targets["variants"] = [dict(targets["variants"][0], rsid="rs4149056", gene="SLCO1B1",
+                                    condition="SLCO1B1 pharmacogenomics", effect_allele="C")]
+        dbsnp = {"rs4149056": {"chromosome": "12", "position": 21331549, "reference_allele": "T",
+                               "alternate_alleles": ["A", "C"], "alternate_allele": "C"}}
+        row = json.loads(json.dumps(_s3b9_t7("rs4149056", "*5", "C")).replace("TPMT", "SLCO1B1").replace("tpmt", "slco1b1"))
+        pgx = {"genes": {"SLCO1B1": {"topic_id": "example-pgx-topic", "copy_number": False, "pairs": [], "t7": [row],
+                                     "t8": [], "allele_functions": {}}}}
+        _s3b9_refused(targets, pgx, dbsnp, "t7-allele-name")
+        return True
+    attempt("S3B9.build_single_gene_and_label_rules", single_gene_rules)
+
+    def cli_flag():
+        targets, pgx, dbsnp = _s3b9_world()
+        directory = tempfile.mkdtemp(prefix="s3b9-build-")
+        try:
+            paths = {}
+            for name, obj in (("targets.json", targets), ("pgx.json", pgx)):
+                paths[name] = os.path.join(directory, name)
+                with open(paths[name], "w", encoding="utf-8") as fh:
+                    json.dump(obj, fh)
+            with open(os.path.join(directory, "dbsnp.tsv"), "w", encoding="utf-8") as fh:
+                fh.write("rsid\tchromosome\tposition\treference_allele\talternate_allele\talternate_alleles\n")
+                for rs, rec in sorted(dbsnp.items()):
+                    fh.write("%s\t6\t%d\tC\tT\tT\n" % (rs, rec["position"]))
+            out = os.path.join(directory, "panel.json")
+            base = [sys.executable, "-B", os.path.join(ROOT, "tools", "build_panel.py"), "--targets",
+                    paths["targets.json"], "--cache", directory, "-o", out]
+            proc = subprocess.run(base, cwd=ROOT, capture_output=True, text=True)
+            _require("without the flag the build refuses with exit 1 and writes nothing: %r" % proc.stderr[-200:],
+                     proc.returncode == 1 and not os.path.exists(out) and "--pgx-tables" in proc.stderr)
+            proc = subprocess.run(base + ["--pgx-tables", paths["pgx.json"], "--pgx-release", "example-release"],
+                                  cwd=ROOT, capture_output=True, text=True)
+            # the invented topic and pair are not registered in a fresh process, so the CLI refuses them: the flag is
+            # read and its tables are checked against the shipped registries
+            _require("the CLI reads the tables and checks them against the registries: %r" % proc.stderr[-200:],
+                     proc.returncode == 1 and not os.path.exists(out) and "topic" in proc.stderr)
+        finally:
+            shutil.rmtree(directory)
+        return True
+    attempt("S3B9.build_cli_flag", cli_flag)
 
 
 def _run_s3b8_codes(attempt):
