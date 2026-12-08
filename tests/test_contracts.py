@@ -176,6 +176,7 @@ EQ_LINES = (
     "EQ-11 caveat g6pd_scope pgx_gene",
     "EQ-12 phenotype-sentence pgx_phenotype_terms pgx_gene",
     "EQ-13 caveat dpyd_coverage pgx_gene",  # r224 D-D1: the DPYD coverage caveat joins the registry
+    "EQ-14 caveat tpmt_coverage pgx_gene",  # r246 D-4: the TPMT coverage caveat joins the registry
 )
 NEW_TEXTS = {
     "prompt_scope": "This is a question to bring to a doctor or pharmacist. It is not advice, a diagnosis or an instruction, and it does not say whether the test or medicine applies to you.",
@@ -184,6 +185,7 @@ NEW_TEXTS = {
     "pgx_population": "The tested alleles do not include every allele that matters in every population. A result showing none of the tested alleles does not describe alleles that are more common in other populations, and this report does not infer your ancestry.",
     "g6pd_scope": "G6PD deficiency has many causes, and this array tests only some of them.",
     "dpyd_coverage": "This result covers two of the twenty-one DPYD alleles that CPIC lists as having no function. The common decreased-function haplotype HapB3 is not tested.",
+    "tpmt_coverage": "This result does not read the TPMT rs1800462 marker, because its orientation on this array cannot be established from public records. The TPMT *2 allele is therefore not assessed.",
 }
 PHENOTYPE_SENTENCE = 'The source term for this tested combination is "%s".'
 GUIDELINE_ID = r"[a-z][a-z0-9-]{2,60}"
@@ -8795,6 +8797,73 @@ def _r246_no_caveat_in_payload():
     full = "\n".join(m["content"] for m in prompt.build_messages(plain, "0" * 64))
     _require("the full payload of a document without a new type lists no new-type id",
              not any(k in full for k in caveats.NEW_TYPE_CAVEAT_IDS))
+    return True
+
+
+# r246 item 3 (owner decision D-4, option 2): the registered caveat `tpmt_coverage` (EQ-14). TPMT never reads its marker
+# rs1800462 (its orientation on this array cannot be established, PGX-7), so every TPMT gene result says so. The text lives
+# in tools/caveats.py (CAVEAT_REGISTRY["tpmt_coverage"]) and is pinned equal in PGX-21; EQ-14 exempts it from R12 by whole-text
+# equality only.
+R246_TPMT_TEXT = ("This result does not read the TPMT rs1800462 marker, because its orientation on this array cannot be "
+                  "established from public records. The TPMT *2 allele is therefore not assessed.")
+
+
+@r246_gate("R246.tpmt_coverage_registered_pinned_and_exempt_by_equality")
+def _r246_tpmt_registered():
+    caveats = importlib.import_module("caveats")
+    _require("tpmt_coverage is registered with the owner-approved text",
+             caveats.CAVEAT_REGISTRY.get("tpmt_coverage") == R246_TPMT_TEXT)
+    _require("it is a new-type caveat the model is never offered", "tpmt_coverage" in caveats.NEW_TYPE_CAVEAT_IDS
+             and len(caveats.NEW_TYPE_CAVEAT_IDS) == len(set(caveats.NEW_TYPE_CAVEAT_IDS)) == 6)
+    body = _flat(_clause(_read(PGX_DOC), "PGX", 21))
+    _require("PGX-21 lists the id and its gene rule (amended: r246-D4)", "`tpmt_coverage` (TPMT only" in body
+             and "a TPMT gene result also carries `tpmt_coverage`" in body and "(amended: r246-D4)" in body)
+    _require("PGX-21 pins the sentence in the table", "| `tpmt_coverage` | `%s` |" % R246_TPMT_TEXT in body)
+    block = _block(_read(DP_DOC), "dp-exact-exempt").splitlines()
+    _require("EQ-14 is the last line of the registry block", "EQ-14 caveat tpmt_coverage pgx_gene" in block
+             and [ln for ln in block if ln.startswith("EQ-")][-1] == "EQ-14 caveat tpmt_coverage pgx_gene")
+    _require("the contract text equals the production text", registered_texts().get("tpmt_coverage") == R246_TPMT_TEXT)
+    _require("exempt as a pgx_gene caveat, by whole-text equality",
+             r12_hits(R246_TPMT_TEXT, "pgx_gene", "caveat") == [])
+    _require("not registered for a discussion prompt", r12_hits(R246_TPMT_TEXT, "discussion_prompt", "caveat") != [])
+    _require("a one-character change is scanned",
+             r12_hits(R246_TPMT_TEXT.replace("rs1800462", "rs1800463"), "pgx_gene", "caveat") != []
+             and r12_hits(R246_TPMT_TEXT + " Stop the medicine.", "pgx_gene", "caveat") != [])
+    _require("inside a claim it is scanned and trips DPF-N-18 only (its digits), apart from the exemption: %r"
+             % r12_hits(R246_TPMT_TEXT, "pgx_gene", "claim"), r12_hits(R246_TPMT_TEXT, "pgx_gene", "claim") == ["DPF-N-18"])
+    _require("the lints R1 to R4 read claims only: the sentence has no prescriptive word",
+             existing_lints(R246_TPMT_TEXT, {"result_type": "pgx_gene", "state": "detected"}) == ["R1:2"])
+    return True
+
+
+@r246_gate("R246.tpmt_coverage_attached_to_every_tpmt_result_and_only_to_tpmt")
+def _r246_tpmt_attached():
+    caveats = importlib.import_module("caveats")
+    run = importlib.import_module("run")
+    render_report = importlib.import_module("render_report")
+    text = caveats.CAVEAT_REGISTRY.get("tpmt_coverage")
+    _require("registered", text == R246_TPMT_TEXT)
+    for label, (state, edits) in R246_TPMT_EDITS.items():
+        doc = r245_staged_pgx_doc(edits)
+        genes = _r246_gene_findings(doc)
+        _require("%s: TPMT state %s" % (label, genes["TPMT"]["state"]), genes["TPMT"]["state"] == state)
+        _require("%s: TPMT carries the caveat once" % label, genes["TPMT"]["caveats"].count(text) == 1)
+        _require("%s: no other gene carries it" % label, all(text not in f["caveats"] for g, f in genes.items() if g != "TPMT"))
+        _require("%s: nothing else changed on TPMT: the fixed caveats stay" % label,
+                 all(caveats.CAVEAT_REGISTRY[k] in genes["TPMT"]["caveats"] for k in R246_FIXED))
+        ir = run.template_ir(doc, "0" * 64)
+        sec = [s for s in ir["sections"] if s["section_id"] == "s_pgx"][0]
+        _require("%s: the s_pgx section lists tpmt_coverage" % label, "tpmt_coverage" in sec["caveat_ids"])
+        _require("%s: the report prints the text once" % label, render_report.render(doc, ir).count(text) == 1)
+        errors = _r245_validate(doc, ir)
+        _require("%s validates: %r" % (label, errors), errors == [])
+        cut = json.loads(json.dumps(ir))
+        for s in cut["sections"]:
+            if s["section_id"] == "s_pgx":
+                s["caveat_ids"] = [c for c in s["caveat_ids"] if c != "tpmt_coverage"]
+        errors = _r245_validate(doc, cut)
+        _require("%s: the validator refuses a section without it: %r" % (label, errors),
+                 any(code == "R6" and "tpmt_coverage" in msg for code, msg in errors))
     return True
 
 
