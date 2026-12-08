@@ -2198,7 +2198,8 @@ CURATION_METHOD_SENTENCES = (
 V020_GROWTH = (11, 34, 5, 6)  # candidates, T1 rows after v0.2.0, included, excluded
 V030_POOL = ("rs10455872", "rs3798220", "rs6544713", "rs2282679", "rs10741657",
              "rs601338", "rs6795970", "rs174537", "rs1801133", "rs11887534")
-V030_GROWTH = (10, 44, 1, 9)  # candidates, T1 rows after v0.3.0, included, excluded
+# pin move r233 item 2: rs10455872 is the included LPA discussion prompt (owner decision r223 answer 6), so two are included
+V030_GROWTH = (10, 44, 2, 8)  # candidates, T1 rows after v0.3.0, included, excluded
 # v0.4.0 S2 (r165, all-excluded outcome S2-V6): four disease candidates, 48 T1 rows, none included.
 V040_POOL = ("rs10757278", "rs2200733", "rs11209026", "rs4245791")
 V040_GROWTH = (4, 48, 0, 4)  # candidates, T1 rows after v0.4.0, included, excluded
@@ -2206,7 +2207,15 @@ V040_GROWTH = (4, 48, 0, 4)  # candidates, T1 rows after v0.4.0, included, exclu
 V050_POOL = ("rs4244285", "rs4986893", "rs12248560", "rs1799853", "rs1057910", "rs1800462", "rs1800460", "rs1142345",
              "rs3918290", "rs55886062", "rs4149056", "rs2231142", "rs116855232", "rs9923231", "rs776746",
              "G6PD", "UGT1A1", "CYP2B6", "CYP2D6", "HLA-B")
-V050_GROWTH = (20, 68, 13, 6, 1)  # rows, T1 rows after v0.5.0, included (staged), excluded, deferred
+V050_GROWTH = (20, 68, 13, 6, 1)  # rows, T1 rows after the PGx rows, included (staged), excluded, deferred
+# v0.5.0 S3 BUILD #10 (r233 item 2, pin move): the fast-track and carrier-batch rows (the PiS prompt candidate and the 25
+# S0 carrier rows, all excluded); eight earlier rows moved decision (named in docs/loop-spec.md); two prompts are staged.
+V050_FT_POOL = (
+             "rs17580", "rs363811", "rs1799970", "rs1801152", "rs4987049", "rs28730670", "rs28940289", "rs28942080",
+             "rs60449251", "rs61622935", "rs61748478", "rs61748485", "rs62653012", "rs63749991", "rs63750894", "rs63751012",
+             "rs63751415", "rs74602141", "rs77229108", "rs75354240", "rs80338737", "rs80356655", "rs80356891", "rs80356907",
+             "rs80358461", "rs104893894")
+V050_FT_MOVED = ("rs10455872", "rs3798220", "rs28929474", "rs1799945", "rs334", "rs113993960", "rs671", "rs4988235")
 # C-52: the Limitations paragraph says that no disease association met the contract.
 C52_SENTENCE = ("No disease association met the disease-association contract, "
                 "so the release panel has no disease entry.")
@@ -2265,8 +2274,11 @@ def _s3b_curation_release_paragraph_matches_tables():
     # rows of v0.2.0 to v0.4.0
     v050 = [r for r in rows if r["rsID"] in V050_POOL]
     _require("T1 lacks a v0.5.0 PGx row", sorted(r["rsID"] for r in v050) == sorted(V050_POOL))
-    rows_v040 = len(rows) - len(v050)  # the T1 row count after v0.4.0, before the v0.5.0 rows
-    new = [r for r in rows if r["rsID"] not in draft and r["rsID"] not in V050_POOL]
+    v050ft = [r for r in rows if r["rsID"] in V050_FT_POOL]
+    _require("T1 lacks a v0.5.0 fast-track row", sorted(r["rsID"] for r in v050ft) == sorted(V050_FT_POOL))
+    rows_v050pgx = len(rows) - len(v050ft)  # the T1 row count after the PGx rows, before the fast-track rows
+    rows_v040 = rows_v050pgx - len(v050)  # the T1 row count after v0.4.0, before the v0.5.0 rows
+    new = [r for r in rows if r["rsID"] not in draft and r["rsID"] not in V050_POOL and r["rsID"] not in V050_FT_POOL]
     _require("T1 adds no candidate beyond the DRAFT pool", new)
     # Version split (owner decision R-a on r138): the v0.2.0 growth sentence keeps
     # its numbers and the v0.3.0 rows have their own sentence. The strict
@@ -2298,9 +2310,9 @@ def _s3b_curation_release_paragraph_matches_tables():
     exc4 = [r for r in v040 if r["decision"] == "excluded"]
     _require("v0.4.0 rows changed: %d rows, %d included, %d excluded" % (len(v040), len(inc4), len(exc4)),
              (len(v040), rows_v040, len(inc4), len(exc4)) == V040_GROWTH)
-    growth030 = ("For v0.3.0 the pool grew by %s candidates to %d T1 rows, of which %s was included, "
+    growth030 = ("For v0.3.0 the pool grew by %s candidates to %d T1 rows, of which %s %s included, "
                  "none is a reserve and %s were excluded."
-                 % (w(len(v030)), rows_v030, w(len(inc3)), w(len(exc3))))
+                 % (w(len(v030)), rows_v030, w(len(inc3)), "was" if len(inc3) == 1 else "were", w(len(exc3))))
     _require("v0.3.0 pool growth must be stated exactly once, as the whole sentence, from T1",
              [s for s in sentences if s.startswith("For v0.3.0 the pool grew by ")] == [growth030])
     growth040 = ("For v0.4.0 the pool grew by %s candidates to %d T1 rows, of which none was included, "
@@ -2312,15 +2324,30 @@ def _s3b_curation_release_paragraph_matches_tables():
     def5 = [r for r in v050 if r["decision"] == "deferred"]
     _require("v0.5.0 rows changed: %d rows, %d included, %d excluded, %d deferred"
              % (len(v050), len(inc5), len(exc5), len(def5)),
-             (len(v050), len(rows), len(inc5), len(exc5), len(def5)) == V050_GROWTH
+             (len(v050), rows_v050pgx, len(inc5), len(exc5), len(def5)) == V050_GROWTH
              and all(r["category"] == "pgx" for r in v050))
     growth050 = ("For v0.5.0 the pool grew by %s pharmacogenomics rows to %d T1 rows: the %s defining markers of %s "
                  "genes were included and are staged in `data/targets.release-pgx.json`, which the shipped panel does "
                  "not read until S4; %s rows were excluded and %s is deferred."
-                 % (w(len(v050)), len(rows), w(len(inc5)), w(len({r["gene"] for r in inc5})), w(len(exc5)),
+                 % (w(len(v050)), rows_v050pgx, w(len(inc5)), w(len({r["gene"] for r in inc5})), w(len(exc5)),
                     w(len(def5))))
     _require("v0.5.0 pool growth must be stated exactly once, as the whole sentence, from T1",
              [s for s in sentences if s.startswith("For v0.5.0 the pool grew by ")] == [growth050])
+    prompt_rows = [r for r in rows if r["category"] == "prompt"]
+    cand = [r for r in v050ft if r["category"] == "prompt"]
+    carr = [r for r in v050ft if r["category"] == "carrier"]
+    _require("the v0.5.0 fast-track rows are one prompt candidate and the carrier batch, all excluded: %d, %d"
+             % (len(cand), len(carr)), len(cand) + len(carr) == len(v050ft) and len(carr) == 25
+             and all(r["decision"] == "excluded" for r in v050ft))
+    growthft = ("For v0.5.0 the fast-track and carrier-batch curation added %s rows to %d T1 rows, all excluded: %s "
+                "discussion-prompt candidate and the %s carrier rows of the S0 batch; it also moved the decisions of "
+                "%s earlier rows, and the %s included discussion prompts are staged in "
+                "`data/targets.release-fast-track.json`, which the shipped panel does not read until S4."
+                % (w(len(v050ft)), len(rows), w(len(cand)), w(len(carr)), w(len(V050_FT_MOVED)),
+                   w(len([r for r in prompt_rows if r["decision"] == "included"]))))
+    _require("v0.5.0 fast-track growth must be stated exactly once, as the whole sentence, from T1",
+             [s for s in sentences if s.startswith("For v0.5.0 the fast-track and carrier-batch curation added ")]
+             == [growthft])
     _require("the C-52 sentence must be stated exactly once, and only while no disease row is kept",
              sentences.count(C52_SENTENCE) == 1 and not inc4)
     _require("the paragraph names an rsID other than the added T1 candidates",
@@ -2347,7 +2374,7 @@ def _s3b_curation_release_paragraph_matches_tables():
     # statement, one of the three exact growth/no-reserves sentences, or a decision sentence
     # naming T1 rsIDs; anything else (a paraphrase of growth or reserves) fails.
     exact = set(CURATION_METHOD_SENTENCES) | {
-        growth020, growth030, growth040, growth050, C52_SENTENCE,
+        growth020, growth030, growth040, growth050, growthft, C52_SENTENCE,
         "No reserves exist for v0.2.0 either: none of its rows is a `reserve`."}
     for s in sentences:
         known = (s in exact
@@ -2366,8 +2393,8 @@ def _s3b_release_paragraph_gate_rejects_contradictions():
     para = _curation_release_paragraph()
     growth = "For v0.2.0 the pool grew by eleven"
     claim = "No reserves exist for v0.2.0 either: none of its rows is a `reserve`."
-    growth3 = ("For v0.3.0 the pool grew by ten candidates to 44 T1 rows, of which one was "
-               "included, none is a reserve and nine were excluded.")
+    growth3 = ("For v0.3.0 the pool grew by ten candidates to 44 T1 rows, of which two were "
+               "included, none is a reserve and eight were excluded.")
     _require("the paragraph lacks the v0.2.0 or v0.3.0 growth or no-reserves statement",
              para.count(growth) == 1 and para.count(claim) == 1 and para.count(growth3) == 1)
     variants = {

@@ -3045,9 +3045,13 @@ def _run_real(attempt):
         # pin move r232 item C (ruling D1): the included PGx rows are in bijection with the staged entries, the other
         # included rows with the shipped targets
         ("R1B.targets_bijection_with_included_rows",
-         lambda x, t, g: _result(list(check_bijection([r for r in t["T1"] if r["category"] != "pgx"], _entries(g)))
+         # pin move r233 item 2 (ruling D1): the included prompt rows are in bijection with the staged fast-track entries
+         lambda x, t, g: _result(list(check_bijection([r for r in t["T1"] if r["category"] not in ("pgx", "prompt")],
+                                                      _entries(g)))
                                  + list(check_bijection([r for r in t["T1"] if r["category"] == "pgx"],
-                                                        _v030_read_json(STAGED_PGX_REL)["variants"])), len(t["T1"]))),
+                                                        _v030_read_json(STAGED_PGX_REL)["variants"]))
+                                 + list(check_bijection([r for r in t["T1"] if r["category"] == "prompt"],
+                                                        _v030_read_json(S3B10_FT_REL)["variants"])), len(t["T1"]))),
         ("R1B.doc_row_matches_targets_fields", lambda x, t, g: check_row_matches_entries(t["T1"], _entries(g))),
         ("R1B.reserves_not_in_targets", lambda x, t, g: check_reserves_not_in_targets(t["T1"], _entries(g))),
         ("R1B.genome_build_grch37", lambda x, t, g: check_build(g if isinstance(g, dict) else {}, t["T1"],
@@ -3460,6 +3464,12 @@ POOL_RSIDS = (
     "rs4244285", "rs4986893", "rs12248560", "rs1799853", "rs1057910", "rs1800462", "rs1800460", "rs1142345",
     "rs3918290", "rs55886062", "rs4149056", "rs2231142", "rs116855232",
     "rs9923231", "rs776746", "G6PD", "UGT1A1", "CYP2B6", "CYP2D6", "HLA-B",
+    # pin move r233 item 2: the v0.5.0 fast-track rows (the PiS prompt candidate rs17580, the 25-row S0 carrier batch with
+    # the BRCA2 palindromic row; the other fast-track candidates are existing pool rows whose decisions moved)
+    "rs17580", "rs363811", "rs1799970", "rs1801152", "rs4987049", "rs28730670", "rs28940289", "rs28942080",
+    "rs60449251", "rs61622935", "rs61748478", "rs61748485", "rs62653012", "rs63749991", "rs63750894", "rs63751012",
+    "rs63751415", "rs74602141", "rs77229108", "rs75354240", "rs80338737", "rs80356655", "rs80356891", "rs80356907",
+    "rs80358461", "rs104893894",
 )
 NON_AUTOSOMAL_POOL = ("rs1050828", "rs6152")
 GOAL_BOUND = 7
@@ -5055,10 +5065,12 @@ V030_S1_FLAG_AT = 0.20
 V030_S1_ROWS = {
     # rsID: (gene, chrom, label, effect allele, decision, reason code, D-3 spread,
     #        T4 rows, computed status, exclusion code, groups, significant rows)
-    "rs10455872": ("LPA", "6", "Lipoprotein(a) levels", "G", "excluded", "single-study", "0.070", 4,
-                   "single-study", "single-study", [["a19037"]], ["a19037"]),
-    "rs3798220": ("LPA", "6", "Lipoprotein(a) levels", "C", "excluded", "no-independent-confirmation",
-                  "0.275", 1, "no-counted-evidence", "no-independent-confirmation", [], []),
+    # pin move r233 item 2 (RC-4.3: "S3 deletes" RC4_S3_PENDING): the S3 decisions are the rows' claims, and the
+    # computed outcome of the exact parser is the pinned one; rs10455872 is the LPA prompt row, rs3798220 stays a trait
+    "rs10455872": ("LPA", "6", "Lipoprotein(a) levels", "G", "included", "-", "0.070", 4,
+                   "replicated", None, [["a19037"], ["a64204762"]], ["a19037", "a64204762"]),
+    "rs3798220": ("LPA", "6", "Lipoprotein(a) levels", "C", "excluded", "single-study",
+                  "0.275", 1, "single-study", "single-study", [["a87278698"]], ["a87278698"]),
     "rs6544713": ("ABCG8", "2", "LDL cholesterol levels", "T", "excluded", "evidence-not-in-pack", "0.314", 4,
                   "no-counted-evidence", "evidence-not-in-pack", [], []),
     "rs2282679": ("GC", "4", "25-hydroxyvitamin D levels", "T", "excluded", "single-study", "0.202", 9,
@@ -5105,6 +5117,11 @@ V030_S1_PROVENANCE = (
 )
 
 
+# pin move r233 item 2: the LPA row is a discussion prompt of the 2026-12-07 capture (DP-4 one route)
+V030_S1_PROMPT_CELLS = {"rs10455872": {"result type": "discussion_prompt", "category": "prompt",
+                                       "retrieved (UTC date)": "2026-12-07"}}
+
+
 def _v030_rows(tables):
     errors, out = [], {}
     for rs in V030_S1_ROWS:
@@ -5127,6 +5144,7 @@ def check_v030_s1_rows(tables):
                 "result type": "trait", "category": "trait", "effect allele (fwd, GRCh37)": allele,
                 "decision": dec, "reason code": code, "assayability_status": "unknown-provisional",
                 "assayability_source": "-", "retrieved (UTC date)": V030_S1_RETRIEVED}
+        want.update(V030_S1_PROMPT_CELLS.get(rs, {}))
         for cell, value in want.items():
             if r[cell] != value:
                 errors.append(f"{rs}: {cell} {r[cell]!r} != {value!r}")
@@ -5141,20 +5159,17 @@ def check_v030_s1_rows(tables):
     return errors
 
 
-# RC-4 (S2 BUILD #4, owner ruling Q-1): the exact parser counts the two Lp(a) rows the float parser dropped
-# (RC-4.3). T1 inclusion and the recorded claims change only by the S3 curation decision, so these two entries
-# keep their recorded T1 claims (V030_S1_ROWS) and pin the newly computed outcome here:
-# rsID -> (status, exclusion code, groups, significant rows). The map is closed; S3 deletes it.
-RC4_S3_PENDING = {
-    "rs10455872": ("replicated", None, [["a19037"], ["a64204762"]], ["a19037", "a64204762"]),
-    "rs3798220": ("single-study", "single-study", [["a87278698"]], ["a87278698"]),
-}
+# RC-4 (S2 BUILD #4, owner ruling Q-1): the exact parser counts the two Lp(a) rows the float parser dropped (RC-4.3).
+# The map RC4_S3_PENDING held their T1 claims at the recorded ones until the S3 curation decided them; S3 BUILD #10
+# (r233) decides them (rs10455872 is the LPA prompt, rs3798220 stays excluded single-study) and deletes the map, as
+# RC-4.3 says. The two outcomes are now the recorded claims of V030_S1_ROWS.
+RC4_S3_PENDING = {}
 
 
 def check_v030_s1_replication(tables, aliases):
     errors, rows = _v030_rows(tables)
-    if sorted(RC4_S3_PENDING) != ["rs10455872", "rs3798220"]:
-        errors.append(f"RC4_S3_PENDING is not the closed pair of RC-4.3: {sorted(RC4_S3_PENDING)}")
+    if RC4_S3_PENDING:
+        errors.append(f"RC4_S3_PENDING is deleted by S3 (RC-4.3): {sorted(RC4_S3_PENDING)}")
     pack = pack_ids_from_inventory(tables["T5"])
     for rs, (*_head, n_t4, status, code, groups, significant) in V030_S1_ROWS.items():
         base = rows.get(rs)
@@ -5169,18 +5184,6 @@ def check_v030_s1_replication(tables, aliases):
             next(r for r in t4 if r["row id"] == rid)) == "gwas" and _parse_p(
             next(r for r in t4 if r["row id"] == rid)["p-value"])[0] <= P_THRESHOLD)
         got_code = replication_exclusion_code(got, drops)
-        pending = RC4_S3_PENDING.get(rs)
-        if pending is not None:
-            # RC-4 (S2 BUILD #4, ruling Q-1): T1 keeps its recorded claim until S3 re-curates, while the exact
-            # parser computes the pinned new outcome; the two must differ, and any other drift still fails.
-            if (got, got_code, got_groups, sig) != pending:
-                errors.append(f"{rs}: computed {got}/{got_code} groups {got_groups} significant {sig}, "
-                              f"pinned pending outcome {pending}")
-            if pending == (status, code, groups, significant):
-                errors.append(f"{rs}: pending outcome equals the recorded claim; S3 removes RC4_S3_PENDING")
-            if base["decision"] != V030_S1_ROWS[rs][4] or base["reason code"] != V030_S1_ROWS[rs][5]:
-                errors.append(f"{rs}: T1 decision/reason code differ from the recorded claim while pending")
-            continue
         if (got, got_code, got_groups, sig) != (status, code, groups, significant):
             errors.append(f"{rs}: computed {got}/{got_code} groups {got_groups} significant {sig}, "
                           f"expected {status}/{code} groups {groups} significant {significant}")

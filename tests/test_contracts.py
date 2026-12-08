@@ -2122,7 +2122,10 @@ RC4_FIVE_ROWS = {  # row id -> (rsID, p-value cell as shipped in T4)
     "a101329191": ("rs11591147", "7e-1039")}
 RC4_STATUS_CHANGES = {"rs10455872": ("single-study", "replicated"),
                       "rs3798220": ("no-counted-evidence", "single-study")}
-RC1_SHIPPED_PALINDROMIC = ("rs11887534", "rs1799945", "rs334")
+# pin move r233 item 2: rs1799945 and rs334 are palindromic markers whose exclusion code is no longer `palindromic`
+# (owner decision r223 answer 1 accepts the vendor sentence as the RC-1 (B) source; the exclusions are no-guideline and
+# evidence-not-in-pack), so the strand-ambiguous flag leaves them; rs11887534 is the one shipped palindromic row
+RC1_SHIPPED_PALINDROMIC = ("rs11887534",)
 RC_MATRIX = {
     "G6PD A- (rs1050828)": {"RC-2", "RC-6"},
     "HFE H63D (rs1799945)": {"RC-1", "RC-6"},
@@ -2579,12 +2582,17 @@ def _rc_rc4_five_row_changes():
     dropped = sorted(r["row id"] for r in tables["T4"] if r["counted"] == "no:p-malformed")
     _require("no row of the shipped T4 is p-malformed now that the five are counted: %r" % dropped, dropped == [])
     t1 = {r["rsID"]: r for r in tables["T1"]}
-    _require("rs10455872 is single-study in T1", "replication: single-study" in t1["rs10455872"]["rationale"])
-    _require("rs3798220 has no counted group in T1", "replication: no counted group" in t1["rs3798220"]["rationale"])
+    # pin move r233 item 2 (RC-4.3, S3 decides): rs10455872 is the LPA discussion prompt (DP-4 one route, owner decision
+    # r223 answer 6) and rs3798220 is excluded single-study, its one counted group being the exact-parser row
+    _require("rs10455872 is the included LPA prompt row in T1", t1["rs10455872"]["decision"] == "included"
+             and t1["rs10455872"]["category"] == "prompt")
+    _require("rs3798220 has one counted group in T1", t1["rs3798220"]["reason code"] == "single-study"
+             and "replication: one counted group" in t1["rs3798220"]["rationale"])
     _require("rs11591147 is an included trait entry", t1["rs11591147"]["decision"] == "included")
     # pin move r232 item C (ruling D1): the included PGx rows are staged, not shipped; the nine shipped entries are
     # the included rows of the other categories
-    included = [r for r in tables["T1"] if r["decision"] == "included" and r["category"] != "pgx"]
+    # pin move r233 item 2: the two included discussion prompts are staged as well
+    included = [r for r in tables["T1"] if r["decision"] == "included" and r["category"] not in ("pgx", "prompt")]
     _require("nine entries are included in the shipped T1: %d" % len(included), len(included) == 9)
     # pin move (S2 BUILD #4): the base is the frozen float parser of v0.4.0; production is now the exact parser
     base = _replicate_all(trp, tables, aliases, pack, parser=legacy_parse_p)
@@ -2939,13 +2947,17 @@ def _rc_interaction_matrix():
              and t1["rs1050828"]["reason code"] == "non-autosomal-out-of-scope" and t1["rs1050828"]["chrom (GRCh37)"] == "X")
     _require("an X marker is not resolved by RC-1", rc1_decide(_rc1(chrom="X", freq=_freq("0.80", "0.78", "0.22")), th) == "palindromic")
     # HFE H63D and HBB sickle: palindromic and excluded today; without a data-side source they stay excluded
+    # pin move r233 item 2: the two rows are excluded for other reasons now (no-guideline, evidence-not-in-pack), with no
+    # strand resolution row, so they are not resolved without the data-side source either
     for rs, alleles in (("rs1799945", ("C", "G")), ("rs334", ("A", "T"))):
-        _require("%s is excluded palindromic today" % rs, t1[rs]["reason code"] == "palindromic")
+        _require("%s is excluded and not strand-resolved today" % rs, t1[rs]["decision"] == "excluded"
+                 and "strand-resolved" not in t1[rs]["build/strand"])
         _require("%s stays excluded without a data-side source" % rs,
                  rc1_decide(_rc1(alleles=alleles, effect=alleles[0], data_side=[], dbsnp={"ref": alleles[0], "alt": alleles[1]},
                                  clinvar={"ref": alleles[0], "alt": alleles[1]}), th) == "palindromic")
     # CFTR F508del: an indel (never palindromic) and not mappable today
-    _require("rs113993960 is excluded allele-not-mappable today", t1["rs113993960"]["reason code"] == "allele-not-mappable")
+    # pin move r233 item 2: the RC-5 window maps the record; the pair rule needs a record the packs do not hold
+    _require("rs113993960 is excluded evidence-not-in-pack today", t1["rs113993960"]["reason code"] == "evidence-not-in-pack")
     _require("an I or D marker is never palindromic", rc1_decide(_rc1(alleles=("I", "D")), th) == "not-palindromic")
     # LPA: the exact parser counts the underflowing rows
     for rs in ("rs10455872", "rs3798220"):
@@ -2953,7 +2965,9 @@ def _rc_interaction_matrix():
         _require("%s has an underflowing row that the exact parser parses" % rs, cells and all(
             rc4_parse_p(c)[1] is None and rc4_significant(rc4_parse_p(c)[0]) for c in cells))
     # SERPINA1: not a carrier entry: unresolved inheritance today, routed as a discussion_prompt
-    _require("rs28929474 is excluded inheritance-unresolved today", t1["rs28929474"]["reason code"] == "inheritance-unresolved")
+    # pin move r233 item 2: rs28929474 is now the staged SERPINA1 discussion prompt (owner decision r223 answer 5)
+    _require("rs28929474 is an included discussion_prompt row today", t1["rs28929474"]["result type"] == "discussion_prompt"
+             and t1["rs28929474"]["decision"] == "included")
     _require("the matrix routes SERPINA1 to a discussion_prompt", "`discussion_prompt`" in rows["SERPINA1 (rs28929474, rs17580)"][1])
     # TPMT: an unresolved palindromic defining marker is not measured, so the gene is partial
     _require("TPMT: one unmeasured defining marker makes the gene partial and not_covered",
@@ -3138,11 +3152,13 @@ S2_T4_STATUS_UNCHANGED = {
 S2_T4_OTHER_ROWS = 47
 S2_T1_INCLUDED = ("rs10741657", "rs11591147", "rs121908529", "rs1799807", "rs1799963", "rs1800562",
                   "rs180177314", "rs185803104", "rs6025")
-S2_T3_ROWS_SHA256 = "19d70c9c0e77a7c342709c60956db63b9468c7643b0a9a176b9fcbb15086a013"
+# pin move r233 item 2: the T3 rows of rs28929474 and rs1799945 leave with their carrier routes (both are prompt rows now) and
+# the rows of rs334 and rs113993960 gain the token states:genereviews:<id>=AR; 16 rows
+S2_T3_ROWS_SHA256 = "0988dc4023f9f6984e98f1b20904dfb1d0eb8a7a0df3d00c08dca00a187f0840"
 S2_T3_HEALTH_ROWS = {  # the seven shipped health rows: rsID -> model
     "rs1800562": "AR", "rs6025": "AD-IP", "rs1799963": "AD-IP", "rs1799807": "AR", "rs121908529": "AR",
     "rs185803104": "AR", "rs180177314": "AR"}
-S2_T3_UNRESOLVED = ("rs33930165", "rs28929474", "rs61752717", "rs28940579", "rs28940578", "rs104895097",
+S2_T3_UNRESOLVED = ("rs33930165", "rs61752717", "rs28940579", "rs28940578", "rs104895097",
                     "rs28940580", "rs104895085")
 
 
@@ -3164,13 +3180,15 @@ def _s2_table_pins_per_rule():
     t1 = {r["rsID"]: r for r in tables["T1"]}
     # pin move r232 item C (ruling D1): the included PGx rows are staged, not shipped
     _require("the nine included entries are unchanged",
-             tuple(sorted(r["rsID"] for r in tables["T1"] if r["decision"] == "included" and r["category"] != "pgx"))
+             tuple(sorted(r["rsID"] for r in tables["T1"] if r["decision"] == "included"
+                          and r["category"] not in ("pgx", "prompt")))
              == S2_T1_INCLUDED)
-    _require("rs10455872 stays single-study in T1 (S3 decides)", t1["rs10455872"]["decision"] == "excluded"
-             and t1["rs10455872"]["reason code"] == "single-study" and "replication: single-study" in t1["rs10455872"]["rationale"])
-    _require("rs3798220 stays without a counted group in T1 (S3 decides)", t1["rs3798220"]["decision"] == "excluded"
-             and t1["rs3798220"]["reason code"] == "no-independent-confirmation"
-             and "replication: no counted group" in t1["rs3798220"]["rationale"])
+    # pin move r233 item 2: S3 decided the two Lp(a) rows (the LPA prompt route; rs3798220 single-study)
+    _require("rs10455872 is the included LPA prompt row in T1 (S3 decided)", t1["rs10455872"]["decision"] == "included"
+             and t1["rs10455872"]["result type"] == "discussion_prompt")
+    _require("rs3798220 is excluded single-study in T1 (S3 decided)", t1["rs3798220"]["decision"] == "excluded"
+             and t1["rs3798220"]["reason code"] == "single-study"
+             and "replication: one counted group" in t1["rs3798220"]["rationale"])
     return True
 
 
@@ -3181,14 +3199,14 @@ def _s2_t3_outcomes_pinned():
     trp, tables, _, _ = _t4_world()
     t1, t3 = {r["rsID"]: r for r in tables["T1"]}, tables["T3"]
     rows = [[r["rsID"], r["model"], r["inheritance sources (typed ids)"], r["one-copy meaning"], r["two-copy meaning"]] for r in t3]
-    _require("18 T3 rows, every cell unchanged", len(rows) == 18 and _s2_sha(rows) == S2_T3_ROWS_SHA256)
+    _require("16 T3 rows, every cell as pinned", len(rows) == 16 and _s2_sha(rows) == S2_T3_ROWS_SHA256)
     health = {r["rsID"]: r["model"] for r in t3 if t1[r["rsID"]]["decision"] == "included"}
     _require("the seven shipped health rows keep their model: %r" % health, health == S2_T3_HEALTH_ROWS)
     unresolved = tuple(r["rsID"] for r in t3 if r["model"] == "UNRESOLVED")
-    _require("the eight unresolved rows are the excluded rows: %r" % (unresolved,), unresolved == S2_T3_UNRESOLVED and all(
+    _require("the seven unresolved rows are the excluded rows: %r" % (unresolved,), unresolved == S2_T3_UNRESOLVED and all(
         t1[rs]["decision"] == "excluded" and t1[rs]["reason code"] == "inheritance-unresolved" for rs in unresolved))
     res = trp.check_inheritance_table(tables["T1"], t3)
-    _require("check_inheritance_table is clean on the shipped tables: %r" % list(res), list(res) == [] and res.rows_checked == 18)
+    _require("check_inheritance_table is clean on the shipped tables: %r" % list(res), list(res) == [] and res.rows_checked == 16)
     return True
 
 
@@ -3519,13 +3537,18 @@ def _s2_t3_precedence_limits():
 
 @s2_gate("RC.s2_rc4_s3_pending_map_pinned")
 def _s2_rc4_s3_pending_map_pinned():
-    """RC-4.3, ruling Q-1: RC4_S3_PENDING holds exactly the two entries at their recorded T1 claims and the pinned new
-    outcome; any other drift, in either of the two or in any other entry, still fails the replication gate."""
+    """RC-4.3, ruling Q-1: RC4_S3_PENDING held the two Lp(a) entries at their recorded T1 claims until S3 decided them;
+    S3 BUILD #10 (r233) decides them and deletes the map (pin move: the gate keeps its name and its drift cases). The
+    two outcomes are now the recorded claims of V030_S1_ROWS; any drift, in either of the two or in any other entry,
+    still fails the replication gate."""
     import copy
     trp, tables, aliases, _ = _t4_world()
     errs = trp.check_v030_s1_replication(tables, aliases)
     _require("the shipped tables pass the replication gate: %r" % errs, errs == [])
-    _require("the map is the closed pair", sorted(trp.RC4_S3_PENDING) == ["rs10455872", "rs3798220"])
+    _require("the map is deleted by S3", trp.RC4_S3_PENDING == {})
+    _require("the two decided claims are the recorded ones",
+             trp.V030_S1_ROWS["rs10455872"][4:6] == ("included", "-")
+             and trp.V030_S1_ROWS["rs3798220"][4:6] == ("excluded", "single-study"))
 
     def drifted(table, rid_or_rs, col, value):
         world = copy.deepcopy(tables)
@@ -3534,23 +3557,18 @@ def _s2_rc4_s3_pending_map_pinned():
                 r[col] = value
         return trp.check_v030_s1_replication(world, aliases)
     errs = drifted("T4", "a64204762", "p-value", "1e-5")
-    _require("drift of a pending entry's evidence is reported: %r" % errs,
-             any(e.startswith("rs10455872:") and "pinned pending outcome" in e for e in errs))
-    errs = drifted("T1", "rs3798220", "reason code", "single-study")
-    _require("a T1 claim that differs from the recorded one is reported: %r" % errs,
-             any(e.startswith("rs3798220:") and "differ from the recorded claim" in e for e in errs))
+    _require("drift of a decided entry's evidence is reported: %r" % errs,
+             any(e.startswith("rs10455872:") and "computed" in e for e in errs))
+    errs = drifted("T1", "rs3798220", "reason code", "no-independent-confirmation")
+    _require("a T1 reason code that differs from the computed one is reported: %r" % errs,
+             any(e.startswith("rs3798220:") and "differs from the computed" in e for e in errs))
     errs = drifted("T4", "a30522242", "p-value", "1e-1")
-    _require("drift of an entry outside the map is reported: %r" % errs, any(e.startswith("rs2282679:") for e in errs))
+    _require("drift of another entry is reported: %r" % errs, any(e.startswith("rs2282679:") for e in errs))
     saved = trp.RC4_S3_PENDING
     try:
         trp.RC4_S3_PENDING = dict(saved, rs6544713=("no-counted-evidence", "evidence-not-in-pack", [], []))
         errs = trp.check_v030_s1_replication(tables, aliases)
-        _require("a third entry breaks the closed pair: %r" % errs, any("closed pair" in e for e in errs))
-        recorded = trp.V030_S1_ROWS["rs10455872"]
-        trp.RC4_S3_PENDING = dict(saved, rs10455872=(recorded[8], recorded[9], recorded[10], recorded[11]))
-        errs = trp.check_v030_s1_replication(tables, aliases)
-        _require("a pending outcome equal to the recorded claim is reported (S3 removes the map): %r" % errs,
-                 any("pending outcome equals the recorded claim" in e for e in errs))
+        _require("a revived map is reported: %r" % errs, any("deleted by S3" in e for e in errs))
     finally:
         trp.RC4_S3_PENDING = saved
     return True
@@ -3606,9 +3624,8 @@ def _s2_method_sections_hash_moves():
 # --- S2 BUILD #5 characterization (r206 cut point a): RC-1.6 and RC-2.6 no-change pins -------------------
 # CHARACTERIZATION: these pass on the base 4ad63b1 and are never edited by the RC-1 and RC-2 commits that follow.
 # A row hash is sha256 of the T1 cells in T1_HEADER order joined by U+001F.
+# pin move r233 item 2: rs334 and rs1799945 leave this pin (see RC1_SHIPPED_PALINDROMIC)
 S2C5_PALINDROMIC_ROWS_SHA256 = {
-    "rs334": "4ae5a6a52a0271dcd2b0a1aaa325d1de9182985147e50158fe46d7efa0bed3db",
-    "rs1799945": "95acbec1a18fa1c5c78ab7af87947b371bd02f1a25061e84bbdb1532db2c182f",
     "rs11887534": "bd7d0e67cf64b66f27ed45c60096d374c9f1d85dd74adab6a0c04c8c323334ca"}
 S2C5_X_ROWS_SHA256 = {
     "rs1050828": "52e15e1d5651e7b7bca79501a2b7e84c9c315161effc8e6a0c2f5470850f4d7e",
@@ -3682,7 +3699,7 @@ def s2c5_raw_sex_artifacts():
 
 @s2_gate("RC.s2_t1_palindromic_rows_pinned")
 def _s2c5_t1_palindromic_rows_pinned():
-    """RC-1.6 (CHARACTERIZATION): the three shipped palindromic rows keep every cell, reason `palindromic` and the
+    """RC-1.6 (CHARACTERIZATION): the shipped palindromic row keeps every cell, reason `palindromic` and the
     `strand-ambiguous` flag; no other T1 row carries a strand flag. Passes on the base."""
     trp = _trp()
     t1 = trp.doc_tables(trp.read_doc())["T1"]
@@ -3695,7 +3712,7 @@ def _s2c5_t1_palindromic_rows_pinned():
     # pin move r232 item C: the staged TPMT *2 marker rs1800462 is the one strand-resolved PGx row (RC-1, its row in the
     # strand resolution table); the other rows keep the pin
     flagged = sorted(r["rsID"] for r in t1 if r["build/strand"].partition(";")[2] and r["category"] != "pgx")
-    _require("only the three rows carry a strand flag: %r" % flagged, flagged == sorted(S2C5_PALINDROMIC_ROWS_SHA256))
+    _require("only the palindromic exclusion carries a strand flag: %r" % flagged, flagged == sorted(S2C5_PALINDROMIC_ROWS_SHA256))
     pgx = {r["rsID"]: r["build/strand"] for r in t1 if r["build/strand"].partition(";")[2] and r["category"] == "pgx"}
     _require("the only flagged PGx row is rs1800462, strand-resolved: %r" % pgx,
              pgx == {"rs1800462": "GRCh37/forward;strand-resolved"})
@@ -5008,8 +5025,10 @@ def _s2r6_replication_section():
         _require("Replication lacks %r" % phrase, phrase in body)
     rows = trp.t6_rows(trp.read_doc()) if callable(getattr(trp, "t6_rows", None)) else None
     # pin move r232 item C: T6 holds the CPIC pair rows of the PGx curation and no trait row (no non-GWAS route)
+    # pin move r233 item 2: and the two guideline rows of the staged discussion prompts
     _require("the T6 table is in the document and holds no trait row in this release",
-             bool(rows) and all(r["category"] == "pgx" for r in rows))
+             bool(rows) and all(r["category"] in ("pgx", "prompt") for r in rows)
+             and sorted({r["category"] for r in rows}) == ["pgx", "prompt"])
     return True
 
 
