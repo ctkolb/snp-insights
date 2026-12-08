@@ -2593,7 +2593,8 @@ def _rc_rc4_five_row_changes():
     # pin move r232 item C (ruling D1): the included PGx rows are staged, not shipped; the nine shipped entries are
     # the included rows of the other categories
     # pin move r233 item 2: the two included discussion prompts are staged as well
-    included = [r for r in tables["T1"] if r["decision"] == "included" and r["category"] not in ("pgx", "prompt")]
+    # pin move r241 item 1 (owner answer C1): the rows of the entries staged in the fast-track file are not shipped rows
+    included = [r for r in trp.shipped_t1_rows(tables["T1"]) if r["decision"] == "included"]
     _require("nine entries are included in the shipped T1: %d" % len(included), len(included) == 9)
     # pin move (S2 BUILD #4): the base is the frozen float parser of v0.4.0; production is now the exact parser
     base = _replicate_all(trp, tables, aliases, pack, parser=legacy_parse_p)
@@ -3181,8 +3182,8 @@ def _s2_table_pins_per_rule():
     t1 = {r["rsID"]: r for r in tables["T1"]}
     # pin move r232 item C (ruling D1): the included PGx rows are staged, not shipped
     _require("the nine included entries are unchanged",
-             tuple(sorted(r["rsID"] for r in tables["T1"] if r["decision"] == "included"
-                          and r["category"] not in ("pgx", "prompt")))
+             # pin move r241 item 1 (owner answer C1): the rows of the entries staged in the fast-track file are not shipped rows
+             tuple(sorted(r["rsID"] for r in trp.shipped_t1_rows(tables["T1"]) if r["decision"] == "included"))
              == S2_T1_INCLUDED)
     # pin move r233 item 2: S3 decided the two Lp(a) rows (the LPA prompt route; rs3798220 single-study)
     _require("rs10455872 is the included LPA prompt row in T1 (S3 decided)", t1["rs10455872"]["decision"] == "included"
@@ -3201,7 +3202,9 @@ def _s2_t3_outcomes_pinned():
     t1, t3 = {r["rsID"]: r for r in tables["T1"]}, tables["T3"]
     rows = [[r["rsID"], r["model"], r["inheritance sources (typed ids)"], r["one-copy meaning"], r["two-copy meaning"]] for r in t3]
     _require("16 T3 rows, every cell as pinned", len(rows) == 16 and _s2_sha(rows) == S2_T3_ROWS_SHA256)
-    health = {r["rsID"]: r["model"] for r in t3 if t1[r["rsID"]]["decision"] == "included"}
+    # pin move r241 item 1 (owner answer C1): the rows of the entries staged in the fast-track file are not shipped rows
+    staged = trp.staged_exempt_rsids()
+    health = {r["rsID"]: r["model"] for r in t3 if t1[r["rsID"]]["decision"] == "included" and r["rsID"] not in staged}
     _require("the seven shipped health rows keep their model: %r" % health, health == S2_T3_HEALTH_ROWS)
     unresolved = tuple(r["rsID"] for r in t3 if r["model"] == "UNRESOLVED")
     _require("the seven unresolved rows are the excluded rows: %r" % (unresolved,), unresolved == S2_T3_UNRESOLVED and all(

@@ -475,6 +475,55 @@ def check_bijection(t1_rows, entries):
     return _result(errors, len(included) + len(targets))
 
 
+def _staged_fast_track_variants(rel=None):
+    """The entries of the staged fast-track file (r241 item 1); `rel` names another file (an absolute path) for tests."""
+    rel = rel or S3B10_FT_REL
+    if os.path.isabs(rel):
+        with open(rel, encoding="utf-8") as fh:
+            return json.load(fh)["variants"]
+    return _v030_read_json(rel)["variants"]
+
+
+def staged_exempt_rsids(shipped_entries=None, rel=None):
+    """r241 item 1 (owner answer C1, option 1): the rsIDs whose T1 rows the gates that count or compare shipped rows
+    ignore: the rsIDs of the entries staged in data/targets.release-fast-track.json, read from that file, minus any rsID
+    the shipped targets also carry (a staged entry that is also shipped is refused, not exempted)."""
+    if shipped_entries is None:
+        shipped_entries = _entries(_v030_read_json("data/targets.release.json"))
+    shipped = {e.get("rsid") for e in shipped_entries}
+    return frozenset(v["rsid"] for v in _staged_fast_track_variants(rel)) - shipped
+
+
+def shipped_t1_rows(t1_rows, exempt=None):
+    """The T1 rows of the shipped panel: without the pgx and prompt categories (staged by owner ruling D1) and without
+    the rows of the staged fast-track entries (`exempt`, r241 item 1)."""
+    exempt = staged_exempt_rsids() if exempt is None else exempt
+    return [r for r in t1_rows if r["category"] not in ("pgx", "prompt") and r["rsID"] not in exempt]
+
+
+def check_row_bijections(t1_rows, shipped_entries, staged_pgx_entries, staged_ft_entries):
+    """The included T1 rows are in bijection with the entries of the file that holds them: the shipped targets (other
+    than pgx, prompt and staged fast-track rows), the staged PGx file (pgx rows), the staged fast-track file (prompt rows
+    and the rows of its rsIDs). A staged fast-track rsID that the shipped targets also carry is refused."""
+    shared = sorted({e.get("rsid") for e in staged_ft_entries} & {e.get("rsid") for e in shipped_entries}, key=str)
+    errors = [f"staged-rsid-in-shipped: {rs}" for rs in shared]
+    exempt = frozenset({e.get("rsid") for e in staged_ft_entries} - {e.get("rsid") for e in shipped_entries})
+    errors += list(check_bijection(shipped_t1_rows(t1_rows, exempt), shipped_entries))
+    errors += list(check_bijection([r for r in t1_rows if r["category"] == "pgx"], staged_pgx_entries))
+    errors += list(check_bijection([r for r in t1_rows if r["category"] == "prompt" or r["rsID"] in exempt],
+                                   staged_ft_entries))
+    return _result(errors, len(t1_rows))
+
+
+def real_included_count_errors(t1_rows):
+    return check_1bb_included_count_within_goal(t1_rows, staged=staged_exempt_rsids())
+
+
+def real_bijection_errors(t1_rows, targets):
+    return check_row_bijections(t1_rows, _entries(targets), _v030_read_json(STAGED_PGX_REL)["variants"],
+                                _staged_fast_track_variants())
+
+
 def check_reserves_not_in_targets(t1_rows, entries):
     targets = {e.get("rsid") for e in entries}
     reserves = _live(t1_rows, "reserve")
@@ -3066,12 +3115,8 @@ def _run_real(attempt):
         # included rows with the shipped targets
         ("R1B.targets_bijection_with_included_rows",
          # pin move r233 item 2 (ruling D1): the included prompt rows are in bijection with the staged fast-track entries
-         lambda x, t, g: _result(list(check_bijection([r for r in t["T1"] if r["category"] not in ("pgx", "prompt")],
-                                                      _entries(g)))
-                                 + list(check_bijection([r for r in t["T1"] if r["category"] == "pgx"],
-                                                        _v030_read_json(STAGED_PGX_REL)["variants"]))
-                                 + list(check_bijection([r for r in t["T1"] if r["category"] == "prompt"],
-                                                        _v030_read_json(S3B10_FT_REL)["variants"])), len(t["T1"]))),
+         # pin move r241 item 1 (owner answer C1): so are the rows of every rsID staged in that file (a staged carrier)
+         lambda x, t, g: real_bijection_errors(t["T1"], g)),
         ("R1B.doc_row_matches_targets_fields", lambda x, t, g: check_row_matches_entries(t["T1"], _entries(g))),
         ("R1B.reserves_not_in_targets", lambda x, t, g: check_reserves_not_in_targets(t["T1"], _entries(g))),
         ("R1B.genome_build_grch37", lambda x, t, g: check_build(g if isinstance(g, dict) else {}, t["T1"],
@@ -3592,10 +3637,12 @@ def check_1bb_non_autosomal_excluded(t1_rows):
     return errors
 
 
-def check_1bb_included_count_within_goal(t1_rows):
+def check_1bb_included_count_within_goal(t1_rows, staged=()):
+    """`staged` (r241 item 1, owner answer C1) is the set of rsIDs whose rows the bound ignores: the entries staged in
+    data/targets.release-fast-track.json. The bound applies again to the merged panel at S4."""
     errors = []
     for group in CATEGORIES:
-        n = len([r for r in _live(t1_rows, "included") if r["category"] == group])
+        n = len([r for r in _live(t1_rows, "included") if r["category"] == group and r["rsID"] not in staged])
         if n > GOAL_BOUND:
             errors.append(f"{group} has {n} included rows, bound is {GOAL_BOUND}")
     return errors
@@ -3698,7 +3745,8 @@ def _run_1b_b(attempt):
     gate("R1B.pool_rows_complete", lambda x, t: check_1bb_pool_rows_complete(t["T1"]))
     gate("R1B.draft_non_autosomal_candidates_excluded",
          lambda x, t: check_1bb_non_autosomal_excluded(t["T1"]))
-    gate("R1B.included_count_within_goal", lambda x, t: check_1bb_included_count_within_goal(t["T1"]))
+    # pin move r241 item 1 (owner answer C1): the T1 rows of the entries staged in the fast-track file are not counted
+    gate("R1B.included_count_within_goal", lambda x, t: real_included_count_errors(t["T1"]))
     gate("R1B.reserves_per_group_bound", lambda x, t: check_1bb_reserves_per_group_bound(t["T1"]))
     gate("R1B.provenance_block_complete", lambda x, t: check_1bb_provenance_block(x))
     gate("R1B.every_included_has_t2_t3_or_t4_row",
@@ -10700,7 +10748,15 @@ def _run_r241_exemption(attempt):
             _has(real_included_count_errors(t["T1"]), "carrier has 7 included rows", "no declaration, bound 6")
             globals()["staged_exempt_rsids"] = lambda *a, **k: frozenset({"rs1800562"})
             _clean(real_included_count_errors(t["T1"]), "rs1800562 declared staged, bound 6")
-            _has(real_bijection_errors(t["T1"], targets), "entry-without-row: rs1800562", "the declared row leaves its shipped entry unmatched")
+            # the real bijection reads the staged file: an included carrier row of a staged rsID matches its staged entry
+            row = _t1(rsid="rs9400009", cat="carrier", rt="carrier_status", dec="included")
+            _has(real_bijection_errors(t["T1"] + [row], targets), "row-without-entry: rs9400009", "an unstaged carrier row")
+            saved_read = globals()["_staged_fast_track_variants"]
+            globals()["_staged_fast_track_variants"] = lambda rel=None: saved_read(rel) + [_r241_entry("rs9400009")]
+            try:
+                _clean(real_bijection_errors(t["T1"] + [row], targets), "the same row once its entry is staged")
+            finally:
+                globals()["_staged_fast_track_variants"] = saved_read
         finally:
             GOAL_BOUND = saved_bound
             globals()["staged_exempt_rsids"] = saved_fn
