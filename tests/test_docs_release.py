@@ -3014,6 +3014,21 @@ LOOP_SPEC_R240_LINES = (
     '- **Exact-tail pin (fix r240).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
 )
 
+# r241: the S3 FIX round 1 record for the CFTR staging (part 3 of 3)
+LOOP_SPEC_R241_HEADING = '## v0.5.0 run: S3 FIX round 1, CFTR staging (decisions log)'
+LOOP_SPEC_R241_LINES = (
+    '- **Scope (fix r241).** Round 1 of at most 3, part 3 of 3: applies the CFTR rs113993960 work that fix r240 held for the owner decision C1. Items: the narrow exemption of the gates that count or compare shipped rows (1), the staged CFTR entry with its curation rows and end-to-end coverage (2), this record (4). No accepted-limits row is added (3). Each item has a red tests-only commit.',
+    '- **Owner answer C1 (option 1).** Stage CFTR rs113993960 as a carrier entry in `data/targets.release-fast-track.json`. The gates that count or compare shipped rows ignore the T1 rows of the entries staged in that file, keyed by that file rsIDs, as the pgx and prompt categories are already exempt; the carrier included-row bound and the shipped-row pins apply again to the merged panel at S4, where the owner decides whether to raise the bound or drop an entry.',
+    '- **Exemption design (item 1).** `staged_exempt_rsids` reads the rsIDs of the staged fast-track file at every run (no second list) and removes any rsID the shipped targets also carry, so a staged entry that is also shipped is refused (`staged-rsid-in-shipped`) and its row counts as a shipped row. `shipped_t1_rows` drops the pgx and prompt categories and the exempt rows; `check_1bb_included_count_within_goal` takes the staged rsIDs; `check_row_bijections` matches the shipped rows to the shipped targets, the pgx rows to the staged PGx file, and the prompt rows and the rows of the staged rsIDs to the staged fast-track file. `RC.rc4_five_row_changes_on_the_shipped_t4`, `RC.s2_table_pins_per_rule` and `RC.s2_t3_outcomes_pinned` read the shipped rows through it. Nothing else of any gate changes: the bound stays seven per category, an included carrier row that is not staged still counts and an eighth shipped carrier is still refused, and a row with a staged-looking category that is not in the staged file is still refused.',
+    '- **CFTR rs113993960 (item 2).** Supplement 3 holds RCV000007523 (Pathogenic, practice guideline, four stars), the RC-5 window normalizes the deletion, NBK1250 states autosomal recessive and a deletion has no strand issue, so every gate passes (owner decision r223). The staged entry (carrier_status, category carrier, effect allele D, assayability indel), its derived evidence block of six keys, its build input (the GRCh37 placement and the genome frequency of the effect allele, as the build rule takes it) and the provenance of supplement 3 are in the staged file; the T1 row moves from excluded `evidence-not-in-pack` to included, T2 is eligible (7105=D/match/P/4), T3 keeps the autosomal recessive row, T5 lists the record. The shipped files, the panel and the nine findings are byte-identical, and the combined build of the shipped nine, the staged PGx entries and the staged fast-track entries keeps the nine findings byte-identical (new canonical digest 8e95727b4c6868664c2c56543c3758af2115ebc2ea9ad6c1fcbefad065a9ef78). HBB rs334 stays excluded under `palindromic` (fix r240).',
+    '- **End-to-end (item 2).** Invented raw file `fixtures/raw.fast-track.cftr.synthetic.txt` through the annotator, the template report and the validator in a temporary combined panel: a detected carrier, two copies, not detected, missing and no-call.',
+    '- **Rare-allele caveat (open owner decision).** The annotator gives an indel effect allele the rarity `unknown` (D-67-2), so a detected F508del call carries no `rare_ppv` caveat although its frequency is rare; the end-to-end pins that behavior and the T1 row says it. Attaching the caveat needs a change in `stage2/annotate.py` and in the rarity pins of `tests/test_interpretation.py`, which this fix may not touch.',
+    '- **S4 merge items (fix r241).** The carrier bound and the shipped-row pins apply again to the merged panel; the owner decides whether to raise the bound or drop an entry. The merged panel has eight included carrier rows against a bound of seven. The owner also decides the rare-allele caveat for an indel effect allele before the staged carrier is merged.',
+    '- **Pin moves (fix r241).** `GOAL_BOUND` is unchanged. The count and bijection gates and the three S2 gates above read the shipped rows through the exemption; the CFTR assertion of `RC.interaction_matrix_rows` (the row is included and staged); `S3B10_FT_COUNTS` (three entries, one evidence entry), `S3B10_FT_DIGEST`, the provenance packs and owner decisions of `S3B10A.staged_file_records_the_packs`, the prompt-only and carrier gates of `S3B10A.staged_entries_pass_the_merge_and_the_dp_gates` and `S3B10A.combined_build_keeps_the_nine_findings`, the prompt set of `S3B10E.staged_end_to_end_through_the_validator` and `S3B10W.every_prompt_sentence_passes_the_wording_lists`, the CFTR row of `S3B10_T1` and the staged-row logic of `check_staged_fast_track` (a staged carrier has an eligible T2 row and an autosomal recessive T3 row, a staged prompt has neither); the release paragraph of the panel-curation document states the S4 merge item once; the section-order assertions of the earlier v0.5.0 records move one place, because this record follows them. The characterization pins of the nine-entry panel, report and annotator output are unchanged.',
+    '- **Register (fix r241).** No accepted-limits row is added. The proposed rows that fix r240 listed are unchanged and stay for the owner: the vendor-record strand limit (HBB and TPMT), the PiZ population limit, the LPA guideline sentence not pinned, and the stale LPA T4 rows; the earlier proposed row for VCV-level rows only is moot because supplement 3 closes that gap.',
+    '- **Exact-tail pin (fix r241).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
 LOOP_SPEC_S2F_HEADING = '## v0.5.0 run: S2 foundation'
 LOOP_SPEC_S2F_LINES = (
     '- **S2 foundation (build r198, 2026-11-30).** Landed: the DP-8 refusal (an unknown `result_type` raises in the template and is an R7 error in the validator, and a release finding cited only by the Summary is an R7 error); findings schema 1.3.0 for `discussion_prompt` and `pgx_gene`, with the two-way DP-6 gate and the DP-21 step 3 grammars on the gene, rsID and star-allele fields; the two DP-3 pairs in `tools/build_panel.py` and the checker tables; `tools/prompts.py` with the closed prompt-kind vocabulary, the closed gene registry and empty phrase registries; the sections `s_discussion_prompts` and `s_pgx`, rendered only when a finding of the type exists. The nine-entry document and report are byte-identical and still declare 1.2.0.',
@@ -3060,12 +3075,14 @@ def _v050p_loop_spec_part_p():
     want_r239 = "\n" + LOOP_SPEC_R239_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R239_LINES) + "\n"
     # pin move r240: the exact-tail assertion is extended by the S3 FIX round 1 record for BUILD #10
     want_r240 = "\n" + LOOP_SPEC_R240_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R240_LINES) + "\n"
+    # pin move r241: the exact-tail assertion is extended by the S3 FIX round 1 record for the CFTR staging
+    want_r241 = "\n" + LOOP_SPEC_R241_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R241_LINES) + "\n"
     _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes, S1 code review, "
              "S1 confirm review, S2 foundation, S2 BUILD #4, the two S2 code review 1 fix, the S2 BUILD #5, the S2 BUILD #6, the S2 code review 2 fixes A, the S2 code review 2 fixes B, the S2 BUILD #7 and the S2 code review 3 fixes records, is not exactly the pinned text (a line was removed, "
              "changed, added or continued): %r" % tail[:200],
              tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d + want_s1n + want_s2f + want_s2r4 + want_s2c1 + want_s2c2
              + want_s2r5 + want_s2r6 + want_s2c3a + want_s2c3b + want_s2r7 + want_s2c4 + want_s3b8 + want_s3c1
-             + want_s3b9 + want_s3b10 + want_r239 + want_r240)
+             + want_s3b9 + want_s3b10 + want_r239 + want_r240 + want_r241)
     _require("one Part P heading", raw.decode("utf-8").count(LOOP_SPEC_PARTP_HEADING) == 1)
     return True
 
@@ -4005,10 +4022,10 @@ def _v050s2c3a_loop_spec_section():
     _require("the three findings are named", all(f in head for f in ("S2-R210-F1", "S2-R210-F2 = S2-R209-F1", "S2-R210-F3")))
     _require("no accepted-limits row is added", "No accepted-limits row is added" in LOOP_SPEC_S2C3A_LINES[3])
     _require("the record is followed only by the fixes B, the S2 BUILD #7 and the code review 3 fixes records",
-             [ln for _, ln in _headings(text)][-10:] == [LOOP_SPEC_S2C3A_HEADING, LOOP_SPEC_S2C3B_HEADING,
+             [ln for _, ln in _headings(text)][-11:] == [LOOP_SPEC_S2C3A_HEADING, LOOP_SPEC_S2C3B_HEADING,
                                                         LOOP_SPEC_S2R7_HEADING, LOOP_SPEC_S2C4_HEADING, LOOP_SPEC_S3B8_HEADING,
                                                         LOOP_SPEC_S3C1_HEADING, LOOP_SPEC_S3B9_HEADING,
-                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING])  # pin move r232 E, r233 item 6, r239
+                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING])  # pin move r232 E, r233 item 6, r239
     return True
 
 
@@ -4025,10 +4042,10 @@ def _v050s2c3b_loop_spec_section():
         "S2-R210-F4", "S2-R210-F5 = S2-R209-F2", "S2-R210-F6 = S2-R209-F3", "S2-R210-F7", "S2-R210-F8", "S2-R210-F9")))
     _require("no accepted-limits row is added", "No accepted-limits row is added" in LOOP_SPEC_S2C3B_LINES[3])
     _require("the record is followed only by the S2 BUILD #7 and the code review 3 fixes records",
-             [ln for _, ln in _headings(text)][-9:] == [LOOP_SPEC_S2C3B_HEADING, LOOP_SPEC_S2R7_HEADING,
+             [ln for _, ln in _headings(text)][-10:] == [LOOP_SPEC_S2C3B_HEADING, LOOP_SPEC_S2R7_HEADING,
                                                         LOOP_SPEC_S2C4_HEADING, LOOP_SPEC_S3B8_HEADING, LOOP_SPEC_S3C1_HEADING,
                                                         LOOP_SPEC_S3B9_HEADING,
-                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING])  # pin move r232 E, r233 item 6, r239
+                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING])  # pin move r232 E, r233 item 6, r239
     return True
 
 
@@ -4061,10 +4078,10 @@ def _v050s2r7_loop_spec_section():
     _require("the record explains the missing-module red of the caller (r217-F9)",
              "failed only with a missing-module error" in LOOP_SPEC_S2R7_LINES[0])
     _require("the record is followed only by the code review 3 fixes record",
-             [ln for _, ln in _headings(text)][-8:] == [LOOP_SPEC_S2R7_HEADING, LOOP_SPEC_S2C4_HEADING,
+             [ln for _, ln in _headings(text)][-9:] == [LOOP_SPEC_S2R7_HEADING, LOOP_SPEC_S2C4_HEADING,
                                                         LOOP_SPEC_S3B8_HEADING, LOOP_SPEC_S3C1_HEADING,
                                                         LOOP_SPEC_S3B9_HEADING,
-                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING])  # pin move r232 E, r233 item 6, r239
+                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING])  # pin move r232 E, r233 item 6, r239
     return True
 
 
@@ -4121,9 +4138,9 @@ def _v050s3b8_loop_spec_section():
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     _require("no accepted-limits row is added", "No accepted-limits row is added" in body)
     _require("the record is the second-to-last section (the S3 code review 1 fixes record follows it)",
-             [ln for _, ln in _headings(text)][-6:] == [LOOP_SPEC_S3B8_HEADING, LOOP_SPEC_S3C1_HEADING,
+             [ln for _, ln in _headings(text)][-7:] == [LOOP_SPEC_S3B8_HEADING, LOOP_SPEC_S3C1_HEADING,
                                                         LOOP_SPEC_S3B9_HEADING,
-                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING])  # pin move r232 E, r233 item 6, r239
+                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING])  # pin move r232 E, r233 item 6, r239
     return True
 
 
@@ -4152,8 +4169,8 @@ def _v050s3c1_loop_spec_section():
     _require("no accepted-limits row is added", "No accepted-limits row is added" in body)
     # pin move r232 item E: the S3 BUILD #9 record follows this one
     _require("the record is the second-to-last section (the S3 BUILD #9 record follows it)",
-             [ln for _, ln in _headings(text)][-5:] == [LOOP_SPEC_S3C1_HEADING, LOOP_SPEC_S3B9_HEADING,
-                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING])  # pin move r233 item 6, r239
+             [ln for _, ln in _headings(text)][-6:] == [LOOP_SPEC_S3C1_HEADING, LOOP_SPEC_S3B9_HEADING,
+                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING])  # pin move r233 item 6, r239
     return True
 
 
@@ -4190,8 +4207,8 @@ def _v050s3b9_loop_spec_section():
     # pin move r233 item 6: the S3 BUILD #10 record follows this one
     # pin move r239: the S3 FIX round 1 record follows both; pin move r240: and the one for BUILD #10 follows those
     _require("the record is the fourth-to-last section (the S3 BUILD #10, S3 FIX r239 and S3 FIX r240 records follow it)",
-             [ln for _, ln in _headings(text)][-4:] == [LOOP_SPEC_S3B9_HEADING, LOOP_SPEC_S3B10_HEADING,
-                                                       LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING])
+             [ln for _, ln in _headings(text)][-5:] == [LOOP_SPEC_S3B9_HEADING, LOOP_SPEC_S3B10_HEADING,
+                                                       LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING])
     return True
 
 
@@ -4226,8 +4243,8 @@ def _v050s3b10_loop_spec_section():
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r239: the S3 FIX round 1 record follows this one
     # pin move r240: and the S3 FIX round 1 record for BUILD #10 follows both
-    _require("the record is the third-to-last section", [ln for _, ln in _headings(text)][-3:]
-             == [LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING])
+    _require("the record is the third-to-last section", [ln for _, ln in _headings(text)][-4:]
+             == [LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING])
     return True
 
 
@@ -4249,8 +4266,8 @@ def _r239_loop_spec_section():
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r240: the S3 FIX round 1 record for BUILD #10 follows this one
-    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-2:]
-             == [LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING])
+    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-3:]
+             == [LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING])
     return True
 
 
@@ -4272,7 +4289,34 @@ def _r240_loop_spec_section():
         _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the last section", [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_R240_HEADING)
+    # pin move r241: the S3 FIX round 1 record for the CFTR staging follows this one
+    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-2:]
+             == [LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING])
+    return True
+
+
+def _r241_loop_spec_section():
+    """r241: the S3 FIX round 1 record for the CFTR staging is the last section of docs/loop-spec.md: the owner answer C1,
+    the exemption design, the CFTR entry, the open rare-allele decision, the S4 merge items and the pin moves; no model
+    name, machine path or amount."""
+    text = _read(LOOP_SPEC)
+    _require("one r241 heading", text.count(LOOP_SPEC_R241_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_R241_HEADING):].splitlines()
+    for line in LOOP_SPEC_R241_LINES:
+        _require("the r241 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_R241_LINES)
+    for word in ("Owner answer C1", "staged_exempt_rsids", "shipped_t1_rows", "check_row_bijections", "rs113993960",
+                 "RCV000007523", "7105=D/match/P/4", "8e95727b4c6868664c2c56543c3758af2115ebc2ea9ad6c1fcbefad065a9ef78",
+                 "S4 merge items (fix r241)", "The carrier bound and the shipped-row pins apply again to the merged panel",
+                 "the owner decides whether to raise the bound or drop an entry", "**Pin moves (fix r241).**",
+                 "No accepted-limits row is added", "`rare_ppv`"):
+        _require("the r241 record lacks %r" % word, word in body)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    problems = _generic_problems_in("\n".join(section), "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    _require("the record is the last section", [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_R241_HEADING)
     return True
 
 
@@ -4387,6 +4431,7 @@ R239_GATES = [
     ("R239.D1_al062_and_t9_state_the_ruling", _r239_d1_texts),
     ("R239.loop_spec_fix_record", _r239_loop_spec_section),
     ("R240.loop_spec_fix_record", _r240_loop_spec_section),
+    ("R241.loop_spec_fix_record", _r241_loop_spec_section),
     ("R239.F8_al064_states_the_partner_comparison", _r239_f8_al064),
 ]
 
