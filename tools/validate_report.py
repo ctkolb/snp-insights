@@ -69,6 +69,10 @@ ABSOLUTE_PAT = re.compile(
 CAVEAT_BY_TEXT = {text: key for key, text in CAVEAT_REGISTRY.items()}
 REFERENCE_WORD = re.compile(r"\breference\b", re.IGNORECASE)
 STAR_NAME_RE = re.compile(r"\*[0-9]{1,3}[A-Z]?")  # the star-allele grammar of DP-21 step 3
+# PGX-10 (r228-F): the registered terms as whole phrases, longest first, so a registered phrase that contains another
+# registered term (`possible intermediate metabolizer`) is one phrase. No word boundary: a plural or a prefix still matches.
+PHENOTYPE_RE = re.compile("|".join(re.escape(term) for term in sorted(PHENOTYPE_TERMS, key=len, reverse=True)),
+                          re.IGNORECASE)
 
 
 def strong_wording_forbidden(fobj):
@@ -371,7 +375,6 @@ def check(findings_path, report, findings=None):
                 # PGX-5 (r224-D-D2): a claim names a star allele only if a cited gene result detected it; a labelled
                 # marker is never shown under a source star name.
                 shown = {a for f in pgx_cited for a in (f.get("pgx") or {}).get("alleles_detected", ())}
-                low_text = text.lower()
                 printed = set()
                 for finding in pgx_cited:
                     pgx = finding.get("pgx") or {}
@@ -382,11 +385,10 @@ def check(findings_path, report, findings=None):
                             and pgx.get("phasing") in ("not_needed", "resolved") and pgx.get("alleles_detected")
                             and pgx.get("phenotype_term") in PHENOTYPE_TERMS):
                         printed.add(pgx["phenotype_term"])
-                for term in PHENOTYPE_TERMS:
-                    if term in low_text and term not in printed:
-                        # PGX-10, PGX-13, PGX-20 (r224-D-D1, D-D3): a source term only as the cited result's own term;
-                        # never for a single-marker gene, an unphased-ambiguous genotype or an all-reference result.
-                        err("R2", f"{sid}/{cid}: phenotype term {term!r} is not the term of a cited gene result")
+                # PGX-10, PGX-13, PGX-20 (r224-D-D1, D-D3): a source term only as the cited result's own term;
+                # never for a single-marker gene, an unphased-ambiguous genotype or an all-reference result.
+                for term in sorted({m.group().lower() for m in PHENOTYPE_RE.finditer(text)} - printed):
+                    err("R2", f"{sid}/{cid}: phenotype term {term!r} is not the term of a cited gene result")
                 for token in sorted(set(STAR_NAME_RE.findall(text)) - shown):
                     err("R2", f"{sid}/{cid}: star name {token!r} is not an allele detected in a cited gene result")
             if any(f.get("result_type") == "pgx_gene" for f in cited_objs) and REFERENCE_WORD.search(text):
