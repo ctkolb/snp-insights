@@ -423,17 +423,28 @@ def actionable_derived(gene, allele_result, default_result, recommendations, *, 
     (r231): the allele's key may hold several texts (CPIC rows per population or indication); the medicine is actionable
     when every one of them differs from the normal text, and not actionable when the key's only text equals it. None,
     nothing derived: the normal key does not hold exactly one text, the allele's key has no text, or the key's texts
-    differ among themselves and one of them equals the normal text."""
+    differ among themselves and one of them equals the normal text. (amended: r239-3) Every text of both keys must be a
+    non-blank string; a missing, null, blank, whitespace-only or non-string text derives nothing."""
     rows = [r for r in recommendations if isinstance(r, dict) and isinstance(r.get("genes"), dict)]
 
     def texts(result):
+        """The texts of the exact key, or None when one of them is not a usable text (r239-3): every text must be a
+        non-blank string; a missing, null, blank, whitespace-only or non-string text makes the key derive nothing."""
         key = {gene: result}
         if partner_gene is not None:
             key[partner_gene] = PARTNER_UNKNOWN
-        return {r.get("text") for r in rows if r["genes"] == key}
+        found = set()
+        for r in rows:
+            if r["genes"] != key:
+                continue
+            text = r.get("text")
+            if not isinstance(text, str) or not text.strip():
+                return None
+            found.add(text)
+        return found
 
     allele_texts, default_texts = texts(allele_result), texts(default_result)
-    if len(default_texts) != 1 or not allele_texts:
+    if allele_texts is None or default_texts is None or len(default_texts) != 1 or not allele_texts:
         return None
     normal = next(iter(default_texts))
     if normal not in allele_texts:
