@@ -2048,9 +2048,9 @@ R203_DETECTED_TEXT = {
     ("test", "hom_alt"): "Primary hyperoxaluria, type I (TESTG1): two copies of the effect allele A were detected.",
     # pin move r245 item 2: DPF-04 names the effect allele <X> (DP-16); the foundation claim omitted it
     ("test", "hemizygous"): "Primary hyperoxaluria, type I (TESTG1): the effect allele A was detected; this report does not interpret the number of copies for this call.",
-    ("drug", "het"): "TESTG1 (TESTG1): one copy of the effect allele was detected.",
-    ("drug", "hom_alt"): "TESTG1 (TESTG1): two copies of the effect allele were detected.",
-    ("drug", "hemizygous"): "TESTG1 (TESTG1): the effect allele was detected; this report does not interpret the number of copies for this call.",
+    ("drug", "het"): "TESTG1: one copy of the effect allele was detected.",  # pin move r245 item 4 (owner D-5): the label equals the gene, so the gene segment is not repeated
+    ("drug", "hom_alt"): "TESTG1: two copies of the effect allele were detected.",
+    ("drug", "hemizygous"): "TESTG1: the effect allele was detected; this report does not interpret the number of copies for this call.",
 }
 R203_MARKER_ONLY = "TESTG1: tested marker alleles were detected, but no named allele can be established from these calls."
 
@@ -7989,6 +7989,103 @@ def _r245_prompt_notice_only_with_a_new_type():
     _require("the full payload offers prompt_notice or a new-type caveat",
              "prompt_notice" not in full and R245_NOTICE not in full
              and not any(k in full for k in caveats.NEW_TYPE_CAVEAT_IDS))
+    return True
+
+
+# r245 item 4 (owner D-5, amendment of PGX-20 PGF-03 only): the singular PGF-03 form for a gene with one defining
+# marker, and a label that equals the gene is not followed by the gene again ("DPYD (DPYD)" becomes "DPYD").
+PGF03_ONE = ("%s: the one defining marker was measured and showed no tested allele. This covers the tested markers "
+             "only; other alleles and copy-number changes were not assessed, so no statement about the gene's overall "
+             "function is made.")
+PGF03_ONE_DOC = ("<gene>: the one defining marker was measured and showed no tested allele. This covers the tested "
+                 "markers only; other alleles and copy-number changes were not assessed, so no statement about the "
+                 "gene's overall function is made.")
+
+
+def r245_staged_pgx_doc(edits=()):
+    """The findings document of the invented staged PGx raw file on the combined panel (nine shipped + staged PGx)."""
+    import shutil
+    import tempfile
+    trp, annotate = _trp(), importlib.import_module("annotate")
+    combined = trp._staged_combined_build(trp._v030_read_json(trp.STAGED_PGX_REL))
+    with open(os.path.join(ROOT, "fixtures", trp.STAGED_E2E_FIXTURE), encoding="utf-8") as fh:
+        text = fh.read()
+    for old, new in edits:
+        _require("the edit %r applies once" % old, text.count(old) == 1)
+        text = text.replace(old, new)
+    directory = tempfile.mkdtemp(prefix="r245-pgx-")
+    try:
+        raw = os.path.join(directory, "raw.txt")
+        with open(raw, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        return annotate.build_findings(raw, combined, {})
+    finally:
+        shutil.rmtree(directory)
+
+
+@r245_gate("R245.pgf03_singular_for_a_one_marker_gene")
+def _r245_pgf03_singular_for_a_one_marker_gene():
+    """PGX-20 PGF-03 (amended: r245-D5): a covered_reference gene result with one defining marker prints the singular
+    form, never "all one defining markers"; two or more markers keep the plural frame. The singular text is in the
+    contract with its marker, passes the existing lints and the DP-21 patterns, and the report validates."""
+    run = importlib.import_module("run")
+    body = _flat(_clause(_read(PGX_DOC), "PGX", 20))
+    _require("PGX-20 states the singular PGF-03 form with its marker",
+             "`%s`" % PGF03_ONE_DOC in body and "(amended: r245-D5)" in body)
+    _require("the plural PGF-03 row is unchanged", PGF_FRAMES["PGF-03"][1] == PGF03 % ("<gene>", "<total>"))
+    doc = r245_staged_pgx_doc()
+    ir = run.template_ir(doc, "0" * 64)
+    errors = _r245_validate(doc, ir)
+    _require("the staged PGx report validates: %r" % errors, errors == [])
+    claims = {c["citations"][0]["finding_id"]: c["text"] for s in ir["sections"] if s["section_id"] == "s_pgx"
+              for c in s["claims"]}
+    genes = {f["gene"]: f for f in doc["findings"] if f.get("result_type") == "pgx_gene"}
+    for gene, want in (("ABCG2", PGF03_ONE % "ABCG2"), ("CYP2C9", PGF03 % ("CYP2C9", "two"))):
+        f = genes[gene]
+        _require("%s is covered_reference" % gene, f["state"] == "covered_reference")
+        got = claims[f["finding_id"]]
+        _require("%s: rendered %r, want %r" % (gene, got, want), got == want)
+    for total, word in ((1, "one"), (2, "two"), (5, "five")):
+        g = json.loads(json.dumps(genes["CYP2C9"]))
+        g["pgx"]["defining_total"] = total
+        got = run.readable_claim(g)["text"]
+        want = PGF03_ONE % "CYP2C9" if total == 1 else PGF03 % ("CYP2C9", word)
+        _require("total %d: %r" % (total, got), got == want)
+        _require("total %d: never 'all one'" % total, "all one defining" not in got)
+    text = PGF03_ONE % "ABCG2"
+    _require("the singular form passes the existing lints: %r" % existing_lints(text, genes["ABCG2"]),
+             not existing_lints(text, genes["ABCG2"]))
+    _require("the singular form passes DP-21: %r" % r12_hits(text, "pgx_gene", "claim", (("gene", "ABCG2"),)),
+             not r12_hits(text, "pgx_gene", "claim", (("gene", "ABCG2"),)))
+    return True
+
+
+@r245_gate("R245.label_equal_to_the_gene_is_not_repeated")
+def _r245_label_equal_to_the_gene_is_not_repeated():
+    """Owner D-5: a gene result whose label falls back to the gene prints "DPYD:", never "DPYD (DPYD):"; a label that
+    differs from the gene keeps its gene segment, and the existing result types are unchanged."""
+    run = importlib.import_module("run")
+    doc = r245_staged_pgx_doc()
+    ir = run.template_ir(doc, "0" * 64)
+    texts = [c["text"] for s in ir["sections"] for c in s["claims"]]
+    for f in doc["findings"]:
+        if f.get("gene"):
+            twice = "%s (%s)" % (f["gene"], f["gene"])
+            _require("%s repeated in %r" % (twice, [t for t in texts if twice in t]), not any(twice in t for t in texts))
+    genes = {f["gene"]: f for f in doc["findings"] if f.get("result_type") == "pgx_gene"}
+    by_fid = {c["citations"][0]["finding_id"]: c["text"] for s in ir["sections"] for c in s["claims"]}
+    for gene in ("DPYD", "SLCO1B1", "NUDT15"):
+        _require("%s claim opens with %r: %r" % (gene, gene + ":", by_fid[genes[gene]["finding_id"]]),
+                 by_fid[genes[gene]["finding_id"]].startswith(gene + ": "))
+    labelled = dict(genes["NUDT15"], condition="Example label")
+    _require("a label that differs keeps the gene segment",
+             run.readable_claim(labelled)["text"].startswith("Example label (NUDT15): "))
+    for kind in ("trait", "carrier_status"):
+        f = dict(genes["NUDT15"], result_type=kind, condition=None, rsid=None)
+        f.pop("pgx", None)
+        _require("%s keeps the existing segment" % kind, run.readable_claim(f)["text"].startswith("NUDT15 (NUDT15): "))
+    errors = _r245_validate(doc, ir)
+    _require("the staged PGx report validates: %r" % errors, errors == [])
     return True
 
 
