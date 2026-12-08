@@ -487,7 +487,10 @@ def pgx_tables(panel, pgx_variants):
         for row in tables[gene].get("t8") or []:
             if not isinstance(row, dict) or row.get("gene") != gene:
                 raise ValueError("%s: a T8 row belongs to another gene or to none" % gene)  # r217-F2
-        markers, _defs, letters, _source = haplotype.allele_table(gene, tables[gene].get("t7") or [])
+        # r228 adjacent finding 1: the gene table's verified carrier functions (`allele_functions`, star name to the CPIC
+        # function term) let a labelled marker assert No function only when every carrier has it (PGX-5, r228-C).
+        markers, _defs, letters, _source = haplotype.allele_table(gene, tables[gene].get("t7") or [],
+                                                                  tables[gene].get("allele_functions"))
         rsids = [v["rsid"] for v in variants]
         if sorted(rsids) != sorted(markers) or len(set(rsids)) != len(rsids):
             raise ValueError("%s: the pgx_gene entries are not the T7 defining markers" % gene)
@@ -537,7 +540,7 @@ def assemble_pgx_gene(gene, variants, marker_findings, table, manifest_source):
                             "strand": mf["call"].get("strand", v.get("strand", "forward"))}
     chrom = variants[0]["chromosome"]
     result = haplotype.call_gene(gene, GENE_REGISTRY["pgx_gene"][gene], table.get("t7") or [], calls,
-                                 table.get("t8") or [], chromosome=chrom)
+                                 table.get("t8") or [], chromosome=chrom, allele_functions=table.get("allele_functions"))
     state, pgx = result["state"], result["pgx"]
     if state == "detected" and pgx["phasing"] == "unphased_ambiguous" and not pgx["alleles_detected"]:
         # PGX-20 PGF-02u (r224-D-D3): the drugs actionable in every consistent reading, only when there are some.
