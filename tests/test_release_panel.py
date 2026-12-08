@@ -7982,6 +7982,7 @@ def run(check):
     _run_s3b10_staged(attempt)
     _run_s3b10_curation(attempt)
     _run_s3b10_e2e(attempt)
+    _run_r239_fix(attempt)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -9650,6 +9651,130 @@ def _run_s3b8_codes(attempt):
                  re.search(r"`deferred`[^\n]*(?:dash|`-`)", body.replace("\n", " ")) is not None)
         return True
     attempt("S3B8.decision_deferred_value", deferred_decision)
+
+
+# =============================================================================
+# v0.5.0 S3 FIX r239 (round 1 for BUILD #9): the paired code review r235 and r237 findings in the PGx curation.
+# =============================================================================
+R239_SUPERSET = {
+    # AL-061: the CPIC source alleles that carry the tested letters of a T7 allele (and nothing else the array tests),
+    # mapped to that T7 allele; CYP2C19 *4 by its ambiguity code (Y) at rs12248560
+    "CYP2C19": {"*4": "*17", "*44": "*17", "*45": "*17"},
+    "CYP2C9": {"*18": "*3", "*35": "*2", "*61": "*2", "*68": "*3", "*92": "*2"},
+}
+
+
+def _read_limits():
+    with open(os.path.join(ROOT, "docs", "accepted-limits.md"), encoding="utf-8") as fh:
+        return fh.read()
+
+
+def _r239_haplotype():
+    sys.path.insert(0, os.path.join(ROOT, "stage2"))
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    return importlib.import_module("haplotype")
+
+
+def _r239_call(gene, calls, table=None):
+    table = table or _v030_read_json(STAGED_PGX_REL)["pgx"]["genes"][gene]
+    cls = "single" if gene in ("DPYD", "SLCO1B1", "ABCG2", "NUDT15") else "haplotype"
+    extra = {"superset_alleles": table["superset_alleles"]} if "superset_alleles" in table else {}
+    return _r239_haplotype().call_gene(gene, cls, table["t7"], calls, table.get("t8") or [],
+                                       allele_functions=table.get("allele_functions"), **extra)
+
+
+def _r239_det(zyg):
+    return {"state": "detected", "zygosity": zyg, "strand": "forward"}
+
+
+_R239_REF = {"state": "covered_reference", "zygosity": "hom_ref", "strand": "forward"}
+
+
+def _run_r239_fix(attempt):
+    def f12_superset_map_staged():
+        """F12: the staged haplotype genes carry the CPIC source alleles that share a T7 allele's tested letters."""
+        genes = _v030_read_json(STAGED_PGX_REL)["pgx"]["genes"]
+        got = {g: t.get("superset_alleles") for g, t in genes.items() if t.get("superset_alleles")}
+        _require("the staged superset maps are %r, got %r" % (R239_SUPERSET, got), got == R239_SUPERSET)
+        _require("every staged table records its superset map (empty when no source allele shares a tested letter)",
+                 all(isinstance(t.get("superset_alleles"), dict) for t in genes.values()))
+        row = next(ln for ln in _read_limits().split("\n") if ln.startswith("| AL-061 |"))
+        for gene, alts in R239_SUPERSET.items():
+            for name in alts:
+                _require("AL-061 names %s %s" % (gene, name), "`%s`" % name in row)
+        return True
+    attempt("R239.F12_superset_map_staged", f12_superset_map_staged)
+
+    def f12_cyp2c9_star35():
+        """F12 (Sol r235): rs1799853 T/T with rs1057910 A/A fits *2/*2 (intermediate) and *35/*35 (poor): the marker
+        stays detected, no allele is named and no term is given; no medicine is common to every reading."""
+        calls = {"rs1799853": _r239_det("hom_alt"), "rs1057910": dict(_R239_REF)}
+        r = _r239_call("CYP2C9", calls)
+        p = r["pgx"]
+        _require("the marker stays detected", p["detected_markers"] == ["rs1799853"] and r["state"] == "detected")
+        _require("no allele is named: %r" % p["alleles_detected"], p["alleles_detected"] == [])
+        _require("no term: %r" % p["phenotype_term"], p["phenotype_term"] is None)
+        _require("the result is unphased-ambiguous", p["phasing"] == "unphased_ambiguous")
+        _require("the readings hold *35/*35: %r" % r["consistent_diplotypes"], ("*35", "*35") in r["consistent_diplotypes"])
+        table = _v030_read_json(STAGED_PGX_REL)["pgx"]["genes"]["CYP2C9"]
+        _require("no medicine is actionable in every reading", _r239_haplotype().ambiguous_drugs(
+            "CYP2C9", table["t7"], r["consistent_diplotypes"], table["pairs"]) == [])
+        return True
+    attempt("R239.F12_cyp2c9_star2_star35_withheld", f12_cyp2c9_star35)
+
+    def f12_other_superset_cases():
+        """F12: every detection of a marker shared with a source superset allele withholds the name and the term;
+        markers without one keep both."""
+        cases = [
+            ("CYP2C9", {"rs1799853": _r239_det("het"), "rs1057910": dict(_R239_REF)}, [], None),
+            ("CYP2C9", {"rs1799853": dict(_R239_REF), "rs1057910": _r239_det("het")}, [], None),
+            ("CYP2C9", {"rs1799853": dict(_R239_REF), "rs1057910": _r239_det("hom_alt")}, [], None),
+            ("CYP2C9", {"rs1799853": _r239_det("het"), "rs1057910": _r239_det("het")}, [], None),
+            ("CYP2C19", {"rs4244285": dict(_R239_REF), "rs4986893": dict(_R239_REF), "rs12248560": _r239_det("het")},
+             [], None),
+            ("CYP2C19", {"rs4244285": dict(_R239_REF), "rs4986893": dict(_R239_REF),
+                         "rs12248560": _r239_det("hom_alt")}, [], None),
+            ("CYP2C19", {"rs4244285": _r239_det("het"), "rs4986893": dict(_R239_REF), "rs12248560": _r239_det("het")},
+             ["*2"], None),
+            # no superset allele shares rs4244285 or rs4986893: the name and the term stay
+            ("CYP2C19", {"rs4244285": _r239_det("het"), "rs4986893": dict(_R239_REF), "rs12248560": dict(_R239_REF)},
+             ["*2"], "intermediate metabolizer"),
+            ("CYP2C19", {"rs4244285": _r239_det("het"), "rs4986893": _r239_det("het"), "rs12248560": dict(_R239_REF)},
+             ["*2", "*3"], "poor metabolizer"),
+        ]
+        for gene, calls, alleles, term in cases:
+            p = _r239_call(gene, calls)["pgx"]
+            got = (p["alleles_detected"], p["phenotype_term"])
+            _require("%s %r: %r, want %r" % (gene, calls, got, (alleles, term)), got == (alleles, term))
+        return True
+    attempt("R239.F12_superset_cases", f12_other_superset_cases)
+
+    def f12_assembled_finding():
+        """F12 end to end: the invented raw file with rs1799853 T/T through the combined panel and the annotator gives
+        the CYP2C9 finding with the detected marker, no named allele, no term and no medicine."""
+        sys.path.insert(0, os.path.join(ROOT, "stage2"))
+        annotate = importlib.import_module("annotate")
+        with open(os.path.join(ROOT, "fixtures", STAGED_E2E_FIXTURE), encoding="utf-8") as fh:
+            text = fh.read()
+        text, n = re.subn(r"^rs1799853\t10\t96702047\tC\tC$", "rs1799853\t10\t96702047\tT\tT", text, flags=re.M)
+        _require("the fixture line was rewritten once", n == 1)
+        combined = _staged_combined_build(_v030_read_json(STAGED_PGX_REL))
+        directory = tempfile.mkdtemp(prefix="r239-f12-")
+        try:
+            raw = os.path.join(directory, "raw.synthetic.txt")
+            with open(raw, "w", encoding="utf-8") as fh:
+                fh.write(text)
+            doc = annotate.build_findings(raw, combined, {})
+        finally:
+            shutil.rmtree(directory)
+        f = next(x for x in doc["findings"] if x.get("result_type") == "pgx_gene" and x["gene"] == "CYP2C9")
+        p = f["pgx"]
+        got = (f["state"], p["detected_markers"], p["alleles_detected"], p["phenotype_term"], p["phasing"],
+               p.get("ambiguous_drugs"))
+        _require("CYP2C9 assembled: %r" % (got,),
+                 got == ("detected", ["rs1799853"], [], None, "unphased_ambiguous", None))
+        return True
+    attempt("R239.F12_assembled_finding", f12_assembled_finding)
 
 
 def main():
