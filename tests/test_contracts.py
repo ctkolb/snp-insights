@@ -7714,6 +7714,168 @@ def _s3b10_wording_lists():
     return True
 
 
+# =============================================================================
+# v0.5.0 S4 BUILD #11 (r245) items 2 and 3: the closed discussion-prompt frames rendered by production
+# (DP-9 to DP-12, DP-16, NS-1, A7 reuse), `prompt_scope` in every new-type section (DP-22) and the report notice
+# `prompt_notice` (DP-23). The expected strings are the frames of this module's oracle (`_s3b10_sentence`, DPF_FRAMES,
+# NS1, SOURCE), filled from the registries; production must render exactly them.
+# =============================================================================
+R245_GATES = []
+
+
+def r245_gate(name):
+    def register(fn):
+        R245_GATES.append((name, fn))
+        return fn
+    return register
+
+
+R245_NOTICE = "Discussion prompts name a question and a source; they do not describe your own result, need or risk."
+R245_ALL_DPF = {"DPF-%02d" % n for n in range(1, 11)}
+
+
+def _r245_frame_values(f):
+    prompts = _prompts()
+    obj = f["prompt"]
+    phrase = prompts.GUIDELINES[obj["source_ids"][0].split(":", 1)[1]]["source_phrase"]
+    return {"<label>": f["condition"], "<gene>": f["gene"], "<X>": f["effect_allele"],
+            "<topic>": prompts.TOPICS[obj["topic_id"]]["phrase"],
+            "<source>": SOURCE.replace("<registry source phrase>", phrase)}
+
+
+def _r245_x_cases(f):
+    """(frame id, finding, inferred sex) for a prompt marker moved to chromosome X (RC-2: the single-copy frame only
+    for a hemizygous call in an inferred male; het in a female reads as an autosome; an unknown sex is neutral)."""
+    x = f["effect_allele"]
+    hemi = {"state": "called", "allele1": x, "allele2": x, "zygosity": "hemizygous", "strand": "forward"}
+    het = dict(f["call"], zygosity="het")
+    return (("DPF-03", dict(f, chromosome="X", state="detected", call=hemi), "male"),
+            ("DPF-04", dict(f, chromosome="X", state="detected", call=hemi), "unknown"),
+            ("DPF-04", dict(f, chromosome="X", state="detected", call=hemi), None),
+            ("DPF-01", dict(f, chromosome="X", state="detected", call=het), "female"))
+
+
+def _r245_validate(doc, report):
+    import shutil
+    import tempfile
+    validate_report = importlib.import_module("validate_report")
+    directory = tempfile.mkdtemp(prefix="r245-")
+    try:
+        fp = os.path.join(directory, "findings.json")
+        with open(fp, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, indent=2)
+        run = importlib.import_module("run")
+        report = dict(report, findings_hash=run.sha256_file(fp))
+        errors, _ = validate_report.check(fp, report, findings=doc)
+    finally:
+        shutil.rmtree(directory)
+    return errors
+
+
+@r245_gate("R245.prompt_claims_are_the_closed_frames")
+def _r245_prompt_claims_are_the_closed_frames():
+    """DP-16 (S4 rendered strings): every discussion-prompt claim the template renders equals the closed frame of its
+    state, zygosity and kind, filled from the topic and guideline registries; DPF-05 to DPF-10 are the shipped A7
+    sentence plus NS-1. Both kinds (`test` LPA, `deeper` SERPINA1), both zygosities, hemizygous and the other-zygosity
+    frame, and every non-detected state. Each rendered claim passes the DP-21 patterns and the existing lints, and every
+    rendered report validates unchanged."""
+    trp, run = _trp(), importlib.import_module("run")
+    seen = {}
+    base = {}
+    for case, doc in trp.s3b10_e2e_docs().items():
+        ir = run.template_ir(doc, "0" * 64)
+        errors = _r245_validate(doc, ir)
+        _require("%s: the template report validates: %r" % (case, errors), errors == [])
+        sec = next(s for s in ir["sections"] if s["section_id"] == "s_discussion_prompts")
+        by_fid = {c["citations"][0]["finding_id"]: c for c in sec["claims"]}
+        for f in doc["findings"]:
+            if f.get("result_type") != "discussion_prompt":
+                continue
+            fid, want = _s3b10_sentence(f)
+            got = by_fid[f["finding_id"]]["text"]
+            _require("%s %s %s: rendered %r, want the frame %r" % (case, f["rsid"], fid, got, want), got == want)
+            seen.setdefault((f["prompt"]["kind"], fid), got)
+            if f["state"] == "detected" and f["call"]["zygosity"] == "het":
+                base[f["rsid"]] = f
+    for rs, f in sorted(base.items()):
+        for fid, change in S3B10_EXTRA_FRAMES:
+            g = dict(f, **change)
+            want_fid, want = _s3b10_sentence(g)
+            got = run.readable_claim(g)["text"]
+            _require("%s %s: rendered %r, want %r" % (rs, fid, got, want), want_fid == fid and got == want)
+            seen.setdefault((f["prompt"]["kind"], fid), got)
+        for fid, g, sex in _r245_x_cases(f):
+            want = _fill(DPF_FRAMES[fid][2], _r245_frame_values(g))
+            got = run.readable_claim(g, sex)["text"]
+            _require("%s X %s (sex %r): rendered %r, want %r" % (rs, fid, sex, got, want), got == want)
+            seen.setdefault((f["prompt"]["kind"], fid), got)
+    for kind in ("test", "deeper"):
+        frames = {fid for k, fid in seen if k == kind}
+        _require("kind %s: every frame DPF-01 to DPF-10 rendered: %r" % (kind, sorted(frames)), frames == R245_ALL_DPF)
+    for (kind, fid), text in sorted(seen.items()):
+        f = next(iter(base.values()))
+        hits = r12_hits(text, "discussion_prompt", "claim", cited_ids(f) + (("gene", "LPA"), ("gene", "SERPINA1")))
+        _require("%s %s: a DP-21 pattern matches %r: %r" % (kind, fid, text, hits), not hits)
+    return True
+
+
+@r245_gate("R245.prompt_claim_cites_its_registry_fields")
+def _r245_prompt_claim_cites_its_registry_fields():
+    """The frame is built from registry text only: a detected claim cites the topic and source ids it prints, a
+    non-detected claim the topic id of its NS-1 tail."""
+    trp, run = _trp(), importlib.import_module("run")
+    docs = trp.s3b10_e2e_docs()
+    for case in ("detected-one-copy", "not-detected-and-missing"):
+        for f in docs[case]["findings"]:
+            if f.get("result_type") != "discussion_prompt":
+                continue
+            paths = {c["field_path"] for c in run.readable_claim(f)["citations"]}
+            want = {"prompt.topic_id", "state", "gene"} | ({"prompt.source_ids", "prompt.kind", "call.zygosity",
+                                                          "effect_allele"} if f["state"] == "detected" else set())
+            _require("%s %s: citations %r lack %r" % (case, f["rsid"], sorted(paths), sorted(want - paths)), want <= paths)
+    return True
+
+
+@r245_gate("R245.prompt_frame_only_for_its_kind_and_registry")
+def _r245_prompt_frame_only_for_its_kind_and_registry():
+    """DP-2, DP-16: the DPF frames belong to kinds `test` and `deeper` of a discussion_prompt finding; a prompt of kind
+    `drug`, a topic of another kind, an unregistered topic or a guideline that does not support the topic is refused,
+    never printed with free or borrowed text. A pgx_gene result never prints a DPF prompt sentence."""
+    trp, run = _trp(), importlib.import_module("run")
+    doc = trp.s3b10_e2e_docs()["detected-one-copy"]
+    lpa = next(f for f in doc["findings"] if f.get("rsid") == "rs10455872")
+    bad = {
+        "kind drug": dict(lpa["prompt"], kind="drug"),
+        "kind deeper with a test topic": dict(lpa["prompt"], kind="deeper"),
+        "a drug topic": dict(lpa["prompt"], topic_id="cpic-tpmt-medicines"),
+        "an unregistered topic": dict(lpa["prompt"], topic_id="no-such-topic"),
+        "another topic's guideline": dict(lpa["prompt"], source_ids=["guideline:serpina1-alpha1-foundation-2016"]),
+        "an unregistered guideline": dict(lpa["prompt"], source_ids=["guideline:no-such-guideline"]),
+    }
+    for state in ("detected", "not_covered"):
+        for what, obj in bad.items():
+            g = dict(lpa, state=state, prompt=obj)
+            try:
+                text = run.readable_claim(g)["text"]
+            except ValueError:
+                continue
+            raise GateError("%s (%s) rendered %r instead of being refused" % (what, state, text))
+        g = dict(lpa, state=state)
+        g.pop("prompt")
+        try:
+            text = run.readable_claim(g)["text"]
+        except ValueError:
+            pass
+        else:
+            raise GateError("a prompt finding without its prompt object rendered %r" % text)
+    for f in trp.s3b10_e2e_docs()["detected-one-copy"]["findings"]:
+        if f.get("result_type") == "pgx_gene":
+            text = run.readable_claim(f)["text"]
+            _require("%s: a gene result prints no DPF prompt sentence: %r" % (f["gene"], text),
+                     "A question to bring to a doctor" not in text and "matters for you" not in text)
+    return True
+
+
 # r241 item 1 (owner answer C1, option 1): the S2 gates that count shipped rows read them through
 # `shipped_t1_rows`, which ignores the T1 rows of the entries staged in the fast-track file (keyed by that file's rsIDs).
 # Wiring check: when one of the nine shipped rsIDs is declared staged, each of these gates sees eight rows and refuses.
@@ -7853,6 +8015,8 @@ def run(check):
     for name, fn in S3B9_GATES:
         attempt(name, fn)
     for name, fn in S3B10_GATES:
+        attempt(name, fn)
+    for name, fn in R245_GATES:
         attempt(name, fn)
 
 
