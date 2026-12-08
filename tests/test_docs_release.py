@@ -2150,6 +2150,11 @@ V030_GROWTH = (10, 44, 1, 9)  # candidates, T1 rows after v0.3.0, included, excl
 # v0.4.0 S2 (r165, all-excluded outcome S2-V6): four disease candidates, 48 T1 rows, none included.
 V040_POOL = ("rs10757278", "rs2200733", "rs11209026", "rs4245791")
 V040_GROWTH = (4, 48, 0, 4)  # candidates, T1 rows after v0.4.0, included, excluded
+# v0.5.0 S3 (r232 item C, pin move): the pharmacogenomics rows; the included ones are staged, not shipped (ruling D1).
+V050_POOL = ("rs4244285", "rs4986893", "rs12248560", "rs1799853", "rs1057910", "rs1800462", "rs1800460", "rs1142345",
+             "rs3918290", "rs55886062", "rs4149056", "rs2231142", "rs116855232", "rs9923231", "rs776746",
+             "G6PD", "UGT1A1", "CYP2B6", "CYP2D6", "HLA-B")
+V050_GROWTH = (20, 68, 13, 6, 1)  # rows, T1 rows after v0.5.0, included (staged), excluded, deferred
 # C-52: the Limitations paragraph says that no disease association met the contract.
 C52_SENTENCE = ("No disease association met the disease-association contract, "
                 "so the release panel has no disease entry.")
@@ -2204,7 +2209,12 @@ def _s3b_curation_release_paragraph_matches_tables():
         for s in hits:
             _require("%r is not scoped to v0.1.0: %r" % (phrase, s), "v0.1.0" in s)
     rows = _t1_dicts()
-    new = [r for r in rows if r["rsID"] not in draft]
+    # pin move r232 item C: the v0.5.0 PGx rows are stated by one growth sentence; the per-rsID sentences cover the
+    # rows of v0.2.0 to v0.4.0
+    v050 = [r for r in rows if r["rsID"] in V050_POOL]
+    _require("T1 lacks a v0.5.0 PGx row", sorted(r["rsID"] for r in v050) == sorted(V050_POOL))
+    rows_v040 = len(rows) - len(v050)  # the T1 row count after v0.4.0, before the v0.5.0 rows
+    new = [r for r in rows if r["rsID"] not in draft and r["rsID"] not in V050_POOL]
     _require("T1 adds no candidate beyond the DRAFT pool", new)
     # Version split (owner decision R-a on r138): the v0.2.0 growth sentence keeps
     # its numbers and the v0.3.0 rows have their own sentence. The strict
@@ -2213,7 +2223,7 @@ def _s3b_curation_release_paragraph_matches_tables():
     v040 = [r for r in new if r["rsID"] in V040_POOL]
     v030 = [r for r in new if r["rsID"] in V030_POOL]
     v020 = [r for r in new if r["rsID"] not in V030_POOL and r["rsID"] not in V040_POOL]
-    rows_v030 = len(rows) - len(v040)  # the T1 row count after v0.3.0, before the v0.4.0 rows
+    rows_v030 = rows_v040 - len(v040)  # the T1 row count after v0.3.0, before the v0.4.0 rows
     _require("T1 lacks a v0.3.0 pool row", sorted(r["rsID"] for r in v030) == sorted(V030_POOL))
     _require("T1 lacks a v0.4.0 pool row", sorted(r["rsID"] for r in v040) == sorted(V040_POOL))
     inc2 = [r for r in v020 if r["decision"] == "included"]
@@ -2235,16 +2245,30 @@ def _s3b_curation_release_paragraph_matches_tables():
     inc4 = [r for r in v040 if r["decision"] == "included"]
     exc4 = [r for r in v040 if r["decision"] == "excluded"]
     _require("v0.4.0 rows changed: %d rows, %d included, %d excluded" % (len(v040), len(inc4), len(exc4)),
-             (len(v040), len(rows), len(inc4), len(exc4)) == V040_GROWTH)
+             (len(v040), rows_v040, len(inc4), len(exc4)) == V040_GROWTH)
     growth030 = ("For v0.3.0 the pool grew by %s candidates to %d T1 rows, of which %s was included, "
                  "none is a reserve and %s were excluded."
                  % (w(len(v030)), rows_v030, w(len(inc3)), w(len(exc3))))
     _require("v0.3.0 pool growth must be stated exactly once, as the whole sentence, from T1",
              [s for s in sentences if s.startswith("For v0.3.0 the pool grew by ")] == [growth030])
     growth040 = ("For v0.4.0 the pool grew by %s candidates to %d T1 rows, of which none was included, "
-                 "none is a reserve and %s were excluded." % (w(len(v040)), len(rows), w(len(exc4))))
+                 "none is a reserve and %s were excluded." % (w(len(v040)), rows_v040, w(len(exc4))))
     _require("v0.4.0 pool growth must be stated exactly once, as the whole sentence, from T1",
              [s for s in sentences if s.startswith("For v0.4.0 the pool grew by ")] == [growth040])
+    inc5 = [r for r in v050 if r["decision"] == "included"]
+    exc5 = [r for r in v050 if r["decision"] == "excluded"]
+    def5 = [r for r in v050 if r["decision"] == "deferred"]
+    _require("v0.5.0 rows changed: %d rows, %d included, %d excluded, %d deferred"
+             % (len(v050), len(inc5), len(exc5), len(def5)),
+             (len(v050), len(rows), len(inc5), len(exc5), len(def5)) == V050_GROWTH
+             and all(r["category"] == "pgx" for r in v050))
+    growth050 = ("For v0.5.0 the pool grew by %s pharmacogenomics rows to %d T1 rows: the %s defining markers of %s "
+                 "genes were included and are staged in `data/targets.release-pgx.json`, which the shipped panel does "
+                 "not read until S4; %s rows were excluded and %s is deferred."
+                 % (w(len(v050)), len(rows), w(len(inc5)), w(len({r["gene"] for r in inc5})), w(len(exc5)),
+                    w(len(def5))))
+    _require("v0.5.0 pool growth must be stated exactly once, as the whole sentence, from T1",
+             [s for s in sentences if s.startswith("For v0.5.0 the pool grew by ")] == [growth050])
     _require("the C-52 sentence must be stated exactly once, and only while no disease row is kept",
              sentences.count(C52_SENTENCE) == 1 and not inc4)
     _require("the paragraph names an rsID other than the added T1 candidates",
@@ -2271,7 +2295,7 @@ def _s3b_curation_release_paragraph_matches_tables():
     # statement, one of the three exact growth/no-reserves sentences, or a decision sentence
     # naming T1 rsIDs; anything else (a paraphrase of growth or reserves) fails.
     exact = set(CURATION_METHOD_SENTENCES) | {
-        growth020, growth030, growth040, C52_SENTENCE,
+        growth020, growth030, growth040, growth050, C52_SENTENCE,
         "No reserves exist for v0.2.0 either: none of its rows is a `reserve`."}
     for s in sentences:
         known = (s in exact

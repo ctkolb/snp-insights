@@ -2582,7 +2582,9 @@ def _rc_rc4_five_row_changes():
     _require("rs10455872 is single-study in T1", "replication: single-study" in t1["rs10455872"]["rationale"])
     _require("rs3798220 has no counted group in T1", "replication: no counted group" in t1["rs3798220"]["rationale"])
     _require("rs11591147 is an included trait entry", t1["rs11591147"]["decision"] == "included")
-    included = [r for r in tables["T1"] if r["decision"] == "included"]
+    # pin move r232 item C (ruling D1): the included PGx rows are staged, not shipped; the nine shipped entries are
+    # the included rows of the other categories
+    included = [r for r in tables["T1"] if r["decision"] == "included" and r["category"] != "pgx"]
     _require("nine entries are included in the shipped T1: %d" % len(included), len(included) == 9)
     # pin move (S2 BUILD #4): the base is the frozen float parser of v0.4.0; production is now the exact parser
     base = _replicate_all(trp, tables, aliases, pack, parser=legacy_parse_p)
@@ -2726,7 +2728,9 @@ def _rc_rc1_cell_grammar():
 @rc_gate("RC.rc1_no_change_on_shipped_rows")
 def _rc_rc1_no_change():
     trp, tables, _, _ = _t4_world()
-    t1 = tables["T1"]
+    # pin move r232 item C (ruling D1): the staged PGx rows (one of them strand-resolved, rs1800462) are checked by the
+    # R1B gates with the strand resolution table; this characterization keeps the shipped rows
+    t1 = [r for r in tables["T1"] if r["category"] != "pgx"]
     flagged = sorted(r["rsID"] for r in t1 if "strand-ambiguous" in r["build/strand"])
     _require("shipped strand-ambiguous rows: %r" % flagged, flagged == sorted(RC1_SHIPPED_PALINDROMIC))
     for r in t1:
@@ -3154,8 +3158,10 @@ def _s2_table_pins_per_rule():
     _require("the status of every other evaluated entry is unchanged",
              {rs: v[0] for rs, v in res.items() if rs not in ("rs10455872", "rs3798220")} == S2_T4_STATUS_UNCHANGED)
     t1 = {r["rsID"]: r for r in tables["T1"]}
+    # pin move r232 item C (ruling D1): the included PGx rows are staged, not shipped
     _require("the nine included entries are unchanged",
-             tuple(sorted(r["rsID"] for r in tables["T1"] if r["decision"] == "included")) == S2_T1_INCLUDED)
+             tuple(sorted(r["rsID"] for r in tables["T1"] if r["decision"] == "included" and r["category"] != "pgx"))
+             == S2_T1_INCLUDED)
     _require("rs10455872 stays single-study in T1 (S3 decides)", t1["rs10455872"]["decision"] == "excluded"
              and t1["rs10455872"]["reason code"] == "single-study" and "replication: single-study" in t1["rs10455872"]["rationale"])
     _require("rs3798220 stays without a counted group in T1 (S3 decides)", t1["rs3798220"]["decision"] == "excluded"
@@ -3680,8 +3686,13 @@ def _s2c5_t1_palindromic_rows_pinned():
         _require("%s: excluded palindromic with strand-ambiguous" % rs, row["decision"] == "excluded"
                  and row["reason code"] == "palindromic" and row["build/strand"] == "GRCh37/forward;strand-ambiguous")
         _require("%s: a cell changed" % rs, _s2c5_row_sha(trp, row) == digest)
-    flagged = sorted(r["rsID"] for r in t1 if r["build/strand"].partition(";")[2])
+    # pin move r232 item C: the staged TPMT *2 marker rs1800462 is the one strand-resolved PGx row (RC-1, its row in the
+    # strand resolution table); the other rows keep the pin
+    flagged = sorted(r["rsID"] for r in t1 if r["build/strand"].partition(";")[2] and r["category"] != "pgx")
     _require("only the three rows carry a strand flag: %r" % flagged, flagged == sorted(S2C5_PALINDROMIC_ROWS_SHA256))
+    pgx = {r["rsID"]: r["build/strand"] for r in t1 if r["build/strand"].partition(";")[2] and r["category"] == "pgx"}
+    _require("the only flagged PGx row is rs1800462, strand-resolved: %r" % pgx,
+             pgx == {"rs1800462": "GRCh37/forward;strand-resolved"})
     return True
 
 
@@ -3697,8 +3708,15 @@ def _s2c5_t1_x_rows_pinned():
         _require("%s: excluded non-autosomal on X" % rs, row["chrom (GRCh37)"] == "X" and row["decision"] == "excluded"
                  and row["reason code"] == "non-autosomal-out-of-scope")
         _require("%s: a cell changed" % rs, _s2c5_row_sha(trp, row) == digest)
-    non_auto = sorted(r["rsID"] for r in t1 if r["chrom (GRCh37)"] not in [str(n) for n in range(1, 23)])
+    # pin move r232 item C: the PGx gene-level rows G6PD (X, the RC-2 exception for pgx_gene) and CYP2D6 and HLA-B (`-`,
+    # ruling R1) are excluded; the other rows keep the pin
+    autosomes = [str(n) for n in range(1, 23)]
+    non_auto = sorted(r["rsID"] for r in t1 if r["chrom (GRCh37)"] not in autosomes and r["category"] != "pgx")
     _require("the only non-autosomal T1 rows are the two X rows: %r" % non_auto, non_auto == sorted(S2C5_X_ROWS_SHA256))
+    pgx = {r["rsID"]: (r["chrom (GRCh37)"], r["decision"]) for r in t1
+           if r["chrom (GRCh37)"] not in autosomes and r["category"] == "pgx"}
+    _require("the non-autosomal PGx rows are the three excluded gene-level rows: %r" % pgx,
+             pgx == {"G6PD": ("X", "excluded"), "CYP2D6": ("-", "excluded"), "HLA-B": ("-", "excluded")})
     return True
 
 
@@ -3814,8 +3832,11 @@ def _s2_rc1_checkers_accept_strand_resolved():
         _require("RC1-g agrees with the S1 cell grammar", rc1_cell_ok(r["build/strand"], dec, code) is want or not want)
     _require("the shipped document has the strand resolution table with its header",
              trp.find_table(trp.parse_tables(trp.read_doc()), RC1_RES_HEADER)["header"] == RC1_RES_HEADER)
-    _require("no palindromic entry is curated in this build: the table is empty (Q-8, S3 decides)",
-             trp.strand_resolution_rows(trp.read_doc()) == [])
+    # pin move r232 item C: S3 curates one palindromic marker, the staged TPMT *2 (rs1800462), on the alleles route
+    res = trp.strand_resolution_rows(trp.read_doc())
+    _require("the strand resolution table holds the one S3 row (rs1800462, alleles route): %r" % res,
+             [(r["rsID"], r["route"], r["data-side source"]) for r in res]
+             == [("rs1800462", "alleles", "doc:vendor-raw-data-strand")])
     return True
 
 
@@ -4980,7 +5001,9 @@ def _s2r6_replication_section():
                    "`evidence.route`", "No p-value", "ld-proxy", "T6"):
         _require("Replication lacks %r" % phrase, phrase in body)
     rows = trp.t6_rows(trp.read_doc()) if callable(getattr(trp, "t6_rows", None)) else None
-    _require("the T6 table is in the document and empty in this release", rows == [])
+    # pin move r232 item C: T6 holds the CPIC pair rows of the PGx curation and no trait row (no non-GWAS route)
+    _require("the T6 table is in the document and holds no trait row in this release",
+             bool(rows) and all(r["category"] == "pgx" for r in rows))
     return True
 
 
@@ -6264,8 +6287,9 @@ def _s2r7f_f3_prompt_ids_are_registry_members():
         except getattr(annotate, "PanelRefused", ()):
             refused = True
     _require("a topic of another kind is refused", refused)
-    _require("the shipped registries are restored", "example-topic" not in prompts.TOPICS and not prompts.DRUGS
-             and not prompts.CPIC_PAIRS)
+    # pin move r231 item 3: the shipped registries hold the curated PGx entries; the test restores them unchanged
+    _require("the shipped registries are restored", "example-topic" not in prompts.TOPICS and "madeupdrug" not in prompts.DRUGS
+             and "cpic:testg1-zetadrug" not in prompts.CPIC_PAIRS and "cpic:testg1-madeupdrug" not in prompts.CPIC_PAIRS)
     return True
 
 

@@ -57,15 +57,90 @@ GENE_REGISTRY = {
     "discussion_prompt": {},
 }
 
-# DP-18 phrase registries, empty until the S3 curation. Shapes:
+# DP-18 phrase registries. Shapes:
 #   TOPICS      topic id -> {"kind": a PROMPT_KINDS key, "phrase": str}
 #   GUIDELINES  guideline id -> {"source_phrase": str, "body": str, "year": str, "identifier": str}
 #   CPIC_PAIRS  pair id -> {"gene": str, "drug": a DRUGS key, "level": "A" or "B"}
 #   DRUGS       drug id -> {"display_name": str}
-TOPICS = {}
+# S3 BUILD #9 (r231): one drug topic per included pharmacogenomics gene; the CPIC level A or B pairs with a
+# guideline id and recommendation rows (table T6 of docs/panel-curation.md; pairs keyed with CYP2D6 or HLA-B are out
+# of scope, owner ruling D2); their drugs by generic name (the capture's derived drug names). The entries they serve
+# are staged in data/targets.release-pgx.json and reach a shipped panel only in S4 (owner ruling D1).
+TOPICS = {
+    "cpic-cyp2c19-medicines": {"kind": "drug", "phrase": "medicines with a CPIC guideline for this gene"},
+    "cpic-cyp2c9-medicines": {"kind": "drug", "phrase": "medicines with a CPIC guideline for this gene"},
+    "cpic-tpmt-medicines": {"kind": "drug", "phrase": "medicines with a CPIC guideline for this gene"},
+    "cpic-dpyd-medicines": {"kind": "drug", "phrase": "medicines with a CPIC guideline for this gene"},
+    "cpic-slco1b1-medicines": {"kind": "drug", "phrase": "medicines with a CPIC guideline for this gene"},
+    "cpic-abcg2-medicines": {"kind": "drug", "phrase": "medicines with a CPIC guideline for this gene"},
+    "cpic-nudt15-medicines": {"kind": "drug", "phrase": "medicines with a CPIC guideline for this gene"},
+}
 GUIDELINES = {}
-CPIC_PAIRS = {}
-DRUGS = {}
+CPIC_PAIRS = {
+    "cpic:cyp2c19-citalopram": {"gene": "CYP2C19", "drug": "citalopram", "level": "A"},
+    "cpic:cyp2c19-clopidogrel": {"gene": "CYP2C19", "drug": "clopidogrel", "level": "A"},
+    "cpic:cyp2c19-dexlansoprazole": {"gene": "CYP2C19", "drug": "dexlansoprazole", "level": "B"},
+    "cpic:cyp2c19-escitalopram": {"gene": "CYP2C19", "drug": "escitalopram", "level": "A"},
+    "cpic:cyp2c19-lansoprazole": {"gene": "CYP2C19", "drug": "lansoprazole", "level": "A"},
+    "cpic:cyp2c19-omeprazole": {"gene": "CYP2C19", "drug": "omeprazole", "level": "A"},
+    "cpic:cyp2c19-pantoprazole": {"gene": "CYP2C19", "drug": "pantoprazole", "level": "A"},
+    "cpic:cyp2c19-sertraline": {"gene": "CYP2C19", "drug": "sertraline", "level": "A"},
+    "cpic:cyp2c19-voriconazole": {"gene": "CYP2C19", "drug": "voriconazole", "level": "A"},
+    "cpic:cyp2c9-celecoxib": {"gene": "CYP2C9", "drug": "celecoxib", "level": "A"},
+    "cpic:cyp2c9-flurbiprofen": {"gene": "CYP2C9", "drug": "flurbiprofen", "level": "A"},
+    "cpic:cyp2c9-fluvastatin": {"gene": "CYP2C9", "drug": "fluvastatin", "level": "A"},
+    "cpic:cyp2c9-ibuprofen": {"gene": "CYP2C9", "drug": "ibuprofen", "level": "A"},
+    "cpic:cyp2c9-lornoxicam": {"gene": "CYP2C9", "drug": "lornoxicam", "level": "A"},
+    "cpic:cyp2c9-meloxicam": {"gene": "CYP2C9", "drug": "meloxicam", "level": "A"},
+    "cpic:cyp2c9-piroxicam": {"gene": "CYP2C9", "drug": "piroxicam", "level": "A"},
+    "cpic:cyp2c9-tenoxicam": {"gene": "CYP2C9", "drug": "tenoxicam", "level": "A"},
+    "cpic:tpmt-azathioprine": {"gene": "TPMT", "drug": "azathioprine", "level": "A"},
+    "cpic:tpmt-mercaptopurine": {"gene": "TPMT", "drug": "mercaptopurine", "level": "A"},
+    "cpic:tpmt-thioguanine": {"gene": "TPMT", "drug": "thioguanine", "level": "A"},
+    "cpic:dpyd-capecitabine": {"gene": "DPYD", "drug": "capecitabine", "level": "A"},
+    "cpic:dpyd-fluorouracil": {"gene": "DPYD", "drug": "fluorouracil", "level": "A"},
+    "cpic:slco1b1-atorvastatin": {"gene": "SLCO1B1", "drug": "atorvastatin", "level": "A"},
+    "cpic:slco1b1-fluvastatin": {"gene": "SLCO1B1", "drug": "fluvastatin", "level": "A"},
+    "cpic:slco1b1-lovastatin": {"gene": "SLCO1B1", "drug": "lovastatin", "level": "A"},
+    "cpic:slco1b1-pitavastatin": {"gene": "SLCO1B1", "drug": "pitavastatin", "level": "A"},
+    "cpic:slco1b1-pravastatin": {"gene": "SLCO1B1", "drug": "pravastatin", "level": "A"},
+    "cpic:slco1b1-rosuvastatin": {"gene": "SLCO1B1", "drug": "rosuvastatin", "level": "A"},
+    "cpic:slco1b1-simvastatin": {"gene": "SLCO1B1", "drug": "simvastatin", "level": "A"},
+    "cpic:abcg2-rosuvastatin": {"gene": "ABCG2", "drug": "rosuvastatin", "level": "A"},
+    "cpic:nudt15-azathioprine": {"gene": "NUDT15", "drug": "azathioprine", "level": "A"},
+    "cpic:nudt15-mercaptopurine": {"gene": "NUDT15", "drug": "mercaptopurine", "level": "A"},
+    "cpic:nudt15-thioguanine": {"gene": "NUDT15", "drug": "thioguanine", "level": "A"},
+}
+DRUGS = {
+    "atorvastatin": {"display_name": "atorvastatin"},
+    "azathioprine": {"display_name": "azathioprine"},
+    "capecitabine": {"display_name": "capecitabine"},
+    "celecoxib": {"display_name": "celecoxib"},
+    "citalopram": {"display_name": "citalopram"},
+    "clopidogrel": {"display_name": "clopidogrel"},
+    "dexlansoprazole": {"display_name": "dexlansoprazole"},
+    "escitalopram": {"display_name": "escitalopram"},
+    "fluorouracil": {"display_name": "fluorouracil"},
+    "flurbiprofen": {"display_name": "flurbiprofen"},
+    "fluvastatin": {"display_name": "fluvastatin"},
+    "ibuprofen": {"display_name": "ibuprofen"},
+    "lansoprazole": {"display_name": "lansoprazole"},
+    "lornoxicam": {"display_name": "lornoxicam"},
+    "lovastatin": {"display_name": "lovastatin"},
+    "meloxicam": {"display_name": "meloxicam"},
+    "mercaptopurine": {"display_name": "mercaptopurine"},
+    "omeprazole": {"display_name": "omeprazole"},
+    "pantoprazole": {"display_name": "pantoprazole"},
+    "piroxicam": {"display_name": "piroxicam"},
+    "pitavastatin": {"display_name": "pitavastatin"},
+    "pravastatin": {"display_name": "pravastatin"},
+    "rosuvastatin": {"display_name": "rosuvastatin"},
+    "sertraline": {"display_name": "sertraline"},
+    "simvastatin": {"display_name": "simvastatin"},
+    "tenoxicam": {"display_name": "tenoxicam"},
+    "thioguanine": {"display_name": "thioguanine"},
+    "voriconazole": {"display_name": "voriconazole"},
+}
 
 # PGX-10: the closed vocabulary of source phenotype terms (the pgx-phenotype-terms block of
 # docs/pharmacogenomics.md, starting points until the S3 capture replaces them by an owner decision). The

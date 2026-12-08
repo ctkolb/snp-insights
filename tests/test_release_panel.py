@@ -3042,7 +3042,12 @@ def _run_real(attempt):
         ("R1B.targets_pairs_valid", lambda x, t, g: check_pairs(_entries(g))),
         ("R1B.category_and_result_type_valid", lambda x, t, g: check_pairs(_entries(g))),
         ("R1B.no_duplicate_rsid", lambda x, t, g: check_unique_rsids(t["T1"], _entries(g))),
-        ("R1B.targets_bijection_with_included_rows", lambda x, t, g: check_bijection(t["T1"], _entries(g))),
+        # pin move r232 item C (ruling D1): the included PGx rows are in bijection with the staged entries, the other
+        # included rows with the shipped targets
+        ("R1B.targets_bijection_with_included_rows",
+         lambda x, t, g: _result(list(check_bijection([r for r in t["T1"] if r["category"] != "pgx"], _entries(g)))
+                                 + list(check_bijection([r for r in t["T1"] if r["category"] == "pgx"],
+                                                        _v030_read_json(STAGED_PGX_REL)["variants"])), len(t["T1"]))),
         ("R1B.doc_row_matches_targets_fields", lambda x, t, g: check_row_matches_entries(t["T1"], _entries(g))),
         ("R1B.reserves_not_in_targets", lambda x, t, g: check_reserves_not_in_targets(t["T1"], _entries(g))),
         ("R1B.genome_build_grch37", lambda x, t, g: check_build(g if isinstance(g, dict) else {}, t["T1"],
@@ -3450,6 +3455,11 @@ POOL_RSIDS = (
     "rs10455872", "rs3798220", "rs6544713", "rs2282679", "rs10741657",
     "rs601338", "rs6795970", "rs174537", "rs1801133", "rs11887534",
     "rs10757278", "rs2200733", "rs11209026", "rs4245791",
+    # pin move r232 item C: the v0.5.0 PGx rows (thirteen defining markers of the seven included genes, two marker rows
+    # and five gene-level rows of the excluded, deferred and declined genes)
+    "rs4244285", "rs4986893", "rs12248560", "rs1799853", "rs1057910", "rs1800462", "rs1800460", "rs1142345",
+    "rs3918290", "rs55886062", "rs4149056", "rs2231142", "rs116855232",
+    "rs9923231", "rs776746", "G6PD", "UGT1A1", "CYP2B6", "CYP2D6", "HLA-B",
 )
 NON_AUTOSOMAL_POOL = ("rs1050828", "rs6152")
 GOAL_BOUND = 7
@@ -8018,8 +8028,9 @@ def _run_s3b8_typed_ids_and_tables(attempt):
             _require("heading %r under Tables" % title, title in titles and titles.index(title) > titles.index("Tables"))
         _require("T7 follows T6 and T8 follows T7", titles.index("T6 Evidence rows table")
                  < titles.index("T7 Allele definition table") < titles.index("T8 Diplotype table"))
-        _require("the T7 table has the fixed header", len(t7_rows(text)) == 0)
-        _require("the T8 table has the fixed header", len(t8_rows(text)) == 0)
+        # pin move r232 item C: the curation fills T7 and T8 (checked against the staged file by the S3B9C gates)
+        _require("the T7 table has the fixed header", len(t7_rows(text)) > 0)
+        _require("the T8 table has the fixed header", len(t8_rows(text)) > 0)
         pgx22 = ("gene", "rsID", "allele name", "effect allele (fwd, GRCh37)", "strand reconciliation", "function term",
                  "phenotype contribution", "actionable drugs", "source id", "retrieved")
         _require("every PGX-22 T7 column is in the header", all(c in T7_HEADER for c in pgx22))
