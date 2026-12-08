@@ -38,7 +38,7 @@ import prompt  # noqa: E402
 import validate_report  # noqa: E402
 from caveats import CAVEAT_REGISTRY, STATE_CAVEAT  # noqa: E402
 from render_report import render  # noqa: E402
-from prompts import pgf_02u_text, words  # noqa: E402
+from prompts import GUIDELINE_TOPICS, GUIDELINES, PROMPT_KINDS, TOPICS, pgf_02u_text, words  # noqa: E402
 
 SECTION_ORDER = [
     ("detected", "Detected variants"),
@@ -367,6 +367,76 @@ def _x_detected_core(f, inferred_sex):
     return f"{label}{gene}: {effect} was detected; this report does not interpret the number of copies for this call."
 
 
+# DP-16 (S4, r245 item 2): the fixed parts of the closed discussion-prompt frames DPF-01 to DPF-10. A frame is built
+# from these, the shipped core and A7 sentences, and registry text only (topic phrase, guideline source phrase).
+DP_QUESTION = "A question to bring to a doctor: ask about {topic}."
+DP_SOURCE = "The {phrase} addresses this question."
+DP_SCOPE = "This report cannot say whether it applies to you."
+DP_NS1 = "This result does not show whether {topic} matters for you."
+# DP-2: the prompt kinds whose frames are DPF-01 to DPF-10 (kind `drug` is a pgx_gene result, PGX-20).
+DP_FRAME_KINDS = tuple(k for k, rt in PROMPT_KINDS.items() if rt == "discussion_prompt")
+
+
+def prompt_registry_text(f):
+    """(topic phrase, guideline source phrase) of a discussion_prompt finding, from the registries only (DP-18).
+
+    Refuses (ValueError) a finding without its prompt object, a kind that has no DPF frame, a topic that is not
+    registered for that kind, or no registered guideline among its typed sources that supports the topic
+    (GUIDELINE_TOPICS): such a finding is never rendered with free or borrowed text."""
+    obj = f.get("prompt")
+    fid = f.get("finding_id")
+    if not isinstance(obj, dict):
+        raise ValueError(f"finding {fid!r}: a discussion prompt needs its prompt object")
+    kind, topic_id = obj.get("kind"), obj.get("topic_id")
+    if kind not in DP_FRAME_KINDS:
+        raise ValueError(f"finding {fid!r}: prompt kind {kind!r} has no discussion-prompt frame")
+    topic = TOPICS.get(topic_id) if isinstance(topic_id, str) else None
+    if not topic or topic.get("kind") != kind:
+        raise ValueError(f"finding {fid!r}: topic {topic_id!r} is not a registered {kind!r} topic")
+    for source in obj.get("source_ids") or ():
+        if isinstance(source, str) and source.startswith("guideline:"):
+            gid = source.split(":", 1)[1]
+            if gid in GUIDELINES and GUIDELINE_TOPICS.get(gid) == topic_id:
+                return topic["phrase"], GUIDELINES[gid]["source_phrase"]
+    raise ValueError(f"finding {fid!r}: no registered guideline supports topic {topic_id!r}")
+
+
+def _prompt_detected_core(f, inferred_sex):
+    """The first sentence of DPF-01 to DPF-04: by call zygosity on an autosome; on chromosome X by RC-2."""
+    allele = f.get("effect_allele")
+    if not allele:
+        raise ValueError(f"finding {f.get('finding_id')!r}: a detected discussion prompt needs its effect allele")
+    if f.get("chromosome") == "X":
+        return _x_detected_core(f, inferred_sex)
+    head = f"{_label(f)}{_gene_seg(f)}: "
+    zygosity = (f.get("call") or {}).get("zygosity")
+    if zygosity == "het":
+        return head + f"one copy of the effect allele {allele} was detected."
+    if zygosity == "hom_alt":
+        return head + f"two copies of the effect allele {allele} were detected."
+    return head + (f"the effect allele {allele} was detected; this report does not interpret the number of copies "
+                   f"for this call.")
+
+
+def discussion_prompt_claim(f, inferred_sex=None):
+    """DP-16 closed frame of a discussion_prompt finding (DPF-01 to DPF-10; DP-9 to DP-12, NS-1).
+
+    detected: the core sentence of its zygosity, the question naming the registry topic, the guideline source
+    sentence and the scope sentence (DP-10: the prompt appears only for a detected allele). Every other state: the
+    shipped A7 sentence verbatim followed by NS-1."""
+    topic, phrase = prompt_registry_text(f)
+    if f["state"] == "detected":
+        text = " ".join((_prompt_detected_core(f, inferred_sex), DP_QUESTION.format(topic=topic),
+                         DP_SOURCE.format(phrase=phrase), DP_SCOPE))
+        paths = [c["field_path"] for c in _detected_citations(f)]
+        paths += [p for p in ("gene", "prompt.kind", "prompt.topic_id", "prompt.source_ids") if p not in paths]
+    else:
+        text = coverage_sentence(f) + " " + DP_NS1.format(topic=topic)
+        paths = [c["field_path"] for c in _plain_citations(f)] + ["prompt.topic_id"]
+    return {"claim_id": "cl_" + f["finding_id"][2:], "text": text,
+            "citations": [_citation(f["finding_id"], p) for p in paths]}
+
+
 def new_type_claim(f, inferred_sex=None):
     """Foundation claim for a finding of a new result type (DP-7, DP-8).
 
@@ -380,6 +450,8 @@ def new_type_claim(f, inferred_sex=None):
     were detected and never a copy count of an effect allele (the PGF-02m sense); the
     per-marker detected core is used only when a named allele is confirmed.
     """
+    if f.get("result_type") == "discussion_prompt":
+        return discussion_prompt_claim(f, inferred_sex)
     pgx = f.get("pgx") or {}
     text = pgf_02u_text(f)
     if text is not None:
