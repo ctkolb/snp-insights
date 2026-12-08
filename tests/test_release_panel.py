@@ -8108,8 +8108,9 @@ def _run_s3b8_doc_records(attempt):
                                  [dict(res, **{"data-side source": "manifest:m"})], []), "manifest: is not affected")
         _has(check_doc_records([cite], [res], []), "doc-record-missing", "a doc: source with no record")
         _has(check_doc_records([], [res], []), "doc-record-missing", "a resolution with no record")
-        _has(check_doc_records([dict(cite, decision="excluded")], [], []) + ["doc-record-missing"], "doc-record-missing",
-             "an excluded row is not live")
+        for decision in ("included", "reserve", "excluded", "deferred"):
+            _has(check_doc_records([dict(cite, decision=decision)], [], []), "doc-record-missing",
+                 f"a {decision} row with an unrecorded document")
         _has(check_doc_records([cite], [res], [dict(good, **{"doc id": "doc:other-doc"})]), "doc-record-missing", "other id")
         for col, bad, code in (("pack file sha256", "a" * 63, "doc-record-hash"), ("saved page sha256", "B" * 64, "doc-record-hash"),
                                ("url", "http://example.org/p", "doc-record-url"), ("retrieved (UTC date)", "2026-13-01", "doc-record-date"),
