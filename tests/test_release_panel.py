@@ -7977,6 +7977,7 @@ def run(check):
     _run_s3b9_curation(attempt)
     _run_s3b9_e2e(attempt)
     _run_s3b10_staged(attempt)
+    _run_s3b10_curation(attempt)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -9112,6 +9113,267 @@ def _s3b10_dpf_regexes():
         text = fh.read()
     block = re.search(r"<!-- dp-forbidden-patterns:begin -->\n(.*?)<!-- dp-forbidden-patterns:end -->", text, re.S).group(1)
     return [m.group(1) for m in re.finditer(r"^DPF-N-\d{2} [a-z-]+ (\S.*)$", block, re.M)]
+
+
+# =============================================================================
+# v0.5.0 S3 BUILD #10 (r233) item 2: the curation records of the fast-track and carrier-batch candidates. One T1
+# decision per candidate with its reason code; the two included prompts are the staged entries; the T6 rows of the two
+# prompts (a guideline row each); the T5 index rows with the guideline ids; no T2 or T3 row for a prompt; the two
+# carrier candidates excluded with the inheritance rows that remain; no palindromic marker kept (the strand
+# resolution table keeps its one row); the 25-row carrier batch excluded `evidence-not-in-pack`.
+# =============================================================================
+# rsID -> (gene, chrom, label, result type, category, effect allele, build/strand, decision, reason code)
+S3B10_T1 = {
+    "rs10455872": ("LPA", "6", "Lipoprotein(a) levels", "discussion_prompt", "prompt", "G", "GRCh37/forward",
+                   "included", "-"),
+    "rs28929474": ("SERPINA1", "14", "Alpha-one antitrypsin PiZ marker", "discussion_prompt", "prompt", "T",
+                   "GRCh37/forward", "included", "-"),
+    "rs3798220": ("LPA", "6", "Lipoprotein(a) levels", "trait", "trait", "C", "GRCh37/forward", "excluded",
+                  "single-study"),
+    "rs17580": ("SERPINA1", "14", "Alpha-one antitrypsin PiS marker", "discussion_prompt", "prompt", "A",
+                "GRCh37/forward", "excluded", "guideline-not-population"),
+    "rs1799945": ("HFE", "6", "Hereditary hemochromatosis iron studies", "discussion_prompt", "prompt", "G",
+                  "GRCh37/forward", "excluded", "no-guideline"),
+    "rs334": ("HBB", "11", "Sickle cell disease", "carrier_status", "carrier", "A",
+              "GRCh37/forward", "excluded", "evidence-not-in-pack"),
+    "rs33930165": ("HBB", "11", "Hemoglobin C disease", "carrier_status", "carrier", "T", "GRCh37/forward",
+                   "excluded", "inheritance-unresolved"),
+    "rs113993960": ("CFTR", "7", "Cystic fibrosis", "carrier_status", "carrier", "D", "GRCh37/forward", "excluded",
+                    "evidence-not-in-pack"),
+    "rs61752717": ("MEFV", "16", "Familial Mediterranean fever", "risk_association", "carrier", "C",
+                   "GRCh37/forward", "excluded", "inheritance-unresolved"),
+    "rs28940579": ("MEFV", "16", "Familial Mediterranean fever", "risk_association", "carrier", "G",
+                   "GRCh37/forward", "excluded", "inheritance-unresolved"),
+    "rs28940578": ("MEFV", "16", "Familial Mediterranean fever", "risk_association", "carrier", "T",
+                   "GRCh37/forward", "excluded", "inheritance-unresolved"),
+    "rs104895097": ("MEFV", "16", "Familial Mediterranean fever", "risk_association", "carrier", "T",
+                    "GRCh37/forward", "excluded", "inheritance-unresolved"),
+    "rs28940580": ("MEFV", "16", "Familial Mediterranean fever", "risk_association", "carrier", "T",
+                   "GRCh37/forward", "excluded", "inheritance-unresolved"),
+    "rs104895085": ("MEFV", "16", "Familial Mediterranean fever", "risk_association", "carrier", "T",
+                    "GRCh37/forward", "excluded", "inheritance-unresolved"),
+    "rs671": ("ALDH2", "12", "Alcohol flush reaction", "trait", "trait", "-", "-", "excluded", "ancestry-informative"),
+    "rs4988235": ("MCM6", "2", "Lactose intolerance", "trait", "trait", "-", "-", "excluded", "ancestry-informative"),
+    "rs762551": ("CYP1A2", "15", "Caffeine metabolism", "trait", "trait", "-", "-", "excluded",
+                 "no-independent-confirmation"),
+}
+# The T1 rows whose decision, result type or reason code this build changes (a named pin move each): rsID ->
+# (result type, category, decision, reason code) before the change
+S3B10_CHANGED_ROWS = {
+    "rs10455872": ("trait", "trait", "excluded", "single-study"),
+    "rs3798220": ("trait", "trait", "excluded", "no-independent-confirmation"),
+    "rs28929474": ("carrier_status", "carrier", "excluded", "inheritance-unresolved"),
+    "rs1799945": ("carrier_status", "carrier", "excluded", "palindromic"),
+    "rs334": ("carrier_status", "carrier", "excluded", "palindromic"),
+    "rs113993960": ("carrier_status", "carrier", "excluded", "allele-not-mappable"),
+    "rs671": ("trait", "trait", "excluded", "single-study"),
+    "rs4988235": ("trait", "trait", "excluded", "no-independent-confirmation"),
+}
+# The S0 carrier batch: 25 finder rows, all excluded `evidence-not-in-pack` (the packs hold no inheritance statement
+# for their genes; rs4987049 is palindromic, its (A) passes). (rsID, gene, chrom, label, effect, build/strand, VCV, gnomAD id)
+S3B10_CARRIERS = (
+    ('rs363811', 'FBN1', '15', 'not specified', 'T', 'GRCh37/forward', '178034', '-'),
+    ('rs1799970', 'PAH', '12', 'not provided', 'G', 'GRCh37/forward', '102588', '-'),
+    ('rs1801152', 'PAH', '12', 'Phenylketonuria', 'T', 'GRCh37/forward', '1810390', '-'),
+    ('rs4987049', 'BRCA2', '13', 'Breast-ovarian cancer, familial, susceptibility to, 2', 'G', 'GRCh37/forward', '52916', '13-32972574-C-G'),
+    ('rs28730670', 'PIK3CD', '1', 'Immunodeficiency 14', 'A', 'GRCh37/forward', '132806', '-'),
+    ('rs28940289', 'ETHE1', '19', 'Ethylmalonic encephalopathy', 'A', 'GRCh37/forward', '2317', '19-44015607-G-A'),
+    ('rs28942080', 'LDLR', '19', 'Hypercholesterolemia, familial, 1', 'A', 'GRCh37/forward', '3696', '19-11224419-G-A'),
+    ('rs60449251', 'GFAP', '17', 'not provided', 'C', 'GRCh37/forward', '66478', '-'),
+    ('rs61622935', 'GFAP', '17', 'Alexander disease', 'A', 'GRCh37/forward', '16172', '-'),
+    ('rs61748478', 'VWF', '12', 'von Willebrand disease type 2N', 'C', 'GRCh37/forward', '312', '-'),
+    ('rs61748485', 'VWF', '12', 'not provided', 'T', 'GRCh37/forward', '100231', '12-6143904-C-T'),
+    ('rs62653012', 'RPE65', '1', 'not provided', 'C', 'GRCh37/forward', '98826', '-'),
+    ('rs63749991', 'MSH2', '2', 'Lynch syndrome', 'A', 'GRCh37/forward', '91229', '-'),
+    ('rs63750894', 'MSH2', '2', 'Lynch syndrome', 'G', 'GRCh37/forward', '90621', '-'),
+    ('rs63751012', 'MLH1', '3', 'Lynch syndrome', 'A', 'GRCh37/forward', '89640', '-'),
+    ('rs63751415', 'MLH1', '3', 'Lynch syndrome', 'G', 'GRCh37/forward', '89914', '-'),
+    ('rs74602141', 'ITGA2B', '17', 'Glanzmann thrombasthenia', 'A', 'GRCh37/forward', '996196', '-'),
+    ('rs77229108', 'ITGA2B', '17', 'Glanzmann thrombasthenia', 'C', 'GRCh37/forward', '996194', '-'),
+    ('rs75354240', 'ITGB3', '17', 'Glanzmann thrombasthenia', 'G', 'GRCh37/forward', '996186', '-'),
+    ('rs80338737', 'GATM', '15', 'Arginine:glycine amidinotransferase deficiency', 'T', 'GRCh37/forward', '7302', '-'),
+    ('rs80356655', 'GCK', '7', 'Maturity-onset diabetes of the young type 2', 'A', 'GRCh37/forward', '16134', '7-44187429-G-A'),
+    ('rs80356891', 'BRCA1', '17', 'Breast-ovarian cancer, familial, susceptibility to, 1', 'T', 'GRCh37/forward', '54217', '-'),
+    ('rs80356907', 'BRCA1', '17', 'Breast-ovarian cancer, familial, susceptibility to, 1', 'A', 'GRCh37/forward', '54408', '-'),
+    ('rs80358461', 'BRCA2', '13', 'Breast-ovarian cancer, familial, susceptibility to, 2', 'T', 'GRCh37/forward', '51194', '-'),
+    ('rs104893894', 'IL7R', '5', 'Immunodeficiency 104', 'T', 'GRCh37/forward', '14843', '5-35871172-C-T')
+)
+S3B10_PROMPT_T6 = {
+    "prompt-lpa-test": ("rs10455872", "test", "guideline:lpa-acc-aha-2026"),
+    "prompt-serpina1-deeper": ("rs28929474", "deeper", "guideline:serpina1-alpha1-foundation-2016"),
+}
+# The pack files and hashes the carrier rows cite for the inheritance statements (supplement 2, owner-saved pages)
+S3B10_PAGES = {
+    "NBK1377": ("capture/owner-saved/NBK1377.html", "31d52723294a84eeb0b456c402d5d84bffccec3438ae399d66c54f314d4172c9"),
+    "NBK1250": ("capture/owner-saved/NBK1250.html", "2649749ef6e998fbee004102d1e4ce61820b42a9a2aac377cfacd97e073c0fe0"),
+}
+
+
+def _s3b10_expected_t1():
+    want = dict(S3B10_T1)
+    for rs, gene, chrom, label, effect, strand, _vcv, _gn in S3B10_CARRIERS:
+        want[rs] = (gene, chrom, label, "carrier_status", "carrier", effect, strand, "excluded", "evidence-not-in-pack")
+    return want
+
+
+def check_staged_fast_track(text, staged, registries):
+    """The curation records of docs/panel-curation.md against the staged fast-track file and the registries.
+    `registries` is {"TOPICS", "GUIDELINES"}. Returns the usual result list."""
+    errors = []
+    entries = staged.get("variants") or []
+    inputs = staged.get("build_inputs") or {}
+    tables = doc_tables(text)
+    t1 = {r["rsID"]: r for r in tables["T1"]}
+    # T1: every pinned decision, cell for cell
+    for rs, want in sorted(_s3b10_expected_t1().items()):
+        r = t1.get(rs)
+        if r is None:
+            errors.append(f"t1-missing: {rs}")
+            continue
+        got = (r["gene"], r["chrom (GRCh37)"], r["label used in report"], r["result type"], r["category"],
+               r["effect allele (fwd, GRCh37)"], r["build/strand"], r["decision"], r["reason code"])
+        if got != want:
+            errors.append(f"t1-differs: {rs} doc {got!r} pinned {want!r}")
+    # the included prompt rows are the staged entries, and no other prompt row is included
+    included = {rs: r for rs, r in t1.items() if r["category"] == "prompt" and r["decision"] == "included"}
+    by_rs = {e.get("rsid"): e for e in entries}
+    for rs in sorted(set(included) | set(by_rs)):
+        r, e = included.get(rs), by_rs.get(rs)
+        if r is None or e is None:
+            errors.append(f"t1-entry-bijection: {rs} row {r is not None} entry {e is not None}")
+            continue
+        want = (e.get("gene"), (inputs.get(rs) or {}).get("chromosome"), e.get("condition"), e.get("effect_allele"),
+                "discussion_prompt", "GRCh37/forward")
+        got = (r["gene"], r["chrom (GRCh37)"], r["label used in report"], r["effect allele (fwd, GRCh37)"],
+               r["result type"], r["build/strand"])
+        if got != want:
+            errors.append(f"t1-cells: {rs} doc {got!r} staged {want!r}")
+        if "doc:" in r["sources (typed ids)"] or "strand-resolved" in r["build/strand"]:
+            errors.append(f"t1-prompt-not-palindromic: {rs} is a non-palindromic marker and needs no strand record")
+    # DP-4, one route: a prompt rsID has one T1 row (the table is keyed by rsID) and no health or trait evidence row
+    for rs in sorted(by_rs):
+        for name in ("T2", "T3"):
+            if any(x["rsID"] == rs for x in tables[name]):
+                errors.append(f"dp4-health-row: {rs} has a {name} row although it is a prompt")
+    for rs in ("rs28929474", "rs17580", "rs1799945"):
+        for name in ("T2", "T3"):
+            if any(x["rsID"] == rs for x in tables[name]):
+                errors.append(f"dp4-health-row: {rs} has a {name} row although it is a prompt row")
+    # T6: one guideline row per included prompt, bound to the registries
+    t6 = {r["row id"]: r for r in t6_rows(text) if r["category"] == "prompt"}
+    if sorted(t6) != sorted(S3B10_PROMPT_T6):
+        errors.append(f"t6-rows: {sorted(t6)!r}")
+    for rid, (rs, kind, sid) in S3B10_PROMPT_T6.items():
+        r = t6.get(rid)
+        if r is None:
+            continue
+        if (r["rsID or gene"], r["kind"], r["source id"], r["source kind"], r["level"], r["design"]) \
+                != (rs, kind, sid, "guideline", "-", "-"):
+            errors.append(f"t6-cells: {rid} {r['rsID or gene']!r} {r['kind']!r} {r['source id']!r}")
+        e = by_rs.get(rs)
+        if e is not None and (e["prompt"]["kind"], e["prompt"]["source_ids"]) != (kind, [sid]):
+            errors.append(f"t6-staged-differs: {rid}")
+        if sid.split(":", 1)[1] not in registries["GUIDELINES"]:
+            errors.append(f"t6-guideline-unregistered: {rid} {sid}")
+    # T5: the typed id of the guideline is in the pack file index of the prompt's rsID
+    t5 = {r["rsID"]: split_ids(r["pack file index id"]) for r in tables["T5"]}
+    for rid, (rs, _kind, sid) in S3B10_PROMPT_T6.items():
+        if sid not in t5.get(rs, []):
+            errors.append(f"t5-guideline-missing: {rs} lacks {sid}")
+    for rs in S3B10_T1:
+        if rs not in t5 and rs in ("rs17580",):
+            errors.append(f"t5-missing: {rs}")
+    # the strand resolution table keeps its one row: no palindromic marker of this build is kept
+    resolved = sorted(x["rsID"] for x in strand_resolution_rows(text))
+    if resolved != ["rs1800462"]:
+        errors.append(f"strand-rows: {resolved!r}")
+    for rs, r in t1.items():
+        if rs in _s3b10_expected_t1() and "strand-resolved" in r["build/strand"]:
+            errors.append(f"strand-resolved-on-fast-track-row: {rs}")
+    # the carrier candidates keep the inheritance rows they have, with the statement the pack holds
+    t3 = {x["rsID"]: x for x in tables["T3"]}
+    for rs, nbk in (("rs334", "NBK1377"), ("rs113993960", "NBK1250")):
+        x = t3.get(rs)
+        if x is None or x["model"] != "AR" or f"states:genereviews:{nbk}=AR" not in split_ids(x["inheritance sources (typed ids)"]):
+            errors.append(f"t3-statement: {rs} lacks the AR row with the token states:genereviews:{nbk}=AR")
+        page, sha = S3B10_PAGES[nbk]
+        rat = t1.get(rs, {}).get("rationale", "")
+        if page not in rat or sha not in rat:
+            errors.append(f"t1-pack-page-not-cited: {rs} does not cite {page} and its hash")
+    for rs, words in (("rs334", ("RC-1 (A)", "RCV000016574")), ("rs113993960", ("refseq:NC_000007.13:117199544-117199707", "RC-5")),
+                      ("rs4987049", ("RC-1 (A)", "no inheritance")), ("rs17580", ("1g", "RC-1 (A)")),
+                      ("rs1799945", ("NBK1440", "hfe-easl-2022")), ("rs10455872", ("COR 1", "blood test")),
+                      ("rs28929474", ("1g", "symptomatic"))):
+        rat = t1.get(rs, {}).get("rationale", "")
+        for w in words:
+            if w not in rat:
+                errors.append(f"t1-rationale-lacks: {rs} does not say {w!r}")
+    return _result(errors, len(t1))
+
+
+def _s3b10_registries():
+    prompts = _staged_prompts_module()
+    return {"TOPICS": prompts.TOPICS, "GUIDELINES": prompts.GUIDELINES}
+
+
+def _run_s3b10_curation(attempt):
+    def records_match_the_staged_file():
+        _clean(check_staged_fast_track(read_doc(), _v030_read_json(S3B10_FT_REL), _s3b10_registries()),
+               "the fast-track curation records against the staged file")
+        return True
+    attempt("S3B10B.curation_records_match_the_staged_file", records_match_the_staged_file)
+
+    def changed_rows_are_named_and_differ():
+        tables = doc_tables(read_doc())["T1"]
+        t1 = {r["rsID"]: r for r in tables}
+        for rs, old in sorted(S3B10_CHANGED_ROWS.items()):
+            r = t1[rs]
+            new = (r["result type"], r["category"], r["decision"], r["reason code"])
+            _require("%s: the change is real (old %r, new %r)" % (rs, old, new), new != old)
+        _require("every row of the carrier batch is a new row (none was in T1 at 4c5ec61)",
+                 all(c[0] in t1 for c in S3B10_CARRIERS) and len(S3B10_CARRIERS) == 25)
+        _require("the T1 count is the 68 rows of 4c5ec61, the prompt row of rs17580 and the 25 carrier rows: %d" % len(t1),
+                 len(t1) == 68 + 1 + 25)
+        return True
+    attempt("S3B10B.changed_rows_are_named_and_differ", changed_rows_are_named_and_differ)
+
+    def checker_refuses_each_defect():
+        text, regs, base = read_doc(), _s3b10_registries(), _v030_read_json(S3B10_FT_REL)
+
+        def cell(rs, col, value):
+            def edit(t):
+                out, hit = [], 0
+                for ln in t.split("\n"):
+                    c = ln.split("|")
+                    if len(c) == 19 and c[1].strip() == rs and c[16].strip() in ("included", "excluded", "reserve", "deferred"):
+                        c[col] = " %s " % value
+                        ln, hit = "|".join(c), hit + 1
+                    out.append(ln)
+                assert hit == 1, (rs, hit)
+                return "\n".join(out)
+            return edit
+
+        def doc_case(why, words, edit):
+            errors = check_staged_fast_track(edit(text), base, regs)[0] if False else check_staged_fast_track(edit(text), base, regs)
+            _require("%s: the checker reports %r in %r" % (why, words, errors), any(words in str(e) for e in errors))
+
+        def file_case(why, words, fn):
+            s = json.loads(json.dumps(base))
+            fn(s)
+            errors = check_staged_fast_track(text, s, regs)
+            _require("%s: the checker reports %r in %r" % (why, words, errors), any(words in str(e) for e in errors))
+
+        doc_case("a changed reason code (rs334)", "t1-differs: rs334", cell("rs334", 17, "palindromic"))
+        doc_case("a changed decision (rs3798220)", "t1-differs: rs3798220", cell("rs3798220", 16, "included"))
+        doc_case("an excluded prompt given the included decision (rs17580)", "t1-differs: rs17580", cell("rs17580", 16, "included"))
+        doc_case("a carrier-batch row with another code (rs80356891)", "t1-differs: rs80356891", cell("rs80356891", 17, "palindromic"))
+        file_case("a staged entry without its T1 row", "t1-entry-bijection", lambda s: s["variants"].append(
+            dict(s["variants"][0], rsid="rs9399999")))
+        file_case("a staged entry that differs from its row", "t1-cells", lambda s: s["variants"][0].update(effect_allele="A"))
+        file_case("a staged prompt of another kind than its T6 row", "t6-staged-differs",
+                  lambda s: s["variants"][0]["prompt"].update(kind="deeper"))
+        return True
+    attempt("S3B10B.checker_refuses_each_defect", checker_refuses_each_defect)
 
 
 def _run_s3b9_r1(attempt):
