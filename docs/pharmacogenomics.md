@@ -180,7 +180,12 @@ terms over the consistent set. It uses only measured markers. The *confirmed set
 all consistent diplotypes; an allele missing from any consistent diplotype is not
 confirmed. The defining markers in state `detected` are recorded separately in
 `detected_markers`, so a detected marker is never hidden when no named allele is
-confirmed (amended: r190-F01). Enforcement: CODE (S2),
+confirmed (amended: r190-F01). (amended: r239-1) The consistent set includes the gene's superset alleles: CPIC source
+alleles that carry exactly the tested letters of a T7 allele plus positions the array does not test, listed in the gene
+table's `superset_alleles` map (source name to that T7 allele; empty for a single-marker gene, PGX-13). A superset allele
+is never named and a diplotype holding one has no recorded term, so the caller names an allele or a phenotype term only
+when every consistent diplotype, superset readings included, agrees on it; otherwise the result is `unphased_ambiguous`
+with no term, and PGX-20 selects the frame. Enforcement: CODE (S2),
 NEW-CHECK (S2: synthetic fixtures built from invented allele tables).
 
 **PGX-9 No default to the reference allele.** The caller never asserts the reference
@@ -194,7 +199,7 @@ rendered).
 gene is a `haplotype` gene; (b) `completeness` is `complete`; (c) at least one named
 allele is confirmed (`alleles_detected` is not empty, PGX-8) (amended: r190-F01); (d) the consistent diplotype set maps to exactly one phenotype term
 of the closed vocabulary of the CPIC diplotype-to-phenotype table (PGX-17), that is
-`phasing` is `not_needed` or `resolved`; (e) the capture records the term in the T8
+`phasing` is `not_needed` or `resolved`, the consistent set including the superset readings of PGX-8 (amended: r239-1); (e) the capture records the term in the T8
 row (amended: r228-O). T8 holds the diplotype-to-phenotype term (PGX-22). Otherwise `phenotype_term` is null and the frame states why (PGF-02). In the
 all-reference and no-detection cases no term is printed (PGX-12). The term is
 introduced by the fixed phrase "The source term for this tested combination is" and

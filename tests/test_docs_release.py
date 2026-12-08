@@ -1786,14 +1786,19 @@ AL_060_ROW = (
     ' assayable. |'
 )
 
+# pin move r239 item 1 (F12): the row states the caller's guarantee (owner approach for F12)
 AL_061_ROW = (
-    '| AL-061 | S3 | Superset alleles: a marker-only call names the allele that CPIC defines by that marker letter '
-    'alone. Alleles that carry the same letter plus other positions are reported under that simplest name: CYP2C19 '
-    '`*44`, `*45` and `*4` (by ambiguity code) at rs12248560; CYP2C9 `*35`, `*61`, `*92`, `*18` and `*68`; NUDT15 `'
-    '*2` is reported as `*3`, because the pack gives `*2` no location. CYP2C19 `*3` and `*17` also need rs3758581, '
-    'which is not tested. | LOW | Owner ruling D5 (v0.5.0 S3 BUILD #9, r231): accepted as a limit; the T7 table nam'
-    'es only the simplest allele per marker. | 2026-12-08 | A capture adds the other defining positions to the test'
-    'ed markers, or a superset allele has a different CPIC function from its simplest name. |'
+    '| AL-061 | S3 | Superset alleles: some CPIC alleles carry exactly the tested letters of a staged allele plus p'
+    'ositions the array does not test. CYP2C19 `*44`, `*45` and `*4` (by ambiguity code) share the `*17` letter at '
+    'rs12248560; CYP2C9 `*35`, `*61` and `*92` share the `*2` letter and `*18` and `*68` the `*3` letter. Each gene'
+    ' table lists them in `superset_alleles`, and the caller reads each as a consistent reading of its own, so a re'
+    'sult with one of these letters detected never names the shared allele and never a phenotype term; other confir'
+    'med alleles are still named. An allele or a term is named only when every consistent reading agrees on it. NUD'
+    'T15 `*2` is reported as `*3`, because the pack gives `*2` no location; CYP2C19 `*3` and `*17` also need rs3758'
+    '581, which is not tested. | LOW | Owner ruling D5 (v0.5.0 S3 BUILD #9, r231): accepted as a limit; owner rulin'
+    'g on review finding F12 (r239): the caller names an allele or a term only when every compatible source diploty'
+    'pe agrees on it. | 2026-12-08 | A capture adds the other defining positions to the tested markers, or T8 recor'
+    'ds a term for a diplotype with a superset allele. |'
 )
 
 AL_062_ROW = (
