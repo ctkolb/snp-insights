@@ -38,7 +38,8 @@ import prompt  # noqa: E402
 import validate_report  # noqa: E402
 from caveats import CAVEAT_REGISTRY, STATE_CAVEAT  # noqa: E402
 from render_report import render  # noqa: E402
-from prompts import GUIDELINE_TOPICS, GUIDELINES, PROMPT_KINDS, TOPICS, pgf_02u_text, words  # noqa: E402
+from prompts import (GUIDELINE_TOPICS, GUIDELINES, PHENOTYPE_TERMS, PROMPT_KINDS, TOPICS, confirmed_drugs,  # noqa: E402
+                     drugs_phrase, pgf_02u_text, words)
 
 SECTION_ORDER = [
     ("detected", "Detected variants"),
@@ -439,6 +440,91 @@ def discussion_prompt_claim(f, inferred_sex=None):
             "citations": [_citation(f["finding_id"], p) for p in paths]}
 
 
+# PGX-20 (r246 item 1): the fixed parts of the gene frames PGF-01 and PGF-02 with the allele statements AS-1 to AS-3.
+PGX_DRUG_SENTENCE = "Mention this result to your doctor or pharmacist before starting {drugs}."
+PGX_SCOPE = "This statement covers the tested markers only; other alleles and copy-number changes were not assessed."
+AS_HEMIZYGOUS = "The effect allele was detected on the single X chromosome copy."
+AS_UNCOUNTED = "The effect allele was detected; this report does not interpret the number of copies for this call."
+PGX_REASONS = {
+    "single": "this gene is reported marker by marker",
+    "partial": "some defining markers were not measured or returned no usable call",
+    "phasing": "the markers cannot be assigned to a chromosome from array data",
+}
+PGX_FIELDS = ("class", "defining_markers", "defining_total", "measured_count", "alleles_detected", "completeness",
+              "phasing", "phenotype_term")
+
+
+def _pgx_alleles(alleles):
+    """`<alleles>` (PGX-20): the confirmed allele names with their copy counts, built from `pgx.alleles_detected` (one entry
+    per copy); a labelled marker is printed under its closed label, never a source star name (PGX-5)."""
+    counts = {}
+    for name in alleles:
+        counts[name] = counts.get(name, 0) + 1
+    parts = [("one copy of " if n == 1 else f"{words(n)} copies of ") + name for name, n in counts.items()]
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def _pgx_term_printed(f):
+    """PGX-10: a phenotype term is printed only for a complete haplotype result with a confirmed allele, every detected
+    marker with a counted call, no unresolved phasing and a term of the closed vocabulary (chromosome X never)."""
+    pgx = f["pgx"]
+    detected = [m for m in pgx["defining_markers"] if m["state"] == "detected"]
+    return (f["state"] == "detected" and f.get("chromosome") != "X" and pgx["class"] == "haplotype"
+            and pgx["completeness"] == "complete" and pgx["phasing"] in ("not_needed", "resolved")
+            and bool(pgx["alleles_detected"]) and pgx["phenotype_term"] in PHENOTYPE_TERMS
+            and bool(detected) and all(m["zygosity"] in ("het", "hom_alt") for m in detected))
+
+
+def _pgx_allele_statement(f, inferred_sex):
+    """PGX-20 AS-1 to AS-3, bound to the calls of the detected defining markers. A copy count is stated only when every
+    detected marker has one (`het`, `hom_alt`); on chromosome X a count needs an inferred female and the single-copy
+    statement an inferred male (RC-2: no claim rests on a guessed sex)."""
+    pgx = f["pgx"]
+    zyg = [m["zygosity"] for m in pgx["defining_markers"] if m["state"] == "detected"]
+    on_x = f.get("chromosome") == "X"
+    if zyg and all(z in ("het", "hom_alt") for z in zyg) and (not on_x or inferred_sex == "female"):
+        return f"Detected: {_pgx_alleles(pgx['alleles_detected'])}.", False
+    if zyg and all(z == "hemizygous" for z in zyg) and on_x and inferred_sex == "male":
+        return AS_HEMIZYGOUS, True
+    return AS_UNCOUNTED, True
+
+
+def _pgx_reason(f):
+    """The closed `<reason>` of PGF-02, in the order of PGX-10: the gene class, completeness, phasing."""
+    pgx = f["pgx"]
+    if pgx["class"] != "haplotype":
+        return PGX_REASONS["single"]
+    if pgx["completeness"] != "complete":
+        return PGX_REASONS["partial"]
+    if pgx["phasing"] == "unphased_ambiguous":
+        return PGX_REASONS["phasing"]
+    raise ValueError(f"finding {f.get('finding_id')!r}: no PGX-20 reason applies to a confirmed allele without a term")
+
+
+def pgx_gene_claim(f, inferred_sex=None):
+    """The PGX-20 frame of a pgx_gene finding: PGF-01 and PGF-02 (AS-1 to AS-3) for a detected result with a confirmed
+    allele, in the selection order 02u, 02m, 01, 02. The frames PGF-02m and PGF-02u are the existing texts."""
+    pgx, gene = f["pgx"], f["gene"]
+    claim_id = "cl_" + f["finding_id"][2:]
+    cite = lambda paths: [_citation(f["finding_id"], p) for p in paths]  # noqa: E731
+    counts = f"{words(pgx['measured_count'])} of {words(pgx['defining_total'])} defining markers were measured."
+    rule = ("pgx.class", "pgx.completeness", "pgx.phasing")
+    base = ("state", "gene", "pgx.defining_total", "pgx.measured_count", "pgx.alleles_detected") + rule
+    drugs = confirmed_drugs(gene, pgx["alleles_detected"])
+    drug = [PGX_DRUG_SENTENCE.format(drugs=drugs_phrase(drugs))] if drugs else []
+    cited = base + (("prompt.source_ids",) if drugs else ())
+    if _pgx_term_printed(f):
+        text = " ".join([f"{gene}: {counts}", f"Detected: {_pgx_alleles(pgx['alleles_detected'])}.",
+                         f'The source term for this tested combination is "{pgx["phenotype_term"]}".'] + drug
+                        + [PGX_SCOPE])
+        return {"claim_id": claim_id, "text": text, "citations": cite(cited + ("pgx.phenotype_term",))}
+    statement, uncounted = _pgx_allele_statement(f, inferred_sex)
+    text = " ".join([f"{gene}: {counts}", statement,
+                     f"No source phenotype term is given because {_pgx_reason(f)}."] + drug + [PGX_SCOPE])
+    paths = cited + ("pgx.defining_markers",) + (("chromosome",) if f.get("chromosome") == "X" else ())
+    return {"claim_id": claim_id, "text": text, "citations": cite(paths)}
+
+
 def new_type_claim(f, inferred_sex=None):
     """Foundation claim for a finding of a new result type (DP-7, DP-8).
 
@@ -469,6 +555,8 @@ def new_type_claim(f, inferred_sex=None):
                 "citations": [_citation(f["finding_id"], p) for p in
                               ("state", "result_type", "gene", "pgx.detected_markers",
                                "pgx.alleles_detected")]}
+    if f["state"] == "detected" and f.get("result_type") == "pgx_gene" and all(k in pgx for k in PGX_FIELDS):
+        return pgx_gene_claim(f, inferred_sex)  # PGF-01, PGF-02 (r246 item 1)
     if f["state"] == "detected":
         core = _x_detected_core(f, inferred_sex) if f.get("chromosome") == "X" else _detected_core(f)
         citations = _detected_citations(f)

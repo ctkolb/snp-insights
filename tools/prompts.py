@@ -296,6 +296,37 @@ def words(n):
     return words(thousands) + " thousand" + (f" {words(rest)}" if rest else "")
 
 
+def drugs_phrase(drugs, who="a PGX-20 frame"):
+    """The `<drugs>` phrase of a gene frame (DP-17, PGX-16): registry display names, at most four, joined by commas and
+    a final "and"; when more qualify the claim ends with the fixed registry clause. `drugs` is already ordered by CPIC
+    level, then name. An unregistered medicine is refused, never printed."""
+    if any(drug not in DRUGS for drug in drugs):
+        raise ValueError("%s contains an unregistered medicine" % who)
+    names = [DRUGS[d]["display_name"] for d in drugs[:4]]
+    phrase = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+    if len(drugs) > 4:
+        phrase = ", ".join(names) + " and other medicines in the same guideline"
+    return phrase
+
+
+def confirmed_drugs(gene, alleles):
+    """PGX-3, PGX-16, PGX-20 (r246 item 1): the registry medicines a frame may name for the confirmed alleles of one gene
+    result: a medicine whose T7 row marks it actionable for a confirmed allele (PGX_ACTIONABLE, keyed by gene, marker and
+    allele name; the allele name of a labelled marker is its label) and whose CPIC level A or B pair of this gene is
+    registered. Ordered by level, then name, not capped (`drugs_phrase` caps). No confirmed allele gives none."""
+    confirmed = set(alleles)
+    actionable = set()
+    for (row_gene, _rsid, allele), drugs in PGX_ACTIONABLE.items():
+        if row_gene == gene and allele in confirmed:
+            actionable.update(drugs)
+    level = {}
+    for drug in actionable:
+        pair = CPIC_PAIRS.get("cpic:%s-%s" % (gene.lower(), drug))
+        if pair and pair["gene"] == gene and pair["drug"] == drug and pair["level"] in ("A", "B") and drug in DRUGS:
+            level[drug] = pair["level"]
+    return sorted(level, key=lambda d: (level[d], d))
+
+
 def pgf_02u_text(finding):
     """Return the fixed PGF-02u claim for an eligible finding, or None."""
     pgx = finding.get("pgx") or {}
@@ -304,12 +335,7 @@ def pgf_02u_text(finding):
             or pgx.get("class") != "haplotype" or pgx.get("alleles_detected")
             or pgx.get("phasing") != "unphased_ambiguous" or not drugs):
         return None
-    if any(drug not in DRUGS for drug in drugs):
-        raise ValueError("PGF-02u contains an unregistered medicine")
-    names = [DRUGS[d]["display_name"] for d in drugs[:4]]
-    phrase = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
-    if len(drugs) > 4:
-        phrase = ", ".join(names) + " and other medicines in the same guideline"
+    phrase = drugs_phrase(drugs, "PGF-02u")
     return (f"{finding['gene']}: {words(pgx['measured_count'])} of {words(pgx['defining_total'])} defining markers "
             f"were measured. Tested marker alleles were detected, but the markers cannot be assigned to a "
             f"chromosome from array data, so no named allele and no source phenotype term can be given. "

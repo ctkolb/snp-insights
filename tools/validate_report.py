@@ -371,8 +371,12 @@ def check(findings_path, report, findings=None):
                         except ValueError as problem:
                             err("R2", f"{sid}/{cid}: {problem}")
                             continue
+                        # PGF-01 and PGF-02 carry the same DP-17 drug sentence (r246 item 4), so it marks a PGF-02u
+                        # claim only for a result with no confirmed allele; PGF-02m never names a medicine.
+                        confirmed = bool((finding.get("pgx") or {}).get("alleles_detected"))
                         looks_like_pgf_02u = ("no named allele and no source phenotype term can be given" in text
-                                              or "Mention this result to your doctor or pharmacist before starting" in text)
+                                              or ("Mention this result to your doctor or pharmacist before starting" in text
+                                                  and not confirmed))
                         if (expected is not None and text != expected) or (expected is None and looks_like_pgf_02u):
                             err("R2", f"{sid}/{cid}: PGF-02u does not match the eligible finding and its medicines")
                 # PGX-5 (r224-D-D2): a claim names a star allele only if a cited gene result detected it; a labelled

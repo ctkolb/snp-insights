@@ -1590,7 +1590,9 @@ def new_type_doc(kind):
         f.pop("effect_allele_is_reference", None)
         f["prompt"] = {"kind": "drug", "topic_id": "example-topic", "basis": "cpic",
                        "source_ids": ["cpic:testg1-exampledrug"], "cpic_level": "A", "drugs": ["exampledrug"]}
-        f["pgx"] = {"gene": "TESTG1", "class": "haplotype",
+        # pin move r246 item 1: class `single` (was `haplotype`): a complete haplotype result with a confirmed allele and no
+        # term has no closed `<reason>` in PGX-20, so the invented gene is a single-marker gene (PGF-02, "marker by marker")
+        f["pgx"] = {"gene": "TESTG1", "class": "single",
                     "defining_markers": [{"rsid": "rs9000001", "effect_allele": "A", "allele_name": "*2",
                                           "state": "detected", "zygosity": "het"}],
                     "defining_total": 1, "measured_count": 1, "alleles_detected": ["*2"],
@@ -1824,6 +1826,9 @@ def _dp7_new_sections_render_only_with_a_finding():
                 # pin move r245 item 2: a discussion prompt renders its closed frame (DP-16), the oracle's sentence,
                 # in place of the foundation claim (core or A7 sentence alone)
                 want = _s3b10_sentence(f)[1]
+            elif state == "detected":
+                # pin move r246 item 1: a detected gene result renders its PGX-20 frame (PGF-02, AS-1), not the core
+                want = R203_DRUG_TEXT["het"]
             _require("%s/%s: the claim text: %r" % (kind, state, claims[0]["text"]), claims[0]["text"] == want)
             summary = " ".join(cl["text"] for cl in secs["s_summary"]["claims"])
             _require("%s/%s: the Summary counts it by its label" % (kind, state),
@@ -2048,9 +2053,13 @@ R203_DETECTED_TEXT = {
     ("test", "hom_alt"): "Primary hyperoxaluria, type I (TESTG1): two copies of the effect allele A were detected.",
     # pin move r245 item 2: DPF-04 names the effect allele <X> (DP-16); the foundation claim omitted it
     ("test", "hemizygous"): "Primary hyperoxaluria, type I (TESTG1): the effect allele A was detected; this report does not interpret the number of copies for this call.",
-    ("drug", "het"): "TESTG1: one copy of the effect allele was detected.",  # pin move r245 item 4 (owner D-5): the label equals the gene, so the gene segment is not repeated
-    ("drug", "hom_alt"): "TESTG1: two copies of the effect allele were detected.",
-    ("drug", "hemizygous"): "TESTG1: the effect allele was detected; this report does not interpret the number of copies for this call.",
+}
+# pin move r246 item 1: the provisional `drug` core texts (a per-call core without an allele name) are replaced by the
+# PGX-20 frames PGF-02 with AS-1 (het, hom_alt) and AS-3 (a call whose copies are not interpreted)
+R203_DRUG_TEXT = {
+    "het": "TESTG1: one of one defining markers were measured. Detected: one copy of *2. No source phenotype term is given because this gene is reported marker by marker. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.",
+    "hom_alt": "TESTG1: one of one defining markers were measured. Detected: two copies of *2. No source phenotype term is given because this gene is reported marker by marker. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.",
+    "hemizygous": "TESTG1: one of one defining markers were measured. The effect allele was detected; this report does not interpret the number of copies for this call. No source phenotype term is given because this gene is reported marker by marker. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.",
 }
 R203_MARKER_ONLY = "TESTG1: tested marker alleles were detected, but no named allele can be established from these calls."
 
@@ -2063,6 +2072,10 @@ def _r203_detected_claim(kind, zygosity, alleles=None):
         f["result_type"] = kind
     f["state"] = "detected"
     f["call"]["zygosity"] = zygosity
+    if kind == "drug":
+        # pin move r246 item 1: a gene frame reads the call of its defining markers (PGX-20 AS-1 to AS-3), not `call`
+        f["pgx"]["defining_markers"][0]["zygosity"] = zygosity
+        f["pgx"]["alleles_detected"] = ["*2", "*2"] if zygosity == "hom_alt" else ["*2"]
     if alleles is not None:
         f["pgx"]["alleles_detected"] = alleles
     ir = stage3.template_ir(doc, "0" * 64)
@@ -2073,12 +2086,12 @@ def _r203_detected_claim(kind, zygosity, alleles=None):
 
 
 def _r203_f10_characterization_existing_claims():
-    for (kind, zygosity), want in R203_DETECTED_TEXT.items():
+    for (kind, zygosity), want in list(R203_DETECTED_TEXT.items()) + [(("drug", z), t) for z, t in R203_DRUG_TEXT.items()]:
         _doc, _ir, claim = _r203_detected_claim(kind, zygosity)
         _require("%s/%s text unchanged: %r" % (kind, zygosity, claim["text"]), claim["text"].startswith(want))
         if kind in ("test", "drug"):
             # pin move r245 item 2: a `test` prompt is its core followed by the DPF-01 to DPF-04 tail (DP-16); a `drug`
-            # result keeps its core only (its PGX-20 frames are a later ticket)
+            # result is its whole PGX-20 frame (pin move r246 item 1), so it has no tail
             tail = RC2_DP_TAIL if kind == "test" else ""
             _require("%s/%s: the new-type claim is the core and its frame tail" % (kind, zygosity), claim["text"] == want + tail)
     return True
@@ -7289,8 +7302,11 @@ def _s3b8_pgf02u_requires_empty_confirmed_set():
         _require("the unmodified finding selects PGF-02u", "cannot be assigned to a chromosome" in run_mod.new_type_claim(f)["text"])
         f["pgx"]["alleles_detected"] = ["*2"]
         claim = run_mod.new_type_claim(f)
+    # pin move r246 item 1: with a confirmed allele the claim is PGF-02, whose closed reason also says the markers cannot
+    # be assigned to a chromosome; the PGF-02u sentence itself (no named allele, no term) is what must not appear
     _require("a confirmed allele never selects PGF-02u",
-             "cannot be assigned to a chromosome" not in claim["text"] and "before starting" not in claim["text"])
+             "no named allele and no source phenotype term can be given" not in claim["text"]
+             and "before starting" not in claim["text"])
     return True
 
 
@@ -8435,13 +8451,19 @@ def _r246_selection_order():
                         ("completeness partial", r246_edit(f, completeness="partial")),
                         ("completeness none", r246_edit(f, completeness="none")),
                         ("class single", r246_edit(f, **{"class": "single"})),
-                        ("term null", r246_edit(f, phenotype_term=None)),
-                        ("term outside the vocabulary", r246_edit(f, phenotype_term="normal metabolizer"))):
+                        ):
             text = r246_render(g)["text"]
             _require("%s: no term (PGX-10): %r" % (what, text), not term(g) and "metabolizer" not in text)
+        for what, g in (("term null", r246_edit(f, phenotype_term=None)),
+                        ("term outside the vocabulary", r246_edit(f, phenotype_term="normal metabolizer"))):
+            # a complete, unambiguous haplotype result with a confirmed allele and no printable term has no closed
+            # `<reason>` in PGX-20 (no staged gene can reach it): it is refused, never printed with free text
+            _require("%s: refused, no free text" % what, _raises(lambda g=g: r246_render(g)))
         x = json.loads(json.dumps(f))
         x["chromosome"] = "X"
-        _require("a gene on chromosome X never prints a term (the validator's rule)", not term(x))
+        # a haplotype gene on chromosome X: no term is printed (the validator's PGX-10 rule), and no closed reason applies
+        _require("a gene on chromosome X never prints a term (the validator's rule)",
+                 _raises(lambda: r246_render(x)) and not term(dict(x, pgx=dict(x["pgx"], **{"class": "single"}))))
         empty = r246_edit(f, alleles_detected=[], detected_markers=["rs9000801"])
         _require("an empty confirmed set is PGF-02m before PGF-01: %r" % r246_render(empty)["text"],
                  r246_render(empty)["text"] == R246_MARKER_ONLY)
