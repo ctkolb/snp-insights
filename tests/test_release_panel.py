@@ -9379,6 +9379,8 @@ def _run_s3b10_curation(attempt):
 
         doc_case("a T3 row for a prompt (DP-4, one route)", "dp4-health-row: rs28929474",
                  sub("| rs33930165 | UNRESOLVED | - | - | - |", "| rs28929474 | UNRESOLVED | - | - | - |\n| rs33930165 | UNRESOLVED | - | - | - |"))
+        doc_case("a T3 row for the excluded PiS prompt (DP-4, one route)", "dp4-health-row: rs17580",
+                 sub("| rs33930165 | UNRESOLVED | - | - | - |", "| rs17580 | UNRESOLVED | - | - | - |\n| rs33930165 | UNRESOLVED | - | - | - |"))
         doc_case("a T6 row under another id", "t6-rows", sub("| prompt-lpa-test |", "| prompt-lpa-other |"))
         doc_case("a T6 row of another source kind", "t6-cells: prompt-lpa-test",
                  sub("| guideline:lpa-acc-aha-2026 | guideline |", "| guideline:lpa-acc-aha-2026 | clinvar |"))
