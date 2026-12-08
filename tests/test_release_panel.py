@@ -8010,6 +8010,7 @@ def run(check):
     _run_r240_curation(attempt)
     _run_r240_records(attempt)
     _run_r240_strand(attempt)
+    _run_r240_hbb(attempt)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -10510,6 +10511,39 @@ def _run_r240_strand(attempt):
 def read_doc_pgx():
     with open(os.path.join(ROOT, "docs", "pharmacogenomics.md"), encoding="utf-8") as fh:
         return fh.read()
+
+
+# =============================================================================
+# v0.5.0 S3 FIX r240 item 7, HBB rs334 (owner ruling S-1 and the orchestrator note): supplement 3 closes the gap of the
+# missing per-condition ClinVar record (RCV000016574), but RC-1 (B) is still not met (owner ruling D1 on the vendor record),
+# so the strand is unresolved and the row stays excluded under the closed code `palindromic`, flagged strand-ambiguous,
+# with no strand resolution row and no staged entry.
+# =============================================================================
+def _run_r240_hbb(attempt):
+    def hbb_rs334_stays_excluded_palindromic():
+        text = read_doc()
+        tables = doc_tables(text)
+        t1 = {r["rsID"]: r for r in tables["T1"]}
+        t2 = {r["rsID"]: r for r in tables["T2"]}
+        h = t1["rs334"]
+        got = (h["decision"], h["reason code"], h["build/strand"])
+        _require("HBB T1: excluded, palindromic, flagged strand-ambiguous: %r" % (got,),
+                 got == ("excluded", "palindromic", "GRCh37/forward;strand-ambiguous"))
+        _require("HBB has no strand resolution row", all(r["rsID"] != "rs334" for r in strand_resolution_rows(text)))
+        for word in ("supplement 3", "RCV000016574", "Hb SS disease", "RC-1 (B)", "owner ruling D1", "RC-1 (A) passes"):
+            _require("the HBB rationale says %r" % word, word in h["rationale"])
+        _require("the HBB rationale no longer says the record is missing", "cannot be re-run" not in h["rationale"]
+                 and "evidence-not-in-pack" not in h["rationale"])
+        y = t2["rs334"]
+        _require("HBB T2 is unchanged and eligible", (y["considered records"], y["stars"], y["pair outcome"])
+                 == ("15175=G/other-allele/B/1;15333=A/match/P/2", "2", "eligible"))
+        _require("HBB rs334 is not staged", all(e["rsid"] != "rs334" for e in _v030_read_json(S3B10_FT_REL)["variants"]))
+        # the code and the gates agree: the gate accepts palindromic for the flagged row and refuses any other code
+        _clean(check_strand([h], []), "the HBB row with the strand gate")
+        bad = dict(h, **{"reason code": "evidence-not-in-pack"})
+        _has(check_strand([bad], []), "ambiguous-code: rs334", "the HBB row with its earlier code")
+        return True
+    attempt("R240.hbb_rs334_stays_excluded_palindromic", hbb_rs334_stays_excluded_palindromic)
 
 
 def main():
