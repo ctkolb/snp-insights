@@ -9905,6 +9905,22 @@ def _run_r239_fix(attempt):
         return True
     attempt("R239.F6_no_function_needs_every_verified_carrier", f6_no_function_needs_every_verified_carrier)
 
+    def f7_dash_only_without_a_gene_record():
+        """F7 (Sol r235): a gene-level PGx row takes a chromosome dash only when the frozen packs hold no gene record for
+        it (CYP2D6 and HLA-B, ruling R1); CYP2B6, whose record gives chromosome 19, is refused with a dash."""
+        rows = {r["rsID"]: r for r in doc_tables(read_doc())["T1"]}
+        _has(check_chromosomes([dict(rows["CYP2B6"], **{"chrom (GRCh37)": "-"})], []), "chrom-malformed",
+             "CYP2B6 with a dash although the pack holds chromosome 19")
+        _has(check_chromosomes([dict(rows["G6PD"], **{"chrom (GRCh37)": "-"})], []), "chrom-malformed",
+             "G6PD with a dash although the pack holds its gene record")
+        invented = dict(rows["CYP2D6"], **{"rsID": "NAT2", "gene": "NAT2"})
+        _has(check_chromosomes([invented], []), "chrom-malformed", "an invented gene-level row with a dash")
+        for gene in ("CYP2D6", "HLA-B"):
+            _clean(check_chromosomes([rows[gene]], []), "%s keeps its dash (no gene record in the packs)" % gene)
+        _clean(check_chromosomes([rows["CYP2B6"]], []), "CYP2B6 with chromosome 19")
+        return True
+    attempt("R239.F7_dash_only_without_a_gene_record", f7_dash_only_without_a_gene_record)
+
 
 def main():
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
