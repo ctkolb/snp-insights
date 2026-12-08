@@ -7994,6 +7994,7 @@ def run(check):
     _run_r239_fix(attempt)
     _run_r240_merge(attempt)
     _run_r240_curation(attempt)
+    _run_r240_records(attempt)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -10365,6 +10366,46 @@ def _s3b10_edit_sources(text, rsid, fn):
         out.append(ln)
     assert hit == 1, (rsid, hit)
     return "\n".join(out)
+
+
+# =============================================================================
+# v0.5.0 S3 FIX r240 items 4 and 5 (review findings Sol F9 and Sol F11): two curation records cite the frozen packs as
+# they are. The gnomAD capture files are in the main capture pack (evidence/v0.5.0), never in a supplement; the six
+# MEFV rationales record the current NBK1227 capture (supplement 2) and the owner decision that leaves the precedence
+# of the inheritance sources open. The tests are offline: they read the document, not the packs; the existence of each
+# cited pack file was checked against the frozen packs when the records were written (the r240 report).
+# =============================================================================
+R240_MEFV = ("rs61752717", "rs28940579", "rs28940578", "rs104895097", "rs28940580", "rs104895085")
+R240_NBK1227 = ("capture/owner-saved/NBK1227.html", "d3b5317d9c367819afc683dbaef5a18026637fdb8cb681ac02946369c7d9e5b6")
+
+
+def _run_r240_records(attempt):
+    def gnomad_files_belong_to_the_main_pack():
+        t1 = {r["rsID"]: r for r in doc_tables(read_doc())["T1"]}
+        rat = t1["rs671"]["rationale"]
+        _require("the ALDH2 rationale names the main capture pack file of the gnomAD record",
+                 "main capture pack file capture/gnomad-12-112241766-G-A.json" in rat)
+        for rs, r in sorted(t1.items()):
+            _require("%s does not attribute a gnomAD capture file to a supplement" % rs,
+                     re.search(r"supplement(?: \d)? pack file capture/gnomad-", r["rationale"]) is None)
+        return True
+    attempt("R240.gnomad_capture_files_belong_to_the_main_pack", gnomad_files_belong_to_the_main_pack)
+
+    def mefv_rationales_record_the_current_sources():
+        t1 = {r["rsID"]: r for r in doc_tables(read_doc())["T1"]}
+        t3 = {r["rsID"]: r for r in doc_tables(read_doc())["T3"]}
+        for rs in R240_MEFV:
+            r = t1[rs]
+            rat = r["rationale"]
+            _require("%s stays excluded inheritance-unresolved" % rs,
+                     (r["decision"], r["reason code"]) == ("excluded", "inheritance-unresolved") and t3[rs]["model"] == "UNRESOLVED")
+            _require("%s no longer says NBK1227 has no captured text" % rs, "has no captured text" not in rat)
+            for word in ("GeneReviews NBK1227", "supplement 2", R240_NBK1227[0], R240_NBK1227[1],
+                         "addresses both inheritance patterns", "owner decision r223 answer 7", "MedGen C0031069",
+                         "so the model is UNRESOLVED"):
+                _require("%s: the rationale says %r" % (rs, word), word in rat)
+        return True
+    attempt("R240.mefv_rationales_record_the_current_sources", mefv_rationales_record_the_current_sources)
 
 
 def main():
