@@ -9379,6 +9379,20 @@ def _run_s3b10_curation(attempt):
         return True
     attempt("S3B10B.checker_refuses_each_defect", checker_refuses_each_defect)
 
+    def provenance_block_names_the_v050_packs():
+        body = section_body(read_doc(), "Provenance block") or ""
+        for pack, digest, entries in STAGED_PGX_PACKS:
+            _require("the Provenance block names %s" % pack, ("`%s`" % pack) in body)
+            _require("the Provenance block records the manifest digest of %s" % pack, digest in body)
+            _require("the Provenance block records the entry count of %s" % pack, ("(%d entries)" % entries) in body)
+        for name in ("data/targets.release-pgx.json", "data/targets.release-fast-track.json"):
+            _require("the Provenance block names the staged file %s" % name, ("`%s`" % name) in body)
+        _require("the Provenance block records the guideline hashes, never guideline text",
+                 "cfda83a04ad520191ad1705e609d64430330878cd7030d6fd65a45f1d73b45cb" in body
+                 and "c01c7d2d21c2eeb1e1875ffa6286897705248fe8ede2ff45baebdc21835875e5" in body)
+        return True
+    attempt("S3B10B.provenance_block_names_the_v050_packs", provenance_block_names_the_v050_packs)
+
 
 # =============================================================================
 # v0.5.0 S3 BUILD #10 (r233) item 4: the synthetic end-to-end of the staged fast-track entries. Invented raw files run
