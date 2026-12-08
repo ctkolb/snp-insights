@@ -8697,6 +8697,107 @@ def _r246_staged_every_state():
     return True
 
 
+# r246 item 2: the caveats of a gene result (PGX-21, PGX-18, PGX-23) pinned over the staged combined panel's genes in
+# several states. A confirmation of existing behavior: the finding carries each caveat, the `s_pgx` section lists every
+# caveat id its findings carry and the Markdown prints the text, and no new-type caveat or notice reaches a model payload.
+R246_TPMT_EDITS = {  # label: (state, raw edits); rs1800462 is never read, so TPMT is never complete (PGX-7)
+    "one detected": ("detected", ()),
+    "reference": ("not_covered", (("rs1800460\t6\t18139228\tC\tT", "rs1800460\t6\t18139228\tC\tC"),
+                                  ("rs1142345\t6\t18130918\tT\tC", "rs1142345\t6\t18130918\tT\tT"))),
+    "no calls": ("not_covered", (("rs1800460\t6\t18139228\tC\tT", "rs1800460\t6\t18139228\t0\t0"),
+                                 ("rs1142345\t6\t18130918\tT\tC", "rs1142345\t6\t18130918\t0\t0"))),
+}
+R246_FIXED = ("array_limits", "prompt_scope", "pgx_limits", "pgx_population")
+
+
+def _r246_gene_findings(doc):
+    return {f["gene"]: f for f in doc["findings"] if f.get("result_type") == "pgx_gene"}
+
+
+@r246_gate("R246.gene_caveats_are_carried_by_the_finding_and_the_section")
+def _r246_gene_caveats_carried():
+    """PGX-21: every gene result carries array_limits, prompt_scope, pgx_limits and pgx_population; DPYD also
+    dpyd_coverage; G6PD also g6pd_scope; a detected rare allele also rare_ppv (PGX-18). The s_pgx section lists every
+    caveat id its findings carry (once, sorted, nothing unregistered) and the Markdown report prints each text; no other
+    gene carries a gene's own caveat."""
+    caveats = importlib.import_module("caveats")
+    render_report = importlib.import_module("render_report")
+    run = importlib.import_module("run")
+    doc = r245_staged_pgx_doc()
+    ir = run.template_ir(doc, "0" * 64)
+    md = render_report.render(doc, ir)
+    genes = _r246_gene_findings(doc)
+    own = {"DPYD": "dpyd_coverage", "G6PD": "g6pd_scope", "TPMT": "tpmt_coverage"}
+    for gene, f in genes.items():
+        for key in R246_FIXED:
+            _require("%s carries %s once" % (gene, key), f["caveats"].count(caveats.CAVEAT_REGISTRY[key]) == 1)
+        for key in ("dpyd_coverage", "g6pd_scope", "tpmt_coverage"):
+            text = caveats.CAVEAT_REGISTRY.get(key)
+            _require("%s: %s only for its own gene" % (gene, key), (text in f["caveats"]) == (own.get(gene) == key and text is not None)
+                     or (text is None and key == "tpmt_coverage"))
+    section = [s for s in ir["sections"] if s["section_id"] == "s_pgx"][0]
+    by_text = {t: k for k, t in caveats.CAVEAT_REGISTRY.items()}
+    carried = {by_text[c] for f in genes.values() for c in f["caveats"]}
+    _require("every carried text is a registered caveat", all(c in by_text for f in genes.values() for c in f["caveats"]))
+    _require("the section lists every carried id, once, sorted: %r vs %r" % (section["caveat_ids"], sorted(carried)),
+             set(carried) <= set(section["caveat_ids"]) and section["caveat_ids"] == sorted(set(section["caveat_ids"])))
+    for key in sorted(carried):
+        _require("the report prints %s" % key, caveats.CAVEAT_REGISTRY[key] in md)
+    rare = [f for f in genes.values() if f["state"] == "detected"
+            and f["confidence"]["array_reliability"]["rarity_class"] in ("rare", "ultra_rare")]
+    _require("setup: a detected rare gene result exists in the staged states", rare)
+    for f in rare:
+        _require("%s: rare_ppv on the finding" % f["gene"], caveats.CAVEAT_REGISTRY["rare_ppv"] in f["caveats"])
+        _require("%s: rare_ppv in the section" % f["gene"], "rare_ppv" in section["caveat_ids"])
+    for f in genes.values():
+        if f not in rare:
+            _require("%s: no rare_ppv without a detected rare allele" % f["gene"],
+                     caveats.CAVEAT_REGISTRY["rare_ppv"] not in f["caveats"] or f["state"] == "detected")
+    for state, (want_state, edits) in R246_TPMT_EDITS.items():
+        tdoc = r245_staged_pgx_doc(edits)
+        t = _r246_gene_findings(tdoc)["TPMT"]
+        _require("TPMT edit %s: state %s" % (state, t["state"]), t["state"] == want_state)
+        want = [k for k in R246_FIXED] + (["tpmt_coverage"] if "tpmt_coverage" in caveats.CAVEAT_REGISTRY else [])
+        for key in want:
+            _require("TPMT %s carries %s" % (state, key), caveats.CAVEAT_REGISTRY[key] in t["caveats"])
+        tir = run.template_ir(tdoc, "0" * 64)
+        sec = [s for s in tir["sections"] if s["section_id"] == "s_pgx"][0]
+        _require("TPMT %s: the section lists %s" % (state, want), set(want) <= set(sec["caveat_ids"]))
+        errors = _r245_validate(tdoc, tir)
+        _require("TPMT %s validates: %r" % (state, errors), errors == [])
+        cut = json.loads(json.dumps(tir))
+        for s in cut["sections"]:
+            if s["section_id"] == "s_pgx":
+                s["caveat_ids"] = [c for c in s["caveat_ids"] if c != want[-1]]
+        errors = _r245_validate(tdoc, cut)
+        _require("TPMT %s: the validator refuses a section without %s: %r" % (state, want[-1], errors),
+                 any(code == "R6" and want[-1] in msg for code, msg in errors) or want[-1] in R246_FIXED)
+    return True
+
+
+@r246_gate("R246.no_gene_caveat_reaches_a_model_payload")
+def _r246_no_caveat_in_payload():
+    """PGX-23, NEW_TYPE_CAVEAT_IDS: the narrator never receives a pgx_gene finding, a new-type caveat id or text. The
+    skeleton payload of the staged document carries none of them, the full payload refuses it, and the full payload of
+    a document without a new type lists none of the new-type ids."""
+    caveats = importlib.import_module("caveats")
+    run = importlib.import_module("run")
+    prompt = importlib.import_module("prompt")
+    doc = r245_staged_pgx_doc()
+    ir, _fallback = run.build_skeleton(doc, "0" * 64)
+    content = "\n".join(m["content"] for m in run.skeleton_prompt(doc, ir, "0" * 64))
+    for key in caveats.NEW_TYPE_CAVEAT_IDS:
+        _require("the skeleton payload carries %s" % key,
+                 key not in content and caveats.CAVEAT_REGISTRY[key] not in content)
+    _require("the new-type ids are registry ids", set(caveats.NEW_TYPE_CAVEAT_IDS) <= set(caveats.CAVEAT_REGISTRY))
+    _require("the full payload refuses a document with a gene result", _raises(lambda: prompt.build_messages(doc, "0" * 64)))
+    plain = char9_artifacts("raw.release.synthetic.txt")[0]
+    full = "\n".join(m["content"] for m in prompt.build_messages(plain, "0" * 64))
+    _require("the full payload of a document without a new type lists no new-type id",
+             not any(k in full for k in caveats.NEW_TYPE_CAVEAT_IDS))
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
