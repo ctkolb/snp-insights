@@ -7442,6 +7442,110 @@ def _s3b9d3_doc():
     return True
 
 
+# =============================================================================
+# v0.5.0 S3 BUILD #10 (r233) item 3: the registries of tools/prompts.py for the two staged discussion prompts. Two
+# guideline records (body, title, year, typed identifier, the excerpt hash and the record-file hash of the pack
+# record; never guideline text), two topics (one `test`, one `deeper`) and the two prompt genes. The values are pinned
+# here from the frozen supplement-2 records.
+# =============================================================================
+S3B10_GATES = []
+
+
+def s3b10_gate(name):
+    def register(fn):
+        S3B10_GATES.append((name, fn))
+        return fn
+    return register
+
+
+S3B10_GUIDELINES = {
+    "lpa-acc-aha-2026": {
+        "source_phrase": "ACC/AHA guideline on the management of dyslipidemia",
+        "body": "American College of Cardiology and American Heart Association",
+        "title": "2026 ACC/AHA/AACVPR/ABC/ACPM/ADA/AGS/APhA/ASPC/NLA/PCNA Guideline on the Management of Dyslipidemia: "
+                 "A Report of the American College of Cardiology/American Heart Association Joint Committee on "
+                 "Clinical Practice Guidelines",
+        "year": "2026",
+        "identifier": "doi:10.1016/j.jacc.2025.11.016",
+        "excerpt_sha256": "f3c3142eeb9a9ac7c86276402dfda5ec58c767d39aa7444fd512f92644fc004d",
+        "record_sha256": "cfda83a04ad520191ad1705e609d64430330878cd7030d6fd65a45f1d73b45cb",
+    },
+    "serpina1-alpha1-foundation-2016": {
+        "source_phrase": "Alpha-one Foundation guideline on alpha-one antitrypsin in adults",
+        "body": "Alpha-1 Foundation",
+        "title": "The Diagnosis and Management of Alpha-1 Antitrypsin Deficiency in the Adult",
+        "year": "2016",
+        "identifier": "doi:10.15326/jcopdf.3.3.2015.0182",
+        "excerpt_sha256": "cb052100114509018d02641d7e47ec44c487297501fd30d1afe432321ea704bd",
+        "record_sha256": "c01c7d2d21c2eeb1e1875ffa6286897705248fe8ede2ff45baebdc21835875e5",
+    },
+}
+S3B10_TOPICS = {
+    "lpa-blood-test": {"kind": "test", "phrase": "a one-time lipoprotein(a) blood test"},
+    "serpina1-independent-test": {"kind": "deeper",
+                                  "phrase": "a more detailed test that checks this gene result by an independent method"},
+}
+S3B10_GENES = {"LPA": "single", "SERPINA1": "single"}
+# DP-15 and the pack's own statement: the Lp(a) guideline does not advise genetic testing, so no LPA prompt text names it
+S3B10_GENETIC_WORDS = re.compile(r"(?i)\b(?:genetic|genotyp\w*|dna|genome|genomic|gene test|sequenc\w*)\b")
+
+
+@s3b10_gate("S3B10R.guideline_registry_holds_the_two_records")
+def _s3b10_guideline_registry():
+    prompts = _prompts()
+    _require("GUIDELINES holds exactly the two staged fast-track records: %r" % sorted(prompts.GUIDELINES),
+             sorted(prompts.GUIDELINES) == sorted(S3B10_GUIDELINES))
+    for gid, want in S3B10_GUIDELINES.items():
+        got = prompts.GUIDELINES[gid]
+        _require("%s: the registry row is exactly the pinned record: %r" % (gid, got), got == want)
+        _require("%s: the id fits the guideline grammar of DP-12" % gid, re.fullmatch(r"[a-z][a-z0-9-]{2,60}", gid))
+        _require("%s: the identifier is typed (doi:, pmid: or url:)" % gid,
+                 re.fullmatch(r"(?:doi:10\.[0-9]{4,9}/\S+|pmid:[0-9]+)", got["identifier"]))
+        for key in ("excerpt_sha256", "record_sha256"):
+            _require("%s: %s is a sha256 digest" % (gid, key), re.fullmatch(r"[0-9a-f]{64}", got[key]))
+        _require("%s: the year is four digits" % gid, re.fullmatch(r"[0-9]{4}", got["year"]))
+    return True
+
+
+@s3b10_gate("S3B10R.prompt_topics_and_genes_are_registered")
+def _s3b10_topics_and_genes():
+    prompts = _prompts()
+    for tid, want in S3B10_TOPICS.items():
+        _require("%s is a registered topic %r" % (tid, want), prompts.TOPICS.get(tid) == want)
+        _require("%s: the topic kind is a discussion-prompt kind" % tid,
+                 prompts.PROMPT_KINDS[prompts.TOPICS[tid]["kind"]] == "discussion_prompt")
+    _require("the discussion_prompt gene registry is the two staged genes: %r" % prompts.GENE_REGISTRY["discussion_prompt"],
+             prompts.GENE_REGISTRY["discussion_prompt"] == S3B10_GENES)
+    for gene in S3B10_GENES:
+        _require("%s matches the gene grammar" % gene, identifier_ok("gene", gene))
+        _require("%s is not a pgx_gene member (one result type per gene here)" % gene,
+                 gene not in prompts.GENE_REGISTRY["pgx_gene"])
+    drug_topics = sorted(t for t, row in prompts.TOPICS.items() if row["kind"] == "drug")
+    _require("the seven staged drug topics are unchanged: %r" % drug_topics, len(drug_topics) == 7)
+    return True
+
+
+@s3b10_gate("S3B10R.prompt_phrases_are_clean_and_the_lpa_prompt_names_no_genetic_test")
+def _s3b10_phrases():
+    prompts = _prompts()
+    patterns = [re.compile(rx, re.I) for _pid, _kind, rx in dpf_patterns()]
+    for key in S3B10_TOPICS:
+        phrase = prompts.TOPICS[key]["phrase"]
+        _require("%s phrase %r is clean: %r" % (key, phrase, prompts.phrase_problems(phrase, patterns)),
+                 not prompts.phrase_problems(phrase, patterns))
+    for key in S3B10_GUIDELINES:
+        phrase = prompts.GUIDELINES[key]["source_phrase"]
+        _require("%s source phrase %r is clean: %r" % (key, phrase, prompts.phrase_problems(phrase, patterns)),
+                 not prompts.phrase_problems(phrase, patterns))
+    lpa = prompts.TOPICS["lpa-blood-test"]["phrase"]
+    _require("the LPA topic names the blood test", "blood test" in lpa)
+    for text in (lpa, prompts.GUIDELINES["lpa-acc-aha-2026"]["source_phrase"]):
+        _require("the LPA prompt text %r names no genetic test" % text, not S3B10_GENETIC_WORDS.search(text))
+    _require("the genetic-word scan is live", S3B10_GENETIC_WORDS.search("ask about a genetic test")
+             and S3B10_GENETIC_WORDS.search("a DNA test") and not S3B10_GENETIC_WORDS.search(lpa))
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
@@ -7551,6 +7655,8 @@ def run(check):
     for name, fn in S3B8_GATES:
         attempt(name, fn)
     for name, fn in S3B9_GATES:
+        attempt(name, fn)
+    for name, fn in S3B10_GATES:
         attempt(name, fn)
 
 
