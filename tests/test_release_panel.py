@@ -8723,6 +8723,16 @@ def _run_s3b9_curation(attempt):
         _has(check_staged_pgx(text, base, drift), "registry-drugs", "a drug outside the staged pairs")
         drift = dict(regs, TOPICS={})
         _has(check_staged_pgx(text, base, drift), "registry-topics", "the topics missing")
+        # r232 item F (mutants chk_dispositions_removed, chk_resolved_doc_removed): a disposition changed and the
+        # resolved marker's doc: record dropped from its T1 sources each fail in this checker
+        rows = {r["rsID"]: r for r in doc_tables(text)["T1"]}
+        line = next(ln for ln in text.split("\n") if ln.startswith("| CYP2D6 | CYP2D6 | - |"))
+        _has(check_staged_pgx(text.replace(line, line.replace("| CYP2D6 | CYP2D6 | - |", "| CYP2D6 | CYP2D6 | 22 |")),
+                              base, regs), "t1-dispositions", "a gene-level row given an untraced chromosome")
+        _require("rs1800462 cites its doc: record", "doc:vendor-raw-data-strand" in rows["rs1800462"]["sources (typed ids)"])
+        line = next(ln for ln in text.split("\n") if ln.startswith("| rs1800462 | TPMT |"))
+        _has(check_staged_pgx(text.replace(line, line.replace(";doc:vendor-raw-data-strand", "")), base, regs),
+             "t1-resolved-without-doc-record", "the resolved marker without its doc: record")
         return True
     attempt("S3B9C.staged_checker_refuses_each_defect", checker_refuses_each_defect)
 
