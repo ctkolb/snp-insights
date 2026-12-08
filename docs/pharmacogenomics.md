@@ -389,6 +389,13 @@ so no claim reads "all one defining markers":
 `<gene>: the one defining marker was measured and showed no tested allele. This covers the tested markers only; other alleles and copy-number changes were not assessed, so no statement about the gene's overall function is made.`
 Every other PGF-03 claim uses the row above (amended: r245-D5).
 
+A gene with one defining marker (`<total>` is one) also uses singular forms in the frames that print `<measured> of <total> defining markers`, so no claim reads "one of one defining markers were measured". Every other word of each frame is kept, and a gene with two or more defining markers keeps the plural. PGF-03, PGF-05a, PGF-06 and PGF-02u are unchanged. The singular wording replaces the counts of the frame as follows:
+
+- PGF-01 and PGF-02 open `<gene>: the one defining marker was measured.`
+- PGF-02m opens `<gene>: the one defining marker yielded a usable call.` and its second sentence ends `from this call.`
+- PGF-04 opens `<gene>: the one defining marker was measured and showed no tested allele.` when the marker was measured, and `<gene>: the one defining marker was not measured or returned no usable call, so no tested allele was shown.` when `<measured>` is zero; the sentence "No statement about the gene's overall function is made." follows.
+- PGF-05b opens `<gene>: the one defining marker was measured and showed no tested allele.` when the marker was measured, and `<gene>: the one defining marker was not measured, so no tested allele was shown.` when `<measured>` is zero; the sentence "That gives no information about whether the tested alleles are present at the markers that were not measured." follows. The clause "at least one other defining marker was not measured" is dropped, because a gene with one defining marker has no other marker (amended: r247-F3).
+
 Allele statement of PGF-02 (exact text, bound to the call of the detected defining
 marker) (amended: r190-F03):
 

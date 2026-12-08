@@ -444,6 +444,7 @@ def discussion_prompt_claim(f, inferred_sex=None):
 PGX_DRUG_SENTENCE = "Mention this result to your doctor or pharmacist before starting {drugs}."
 PGX_SCOPE = "This statement covers the tested markers only; other alleles and copy-number changes were not assessed."
 PGX_MARKER_ONLY = "Tested marker alleles were detected, but no named allele can be established from these calls."
+PGX_MARKER_ONLY_ONE = "Tested marker alleles were detected, but no named allele can be established from this call."
 AS_HEMIZYGOUS = "The effect allele was detected on the single X chromosome copy."
 AS_UNCOUNTED = "The effect allele was detected; this report does not interpret the number of copies for this call."
 PGX_REASONS = {
@@ -509,7 +510,9 @@ def pgx_gene_claim(f, inferred_sex=None):
     pgx, gene = f["pgx"], f["gene"]
     claim_id = "cl_" + f["finding_id"][2:]
     cite = lambda paths: [_citation(f["finding_id"], p) for p in paths]  # noqa: E731
-    counts = f"{words(pgx['measured_count'])} of {words(pgx['defining_total'])} defining markers were measured."
+    one = pgx["defining_total"] == 1  # PGX-20 (amended: r247-F3): a gene with one defining marker reads in the singular
+    counts = ("the one defining marker was measured." if one else
+              f"{words(pgx['measured_count'])} of {words(pgx['defining_total'])} defining markers were measured.")
     rule = ("pgx.class", "pgx.completeness", "pgx.phasing")
     base = ("state", "gene", "pgx.defining_total", "pgx.measured_count", "pgx.alleles_detected") + rule
     drugs = confirmed_drugs(gene, pgx["alleles_detected"])
@@ -533,18 +536,28 @@ def pgx_missing_claim(f):
     confirmed allele)."""
     pgx, gene, state = f["pgx"], f["gene"], f["state"]
     counts = (words(pgx["measured_count"]), words(pgx["defining_total"]))
+    # PGX-20 (amended: r247-F3): one defining marker, measured or not, reads in the singular in PGF-04 and PGF-05b
+    one = pgx["defining_total"] == 1
+    head_one = ("the one defining marker was measured and showed no tested allele" if pgx["measured_count"] else
+                "the one defining marker was not measured, so no tested allele was shown")
     if state in ("covered_nocall", "covered_uninterpretable"):
-        text = (f"{gene}: {counts[0]} of {counts[1]} defining markers were measured and none of those showed a tested "
-                f"allele; the others were not measured or returned no usable call. No statement about the gene's "
-                f"overall function is made.")
+        if one:
+            head = head_one if pgx["measured_count"] else ("the one defining marker was not measured or returned no usable "
+                                                           "call, so no tested allele was shown")
+            text = f"{gene}: {head}. No statement about the gene's overall function is made."
+        else:
+            text = (f"{gene}: {counts[0]} of {counts[1]} defining markers were measured and none of those showed a tested "
+                    f"allele; the others were not measured or returned no usable call. No statement about the gene's "
+                    f"overall function is made.")
         paths = ("state", "gene", "pgx.defining_total", "pgx.measured_count")
     elif state == "not_covered" and pgx["completeness"] == "none":
         text = (f"{gene}: none of the defining markers yielded a usable call; at least one defining marker was not "
                 f"measured by this array. That gives no information about whether the tested alleles are present.")
         paths = ("state", "gene", "pgx.completeness")
     elif state == "not_covered":
-        text = (f"{gene}: {counts[0]} of {counts[1]} defining markers were measured and none showed a tested allele; "
-                f"at least one other defining marker was not measured. That gives no information about whether the "
+        opening = (head_one if one else f"{counts[0]} of {counts[1]} defining markers were measured and none showed a "
+                                        f"tested allele; at least one other defining marker was not measured")
+        text = (f"{gene}: {opening}. That gives no information about whether the "
                 f"tested alleles are present at the markers that were not measured.")
         paths = ("state", "gene", "pgx.defining_total", "pgx.measured_count", "pgx.completeness")
     else:
@@ -581,9 +594,10 @@ def new_type_claim(f, inferred_sex=None):
         # PGF-02m (PGX-20, r247 F-1): the reviewed table row with the counts as words and the scope sentence; it names no
         # allele, no copy count and no medicine.
         return {"claim_id": "cl_" + f["finding_id"][2:],
-                "text": " ".join([f"{f['gene']}: {words(pgx['measured_count'])} of {words(pgx['defining_total'])} "
-                                  f"defining markers yielded usable calls.",
-                                  PGX_MARKER_ONLY, PGX_SCOPE]),
+                "text": " ".join([f"{f['gene']}: " + (
+                    "the one defining marker yielded a usable call." if pgx["defining_total"] == 1 else
+                    f"{words(pgx['measured_count'])} of {words(pgx['defining_total'])} defining markers yielded usable calls."),
+                    PGX_MARKER_ONLY_ONE if pgx["defining_total"] == 1 else PGX_MARKER_ONLY, PGX_SCOPE]),
                 "citations": [_citation(f["finding_id"], p) for p in
                               ("state", "result_type", "gene", "pgx.defining_total", "pgx.measured_count",
                                "pgx.detected_markers", "pgx.alleles_detected")]}
