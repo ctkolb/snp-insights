@@ -2231,6 +2231,12 @@ V050_FT_POOL = (
              "rs80358461", "rs104893894")
 V050_FT_MOVED = ("rs10455872", "rs3798220", "rs28929474", "rs1799945", "rs334", "rs113993960", "rs671", "rs4988235")
 # C-52: the Limitations paragraph says that no disease association met the contract.
+# r241 item 1 (owner answer C1): the S4 merge item of the staged fast-track entries, stated once in the release paragraph
+S4_MERGE_ITEM_SENTENCE = (
+    "S4 merge item (owner answer C1 of S3 fix round 1, r241): the gates that count or compare shipped rows ignore the T1 "
+    "rows of the entries staged in `data/targets.release-fast-track.json`, keyed by that file's rsIDs, so a staged entry "
+    "does not count toward the included-row bound of seven per category; the carrier bound and the shipped-row pins apply "
+    "again to the merged panel; the owner decides whether to raise the bound or drop an entry.")
 C52_SENTENCE = ("No disease association met the disease-association contract, "
                 "so the release panel has no disease entry.")
 
@@ -2362,6 +2368,8 @@ def _s3b_curation_release_paragraph_matches_tables():
     _require("v0.5.0 fast-track growth must be stated exactly once, as the whole sentence, from T1",
              [s for s in sentences if s.startswith("For v0.5.0 the fast-track and carrier-batch curation added ")]
              == [growthft])
+    _require("the S4 merge item of the staged fast-track entries must be stated exactly once, whole",
+             sentences.count(S4_MERGE_ITEM_SENTENCE) == 1)
     _require("the C-52 sentence must be stated exactly once, and only while no disease row is kept",
              sentences.count(C52_SENTENCE) == 1 and not inc4)
     _require("the paragraph names an rsID other than the added T1 candidates",
@@ -2388,7 +2396,7 @@ def _s3b_curation_release_paragraph_matches_tables():
     # statement, one of the three exact growth/no-reserves sentences, or a decision sentence
     # naming T1 rsIDs; anything else (a paraphrase of growth or reserves) fails.
     exact = set(CURATION_METHOD_SENTENCES) | {
-        growth020, growth030, growth040, growth050, growthft, C52_SENTENCE,
+        growth020, growth030, growth040, growth050, growthft, C52_SENTENCE, S4_MERGE_ITEM_SENTENCE,
         "No reserves exist for v0.2.0 either: none of its rows is a `reserve`."}
     for s in sentences:
         known = (s in exact
