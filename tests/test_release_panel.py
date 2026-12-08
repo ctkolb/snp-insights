@@ -7949,6 +7949,7 @@ def run(check):
     _run_s3b8_doc_records(attempt)
     _run_s3b9_build(attempt)
     _run_s3b9_staged(attempt)
+    _run_s3b9_r1(attempt)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -8473,6 +8474,90 @@ def _run_s3b9_staged(attempt):
         _require("the build CLI does not read the staged file", "targets.release-pgx" not in code)
         return True
     attempt("S3B9D1.shipped_release_reads_no_pgx", shipped_release_reads_no_pgx)
+
+
+def _run_s3b9_r1(attempt):
+    """r232 owner ruling R1: a gene-level PGx T1 row (rsID cell a gene symbol equal to its gene cell, category `pgx`,
+    decision `excluded` or `deferred`) may carry `-` in the chromosome, build/strand and effect-allele cells; every other
+    row keeps every requirement. Gene symbols here are invented."""
+    header = {"genome_build": "GRCh37", "strand": "forward"}
+    cells = (("chrom", "chrom-malformed", lambda rows: check_chromosomes(rows, [])),
+             ("bs", "build-cell", lambda rows: check_build(header, rows)),
+             ("allele", "allele-invalid", lambda rows: check_effect_alleles(rows, [])))
+
+    def gene_row(sym="TESTG7", dec="deferred", code="-", **kw):
+        base = dict(rsid=sym, gene=sym, chrom="-", label=sym + " pharmacogenomics", rt="pgx_gene", cat="pgx",
+                    allele="-", meaning="not applicable", bs="-", src="-", date="-", dec=dec, code=code)
+        base.update(kw)
+        return _t1(**base)
+
+    def gene_level_rows_accept_dash_cells():
+        for sym in ("TESTG7", "HLA-Z9"):
+            for dec, code in (("deferred", "-"), ("excluded", "owner-declined")):
+                row = gene_row(sym, dec, code)
+                for name, _, check in cells:
+                    _clean(check([row]), "%s %s gene-level row, %s cell `-`" % (sym, dec, name))
+                _clean(check_decisions([row]), "%s %s gene-level row reason code" % (sym, dec))
+        row = gene_row("TESTG7", "deferred", "-", chrom="19")
+        for name, _, check in cells:
+            _clean(check([row]), "a gene-level row with a chromosome from a gene record, %s cell" % name)
+        return True
+    attempt("S3B9R1.gene_level_rows_accept_dash_cells", gene_level_rows_accept_dash_cells)
+
+    def marker_row_needs_every_cell():
+        for dec, code in (("deferred", "-"), ("included", "-"), ("reserve", "-")):
+            for name, err, check in cells:
+                row = gene_row("TESTG7", dec, code, rsid="rs9300011", chrom="1", bs="GRCh37/forward", allele="A")
+                row[SHORT[name]] = "-"
+                _has(check([row]), err, "a %s pgx marker row with `-` in its %s cell" % (dec, name))
+        row = gene_row("TESTG7", "excluded", "owner-declined", rsid="rs9300011")
+        _has(check_chromosomes([row], []), "chrom-malformed", "an excluded pgx marker row with chromosome `-`")
+        row = gene_row("TESTG7", "deferred", "-", rsid="TESTG8")
+        for name, err, check in cells:
+            _has(check([row]), err, "a row whose rsID cell is a symbol other than its gene, %s cell" % name)
+        return True
+    attempt("S3B9R1.marker_row_needs_every_cell", marker_row_needs_every_cell)
+
+    def included_gene_level_row_refused():
+        for dec in ("included", "reserve"):
+            for name, err, check in cells:
+                row = gene_row("TESTG7", dec, "-", chrom="1", bs="GRCh37/forward", allele="A")
+                row[SHORT[name]] = "-"
+                _has(check([row]), err, "a gene-level row with decision %s and `-` in its %s cell" % (dec, name))
+        return True
+    attempt("S3B9R1.included_gene_level_row_refused", included_gene_level_row_refused)
+
+    def other_category_gene_level_row_refused():
+        for cat, rt in (("carrier", "carrier_status"), ("trait", "trait"), ("disease", "disease_association")):
+            for name, err, check in cells:
+                row = gene_row("TESTG7", "deferred", "-", cat=cat, rt=rt, chrom="1", bs="GRCh37/forward", allele="A")
+                row[SHORT[name]] = "-"
+                _has(check([row]), err, "a deferred %s gene-level row with `-` in its %s cell" % (cat, name))
+            row = gene_row("TESTG7", "excluded", "owner-declined", cat=cat, rt=rt)
+            _has(check_chromosomes([row], []), "chrom-malformed", "an excluded %s gene-level row, chromosome `-`" % cat)
+        return True
+    attempt("S3B9R1.other_category_gene_level_row_refused", other_category_gene_level_row_refused)
+
+    def gene_level_reason_codes():
+        _clean(check_decisions([gene_row(dec="deferred", code="-")]), "a deferred gene-level row with a dash")
+        _has(check_decisions([gene_row(dec="deferred", code="owner-declined")]), "reason-on-kept-row",
+             "a deferred gene-level row carries no reason code")
+        _clean(check_decisions([gene_row(dec="excluded", code="owner-declined")]), "an excluded gene-level row, closed code")
+        _has(check_decisions([gene_row(dec="excluded", code="-")]), "reason-missing",
+             "an excluded gene-level row needs a reason code")
+        _has(check_decisions([gene_row(dec="excluded", code="made-up-code")]), "reason-unknown",
+             "an excluded gene-level row needs a code from the closed list")
+        return True
+    attempt("S3B9R1.gene_level_reason_codes", gene_level_reason_codes)
+
+    def t1_section_records_the_exception():
+        body = (section_body(read_doc(), "T1 Decision table") or "").replace("\n", " ")
+        _require("the T1 section carries the amendment marker r232-R1", "(amended: r232-R1)" in body)
+        _require("the T1 section states the gene-level exception for the three cells",
+                 re.search(r"gene-level[^.]*`pgx`[^.]*`excluded` or `deferred`", body) is not None
+                 and all(c in body for c in ("`chrom (GRCh37)`", "`build/strand`", "`effect allele (fwd, GRCh37)`")))
+        return True
+    attempt("S3B9R1.t1_section_records_the_gene_level_exception", t1_section_records_the_exception)
 
 
 def _run_s3b8_codes(attempt):
