@@ -403,10 +403,10 @@ def check_pgx_tables(pgx, target_list):
     """docs/pharmacogenomics.md PGX-22, PGX-2, PGX-3, PGX-13 (build r230): the curated PGx tables file against the
     release targets, so a curation error fails at build time. `pgx` is {"genes": {gene: table}}; a table holds
     `topic_id`, `copy_number`, `pairs`, `t7`, `t8`, `allele_functions` and, optionally, `superset_alleles` (r239-1).
-    Every pgx_gene entry's gene has a table and every table has entries; the T7 rows pass the table reader (grammar, orientation tokens, license, label and
-    source-name rules, verified carrier functions); the entries are exactly the T7 markers with the T7 letters; a
-    single-class gene has no T8 row and its markers are independent; every pair, topic and actionable drug is a
-    registered one of this gene. Raises ValueError with curated public values only."""
+    Every pgx_gene entry's gene has a table and every table has entries; the T7 rows pass the table reader (grammar,
+    orientation tokens, license, label and source-name rules, verified carrier functions); the entries are exactly the
+    T7 markers with the T7 letters; a single-class gene has no T8 row and its markers are independent; every pair, topic
+    and actionable drug is a registered one of this gene. Raises ValueError with curated public values only."""
     genes = (pgx or {}).get("genes")
     if not isinstance(genes, dict):
         raise ValueError("the PGx tables file has no genes map")
@@ -496,6 +496,16 @@ def merge_staged_pgx(targets, evidence_file, staged):
     merged_evidence = json.loads(json.dumps(evidence_file))
     merged_evidence["pgx"] = json.loads(json.dumps(pgx))
     check_pgx_tables(merged_evidence["pgx"], merged_targets["variants"])
+    # r239 item 2 (review finding F1, PGX-3): a medicine is actionable for an allele only when the curated derivation
+    # for that allele's result key supports it (tools/prompts.py PGX_ACTIONABLE); the gene-level pair is not enough
+    for gene, table in merged_evidence["pgx"]["genes"].items():
+        for row in table.get("t7") or []:
+            key = (gene, row.get("rsid"), row.get("allele_name"))
+            cell = row.get("actionable_drugs")
+            drugs = () if cell == "-" else tuple(str(cell).split(","))
+            if key not in prompts.PGX_ACTIONABLE or prompts.PGX_ACTIONABLE[key] != drugs:
+                raise ValueError(f"{gene} {row.get('rsid')} {row.get('allele_name')}: the actionable drugs differ from "
+                                 f"the actionable recommendation recorded for this allele's result key")
     return merged_targets, merged_evidence
 
 

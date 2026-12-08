@@ -8235,6 +8235,11 @@ class _s3b9_registry:
         self.p.TOPICS["example-pgx-topic"] = {"kind": "drug", "phrase": "an example medicine topic"}
         self.p.DRUGS["zetadrug"] = {"display_name": "zeta medicine"}
         self.p.CPIC_PAIRS["cpic:tpmt-zetadrug"] = {"gene": "TPMT", "drug": "zetadrug", "level": "A"}
+        # r239 item 2 (F1): the invented alleles' actionable recommendation, registered like the invented pair
+        actionable = getattr(self.p, "PGX_ACTIONABLE", None)
+        if actionable is not None:
+            self.saved.append((actionable, dict(actionable)))
+            actionable.update({("TPMT", "rs9300101", "*2"): ("zetadrug",), ("TPMT", "rs9300102", "*3"): ("zetadrug",)})
         return self
 
     def __exit__(self, *exc):

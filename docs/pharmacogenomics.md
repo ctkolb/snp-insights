@@ -87,7 +87,10 @@ antidepressants) and CYP2C19 with CYP2B6 (sertraline); CYP2D6 and HLA-B are out 
 with them are not named (r231-D2), while sertraline is derived with CYP2B6 as the partner. (amended: r228-B) The derivation takes the
 declared partner gene as an input and reads a recommendation row only when its key is exactly the gene's result and the
 declared partner at `No Result`; a missing partner, a different partner, a third gene and a conflicting duplicate derive
-nothing. Enforcement: NEW-CHECK (S3 BUILD r224:
+nothing. (amended: r239-2) A gene-level pair never makes a medicine actionable for an allele: the derivation for each T7
+allele's result key is recorded in tools/prompts.py (`PGX_ACTIONABLE`, keyed by gene, rsID and allele name), and the
+staged merge refuses a T7 `actionable drugs` cell that differs from it, an added or an omitted medicine alike.
+Enforcement: NEW-CHECK (S3 BUILD r224:
 `actionable_derived` in stage2/haplotype.py and its gate), CURATOR + REVIEW.
 
 **PGX-4 Result type and finding identity.** Result type `pgx_gene`, category `pgx`

@@ -110,6 +110,33 @@ GUIDELINES = {
         "record_sha256": "c01c7d2d21c2eeb1e1875ffa6286897705248fe8ede2ff45baebdc21835875e5",
     },
 }
+# PGX-3, PGX-22 (r239 item 2, review finding F1): the medicines CPIC's recommendation key for each T7 allele's result
+# supports, derived at curation from the frozen capture by `actionable_derived` (stage2/haplotype.py, ruling D3) with the
+# partner gene at `No Result`. A gene-level pair alone never makes a medicine actionable for an allele: the staged merge
+# requires every T7 row's `actionable drugs` cell to equal its entry here, in order (tools/build_panel.py).
+PGX_ACTIONABLE = {
+    ("CYP2C19", "rs4244285", "*2"):
+        ("citalopram", "clopidogrel", "dexlansoprazole", "escitalopram", "lansoprazole", "omeprazole", "pantoprazole",
+         "sertraline"),
+    ("CYP2C19", "rs4986893", "*3"):
+        ("citalopram", "clopidogrel", "dexlansoprazole", "escitalopram", "lansoprazole", "omeprazole", "pantoprazole",
+         "sertraline"),
+    ("CYP2C19", "rs12248560", "*17"): ("citalopram", "escitalopram", "sertraline", "voriconazole"),
+    ("CYP2C9", "rs1799853", "*2"): ("fluvastatin", "meloxicam"),
+    ("CYP2C9", "rs1057910", "*3"):
+        ("celecoxib", "flurbiprofen", "fluvastatin", "ibuprofen", "lornoxicam", "meloxicam", "piroxicam", "tenoxicam"),
+    ("TPMT", "rs1800462", "*2"): ("azathioprine", "mercaptopurine", "thioguanine"),
+    ("TPMT", "rs1800460", "*3A"): ("azathioprine", "mercaptopurine", "thioguanine"),
+    ("TPMT", "rs1142345", "*3A"): ("azathioprine", "mercaptopurine", "thioguanine"),
+    ("TPMT", "rs1800460", "*3B"): ("azathioprine", "mercaptopurine", "thioguanine"),
+    ("TPMT", "rs1142345", "*3C"): ("azathioprine", "mercaptopurine", "thioguanine"),
+    ("DPYD", "rs3918290", "*2A"): ("capecitabine", "fluorouracil"),
+    ("DPYD", "rs55886062", "*13"): ("capecitabine", "fluorouracil"),
+    ("SLCO1B1", "rs4149056", "the rs4149056 variant"):
+        ("atorvastatin", "fluvastatin", "lovastatin", "pitavastatin", "pravastatin", "rosuvastatin", "simvastatin"),
+    ("ABCG2", "rs2231142", "the rs2231142 variant"): ("rosuvastatin",),
+    ("NUDT15", "rs116855232", "*3"): ("azathioprine", "mercaptopurine", "thioguanine"),
+}
 CPIC_PAIRS = {
     "cpic:cyp2c19-citalopram": {"gene": "CYP2C19", "drug": "citalopram", "level": "A"},
     "cpic:cyp2c19-clopidogrel": {"gene": "CYP2C19", "drug": "clopidogrel", "level": "A"},
