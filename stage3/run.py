@@ -38,6 +38,7 @@ import prompt  # noqa: E402
 import validate_report  # noqa: E402
 from caveats import CAVEAT_REGISTRY, STATE_CAVEAT  # noqa: E402
 from render_report import render  # noqa: E402
+from prompts import pgf_02u_text, words  # noqa: E402
 
 SECTION_ORDER = [
     ("detected", "Detected variants"),
@@ -114,12 +115,6 @@ def required_caveats(findings_cited):
 # --- readable claim wording (ticket 4A-1; C-1/C-3 + ADDENDUM A-3/A-4/A-7) ----
 # Numbers are always words so validator rule R1 holds; every sentence cites the
 # finding fields it uses so rule 7 holds. Nothing here is model-authored.
-NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven",
-                "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen",
-                "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
-TENS_WORDS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy",
-              "eighty", "ninety"]
-
 TIER_WORDS = {
     "established": "established",
     "replicated": "replicated",
@@ -152,20 +147,6 @@ STATE_ORDER = ("detected", "covered_reference", "covered_nocall",
 # Sections whose claims are never model-narrated (the skeleton keeps their text).
 # PGX-23, DP-25 (r217-F6): the two new-type sections are code-owned and never sent to a model.
 NON_STATE_SECTIONS = ("s_summary", "s_discussion_prompts", "s_pgx")
-
-
-def words(n):
-    """Spell a non-negative integer in English (no digits appear in claim text)."""
-    if n < 20:
-        return NUMBER_WORDS[n]
-    if n < 100:
-        tens, ones = divmod(n, 10)
-        return TENS_WORDS[tens] + (f"-{NUMBER_WORDS[ones]}" if ones else "")
-    if n < 1000:
-        hundreds, rest = divmod(n, 100)
-        return NUMBER_WORDS[hundreds] + " hundred" + (f" {words(rest)}" if rest else "")
-    thousands, rest = divmod(n, 1000)
-    return words(thousands) + " thousand" + (f" {words(rest)}" if rest else "")
 
 
 def _citation(finding_id, field_path):
@@ -400,21 +381,10 @@ def new_type_claim(f, inferred_sex=None):
     per-marker detected core is used only when a named allele is confirmed.
     """
     pgx = f.get("pgx") or {}
-    if f["state"] == "detected" and f.get("result_type") == "pgx_gene" and not pgx.get("alleles_detected") \
-            and pgx.get("phasing") == "unphased_ambiguous" and pgx.get("ambiguous_drugs"):
-        # PGX-20 PGF-02u (r224-D-D3): unphased-ambiguous, no confirmed allele, a medicine actionable in every reading.
-        # No allele, no phenotype term and no reading is named; the drugs are registry phrases (PGX-16 cap and clause).
-        import prompts
-        names = [prompts.DRUGS[d]["display_name"] for d in pgx["ambiguous_drugs"][:4]]
-        phrase = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
-        if len(pgx["ambiguous_drugs"]) > 4:
-            phrase = ", ".join(names) + " and other medicines in the same guideline"
+    text = pgf_02u_text(f)
+    if text is not None:
         return {"claim_id": "cl_" + f["finding_id"][2:],
-                "text": (f"{f['gene']}: {words(pgx['measured_count'])} of {words(pgx['defining_total'])} defining markers "
-                         f"were measured. Tested marker alleles were detected, but the markers cannot be assigned to a "
-                         f"chromosome from array data, so no named allele and no source phenotype term can be given. "
-                         f"Mention this result to your doctor or pharmacist before starting {phrase}. This statement "
-                         f"covers the tested markers only; other alleles and copy-number changes were not assessed."),
+                "text": text,
                 "citations": [_citation(f["finding_id"], p) for p in
                               ("state", "result_type", "gene", "pgx.defining_total", "pgx.measured_count",
                                "pgx.phasing", "pgx.detected_markers", "pgx.alleles_detected", "pgx.ambiguous_drugs")]}

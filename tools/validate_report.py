@@ -40,7 +40,7 @@ import re
 import sys
 
 from caveats import CAVEAT_REGISTRY, STATE_CAVEAT
-from prompts import PHENOTYPE_TERMS
+from prompts import PHENOTYPE_TERMS, pgf_02u_text
 
 STRONG_WORDS = ["definitive", "definitively", "confirmed", "proven", "guaranteed", "causes", "known to cause"]
 PRESCRIPTIVE = [
@@ -352,6 +352,17 @@ def check(findings_path, report, findings=None):
                 err("R2", f"{sid}/{cid}: {problem}")
             pgx_cited = [f for f in cited_objs if f.get("result_type") == "pgx_gene"]
             if pgx_cited:
+                if sid == "s_pgx":
+                    for finding in pgx_cited:
+                        try:
+                            expected = pgf_02u_text(finding)
+                        except ValueError as problem:
+                            err("R2", f"{sid}/{cid}: {problem}")
+                            continue
+                        looks_like_pgf_02u = ("no named allele and no source phenotype term can be given" in text
+                                              or "Mention this result to your doctor or pharmacist before starting" in text)
+                        if (expected is not None and text != expected) or (expected is None and looks_like_pgf_02u):
+                            err("R2", f"{sid}/{cid}: PGF-02u does not match the eligible finding and its medicines")
                 # PGX-5 (r224-D-D2): a claim names a star allele only if a cited gene result detected it; a labelled
                 # marker is never shown under a source star name.
                 shown = {a for f in pgx_cited for a in (f.get("pgx") or {}).get("alleles_detected", ())}

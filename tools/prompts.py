@@ -119,3 +119,45 @@ def phrase_problems(phrase, patterns):
         problems.append("digit")
     problems += ["pattern %s" % p.pattern for p in patterns if p.search(phrase)]
     return problems
+
+
+NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven",
+                "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen",
+                "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
+TENS_WORDS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy",
+              "eighty", "ninety"]
+
+
+def words(n):
+    """Spell a non-negative integer in English (no digits appear in claim text)."""
+    if n < 20:
+        return NUMBER_WORDS[n]
+    if n < 100:
+        tens, ones = divmod(n, 10)
+        return TENS_WORDS[tens] + (f"-{NUMBER_WORDS[ones]}" if ones else "")
+    if n < 1000:
+        hundreds, rest = divmod(n, 100)
+        return NUMBER_WORDS[hundreds] + " hundred" + (f" {words(rest)}" if rest else "")
+    thousands, rest = divmod(n, 1000)
+    return words(thousands) + " thousand" + (f" {words(rest)}" if rest else "")
+
+
+def pgf_02u_text(finding):
+    """Return the fixed PGF-02u claim for an eligible finding, or None."""
+    pgx = finding.get("pgx") or {}
+    drugs = pgx.get("ambiguous_drugs")
+    if (finding.get("result_type") != "pgx_gene" or finding.get("state") != "detected"
+            or pgx.get("class") != "haplotype" or pgx.get("alleles_detected")
+            or pgx.get("phasing") != "unphased_ambiguous" or not drugs):
+        return None
+    if any(drug not in DRUGS for drug in drugs):
+        raise ValueError("PGF-02u contains an unregistered medicine")
+    names = [DRUGS[d]["display_name"] for d in drugs[:4]]
+    phrase = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+    if len(drugs) > 4:
+        phrase = ", ".join(names) + " and other medicines in the same guideline"
+    return (f"{finding['gene']}: {words(pgx['measured_count'])} of {words(pgx['defining_total'])} defining markers "
+            f"were measured. Tested marker alleles were detected, but the markers cannot be assigned to a "
+            f"chromosome from array data, so no named allele and no source phenotype term can be given. "
+            f"Mention this result to your doctor or pharmacist before starting {phrase}. This statement "
+            f"covers the tested markers only; other alleles and copy-number changes were not assessed.")
