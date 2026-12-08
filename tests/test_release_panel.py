@@ -8025,6 +8025,19 @@ def _run_s3b8_typed_ids_and_tables(attempt):
         return True
     attempt("S3B8.rc12_doc_is_an_existing_typed_id", rc12_doc_is_not_new)
 
+    def typed_id_namespaces_match_their_validators():
+        """r228-I: the text names which prefixes each table accepts, as the validators do."""
+        body = " ".join(section_body(read_doc(), "Typed ids").split())
+        _require("the amendment is marked", "(amended: r228-I)" in body)
+        _require("T6 uses guideline:, cpic: and pharmgkb: by source kind",
+                 "T6 uses guideline:, cpic: and pharmgkb: by source kind" in body)
+        _require("T7 and T8 use guideline: for the gene allele-definition source",
+                 "T7 and T8 use guideline: for the gene allele-definition source" in body)
+        _require("the pack stores refseq: windows for RC-5", "The pack stores refseq: reference windows for RC-5" in body)
+        _require("the broad acceptance claim is gone", "They are accepted in tables T6, T7 and T8 and in the pack" not in body)
+        return True
+    attempt("S3B8.typed_id_text_names_the_prefixes_each_table_accepts", typed_id_namespaces_match_their_validators)
+
 
 # r224 item 3 (D-A, RC-1 (B)): the document records table and the checker that a `doc:` source is a recorded one.
 DOC_RECORDS_HEADER = ["doc id", "title", "url", "retrieved (UTC date)", "pack file", "pack row", "pack file sha256",
