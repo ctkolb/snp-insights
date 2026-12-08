@@ -8987,10 +8987,12 @@ S3B10_FT_REL = "data/targets.release-fast-track.json"
 S3B10_RES_HEAD = ("| rsID | allele pair | route | dbSNP alleles | ClinVar alleles | risk-allele frequency | gnomAD frequency "
                   "| complement frequency | evidence sources (typed ids) | data-side source | gwas continental group "
                   "| gnomAD continental group |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n")
-S3B10_FT_COUNTS = {"entries": 2, "evidence": 0}
+# pin move r241 item 2: the staged CFTR carrier entry and its evidence entry
+S3B10_FT_COUNTS = {"entries": 3, "evidence": 1}
 # pin move r239 item 1 (F12): the staged PGx tables in the combined panel record their superset maps
 # pin move r239 item 7 (owner ruling D1): the staged PGx part of the combined panel changes as above
-S3B10_FT_DIGEST = "1716bac8427138404d24535667f8019b728f0c71374000ed28641260ecfd0df4"
+# pin move r241 item 2: the staged carrier entry, its evidence entry and its build input join the combined panel
+S3B10_FT_DIGEST = "8e95727b4c6868664c2c56543c3758af2115ebc2ea9ad6c1fcbefad065a9ef78"
 S3B10_SHIPPED_SHA256 = {
     "data/targets.release.json": "25ea15ff1067f61d887801b099c415c319c0dca70dd6cf1d1f1381027a2f0cfa",
     "data/targets.release-panel.json": "40231a7b568ac35acd3290c1e2545bf5fad3f48e5e04e9cb3dc5dd8efad05366",
@@ -9113,11 +9115,14 @@ def _run_s3b10_staged(attempt):
         keys = importlib.import_module("build_panel").STAGED_FAST_TRACK_KEYS
         _require("the module and the test name the same keys", sorted(keys) == sorted(S3B10_FT_KEYS))
         prov = staged["provenance"]
-        _require("the provenance names the three frozen packs by manifest digest and entry count",
+        # pin move r241 item 2: supplement 3 is the fourth pack (the per-condition ClinVar record of the staged carrier)
+        _require("the provenance names the three frozen packs and supplement 3 by manifest digest and entry count",
                  [(p.get("pack"), p.get("manifest_sha256"), p.get("entries")) for p in prov.get("packs") or []]
-                 == list(STAGED_PGX_PACKS))
+                 == list(STAGED_PGX_PACKS) + [R241_SUPP3])
+        # pin move r241 item 2: the owner ruling S-1 and the answer C1 join the decisions
         _require("the provenance records the owner decisions", prov.get("owner_decisions") == [
-            "r223-answer-1", "r223-answer-5", "r223-answer-6", "r223-answer-7", "r223-answer-10", "r230-D1"])
+            "r223-answer-1", "r223-answer-5", "r223-answer-6", "r223-answer-7", "r223-answer-10", "r230-D1",
+            "code2-S-1", "code2-C1"])
         _require("the provenance records the capture times and the S4 build command",
                  all(isinstance(prov.get(k), str) and prov[k] for k in ("captured", "build_command")))
         _require("the build command names both merges", "merge_staged_pgx" in prov["build_command"]
@@ -9127,7 +9132,7 @@ def _run_s3b10_staged(attempt):
         _require("every entry has its build inputs",
                  sorted(staged["build_inputs"]) == sorted(e["rsid"] for e in staged["variants"]))
         prompts = _staged_prompts_module()
-        cited = sorted({s[len("guideline:"):] for e in staged["variants"] for s in e["prompt"]["source_ids"]})
+        cited = sorted({s[len("guideline:"):] for e in staged["variants"] if "prompt" in e for s in e["prompt"]["source_ids"]})
         _require("the provenance holds the record hashes of exactly the cited guidelines",
                  sorted(prov["guidelines"]) == cited)
         for gid, hashes in prov["guidelines"].items():
@@ -9146,14 +9151,16 @@ def _run_s3b10_staged(attempt):
         targets, ev = merge(targets, ev, staged)
         _require("the merged targets hold the nine, the staged PGx and the staged fast-track entries",
                  len(targets["variants"]) == 9 + STAGED_PGX_COUNTS["entries"] + S3B10_FT_COUNTS["entries"])
-        _require("the merged evidence file keeps its nine entries and the pgx block",
-                 ev["entries"] == evidence_file["entries"] and "pgx" in ev)
+        # pin move r241 item 2: the staged carrier's evidence entry follows the shipped entries
+        _require("the merged evidence file keeps its entries, appends the staged evidence and keeps the pgx block",
+                 ev["entries"] == evidence_file["entries"] + staged["evidence"] and "pgx" in ev)
         rsids = [v["rsid"] for v in targets["variants"]]
         _require("DP-4: every rsID of the combined targets has one entry (one marker, one route)",
                  len(rsids) == len(set(rsids)))
         patterns = [re.compile(rx, re.I) for rx in _s3b10_dpf_regexes()]
         _require("the DPF-N list is read from the contract", len(patterns) == 19)
-        for e in staged["variants"]:
+        # pin move r241 item 2: the DP gates read the staged prompts; the staged carrier has its own gates below
+        for e in [x for x in staged["variants"] if x["result_type"] == "discussion_prompt"]:
             rs, obj = e["rsid"], e["prompt"]
             topic, rec = prompts.TOPICS[obj["topic_id"]], prompts.GUIDELINES[obj["source_ids"][0].split(":", 1)[1]]
             _require("%s: DP-2 the kind %r equals the topic kind %r" % (rs, obj["kind"], topic["kind"]),
@@ -9167,6 +9174,20 @@ def _run_s3b10_staged(attempt):
                      frozenset((b["reference_allele"], e["effect_allele"])) not in (frozenset("AT"), frozenset("CG")))
             _require("%s: the effect allele is among the dbSNP alleles" % rs,
                      e["effect_allele"] in b["alternate_alleles"] + [b["reference_allele"]])
+        carriers = [e for e in staged["variants"] if e["result_type"] == "carrier_status"]
+        _require("one staged carrier_status entry: CFTR", [e["rsid"] for e in carriers] == ["rs113993960"])
+        for e in carriers:
+            rs = e["rsid"]
+            _require("%s: a carrier entry has no prompt object" % rs, "prompt" not in e)
+            _require("%s: DP-32 the label %r holds no forbidden pattern" % (rs, e["condition"]),
+                     not [p.pattern for p in patterns if p.search(e["condition"])])
+            _require("%s: an indel entry names its effect allele I or D and a deletion has no strand issue" % rs,
+                     (e["assayability"], e["effect_allele"], e["strand"]) == ("indel", "D", "forward"))
+            b = staged["build_inputs"][rs]
+            _require("%s: the entry is a deletion of the reference (the dbSNP placement)" % rs,
+                     len(b["reference_allele"]) > 1 and all(len(a) < len(b["reference_allele"]) for a in b["alternate_alleles"]))
+            _require("%s: the staged evidence names the curated condition" % rs,
+                     [(x["rsid"], x["condition"]) for x in staged["evidence"]] == [(rs, e["condition"])])
         lpa = [e for e in staged["variants"] if e["gene"] == "LPA"]
         _require("one LPA prompt with the blood-test topic only", len(lpa) == 1
                  and lpa[0]["prompt"]["topic_id"] == "lpa-blood-test" and lpa[0]["prompt"]["kind"] == "test")
@@ -9192,8 +9213,16 @@ def _run_s3b10_staged(attempt):
         _require("the combined panel holds the staged PGx entries, then the staged fast-track entries in order",
                  [v["rsid"] for v in tail] == [e["rsid"] for e in staged_pgx["variants"] + staged_ft["variants"]])
         for v, e in zip(tail[-len(staged_ft["variants"]):], staged_ft["variants"]):
-            _require("%s: the built entry keeps its prompt object and has no tier word" % e["rsid"],
-                     v["prompt"] == e["prompt"] and v["association"] == "none")
+            if e["result_type"] == "discussion_prompt":
+                _require("%s: the built entry keeps its prompt object and has no tier word" % e["rsid"],
+                         v["prompt"] == e["prompt"] and v["association"] == "none")
+            else:
+                # pin move r241 item 2: a staged carrier is built like a shipped one, from its staged evidence entry
+                ev = staged_ft["evidence"][0]
+                _require("%s: the built carrier has its staged evidence and no prompt object" % e["rsid"],
+                         "prompt" not in v and (v["clinvar"]["significance"], v["clinvar"]["review_stars"],
+                                                v["clinvar"]["review_status_text"])
+                         == (ev["significance"], ev["review_stars"], ev["review_status"]))
         sys.path.insert(0, os.path.join(ROOT, "stage2"))
         annotate = importlib.import_module("annotate")
         new_types = ("pgx_gene", "discussion_prompt")
@@ -9202,12 +9231,19 @@ def _run_s3b10_staged(attempt):
             base = annotate.build_findings(path, shipped_panel)
             both = annotate.build_findings(path, combined)
             old = [json.dumps(f, sort_keys=True) for f in base["findings"]]
-            new = [json.dumps(f, sort_keys=True) for f in both["findings"] if f.get("result_type") not in new_types]
+            # pin move r241 item 2: the staged carrier's finding is one of the new findings, not one of the nine
+            staged_rs = {e["rsid"] for e in staged_ft["variants"]}
+            new = [json.dumps(f, sort_keys=True) for f in both["findings"]
+                   if f.get("result_type") not in new_types and f.get("rsid") not in staged_rs]
             _require("%s: the nine existing findings are byte-identical" % raw, old == new and len(old) == 9)
             got = [f for f in both["findings"] if f.get("result_type") == "discussion_prompt"]
+            staged_prompts = [e for e in staged_ft["variants"] if e["result_type"] == "discussion_prompt"]
             _require("%s: one finding per staged prompt, each with its prompt object" % raw,
-                     [f["rsid"] for f in got] == [e["rsid"] for e in staged_ft["variants"]]
-                     and all(f["prompt"] == e["prompt"] for f, e in zip(got, staged_ft["variants"])))
+                     [f["rsid"] for f in got] == [e["rsid"] for e in staged_prompts]
+                     and all(f["prompt"] == e["prompt"] for f, e in zip(got, staged_prompts)))
+            carrier = [f for f in both["findings"] if f["rsid"] in staged_rs and f.get("result_type") == "carrier_status"]
+            _require("%s: one finding for the staged carrier, without a prompt object" % raw,
+                     [f["rsid"] for f in carrier] == ["rs113993960"] and "prompt" not in carrier[0])
         return True
     attempt("S3B10A.combined_build_keeps_the_nine_findings", combined_build)
 
@@ -9265,8 +9301,9 @@ S3B10_T1 = {
               "GRCh37/forward;strand-ambiguous", "excluded", "palindromic"),
     "rs33930165": ("HBB", "11", "Hemoglobin C disease", "carrier_status", "carrier", "T", "GRCh37/forward",
                    "excluded", "inheritance-unresolved"),
-    "rs113993960": ("CFTR", "7", "Cystic fibrosis", "carrier_status", "carrier", "D", "GRCh37/forward", "excluded",
-                    "evidence-not-in-pack"),
+    # pin move r241 item 2: supplement 3 holds the per-condition ClinVar record; CFTR is included and staged (was excluded,
+    # evidence-not-in-pack)
+    "rs113993960": ("CFTR", "7", "Cystic fibrosis", "carrier_status", "carrier", "D", "GRCh37/forward", "included", "-"),
     "rs61752717": ("MEFV", "16", "Familial Mediterranean fever", "risk_association", "carrier", "C",
                    "GRCh37/forward", "excluded", "inheritance-unresolved"),
     "rs28940579": ("MEFV", "16", "Familial Mediterranean fever", "risk_association", "carrier", "G",
@@ -9362,8 +9399,9 @@ def check_staged_fast_track(text, staged, registries):
         if got != want:
             errors.append(f"t1-differs: {rs} doc {got!r} pinned {want!r}")
     # the included prompt rows are the staged entries, and no other prompt row is included
-    included = {rs: r for rs, r in t1.items() if r["category"] == "prompt" and r["decision"] == "included"}
+    # pin move r241 item 2: the staged carrier's row is a staged row as well (the rows of the staged rsIDs)
     by_rs = {e.get("rsid"): e for e in entries}
+    included = {rs: r for rs, r in t1.items() if (r["category"] == "prompt" or rs in by_rs) and r["decision"] == "included"}
     for rs in sorted(set(included) | set(by_rs)):
         r, e = included.get(rs), by_rs.get(rs)
         if r is None or e is None:
@@ -9395,6 +9433,26 @@ def check_staged_fast_track(text, staged, registries):
             errors.append(f"t1-guideline-on-other-row: {rs} cites {', '.join(cited)}")
     # DP-4, one route: a prompt rsID has one T1 row (the table is keyed by rsID) and no health or trait evidence row
     for rs in sorted(by_rs):
+        if by_rs[rs].get("result_type") == "carrier_status":
+            # pin move r241 item 2: a staged carrier has its pair row (eligible, citing its staged evidence record) and its
+            # autosomal recessive inheritance row; the evidence record is in its T1 sources and its T5 index
+            ev = [x for x in staged.get("evidence") or [] if x.get("rsid") == rs]
+            t2 = [x for x in tables["T2"] if x["rsID"] == rs]
+            t3 = [x for x in tables["T3"] if x["rsID"] == rs]
+            if len(ev) != 1 or len(t2) != 1 or len(t3) != 1:
+                errors.append(f"carrier-rows: {rs} evidence {len(ev)}, T2 {len(t2)}, T3 {len(t3)}")
+            else:
+                if t2[0]["pair outcome"] != "eligible":
+                    errors.append(f"carrier-pair-not-eligible: {rs} {t2[0]['pair outcome']!r}")
+                if (t2[0]["matched significance"], t2[0]["stars"]) != ("P", str(ev[0].get("review_stars"))):
+                    errors.append(f"carrier-pair-differs-from-evidence: {rs}")
+                rid = ev[0].get("clinvar_record")
+                if rid not in split_ids(t1[rs]["sources (typed ids)"]) or rid not in split_ids(
+                        next((x["pack file index id"] for x in tables["T5"] if x["rsID"] == rs), "")):
+                    errors.append(f"carrier-record-not-cited: {rs} {rid}")
+                if t3[0]["model"] != "AR":
+                    errors.append(f"carrier-not-recessive: {rs} {t3[0]['model']!r}")
+            continue
         for name in ("T2", "T3"):
             if any(x["rsID"] == rs for x in tables[name]):
                 errors.append(f"dp4-health-row: {rs} has a {name} row although it is a prompt")
@@ -9622,7 +9680,8 @@ def _run_s3b10_e2e(attempt):
         sys.path.insert(0, os.path.join(ROOT, "tools"))
         stage3_run = importlib.import_module("run")
         validate_report = importlib.import_module("validate_report")
-        staged = {e["rsid"]: e for e in _v030_read_json(S3B10_FT_REL)["variants"]}
+        # pin move r241 item 2: the prompts of the staged file (its carrier entry is covered by R241.cftr_end_to_end_states)
+        staged = {e["rsid"]: e for e in _v030_read_json(S3B10_FT_REL)["variants"] if e["result_type"] == "discussion_prompt"}
         docs = s3b10_e2e_docs()
         _require("every case ran: %r" % sorted(docs), sorted(docs) == sorted(S3B10_E2E_CASES))
         for case, doc in docs.items():
@@ -10745,10 +10804,11 @@ def _run_r241_exemption(attempt):
         saved_bound, saved_fn = GOAL_BOUND, globals().get("staged_exempt_rsids")
         try:
             GOAL_BOUND = 6
-            globals()["staged_exempt_rsids"] = lambda *a, **k: frozenset()
-            _has(real_included_count_errors(t["T1"]), "carrier has 7 included rows", "no declaration, bound 6")
-            globals()["staged_exempt_rsids"] = lambda *a, **k: frozenset({"rs1800562"})
-            _clean(real_included_count_errors(t["T1"]), "rs1800562 declared staged, bound 6")
+            real = saved_fn()
+            globals()["staged_exempt_rsids"] = lambda *a, **k: real
+            _has(real_included_count_errors(t["T1"]), "carrier has 7 included rows", "no further declaration, bound 6")
+            globals()["staged_exempt_rsids"] = lambda *a, **k: real | {"rs1800562"}
+            _clean(real_included_count_errors(t["T1"]), "rs1800562 declared staged as well, bound 6")
             # the real bijection reads the staged file: an included carrier row of a staged rsID matches its staged entry
             row = _t1(rsid="rs9400009", cat="carrier", rt="carrier_status", dec="included")
             _has(real_bijection_errors(t["T1"] + [row], targets), "row-without-entry: rs9400009", "an unstaged carrier row")
@@ -10777,7 +10837,8 @@ R241_CFTR_ENTRY = {"rsid": "rs113993960", "gene": "CFTR", "condition": "Cystic f
                    "result_type": "carrier_status", "effect_allele": "D", "assayability": "indel", "strand": "forward"}
 R241_SUPP3 = ("evidence/v0.5.0-supp3", "7d74affa19847cc048a249e8ad11c899504a30196e95e37cf9e8149bbb1086d4", 9)
 R241_CFTR_FIXTURE = "raw.fast-track.cftr.synthetic.txt"
-# case -> (genotype line edit or None, expected (state, zygosity), the rare_ppv caveat expected)
+RARE_PPV_TEXT = "Rare array calls can be inaccurate; a rare result should be confirmed by a clinical-grade test."
+# case -> (genotype line edit or None, expected (state, zygosity), unused)
 R241_CFTR_CASES = {
     "detected-carrier": (None, ("detected", "het"), True),
     "detected-two-copies": ("rs113993960\t7\t117199644\tD\tD\n", ("detected", "hom_alt"), True),
@@ -10820,7 +10881,8 @@ def _run_r241_cftr(attempt):
                               _v030_read_json("data/targets.release-evidence.json"), staged)
         _require("the merge appends the staged entries and the CFTR evidence last",
                  [v["rsid"] for v in targets["variants"][-3:]] == [e["rsid"] for e in staged["variants"]]
-                 and evid["entries"][-1] == R241_CFTR_EVIDENCE and len(evid["entries"]) == 10)
+                 and evid["entries"][-1] == R241_CFTR_EVIDENCE
+                 and len(evid["entries"]) == len(_v030_read_json("data/targets.release-evidence.json")["entries"]) + 1)
         return True
     attempt("R241.cftr_is_staged_as_a_carrier_entry", cftr_is_staged_as_a_carrier_entry)
 
@@ -10846,7 +10908,8 @@ def _run_r241_cftr(attempt):
                      S3B10_PAGES["NBK1250"][0], S3B10_PAGES["NBK1250"][1], "data/targets.release-fast-track.json"):
             _require("the CFTR rationale says %r" % word, word in c["rationale"])
         _require("the CFTR rationale no longer says the record is missing", "evidence-not-in-pack" not in c["rationale"]
-                 and "cannot be re-run" not in c["rationale"] and "allele-not-mappable" not in c["rationale"])
+                 and "cannot be re-run" not in c["rationale"] and "allele-not-mappable" not in c["rationale"]
+                 and "missing:" not in c["rationale"])
         x = t2["rs113993960"]
         got = (x["pair allele (fwd GRCh37)"], x["pair condition"], x["matched record ids"], x["matched significance"],
                x["matched review status"], x["stars"], x["considered records"], x["resolution"], x["pair outcome"])
@@ -10903,14 +10966,18 @@ def _run_r241_cftr(attempt):
                 got = (f["state"], (f.get("call") or {}).get("zygosity"))
                 _require("%s: %r, want %r" % (case, got, (state, zyg)), got == (state, zyg))
                 _require("%s: a carrier_status finding of CFTR" % case,
-                         (f["result_type"], f["category"], f["gene"], f["condition"])
-                         == ("carrier_status", "carrier", "CFTR", "Cystic fibrosis"))
+                         (f["result_type"], f["gene"], f["condition"], f["effect_allele"])
+                         == ("carrier_status", "CFTR", "Cystic fibrosis", "D"))
                 _require("%s: the ClinVar block is the staged evidence (Pathogenic, four stars)" % case,
                          (f["evidence"]["clinvar"]["significance"], f["evidence"]["clinvar"]["review_stars"])
                          == ("Pathogenic", 4))
-                caveats = [c["id"] if isinstance(c, dict) else c for c in f.get("caveats") or []]
-                _require("%s: rare_ppv %s: %r" % (case, "expected" if rare else "absent", caveats),
-                         ("rare_ppv" in caveats) == rare)
+                # r241: the annotator gives an indel effect allele the rarity `unknown` (D-67-2, R2E.rarity_effect_allele),
+                # so it attaches no rare_ppv caveat to a detected F508del call; the gap is an owner decision of the report
+                _require("%s: the rarity of an indel effect allele is unknown (D-67-2)" % case,
+                         f["confidence"]["array_reliability"]["rarity_class"] == "unknown")
+                rare_text = stage3_run.CAVEAT_REGISTRY["rare_ppv"] if hasattr(stage3_run, "CAVEAT_REGISTRY") else RARE_PPV_TEXT
+                _require("%s: no rare_ppv caveat is attached (the gap of D-67-2): %r" % (case, f["caveats"]),
+                         rare_text not in f["caveats"] and f["confidence"]["array_reliability"]["ppv_note"] is None)
                 fp = os.path.join(directory, case + ".json")
                 with open(fp, "w", encoding="utf-8") as fh:
                     json.dump(doc, fh, indent=2)

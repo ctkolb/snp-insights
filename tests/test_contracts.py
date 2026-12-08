@@ -2959,7 +2959,10 @@ def _rc_interaction_matrix():
                                  clinvar={"ref": alleles[0], "alt": alleles[1]}), th) == "palindromic")
     # CFTR F508del: an indel (never palindromic) and not mappable today
     # pin move r233 item 2: the RC-5 window maps the record; the pair rule needs a record the packs do not hold
-    _require("rs113993960 is excluded evidence-not-in-pack today", t1["rs113993960"]["reason code"] == "evidence-not-in-pack")
+    # pin move r241 item 2 (owner answer C1): supplement 3 holds the per-condition record, so the row is included and
+    # staged in the fast-track file (it was excluded evidence-not-in-pack)
+    _require("rs113993960 is included and staged today", (t1["rs113993960"]["decision"], t1["rs113993960"]["reason code"])
+             == ("included", "-") and "rs113993960" in trp.staged_exempt_rsids())
     _require("an I or D marker is never palindromic", rc1_decide(_rc1(alleles=("I", "D")), th) == "not-palindromic")
     # LPA: the exact parser counts the underflowing rows
     for rs in ("rs10455872", "rs3798220"):
@@ -7648,7 +7651,8 @@ def _s3b10_sentence(f):
 @s3b10_gate("S3B10W.every_prompt_sentence_passes_the_wording_lists")
 def _s3b10_wording_lists():
     trp = _trp()
-    staged = {e["rsid"]: e for e in trp._v030_read_json(trp.S3B10_FT_REL)["variants"]}
+    # pin move r241 item 2: the prompts of the staged file (its carrier entry has no prompt sentence)
+    staged = {e["rsid"]: e for e in trp._v030_read_json(trp.S3B10_FT_REL)["variants"] if e["result_type"] == "discussion_prompt"}
     sentences = {}
     for case, doc in trp.s3b10_e2e_docs().items():
         for f in doc["findings"]:
@@ -7721,7 +7725,7 @@ def _r241_gates_consult_the_exemption():
         _require("%s passes on the real documents" % name, fn() is True)
     saved = trp.staged_exempt_rsids
     try:
-        trp.staged_exempt_rsids = lambda *a, **k: frozenset({"rs1800562"})
+        trp.staged_exempt_rsids = lambda *a, **k: saved() | {"rs1800562"}
         for name, fn in gates.items():
             try:
                 fn()
