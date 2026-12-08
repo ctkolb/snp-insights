@@ -7995,6 +7995,7 @@ def run(check):
     _run_r240_merge(attempt)
     _run_r240_curation(attempt)
     _run_r240_records(attempt)
+    _run_r240_strand(attempt)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -10406,6 +10407,92 @@ def _run_r240_records(attempt):
                 _require("%s: the rationale says %r" % (rs, word), word in rat)
         return True
     attempt("R240.mefv_rationales_record_the_current_sources", mefv_rationales_record_the_current_sources)
+
+
+# =============================================================================
+# v0.5.0 S3 FIX r240 item 6 (owner answer C-1): the S2 gate check_strand accepts the reason `unresolved-strand` for a
+# pgx row of an included gene whose staged table lists the marker in `unresolved_markers`, and for nothing else; every
+# other strand-ambiguous exclusion still needs `palindromic`. The TPMT rs1800462 row moves to `unresolved-strand`.
+# =============================================================================
+def _r240_strand_row(**kw):
+    base = dict(rsid="rs9100061", gene="TPMT", cat="pgx", rt="pgx_gene", bs="GRCh37/forward;strand-ambiguous",
+                dec="excluded", code="unresolved-strand", src="dbsnp:rs9100061")
+    base.update(kw)
+    return _t1(**base)
+
+
+def _r240_check_strand(rows, unresolved):
+    import inspect
+    _require("check_strand takes the unresolved pgx markers of the staged tables",
+             "unresolved" in inspect.signature(check_strand).parameters)
+    return check_strand(rows, [], unresolved=unresolved)
+
+
+def _run_r240_strand(attempt):
+    def unresolved_strand_is_accepted_only_for_a_listed_pgx_marker():
+        listed = {"TPMT": {"rs9100061"}}
+        _clean(_r240_check_strand([_r240_strand_row()], listed), "a pgx row of an included gene, the marker listed")
+        for why, row, unresolved in (
+                ("no staged tables given", _r240_strand_row(), None),
+                ("the marker is not listed", _r240_strand_row(), {"TPMT": {"rs9100062"}}),
+                ("the gene's table lists no marker", _r240_strand_row(), {"TPMT": set()}),
+                ("the gene is not an included gene (no table)", _r240_strand_row(), {"CYP2C19": {"rs9100061"}}),
+                ("a non-pgx row (carrier) of a listed rsID and gene", _r240_strand_row(cat="carrier", rt="carrier_status"), listed),
+                ("a non-pgx row (trait) of a listed rsID and gene", _r240_strand_row(cat="trait", rt="trait"), listed),
+                ("a prompt row of a listed rsID and gene", _r240_strand_row(cat="prompt", rt="discussion_prompt"), listed),
+                ("a pgx row of another gene than the table that lists the rsID", _r240_strand_row(gene="CYP2C9"), listed),
+                ("another code on the listed marker", _r240_strand_row(code="single-study"), listed),
+                ("another code, evidence-not-in-pack", _r240_strand_row(code="evidence-not-in-pack"), listed),
+                ("another code, ancestry-informative", _r240_strand_row(code="ancestry-informative"), listed)):
+            _has(_r240_check_strand([row], unresolved), "ambiguous-code: rs9100061", why)
+        # a row that is kept is still refused whatever the reason cell says
+        _has(_r240_check_strand([_r240_strand_row(dec="included", code="-")], listed), "ambiguous-kept: rs9100061",
+             "an included strand-ambiguous pgx row")
+        return True
+    attempt("R240.unresolved_strand_is_accepted_only_for_a_listed_pgx_marker",
+            unresolved_strand_is_accepted_only_for_a_listed_pgx_marker)
+
+    def every_other_strand_ambiguous_exclusion_still_needs_palindromic():
+        listed = {"TPMT": {"rs9100061"}}
+        for why, row in (("a carrier row", _r240_strand_row(cat="carrier", rt="carrier_status", code="palindromic")),
+                         ("a trait row", _r240_strand_row(cat="trait", rt="trait", code="palindromic")),
+                         ("a pgx row of an excluded gene", _r240_strand_row(gene="CYP2C9", code="palindromic")),
+                         ("the listed pgx row", _r240_strand_row(code="palindromic"))):
+            _clean(check_strand([row], []), why + " with palindromic and no staged tables")
+        for code in ("unresolved-strand", "single-study", "-"):
+            _has(check_strand([_r240_strand_row(cat="carrier", rt="carrier_status", code=code)], []),
+                 "ambiguous-code: rs9100061", "a carrier row coded %r with no staged tables" % code)
+        return True
+    attempt("R240.every_other_strand_ambiguous_exclusion_still_needs_palindromic",
+            every_other_strand_ambiguous_exclusion_still_needs_palindromic)
+
+    def the_tpmt_row_says_unresolved_strand():
+        staged = _v030_read_json(STAGED_PGX_REL)
+        listed = {gene: set(t.get("unresolved_markers") or []) for gene, t in staged["pgx"]["genes"].items()}
+        _require("the staged tables list rs1800462 for TPMT only", listed["TPMT"] == {"rs1800462"}
+                 and sum(len(v) for v in listed.values()) == 1)
+        text = read_doc()
+        row = next(r for r in doc_tables(text)["T1"] if r["rsID"] == "rs1800462")
+        got = (row["decision"], row["reason code"], row["build/strand"])
+        _require("the TPMT rs1800462 T1 row: %r" % (got,), got == ("excluded", "unresolved-strand",
+                                                                   "GRCh37/forward;strand-ambiguous"))
+        _clean(_r240_check_strand(doc_tables(text)["T1"], listed), "the real T1 rows against the staged tables")
+        # the other strand-ambiguous rows of the document keep their reason
+        for r in doc_tables(text)["T1"]:
+            if r["build/strand"].partition(";")[2] == "strand-ambiguous" and r["rsID"] != "rs1800462":
+                _require("%s: another strand-ambiguous exclusion keeps `palindromic`" % r["rsID"],
+                         r["reason code"] == "palindromic")
+        body = " ".join(read_doc_pgx().split())
+        _require("PGX-7 is amended", "(amended: r240-6)" in body)
+        tail = body.split("(amended: r240-6)", 1)[-1]
+        _require("PGX-7 names the code `unresolved-strand` for the listed marker", "`unresolved-strand`" in tail)
+        return True
+    attempt("R240.the_tpmt_row_says_unresolved_strand", the_tpmt_row_says_unresolved_strand)
+
+
+def read_doc_pgx():
+    with open(os.path.join(ROOT, "docs", "pharmacogenomics.md"), encoding="utf-8") as fh:
+        return fh.read()
 
 
 def main():
