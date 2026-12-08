@@ -7905,6 +7905,30 @@ def _r245_prompt_frame_only_for_its_kind_and_registry():
             pass
         else:
             raise GateError("a prompt finding without its prompt object rendered %r" % text)
+    # the kind gate on its own: a drug topic with a (temporarily registered) guideline that supports it is still refused
+    # for a discussion prompt, because kind `drug` has no DPF frame (DP-2); the registries are restored afterwards
+    prompts = _prompts()
+    saved = (dict(prompts.GUIDELINES), dict(prompts.GUIDELINE_TOPICS))
+    try:
+        prompts.GUIDELINES["example-drug-guideline"] = dict(prompts.GUIDELINES["lpa-acc-aha-2026"])
+        prompts.GUIDELINE_TOPICS["example-drug-guideline"] = "cpic-tpmt-medicines"
+        obj = {"kind": "drug", "topic_id": "cpic-tpmt-medicines", "basis": "guideline",
+               "source_ids": ["guideline:example-drug-guideline"]}
+        for state in ("detected", "not_covered"):
+            try:
+                text = run.readable_claim(dict(lpa, state=state, prompt=obj))["text"]
+            except ValueError:
+                continue
+            raise GateError("a drug-kind prompt with a supporting guideline rendered %r (%s)" % (text, state))
+        ok = dict(obj, kind="test", topic_id="lpa-blood-test", source_ids=["guideline:lpa-acc-aha-2026"])
+        _require("the same call renders a registered test prompt", "ask about" in run.readable_claim(dict(lpa, prompt=ok))["text"])
+    finally:
+        prompts.GUIDELINES.clear()
+        prompts.GUIDELINES.update(saved[0])
+        prompts.GUIDELINE_TOPICS.clear()
+        prompts.GUIDELINE_TOPICS.update(saved[1])
+    _require("the registries are restored", "example-drug-guideline" not in prompts.GUIDELINES
+             and "example-drug-guideline" not in prompts.GUIDELINE_TOPICS)
     for f in trp.s3b10_e2e_docs()["detected-one-copy"]["findings"]:
         if f.get("result_type") == "pgx_gene":
             text = run.readable_claim(f)["text"]
