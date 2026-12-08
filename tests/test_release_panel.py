@@ -8233,6 +8233,14 @@ def _run_s3b9_build(attempt):
         _require("the panel carries the pgx_genes map of the tables file", panel.get("pgx_genes") == pgx["genes"])
         _require("a pgx_gene entry carries no ClinVar block and association none",
                  all(v["clinvar"] is None and v["association"] == "none" for v in panel["variants"]))
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        build_panel = importlib.import_module("build_panel")
+        record = {"significance": "drug response", "review_stars": 0, "review_status_text": "no assertion criteria provided",
+                  "source_version": "example", "phenotype": "TPMT pharmacogenomics"}
+        with _s3b9_registry():
+            withcv = build_panel.build(targets, sources=[], dbsnp=dbsnp, pgx=pgx, clinvar={"rs9300101": record})
+        _require("a ClinVar record of a pgx_gene marker is not attached",
+                 all(v["clinvar"] is None for v in withcv["variants"]))
         plain = {"variants": [], "panel_version": "0.4.0"}
         _require("a build without the flag and without a pgx entry has no pgx_genes key",
                  "pgx_genes" not in _s3b9_build(plain, None, {}, pgx_given=False))
@@ -8269,6 +8277,22 @@ def _run_s3b9_build(attempt):
         targets, pgx, dbsnp = w()
         pgx["genes"]["TPMT"]["pairs"][0]["source_id"] = "cpic:tpmt-otherdrug"
         _s3b9_refused(targets, pgx, dbsnp, "registered CPIC level A or B pair")
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        p = importlib.import_module("prompts")
+        for registered, table_level in (("C", "C"), ("A", "B")):
+            # each of the two pair conditions refuses on its own: the CPIC bar (a registered level C pair) and the
+            # registry row (a level that differs from the registered one)
+            targets, pgx, dbsnp = w()
+            pgx["genes"]["TPMT"]["pairs"][0]["level"] = table_level
+            with _s3b9_registry():
+                p.CPIC_PAIRS["cpic:tpmt-zetadrug"] = {"gene": "TPMT", "drug": "zetadrug", "level": registered}
+                build_panel = importlib.import_module("build_panel")
+                try:
+                    build_panel.build(targets, sources=[], dbsnp=dbsnp, pgx=pgx)
+                    refused = False
+                except ValueError as exc:
+                    refused = "registered CPIC level A or B pair" in str(exc)
+            _require("a pair at table level %s registered at %s is refused" % (table_level, registered), refused)
         targets, pgx, dbsnp = w()
         pgx["genes"]["TPMT"]["copy_number"] = True
         _s3b9_refused(targets, pgx, dbsnp, "copy-number")
