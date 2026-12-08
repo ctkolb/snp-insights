@@ -9598,6 +9598,21 @@ def _run_s3b10_curation(attempt):
                  sub("31d52723294a84eeb0b456c402d5d84bffccec3438ae399d66c54f314d4172c9", "-"))
         doc_case("a rationale without the CFTR page hash", "t1-pack-page-not-cited: rs113993960",
                  sub("2649749ef6e998fbee004102d1e4ce61820b42a9a2aac377cfacd97e073c0fe0", "-"))
+        # r241 item 2: the checker holds the staged carrier to its own records
+        doc_case("a staged carrier row that is not included (CFTR)", "t1-differs: rs113993960", cell("rs113993960", 16, "excluded"))
+        doc_case("a staged carrier whose T2 pair is not eligible", "carrier-pair-not-eligible: rs113993960",
+                 sub("7105=D/match/P/4 | - | eligible |", "7105=D/match/P/4 | - | excluded:insufficient-review-status |"))
+        doc_case("a staged carrier whose T2 stars differ from the staged evidence", "carrier-pair-differs-from-evidence: rs113993960",
+                 sub("| 7105 | P | practice guideline | 4 | 7105=D/match/P/4 |", "| 7105 | P | practice guideline | 3 | 7105=D/match/P/4 |"))
+        doc_case("a staged carrier without a T2 row", "carrier-rows: rs113993960",
+                 sub("| rs113993960 | D | Cystic fibrosis | 7105 |", "| rs113993961 | D | Cystic fibrosis | 7105 |"))
+        doc_case("a staged carrier whose T3 model is not recessive", "carrier-not-recessive: rs113993960",
+                 sub("| rs113993960 | AR | one copy: carrier |", "| rs113993960 | AD | one copy: carrier |"))
+        doc_case("a staged carrier whose T1 row does not cite the evidence record", "carrier-record-not-cited: rs113993960",
+                 sub("clinvar:vcv:7105;clinvar:rcv:RCV000007523;gnomad:7-117199644-ATCT-A", "clinvar:vcv:7105;gnomad:7-117199644-ATCT-A"))
+        file_case("a staged carrier whose evidence names another record", "carrier-record-not-cited: rs113993960",
+                  lambda s: s["evidence"][0].update(clinvar_record="clinvar:rcv:RCV009999999"))
+        file_case("a staged carrier without its evidence entry", "carrier-rows: rs113993960", lambda s: s["evidence"].clear())
         doc_case("a PiZ rationale without the population judgment", "t1-rationale-lacks: rs28929474",
                  cell("rs28929474", 14, "strand: non-palindromic C/T"))
         doc_case("a prompt row that is no longer included", "t1-entry-bijection: rs10455872", cell("rs10455872", 16, "excluded"))
