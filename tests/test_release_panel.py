@@ -10991,13 +10991,16 @@ def _run_r241_cftr(attempt):
                 _require("%s: the ClinVar block is the staged evidence (Pathogenic, four stars)" % case,
                          (f["evidence"]["clinvar"]["significance"], f["evidence"]["clinvar"]["review_stars"])
                          == ("Pathogenic", 4))
-                # r241: the annotator gives an indel effect allele the rarity `unknown` (D-67-2, R2E.rarity_effect_allele),
-                # so it attaches no rare_ppv caveat to a detected F508del call; the gap is an owner decision of the report
-                _require("%s: the rarity of an indel effect allele is unknown (D-67-2)" % case,
-                         f["confidence"]["array_reliability"]["rarity_class"] == "unknown")
+                # pin move r245 item 1 (owner answer R2): the deletion effect allele `D` takes the frequency of the
+                # record's one shorter alternate (TCTT>T, gnomad_af 0.008), so every case is `rare` and a detected
+                # F508del call (one or two copies) carries rare_ppv; the other states carry none. Was: rarity unknown
+                # and no rare_ppv in every case (the gap of D-67-2). The staged CFTR T1 text moves with the merge.
+                _require("%s: the rarity of the deletion is rare" % case,
+                         f["confidence"]["array_reliability"]["rarity_class"] == "rare")
                 rare_text = stage3_run.CAVEAT_REGISTRY["rare_ppv"] if hasattr(stage3_run, "CAVEAT_REGISTRY") else RARE_PPV_TEXT
-                _require("%s: no rare_ppv caveat is attached (the gap of D-67-2): %r" % (case, f["caveats"]),
-                         rare_text not in f["caveats"] and f["confidence"]["array_reliability"]["ppv_note"] is None)
+                _require("%s: rare_ppv attached only to a detected call: %r" % (case, f["caveats"]),
+                         (rare_text in f["caveats"]) == rare
+                         and (f["confidence"]["array_reliability"]["ppv_note"] is not None) == rare)
                 fp = os.path.join(directory, case + ".json")
                 with open(fp, "w", encoding="utf-8") as fh:
                     json.dump(doc, fh, indent=2)
