@@ -7258,6 +7258,24 @@ def _s3b8_partner_label_name_form_doc():
     return True
 
 
+@s3b8_gate("S3B8.single_class_is_one_or_more_independent_markers_in_both_specs")
+def _s3b8_single_class_both_specs():
+    """r228-K: DP-3 and the PGX section C title agree with PGX-2 and Q-5: single-class results report one or more
+    independent defining markers, marker by marker, and DPYD is outside the haplotype group."""
+    dp = " ".join(_doc_text(os.path.join(DOCS, "discussion-prompts.md")).split())
+    dp3 = dp[dp.index("**DP-3 "):dp.index("**DP-4 ")]
+    _require("DP-3 describes single-class results as one or more independent defining markers, marker by marker",
+             "single-class gene results report one or more independent defining markers, marker by marker (PGX-13)" in dp3
+             and "(amended: r228-K)" in dp3)
+    _require("DP-3 no longer says exactly one defining marker", "with one defining marker" not in dp3)
+    pgx = _doc_text(PGX_DOC)
+    titles = [line for line in pgx.splitlines() if line.startswith("## C.")]
+    _require("one section C title", len(titles) == 1)
+    _require("the section C title lists the three haplotype genes only: %r" % titles[0],
+             "CYP2C19, CYP2C9, TPMT" in titles[0] and "DPYD" not in titles[0] and "(amended: r228-K)" in titles[0])
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
