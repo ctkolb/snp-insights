@@ -8534,6 +8534,156 @@ def _r246_validator_drug_sentence():
     return True
 
 
+# r246 item 1 (not-detected frames): PGF-03 (existing, unchanged), PGF-04, PGF-05a, PGF-05b and PGF-06, and every state of
+# the staged combined panel's genes.
+R246_PGF04 = ("%s: %s of %s defining markers were measured and none of those showed a tested allele; the others were not "
+              "measured or returned no usable call. No statement about the gene's overall function is made.")
+
+
+def _r246_gene_claims(name):
+    """{gene: claim}, the finding and the report of one invented scenario of s2r7_scenarios (TESTG1)."""
+    doc = s2r7_pgx_doc(s2r7_scenario_genes(name))
+    claims, ir = r246_claims(doc)
+    return claims["TESTG1"], [x for x in doc["findings"] if x.get("gene") == "TESTG1"][0], doc, ir
+
+
+@r246_gate("R246.pgf04_nocall_and_uninterpretable")
+def _r246_pgf04():
+    """PGF-04: covered_nocall and covered_uninterpretable with nothing detected (a palindromic marker is
+    uninterpretable). The provisional per-marker A7 text ("this position is on the array") is gone."""
+    with r246_registry(R246_ACT):
+        for name, state in (("nocall", "covered_nocall"), ("uninterpretable", "covered_uninterpretable"),
+                            ("palindrome", "covered_uninterpretable")):
+            claim, f, doc, ir = _r246_gene_claims(name)
+            _require("%s: setup state %s" % (name, f["state"]), f["state"] == state)
+            want = r246_text("PGF-04", "TESTG1", "one", "two")
+            _require("%s: %r, want %r" % (name, claim["text"], want), claim["text"] == want)
+            _require("%s: the frame is the table row" % name, want == R246_PGF04 % ("TESTG1", "one", "two"))
+            _require("%s: no A7 sentence" % name, "this position" not in claim["text"])
+            r246_clean(f, claim["text"])
+            cited = {c["field_path"] for c in claim["citations"]}
+            _require("%s cites its counts: %r" % (name, sorted(cited)),
+                     {"state", "gene", "pgx.defining_total", "pgx.measured_count"} <= cited)
+            errors = _r245_validate(doc, ir)
+            _require("%s validates: %r" % (name, errors), errors == [])
+        zero = r246_edit(f, measured_count=0, completeness="none")
+        _require("nothing measured but a no-call: still PGF-04, in words: %r" % r246_render(zero)["text"],
+                 r246_render(zero)["text"] == R246_PGF04 % ("TESTG1", "zero", "two"))
+    return True
+
+
+@r246_gate("R246.pgf05a_and_pgf05b_not_covered")
+def _r246_pgf05():
+    """PGF-05a (completeness none) and PGF-05b (partial) for not_covered; both say "not measured" (R10); the two are
+    never exchanged."""
+    with r246_registry(R246_ACT):
+        for name, fid, measured in (("none", "PGF-05a", ""), ("partial", "PGF-05b", "one")):
+            claim, f, doc, ir = _r246_gene_claims(name)
+            _require("%s: setup state and completeness" % name, f["state"] == "not_covered"
+                     and f["pgx"]["completeness"] == name)
+            want = r246_text(fid, "TESTG1", measured, "two")
+            _require("%s: %r, want %r" % (name, claim["text"], want), claim["text"] == want)
+            _require("%s says not measured (R10)" % name, "not measured" in claim["text"].lower())
+            r246_clean(f, claim["text"])
+            errors = _r245_validate(doc, ir)
+            _require("%s validates: %r" % (name, errors), errors == [])
+            cited = {c["field_path"] for c in claim["citations"]}
+            _require("%s cites its completeness: %r" % (name, sorted(cited)), {"state", "gene", "pgx.completeness"} <= cited)
+            if fid == "PGF-05b":
+                _require("PGF-05b cites its counts", {"pgx.defining_total", "pgx.measured_count"} <= cited)
+        swapped = r246_edit(f, completeness="none")
+        _require("the frame follows the completeness field, not the counts: %r" % r246_render(swapped)["text"],
+                 r246_render(swapped)["text"] == r246_text("PGF-05a", "TESTG1"))
+    return True
+
+
+@r246_gate("R246.pgf06_not_assayable")
+def _r246_pgf06():
+    """PGF-06: a not_assayable gene result says only that the gene cannot be assessed from array data."""
+    with r246_registry(R246_ACT):
+        claim, f, doc, ir = _r246_gene_claims("none")
+        g = json.loads(json.dumps(f))
+        g["state"] = "not_assayable"
+        got = r246_render(g)
+        want = r246_text("PGF-06", "TESTG1")
+        _require("PGF-06: %r, want %r" % (got["text"], want), got["text"] == want)
+        r246_clean(g, got["text"])
+        _require("PGF-06 cites its state and gene: %r" % got["citations"],
+                 {c["field_path"] for c in got["citations"]} >= {"state", "gene"})
+    return True
+
+
+@r246_gate("R246.no_medicine_without_a_confirmed_allele")
+def _r246_no_drug_without_an_allele():
+    """PGX-20: no frame names a medicine in a state without a confirmed allele; only PGF-02u names medicines without one.
+    Checked over every invented scenario with an actionable registry and over every state of the staged panel."""
+    with r246_registry(R246_ACT):
+        for name in ("reference", "nocall", "uninterpretable", "partial", "none", "palindrome", "marker_only"):
+            doc = s2r7_pgx_doc(s2r7_scenario_genes(name))
+            claims, _ir = r246_claims(doc)
+            text = claims["TESTG1"]["text"]
+            _require("%s: no medicine: %r" % (name, text), "Mention this result" not in text and "medicine" not in text)
+    claims, _ir = r246_claims(r245_staged_pgx_doc())
+    with_drug = {g for g, c in claims.items() if "Mention this result" in c["text"]}
+    _require("only TPMT (PGF-02u), DPYD and SLCO1B1 (confirmed alleles) name medicines: %r" % sorted(with_drug),
+             with_drug == {"TPMT", "DPYD", "SLCO1B1"})
+    return True
+
+
+@r246_gate("R246.staged_genes_every_state")
+def _r246_staged_every_state():
+    """The staged combined panel's seven genes in their end-to-end states, each the PGX-20 frame, and then every call
+    state of every defining marker of each gene (the caller's output) renders a frame that passes the existing lints and
+    the DP-21 patterns, with no exception: the closed reason list covers every state a staged gene can reach."""
+    doc = r245_staged_pgx_doc()
+    claims, ir = r246_claims(doc)
+    want = {
+        "CYP2C19": R246_PGF04 % ("CYP2C19", "two", "three"),
+        "CYP2C9": PGF03 % ("CYP2C9", "two"),
+        "TPMT": ("TPMT: two of three defining markers were measured. Tested marker alleles were detected, but the markers "
+                 "cannot be assigned to a chromosome from array data, so no named allele and no source phenotype term can "
+                 "be given. Mention this result to your doctor or pharmacist before starting azathioprine, mercaptopurine "
+                 "and thioguanine. This statement covers the tested markers only; other alleles and copy-number changes "
+                 "were not assessed."),
+        "ABCG2": PGF03_ONE % "ABCG2",
+        "NUDT15": r246_text("PGF-05a", "NUDT15"),
+    }
+    for gene, text in want.items():
+        _require("%s: %r, want %r" % (gene, claims[gene]["text"], text), claims[gene]["text"] == text)
+    errors = _r245_validate(doc, ir)
+    _require("the staged report validates: %r" % errors, errors == [])
+    hap = _hap()
+    run = importlib.import_module("run")
+    trp = _trp()
+    staged = trp._v030_read_json(trp.STAGED_PGX_REL)["pgx"]["genes"]
+    classes = {"CYP2C19": "haplotype", "CYP2C9": "haplotype", "TPMT": "haplotype", "DPYD": "single", "SLCO1B1": "single",
+               "ABCG2": "single", "NUDT15": "single"}
+    options = (("detected", "het"), ("detected", "hom_alt"), ("detected", "unknown"), ("covered_reference", "hom_ref"),
+               ("covered_nocall", "unknown"), ("covered_uninterpretable", "unknown"), ("not_covered", "unknown"))
+    seen, rendered = set(), 0
+    for finding in (f for f in doc["findings"] if f.get("result_type") == "pgx_gene"):
+        table = staged[finding["gene"]]
+        markers, _defs, _letters, _src = hap.allele_table(finding["gene"], table["t7"], table.get("allele_functions"))
+        unresolved = hap.unresolved_table(finding["gene"], markers, table.get("unresolved_markers"))
+        readable = [m for m in markers if m not in unresolved]
+        for combo in itertools.product(options, repeat=len(readable)):
+            calls = {m: {"state": s, "zygosity": z, "strand": "forward"} for m, (s, z) in zip(readable, combo)}
+            res = hap.call_gene(finding["gene"], classes[finding["gene"]], table["t7"], calls, table["t8"],
+                                allele_functions=table.get("allele_functions"), superset_alleles=table.get("superset_alleles"),
+                                unresolved_markers=table.get("unresolved_markers"))
+            g = json.loads(json.dumps(finding))
+            g["state"], g["pgx"] = res["state"], res["pgx"]
+            if res["state"] == "detected" and res["pgx"]["phasing"] == "unphased_ambiguous" \
+                    and not res["pgx"]["alleles_detected"]:
+                g["pgx"]["ambiguous_drugs"] = ["azathioprine"]
+            text = run.new_type_claim(g)["text"]
+            r246_clean(g, text)
+            seen.add((res["state"], text.split(": ", 1)[1].split(" ", 1)[0]))
+            rendered += 1
+    _require("every genotype of the seven staged genes was rendered: %d" % rendered, rendered > 600)
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
