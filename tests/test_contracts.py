@@ -7913,6 +7913,85 @@ def _r245_prompt_frame_only_for_its_kind_and_registry():
     return True
 
 
+@r245_gate("R245.prompt_scope_in_every_new_type_section")
+def _r245_prompt_scope_in_every_new_type_section():
+    """DP-22: every new-type section carries array_limits and prompt_scope; no other section gains it; the validator
+    refuses a new-type section without it (an R6-style rule)."""
+    trp, run = _trp(), importlib.import_module("run")
+    validate_report = importlib.import_module("validate_report")
+    checked = set()
+    for case, doc in trp.s3b10_e2e_docs().items():
+        ir = run.template_ir(doc, "0" * 64)
+        for sec in ir["sections"]:
+            if sec["section_id"] in ("s_discussion_prompts", "s_pgx"):
+                checked.add(sec["section_id"])
+                _require("%s %s: caveats %r" % (case, sec["section_id"], sec["caveat_ids"]),
+                         {"array_limits", "prompt_scope"} <= set(sec["caveat_ids"]))
+            else:
+                _require("%s %s: prompt_scope outside a new-type section" % (case, sec["section_id"]),
+                         "prompt_scope" not in sec["caveat_ids"])
+        for sid in ("s_discussion_prompts", "s_pgx"):
+            cut = json.loads(json.dumps(ir))
+            for sec in cut["sections"]:
+                if sec["section_id"] == sid:
+                    sec["caveat_ids"] = [c for c in sec["caveat_ids"] if c != "prompt_scope"]
+            errors = _r245_validate(doc, cut)
+            _require("%s %s: the validator refuses a section without prompt_scope: %r" % (case, sid, errors),
+                     any(code == "R6" and "prompt_scope" in msg and sid in msg for code, msg in errors))
+    _require("both new-type sections were checked: %r" % sorted(checked), checked == {"s_discussion_prompts", "s_pgx"})
+    for name in CHAR9_DIGESTS:
+        _doc, ir, _md = char9_artifacts(name)
+        _require("%s: no section of a nine-entry report carries prompt_scope" % name,
+                 all("prompt_scope" not in s["caveat_ids"] for s in ir["sections"]))
+    return True
+
+
+@r245_gate("R245.prompt_notice_only_with_a_new_type")
+def _r245_prompt_notice_only_with_a_new_type():
+    """DP-23: `prompt_notice` is registered with the exact contract text and is the last Limitations line only when the
+    document holds a new-type finding (a prompt, a gene result, or both); a document without one renders byte-identical
+    to the pinned nine-entry Markdown, and the notice never reaches the model payload."""
+    caveats, run = importlib.import_module("caveats"), importlib.import_module("run")
+    render_report = importlib.import_module("render_report")
+    _require("prompt_notice registered with the DP-23 text",
+             getattr(caveats, "REPORT_NOTICES", {}).get("prompt_notice") == R245_NOTICE)
+    _require("the DP-23 text is the contract's", "`%s`" % R245_NOTICE in _flat(_clause(_read(DP_DOC), "DP", 23)))
+    _require("LIMITATIONS keeps its eight lines", len(caveats.LIMITATIONS) == 8 and R245_NOTICE not in caveats.LIMITATIONS)
+    _require("the notice is not a caveat id", "prompt_notice" not in caveats.CAVEAT_REGISTRY
+             and R245_NOTICE not in caveats.CAVEAT_REGISTRY.values())
+    want_block = "## Limitations\n\n" + "".join("- %s\n" % s for s in caveats.LIMITATIONS)
+    doc = _trp().s3b10_e2e_docs()["detected-one-copy"]
+    variants = {"both": doc,
+                "prompt only": dict(doc, findings=[f for f in doc["findings"] if f.get("result_type") != "pgx_gene"]),
+                "gene only": dict(doc, findings=[f for f in doc["findings"] if f.get("result_type") != "discussion_prompt"]),
+                "neither": dict(doc, findings=[f for f in doc["findings"]
+                                               if f.get("result_type") not in ("discussion_prompt", "pgx_gene")])}
+    for what, d in variants.items():
+        md = render_report.render(d, run.template_ir(d, "0" * 64))
+        on = what != "neither"
+        _require("%s: notice count %d" % (what, md.count(R245_NOTICE)), md.count(R245_NOTICE) == (1 if on else 0))
+        block = want_block + ("- %s\n" % R245_NOTICE if on else "") + "\n"
+        _require("%s: the Limitations block is %r" % (what, md[md.index("## Limitations"):]),
+                 md[md.index("## Limitations"):] == block)
+    for name, pins in CHAR9_DIGESTS.items():
+        _doc, _ir, md = char9_artifacts(name)
+        _require("%s: the nine-entry Markdown is byte-identical (pinned digest)" % name,
+                 hashlib.sha256(md.encode("utf-8")).hexdigest() == pins["md"] and R245_NOTICE not in md)
+    # the model never receives the notice or the new-type caveats: skeleton payload of a mixed document, full payload of
+    # a document without a new type
+    ir, _ = run.build_skeleton(doc, "0" * 64)
+    content = "\n".join(m["content"] for m in run.skeleton_prompt(doc, ir, "0" * 64))
+    for key in ("prompt_notice", "prompt_scope"):
+        text = R245_NOTICE if key == "prompt_notice" else caveats.CAVEAT_REGISTRY[key]
+        _require("the skeleton payload carries %s" % key, key not in content and text not in content)
+    prompt = importlib.import_module("prompt")
+    full = "\n".join(m["content"] for m in prompt.build_messages(variants["neither"], "0" * 64))
+    _require("the full payload offers prompt_notice or a new-type caveat",
+             "prompt_notice" not in full and R245_NOTICE not in full
+             and not any(k in full for k in caveats.NEW_TYPE_CAVEAT_IDS))
+    return True
+
+
 # r241 item 1 (owner answer C1, option 1): the S2 gates that count shipped rows read them through
 # `shipped_t1_rows`, which ignores the T1 rows of the entries staged in the fast-track file (keyed by that file's rsIDs).
 # Wiring check: when one of the nine shipped rsIDs is declared staged, each of these gates sees eight rows and refuses.
