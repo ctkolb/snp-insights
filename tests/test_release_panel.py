@@ -9371,6 +9371,32 @@ def _run_s3b10_curation(attempt):
         doc_case("a changed decision (rs3798220)", "t1-differs: rs3798220", cell("rs3798220", 16, "included"))
         doc_case("an excluded prompt given the included decision (rs17580)", "t1-differs: rs17580", cell("rs17580", 16, "included"))
         doc_case("a carrier-batch row with another code (rs80356891)", "t1-differs: rs80356891", cell("rs80356891", 17, "palindromic"))
+        def sub(old, new):
+            def edit(text_):
+                _require("the anchor %r occurs once" % old[:40], text_.count(old) == 1)
+                return text_.replace(old, new, 1)
+            return edit
+
+        doc_case("a T3 row for a prompt (DP-4, one route)", "dp4-health-row: rs28929474",
+                 sub("| rs33930165 | UNRESOLVED | - | - | - |", "| rs28929474 | UNRESOLVED | - | - | - |\n| rs33930165 | UNRESOLVED | - | - | - |"))
+        doc_case("a T6 row under another id", "t6-rows", sub("| prompt-lpa-test |", "| prompt-lpa-other |"))
+        doc_case("a T6 row of another source kind", "t6-cells: prompt-lpa-test",
+                 sub("| guideline:lpa-acc-aha-2026 | guideline |", "| guideline:lpa-acc-aha-2026 | clinvar |"))
+        doc_case("a T5 row without the guideline id", "t5-guideline-missing: rs10455872",
+                 sub(";gnomad:6-161010118-A-G;guideline:lpa-acc-aha-2026 |", ";gnomad:6-161010118-A-G |"))
+        doc_case("a strand resolution row removed", "strand-rows",
+                 sub("| rs1800462 | C/G | alleles | C>G | C>G | - | - | - | dbsnp:rs1800462;clinvar:vcv:12721 | doc:vendor-raw-data-strand | - | - |\n", ""))
+        doc_case("a fast-track row marked strand-resolved", "strand-resolved-on-fast-track-row: rs334",
+                 cell("rs334", 9, "GRCh37/forward;strand-resolved"))
+        doc_case("an AR row without the pack statement token", "t3-statement: rs334", sub(";states:genereviews:NBK1377=AR", ""))
+        doc_case("a rationale without the pack page hash", "t1-pack-page-not-cited: rs334",
+                 sub("31d52723294a84eeb0b456c402d5d84bffccec3438ae399d66c54f314d4172c9", "-"))
+        doc_case("a rationale without the CFTR page hash", "t1-pack-page-not-cited: rs113993960",
+                 sub("2649749ef6e998fbee004102d1e4ce61820b42a9a2aac377cfacd97e073c0fe0", "-"))
+        doc_case("a PiZ rationale without the population judgment", "t1-rationale-lacks: rs28929474",
+                 cell("rs28929474", 14, "strand: non-palindromic C/T"))
+        doc_case("a prompt row that is no longer included", "t1-entry-bijection: rs10455872", cell("rs10455872", 16, "excluded"))
+        doc_case("an excluded carrier given the included decision (rs334)", "t1-differs: rs334", cell("rs334", 16, "included"))
         file_case("a staged entry without its T1 row", "t1-entry-bijection", lambda s: s["variants"].append(
             dict(s["variants"][0], rsid="rs9399999")))
         file_case("a staged entry that differs from its row", "t1-cells", lambda s: s["variants"][0].update(effect_allele="A"))
