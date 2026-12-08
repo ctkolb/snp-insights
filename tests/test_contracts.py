@@ -8141,6 +8141,377 @@ def _r241_gates_consult_the_exemption():
     return True
 
 
+# =============================================================================
+# v0.5.0 S4 BUILD #12 (r246) item 1: the closed PGX gene frames of PGX-20 rendered by production. Detected frames here:
+# PGF-01, PGF-02 with the allele statements AS-1 to AS-3, the selection order, the marker label and the drug sentence.
+# The expected strings are the frame table of this module's oracle (`PGF_FRAMES`, `ALLELE_STATEMENTS`) filled with
+# explicit values; production must render exactly them. PGF-02m and PGF-02u are existing frames and stay byte-identical.
+# =============================================================================
+R246_GATES = []
+
+
+def r246_gate(name):
+    def register(fn):
+        R246_GATES.append((name, fn))
+        return fn
+    return register
+
+
+R246_DRUG_SENTENCE = " Mention this result to your doctor or pharmacist before starting <drugs>."
+R246_REASON_PARTIAL = "some defining markers were not measured or returned no usable call"
+R246_REASON_PHASE = "the markers cannot be assigned to a chromosome from array data"
+R246_REASON_SINGLE = "this gene is reported marker by marker"
+R246_MARKER_ONLY = "TESTG1: tested marker alleles were detected, but no named allele can be established from these calls."
+
+
+def r246_text(fid, gene, measured="", total="", alleles="", term="", drugs="", statement="", reason=""):
+    """A PGX-20 frame of the oracle table filled with explicit values; the drug sentence is omitted when `drugs` is empty
+    (PGX-20: a frame lists drugs only if `<drugs>` is not empty)."""
+    tmpl = PGF_FRAMES[fid][1]
+    if "<drugs>" in tmpl and not drugs:
+        tmpl = tmpl.replace(R246_DRUG_SENTENCE, "")
+    return _fill(tmpl, {"<allele statement>": statement, "<gene>": gene, "<measured>": measured, "<total>": total,
+                        "<alleles>": alleles, "<term>": term, "<drugs>": drugs, "<reason>": reason})
+
+
+def r246_as1(alleles):
+    return ALLELE_STATEMENTS["AS-1"][1].replace("<alleles>", alleles)
+
+
+class r246_registry:
+    """The invented genes of s2r7_registry plus invented actionable-drug rows (PGX_ACTIONABLE) for one block."""
+
+    def __init__(self, actionable=None):
+        self.actionable = dict(actionable or {})
+
+    def __enter__(self):
+        self.inner = s2r7_registry()
+        self.inner.__enter__()
+        prompts = importlib.import_module("prompts")
+        self.saved = dict(prompts.PGX_ACTIONABLE)
+        prompts.PGX_ACTIONABLE.update(self.actionable)
+        return self
+
+    def __exit__(self, *exc):
+        prompts = importlib.import_module("prompts")
+        prompts.PGX_ACTIONABLE.clear()
+        prompts.PGX_ACTIONABLE.update(self.saved)
+        return self.inner.__exit__(*exc)
+
+
+R246_RAW_HEAD = ("#Invented synthetic raw data for pharmacogenomic frame tests; not a real person.\n"
+                 "#Data was collected using AncestryDNA array version: TESTARRAY-1\n"
+                 "#Data is formatted using AncestryDNA converter version: TESTCONVERTER-1\n"
+                 "#Genetic data is provided below as five TAB delimited columns.\n"
+                 "#using human reference build 37.1 coordinates.\n"
+                 "rsid\tchromosome\tposition\tallele1\tallele2\n")
+R246_X_MALE = ("rs9000811\tX\t9000811\tA\tA\nrs9000812\tX\t9000812\tG\tG\nrs9000899\tY\t9000899\tA\tA\n")
+R246_X_FEMALE = ("rs9000811\tX\t9000811\tA\tG\nrs9000812\tX\t9000812\tG\tG\n")
+
+
+def r246_doc(genes, extra_rows=None):
+    """The findings document of invented gene tables run through the annotator; `extra_rows` replaces the shared invented
+    raw file (S2R7_PGX_RAW) with a raw file made of the shared rows plus these lines."""
+    annotate = importlib.import_module("annotate")
+    import tempfile
+    path = os.path.join(ROOT, "fixtures", S2R7_PGX_RAW)
+    with s2r7_registry(), tempfile.TemporaryDirectory() as directory:
+        if extra_rows is not None:
+            with open(path, encoding="utf-8") as fh:
+                lines = [ln for ln in fh.read().splitlines(True) if not ln.startswith("rs900081")]
+            path = os.path.join(directory, "raw.txt")
+            with open(path, "w", encoding="utf-8") as out:
+                out.write("".join(lines) + extra_rows)
+        doc = annotate.build_findings(path, s2r7_panel(genes), {})
+    doc["provenance"]["generated_at"] = S2R7_CHAR_FIXED_AT
+    return doc
+
+
+def r246_genes(a, b, t8_kind="term", drugs="-", cls="TESTG1"):
+    """Gene TESTG1 (haplotype) from two defining markers a and b: *2 at a and *3 at b; T8 rows give `term`."""
+    rows = [s2r7_t7("TESTG1", a, "*2", drugs), s2r7_t7("TESTG1", b, "*3", drugs)]
+    t8 = [s2r7_t8("TESTG1", ["*2"], S2R7_VOCAB[1]), s2r7_t8("TESTG1", ["*2", "*2"], S2R7_VOCAB[0]),
+          s2r7_t8("TESTG1", ["*2", "*3"], S2R7_VOCAB[0])] if t8_kind == "term" else []
+    markers = [s2r7_marker(r, "TESTG1") for r in (a, b)]
+    return {"TESTG1": (markers, s2r7_gene_table("TESTG1", rows, t8))}
+
+
+def r246_single_genes(a, b, drugs="-"):
+    """Gene TESTG2 (single class): *2 at a and *3 at b, each marker its own allele."""
+    rows = [s2r7_t7("TESTG2", a, "*2", drugs), s2r7_t7("TESTG2", b, "*3", drugs)]
+    return {"TESTG2": ([s2r7_marker(r, "TESTG2") for r in (a, b)], s2r7_gene_table("TESTG2", rows))}
+
+
+def r246_claims(doc, sex=None):
+    """{gene: claim} of the template report s_pgx section, and the whole report (validated by the caller)."""
+    run = importlib.import_module("run")
+    ir = run.template_ir(doc, "0" * 64)
+    genes = {f["finding_id"]: f["gene"] for f in doc["findings"] if f.get("result_type") == "pgx_gene"}
+    out = {genes[c["citations"][0]["finding_id"]]: c for s in ir["sections"] if s["section_id"] == "s_pgx"
+           for c in s["claims"]}
+    return out, ir
+
+
+def r246_cited(f):
+    pgx = f.get("pgx") or {}
+    return tuple([("gene", f["gene"])] + [("rsid", m["rsid"]) for m in pgx.get("defining_markers", ())]
+                 + [("star", a) for a in pgx.get("alleles_detected", ())])
+
+
+def r246_clean(f, text):
+    """The claim passes the existing lints R1 to R4 and the DP-21 patterns (R12 oracle), with its cited identifiers."""
+    problems = existing_lints(text, f) + r12_hits(text, "pgx_gene", "claim", r246_cited(f))
+    _require("%s: %r: %r" % (f["gene"], text, problems), not problems)
+
+
+def r246_edit(f, **pgx):
+    g = json.loads(json.dumps(f))
+    g["pgx"].update(pgx)
+    return g
+
+
+def r246_render(f, sex=None):
+    return importlib.import_module("run").new_type_claim(f, sex)
+
+
+R246_ACT = {("TESTG1", "rs9000801", "*2"): ("otherdrug", "zetadrug"), ("TESTG1", "rs9000802", "*3"): ("otherdrug",),
+            ("TESTG2", "rs9000801", "*2"): ("zetadrug",), ("TESTG2", "rs9000804", "*2"): ("zetadrug",),
+            ("TESTG2", "rs9000810", "*3"): ("otherdrug",),
+            ("G6PD", "rs9000811", "*2"): ("zetadrug",)}
+
+
+@r246_gate("R246.pgf01_term_printed_complete_haplotype")
+def _r246_pgf01():
+    """PGF-01: a complete haplotype gene with a confirmed allele and a source term, every detected marker het or hom_alt.
+    `<alleles>` is built from the confirmed set; the drug sentence names the medicines actionable for a confirmed
+    allele, level A before B (PGX-16), and is omitted when none is."""
+    with r246_registry(R246_ACT):
+        for rows, alleles, term, with_drugs in ((("rs9000801", "rs9000803"), "one copy of *2", S2R7_VOCAB[1], True),
+                                                (("rs9000804", "rs9000803"), "two copies of *2", S2R7_VOCAB[0], False)):
+            act = {} if not with_drugs else R246_ACT
+            doc = r246_doc(r246_genes(*rows, drugs="otherdrug,zetadrug" if with_drugs else "-"))
+            f = [x for x in doc["findings"] if x.get("gene") == "TESTG1"][0]
+            _require("setup: term printed by the caller: %r" % f["pgx"], f["pgx"]["phenotype_term"] == term
+                     and f["pgx"]["alleles_detected"] == ["*2"] * (2 if "two" in alleles else 1))
+            prompts = importlib.import_module("prompts")
+            saved = dict(prompts.PGX_ACTIONABLE)
+            if not with_drugs:
+                for k in [k for k in prompts.PGX_ACTIONABLE if k[0] == "TESTG1"]:
+                    del prompts.PGX_ACTIONABLE[k]
+            try:
+                claims, ir = r246_claims(doc)
+            finally:
+                prompts.PGX_ACTIONABLE.clear()
+                prompts.PGX_ACTIONABLE.update(saved)
+            want = r246_text("PGF-01", "TESTG1", "two", "two", alleles=alleles, term=term,
+                             drugs="zeta medicine and other medicine" if with_drugs else "")
+            got = claims["TESTG1"]["text"]
+            _require("PGF-01 %s: %r, want %r" % (alleles, got, want), got == want)
+            r246_clean(f, got)
+            cited = {c["field_path"] for c in claims["TESTG1"]["citations"]}
+            _require("PGF-01 cites its fields: %r" % sorted(cited), {"state", "gene", "pgx.defining_total", "pgx.measured_count",
+                                                                     "pgx.alleles_detected", "pgx.phenotype_term"} <= cited)
+            errors = _r245_validate(doc, ir)
+            _require("PGF-01 validates: %r" % errors, errors == [])
+    return True
+
+
+@r246_gate("R246.pgf02_haplotype_without_a_term_and_reasons")
+def _r246_pgf02_haplotype():
+    """PGF-02 (AS-1) for a haplotype gene whose confirmed allele has no printed term, with the closed reason of PGX-20:
+    incomplete (PGX-10 b), unphased-ambiguous (d); two copies read "two copies of"."""
+    with r246_registry(R246_ACT):
+        doc = r246_doc(r246_genes("rs9000801", "rs9000807", drugs="otherdrug,zetadrug"))
+        f = [x for x in doc["findings"] if x.get("gene") == "TESTG1"][0]
+        _require("setup: partial, one confirmed allele, no term: %r" % f["pgx"], f["pgx"]["completeness"] == "partial"
+                 and f["pgx"]["alleles_detected"] == ["*2"] and f["pgx"]["phenotype_term"] is None)
+        claims, ir = r246_claims(doc)
+        want = r246_text("PGF-02", "TESTG1", "one", "two", statement=r246_as1("one copy of *2"),
+                         reason=R246_REASON_PARTIAL, drugs="zeta medicine and other medicine")
+        _require("incomplete: %r, want %r" % (claims["TESTG1"]["text"], want), claims["TESTG1"]["text"] == want)
+        r246_clean(f, want)
+        errors = _r245_validate(doc, ir)
+        _require("PGF-02 validates: %r" % errors, errors == [])
+        cited = {c["field_path"] for c in claims["TESTG1"]["citations"]}
+        _require("PGF-02 cites its fields: %r" % sorted(cited), {"state", "gene", "pgx.defining_total", "pgx.measured_count",
+                                                                 "pgx.alleles_detected", "pgx.completeness"} <= cited)
+        ambiguous = r246_edit(f, phasing="unphased_ambiguous", completeness="complete", measured_count=2)
+        want = r246_text("PGF-02", "TESTG1", "two", "two", statement=r246_as1("one copy of *2"),
+                         reason=R246_REASON_PHASE, drugs="zeta medicine and other medicine")
+        _require("ambiguous with a confirmed allele: %r" % r246_render(ambiguous)["text"], r246_render(ambiguous)["text"] == want)
+        both = r246_edit(f, phasing="unphased_ambiguous")
+        _require("incomplete and ambiguous: the incomplete reason first (PGX-10 order)",
+                 R246_REASON_PARTIAL in r246_render(both)["text"] and R246_REASON_PHASE not in r246_render(both)["text"])
+        two = r246_edit(f, alleles_detected=["*2", "*2"])
+        _require("two copies: %r" % r246_render(two)["text"], r246_as1("two copies of *2") in r246_render(two)["text"])
+        r246_clean(f, r246_render(two)["text"])
+    return True
+
+
+@r246_gate("R246.pgf02_single_marker_gene_reported_marker_by_marker")
+def _r246_pgf02_single():
+    """A `single` class gene never prints a term (PGX-10 a): PGF-02 with the reason "this gene is reported marker by
+    marker", one copy, two copies, and two alleles joined by "and"; a term in the field is never printed."""
+    with r246_registry(R246_ACT):
+        for rows, alleles, drugs in ((("rs9000801", "rs9000807"), "one copy of *2", "zeta medicine"),
+                                     (("rs9000804", "rs9000807"), "two copies of *2", "zeta medicine"),
+                                     (("rs9000801", "rs9000810"), "one copy of *2 and one copy of *3",
+                                      "zeta medicine and other medicine")):
+            doc = r246_doc(r246_single_genes(*rows, drugs="-"))
+            f = [x for x in doc["findings"] if x.get("gene") == "TESTG2"][0]
+            claims, ir = r246_claims(doc)
+            total = "two"
+            want = r246_text("PGF-02", "TESTG2", "two" if "rs9000807" not in rows else "one", total,
+                             statement=r246_as1(alleles), reason=R246_REASON_SINGLE, drugs=drugs)
+            _require("%s: %r, want %r" % (alleles, claims["TESTG2"]["text"], want), claims["TESTG2"]["text"] == want)
+            r246_clean(f, want)
+            errors = _r245_validate(doc, ir)
+            _require("single gene validates: %r" % errors, errors == [])
+        termed = r246_edit(f, phenotype_term="poor metabolizer")
+        text = r246_render(termed)["text"]
+        _require("a single-marker gene never prints a term (PGX-10): %r" % text,
+                 "metabolizer" not in text and "source term" not in text and R246_REASON_SINGLE in text)
+    return True
+
+
+@r246_gate("R246.allele_statements_as2_as3")
+def _r246_allele_statements():
+    """AS-2 (hemizygous, chromosome X, an invented single-marker X-linked gene, inferred male) and AS-3 (any other
+    zygosity, and every X call whose sex does not support a copy count, RC-2)."""
+    markers = [s2r7_marker("rs9000811", "G6PD", chrom="X", af=0.001)]
+    genes = {"G6PD": (markers, s2r7_gene_table("G6PD", [s2r7_t7("G6PD", "rs9000811", "*2", "zetadrug")]))}
+    with r246_registry(R246_ACT):
+        male = r246_doc(genes, extra_rows=R246_X_MALE)
+        _require("setup: an inferred male, a hemizygous call", male["provenance"]["inferred_sex"] == "male")
+        f = [x for x in male["findings"] if x.get("gene") == "G6PD"][0]
+        _require("setup: hemizygous marker: %r" % f["pgx"]["defining_markers"],
+                 f["pgx"]["defining_markers"][0]["zygosity"] == "hemizygous" and f["pgx"]["alleles_detected"] == ["*2"])
+        claims, ir = r246_claims(male)
+        as2 = r246_text("PGF-02", "G6PD", "one", "one", statement=ALLELE_STATEMENTS["AS-2"][1], reason=R246_REASON_SINGLE,
+                        drugs="zeta medicine")
+        _require("AS-2: %r, want %r" % (claims["G6PD"]["text"], as2), claims["G6PD"]["text"] == as2)
+        r246_clean(f, as2)
+        errors = _r245_validate(male, ir)
+        _require("AS-2 validates: %r" % errors, errors == [])
+        as3 = r246_text("PGF-02", "G6PD", "one", "one", statement=ALLELE_STATEMENTS["AS-3"][1], reason=R246_REASON_SINGLE,
+                        drugs="zeta medicine")
+        for sex in ("unknown", None, "female"):
+            _require("AS-3 for a hemizygous call whose inferred sex is %r: %r" % (sex, r246_render(f, sex)["text"]),
+                     r246_render(f, sex)["text"] == as3)
+        r246_clean(f, as3)
+        other = r246_edit(f)
+        other["pgx"]["defining_markers"][0]["zygosity"] = "unknown"
+        _require("AS-3 for any other zygosity (autosome logic): %r" % r246_render(other, "male")["text"],
+                 r246_render(other, "male")["text"] == as3)
+        female = r246_doc(genes, extra_rows=R246_X_FEMALE)
+        fg = [x for x in female["findings"] if x.get("gene") == "G6PD"][0]
+        _require("setup: a female het call: %r" % fg["pgx"]["defining_markers"],
+                 female["provenance"]["inferred_sex"] == "female" and fg["pgx"]["defining_markers"][0]["zygosity"] == "het")
+        claims, ir = r246_claims(female)
+        want = r246_text("PGF-02", "G6PD", "one", "one", statement=r246_as1("one copy of *2"), reason=R246_REASON_SINGLE,
+                         drugs="zeta medicine")
+        _require("AS-1 for a female het call on X: %r" % claims["G6PD"]["text"], claims["G6PD"]["text"] == want)
+        _require("a het call on X whose sex is unknown is neutral (AS-3)", r246_render(fg, "unknown")["text"] == as3)
+        mixed = r246_doc(r246_single_genes("rs9000801", "rs9000810"))
+        mg = [x for x in mixed["findings"] if x.get("gene") == "TESTG2"][0]
+        mg = json.loads(json.dumps(mg))
+        mg["pgx"]["defining_markers"][1]["zygosity"] = "unknown"
+        _require("one detected marker without a copy count: AS-3 for the call, never a stated count: %r" % r246_render(mg)["text"],
+                 ALLELE_STATEMENTS["AS-3"][1] in r246_render(mg)["text"] and "copy of *" not in r246_render(mg)["text"])
+    return True
+
+
+@r246_gate("R246.selection_order_and_the_term_rules")
+def _r246_selection_order():
+    """PGX-20 current selection: 02u, 02m, 01, 02. A term field never prints for an unphased, partial, single-marker,
+    chromosome X or empty-confirmed result; PGF-02m names no medicine and PGF-02u keeps its exact text."""
+    with r246_registry(R246_ACT):
+        doc = r246_doc(r246_genes("rs9000801", "rs9000803", drugs="otherdrug,zetadrug"))
+        f = [x for x in doc["findings"] if x.get("gene") == "TESTG1"][0]
+        _require("setup: PGF-01 case", f["pgx"]["phenotype_term"] == S2R7_VOCAB[1])
+        term = lambda g: "source term for this tested combination" in r246_render(g)["text"]  # noqa: E731
+        _require("the term prints for the complete case", term(f))
+        for what, g in (("phasing unphased_ambiguous", r246_edit(f, phasing="unphased_ambiguous")),
+                        ("completeness partial", r246_edit(f, completeness="partial")),
+                        ("completeness none", r246_edit(f, completeness="none")),
+                        ("class single", r246_edit(f, **{"class": "single"})),
+                        ("term null", r246_edit(f, phenotype_term=None)),
+                        ("term outside the vocabulary", r246_edit(f, phenotype_term="normal metabolizer"))):
+            text = r246_render(g)["text"]
+            _require("%s: no term (PGX-10): %r" % (what, text), not term(g) and "metabolizer" not in text)
+        x = json.loads(json.dumps(f))
+        x["chromosome"] = "X"
+        _require("a gene on chromosome X never prints a term (the validator's rule)", not term(x))
+        empty = r246_edit(f, alleles_detected=[], detected_markers=["rs9000801"])
+        _require("an empty confirmed set is PGF-02m before PGF-01: %r" % r246_render(empty)["text"],
+                 r246_render(empty)["text"] == R246_MARKER_ONLY)
+        amb = r246_edit(f, alleles_detected=[], phasing="unphased_ambiguous", ambiguous_drugs=["zetadrug"])
+        want = pgf_02u = importlib.import_module("prompts").pgf_02u_text(amb)
+        _require("PGF-02u is selected before PGF-02m and PGF-01: %r" % r246_render(amb)["text"],
+                 want is not None and r246_render(amb)["text"] == want)
+        for what, g in (("PGF-02m with an actionable registry", empty),
+                        ("PGF-02m with prompt drugs", dict(empty, prompt=dict(empty["prompt"], drugs=["zetadrug"])))):
+            _require("%s names no medicine: %r" % (what, r246_render(g)["text"]),
+                     "medicine" not in r246_render(g)["text"] and "Mention" not in r246_render(g)["text"])
+        r246_clean(empty, R246_MARKER_ONLY)
+    return True
+
+
+@r246_gate("R246.staged_genes_detected_frames_and_labels")
+def _r246_staged_detected():
+    """The staged combined panel's detected genes: DPYD (a source star name, two markers, `single`) and SLCO1B1 (a
+    labelled marker: "the rs4149056 variant", never a source star name; seven statins, four named and the registry
+    clause). The provisional neutral core (no allele name) is gone; every claim passes the lints, DP-21 and the validator."""
+    doc = r245_staged_pgx_doc()
+    claims, ir = r246_claims(doc)
+    tail = "other alleles and copy-number changes were not assessed."
+    want = {
+        "DPYD": r246_text("PGF-02", "DPYD", "two", "two", statement=r246_as1("one copy of *2A"), reason=R246_REASON_SINGLE,
+                          drugs="capecitabine and fluorouracil"),
+        "SLCO1B1": r246_text("PGF-02", "SLCO1B1", "one", "one", statement=r246_as1("one copy of the rs4149056 variant"),
+                             reason=R246_REASON_SINGLE,
+                             drugs="atorvastatin, fluvastatin, lovastatin, pitavastatin and other medicines in the same guideline"),
+    }
+    for gene, text in want.items():
+        f = [x for x in doc["findings"] if x.get("gene") == gene][0]
+        _require("%s: %r, want %r" % (gene, claims[gene]["text"], text), claims[gene]["text"] == text)
+        r246_clean(f, text)
+        _require("%s: the neutral provisional core is gone" % gene, "the effect allele was detected" not in claims[gene]["text"])
+        _require("%s ends with the scope sentence" % gene, claims[gene]["text"].endswith(tail))
+    _require("a labelled marker is never shown under a source star name",
+             not re.search(r"\*[0-9]", claims["SLCO1B1"]["text"]) and "the rs4149056 variant" in claims["SLCO1B1"]["text"])
+    errors = _r245_validate(doc, ir)
+    _require("the staged report validates: %r" % errors, errors == [])
+    return True
+
+
+@r246_gate("R246.the_validator_accepts_the_drug_sentence_only_with_a_confirmed_allele")
+def _r246_validator_drug_sentence():
+    """PGF-01 and PGF-02 carry the DP-17 drug sentence, so the validator must not read it as PGF-02u; a finding without
+    a confirmed allele (PGF-02m) that names a medicine, and a PGF-02u that differs in one character, are still refused."""
+    with r246_registry(R246_ACT):
+        doc = r246_doc(r246_genes("rs9000801", "rs9000807", drugs="otherdrug,zetadrug"))
+        claims, ir = r246_claims(doc)
+        _require("the PGF-02 claim names its medicines: %r" % claims["TESTG1"]["text"], "Mention this result" in claims["TESTG1"]["text"])
+        _require("a PGF-02 claim with a confirmed allele validates: %r" % _r245_validate(doc, ir), _r245_validate(doc, ir) == [])
+        marker = r246_doc(s3b8_ambiguous_genes(drugs_y="-", drugs_z="-"))
+        mf = [x for x in marker["findings"] if x.get("gene") == "TESTG1"][0]
+        _require("setup: marker-only: %r" % mf["pgx"], mf["pgx"]["alleles_detected"] == [] and "ambiguous_drugs" not in mf["pgx"])
+        mclaims, mir = r246_claims(marker)
+        _require("PGF-02m validates", _r245_validate(marker, mir) == [])
+        for bad in (" Mention this result to your doctor or pharmacist before starting zeta medicine.",
+                    " Mention this result to your doctor or pharmacist before starting other medicine and zeta medicine."):
+            cut = json.loads(json.dumps(mir))
+            for s in cut["sections"]:
+                for c in s["claims"]:
+                    if c["citations"][0]["finding_id"] == mf["finding_id"]:
+                        c["text"] += bad
+            errors = _r245_validate(marker, cut)
+            _require("PGF-02m naming a medicine is refused: %r" % errors,
+                     any(code == "R2" and "PGF-02u" in msg for code, msg in errors))
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
@@ -8254,6 +8625,8 @@ def run(check):
     for name, fn in S3B10_GATES:
         attempt(name, fn)
     for name, fn in R245_GATES:
+        attempt(name, fn)
+    for name, fn in R246_GATES:
         attempt(name, fn)
 
 
