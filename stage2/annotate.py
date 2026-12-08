@@ -82,11 +82,24 @@ def release_rarity_class(variant, af):
     when it is the reference allele (a documented approximation when other rare
     alternates exist); "unknown" otherwise (another alternate, an indel I/D, or
     no frequency at all). Legacy variants use `rarity_class` on the raw value.
+
+    Owner answer R2 (r245): a deletion effect allele `D` is the record alternate when the record has exactly one
+    alternate allele and it is shorter than the reference allele (sequence alleles, e.g. reference TCTT and alternate
+    T), so it takes gnomad_af. A record written with the I/D letters themselves (equal lengths), an insertion `I`, a
+    longer alternate or several alternates stay "unknown".
     """
     effect = variant.get("effect_allele")
     if af is None or not effect:
         return "unknown"
-    if variant.get("assayability") == "indel" or effect in ("I", "D"):
+    if effect == "D":
+        ref = variant.get("reference_allele")
+        alts = variant.get("alternate_alleles")
+        if not isinstance(alts, list):
+            alts = [variant["alternate_allele"]] if variant.get("alternate_allele") else []
+        if len(alts) == 1 and isinstance(ref, str) and isinstance(alts[0], str) and len(alts[0]) < len(ref):
+            return rarity_class(af)
+        return "unknown"
+    if variant.get("assayability") == "indel" or effect == "I":
         return "unknown"
     if effect == variant.get("alternate_allele"):
         return rarity_class(af)
