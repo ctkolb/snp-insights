@@ -1816,13 +1816,16 @@ AL_063_ROW = (
     'tter per marker and allele. | 2026-12-08 | A second letter at a tested marker gets its own T7 row. |'
 )
 
+# pin move r239 item 6 (F8): the row states the exact partner comparison
 AL_064_ROW = (
-    '| AL-064 | S3 | Partner gene unknown: a two-gene CPIC medicine is named only when every recommendation text fo'
-    "r the gene's result, with the partner gene at `No Result`, differs from the normal text (PGX-3, ruling D3); a "
-    "medicine whose texts depend on the partner's result is not named, and medicines keyed with CYP2D6 or HLA-B are"
-    ' never named (ruling D2). | LOW | Owner rulings D3 and D5 (v0.5.0 S3 BUILD #9, r231): accepted as a limit; the'
-    ' report never combines genes (PGX-13). | 2026-12-08 | The report combines genes, or CPIC changes the partner k'
-    'eys. |'
+    '| AL-064 | S3 | Partner gene unknown: a two-gene CPIC medicine is judged only from its recommendation keys wit'
+    'h the partner gene at `No Result`; the report uses no key that assumes a partner result. The medicine is named'
+    " when every text of the gene's result key differs from the single normal text (PGX-3, ruling D3), even when ot"
+    "her keys of the medicine depend on the partner's result. It is not named when either key has no usable text, t"
+    'he normal key has more than one text, or a text of the result key equals the normal text. Medicines keyed with'
+    ' CYP2D6 or HLA-B are never named (ruling D2). | LOW | Owner rulings D3 and D5 (v0.5.0 S3 BUILD #9, r231): acce'
+    'pted as a limit; the report never combines genes (PGX-13). | 2026-12-08 | The report combines genes, or CPIC c'
+    'hanges the partner keys. |'
 )
 
 
