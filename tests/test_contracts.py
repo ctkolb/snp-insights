@@ -7461,6 +7461,44 @@ def _s3b9d3_doc():
     return True
 
 
+
+# r239 item 3 (review finding F2, Sol r235): every text of the allele's key and of the normal key must be a non-blank
+# string; a missing, null, blank, whitespace-only or non-string text makes the key derive nothing (None), never True
+# and never an exception.
+@s3b9_gate("R239.F2_invalid_recommendation_text_derives_nothing")
+def _r239_f2_invalid_text():
+    gene, partner = "TESTG1", "TESTG2"
+    normal = {"genes": {gene: "Normal", partner: "No Result"}, "text": "normal text"}
+    good = {"genes": {gene: "Decreased", partner: "No Result"}, "text": "decreased text"}
+    bad_values = [None, "", " ", " \t", 1, [], {}]
+    for value in bad_values:
+        observed = {"genes": {gene: "Decreased", partner: "No Result"}, "text": value}
+        for rows, label in (([normal, observed], "the only allele text"), ([normal, observed, good], "beside a valid one")):
+            got = _hap().actionable_derived(gene, "Decreased", "Normal", rows, partner_gene=partner)
+            _require("allele text %r (%s) derives nothing, got %r" % (value, label, got), got is None)
+        bad_normal = {"genes": {gene: "Normal", partner: "No Result"}, "text": value}
+        got = _hap().actionable_derived(gene, "Decreased", "Normal", [bad_normal, good], partner_gene=partner)
+        _require("normal text %r derives nothing, got %r" % (value, got), got is None)
+    missing = {"genes": {gene: "Decreased", partner: "No Result"}}
+    _require("a row without a text derives nothing",
+             _hap().actionable_derived(gene, "Decreased", "Normal", [normal, missing], partner_gene=partner) is None)
+    missing_normal = {"genes": {gene: "Normal", partner: "No Result"}}
+    _require("a normal row without a text derives nothing",
+             _hap().actionable_derived(gene, "Decreased", "Normal", [missing_normal, good], partner_gene=partner) is None)
+    _require("the valid pair still derives True",
+             _hap().actionable_derived(gene, "Decreased", "Normal", [normal, good], partner_gene=partner) is True)
+    return True
+
+
+@s3b9_gate("R239.F2_partner_paragraph_requires_usable_text")
+def _r239_f2_doc():
+    flat = " ".join(_doc_text(PGX_DOC).split())
+    partner = flat[flat.index("**Partner key (amended: r224-C-7).**"):flat.index("**PGX-4 ")]
+    for needle in ("(amended: r239-3)", "must be a non-blank string",
+                   "a missing, null, blank, whitespace-only or non-string text derives nothing"):
+        _require("the partner key paragraph says %r" % needle, needle in partner)
+    return True
+
 # =============================================================================
 # v0.5.0 S3 BUILD #10 (r233) item 3: the registries of tools/prompts.py for the two staged discussion prompts. Two
 # guideline records (body, title, year, typed identifier, the excerpt hash and the record-file hash of the pack
