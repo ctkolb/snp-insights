@@ -39,6 +39,11 @@ CAVEAT_REGISTRY = {
 # full-mode payload lists the other ids, as before the new types (r218 B-2).
 NEW_TYPE_CAVEAT_IDS = ("prompt_scope", "pgx_limits", "pgx_population", "g6pd_scope", "dpyd_coverage", "tpmt_coverage")
 
+# PGX-21 (r259 F-06): the gene-specific caveats and the gene each belongs to. The validator accepts one in a section only
+# when the section cites a gene result of that gene. A new gene-specific caveat is added here; the annotator
+# (stage2/annotate.py) attaches it, and tests/test_contracts.py R259.f06 checks the two agree.
+GENE_CAVEATS = {"g6pd_scope": "G6PD", "dpyd_coverage": "DPYD", "tpmt_coverage": "TPMT"}
+
 # DP-23: report notices (exempt from R12 only by exact equality of the whole text, EQ-08). A notice is not a caveat id:
 # it is never selected for a section and never offered to a model. `prompt_notice` is the last Limitations line, rendered
 # only when the document holds a finding of a new type, so a report without one is byte-identical to before.

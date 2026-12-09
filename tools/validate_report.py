@@ -40,7 +40,7 @@ import re
 import sys
 import unicodedata
 
-from caveats import CAVEAT_REGISTRY, NOTICE_RESULT_TYPES, REPORT_NOTICES, STATE_CAVEAT
+from caveats import CAVEAT_REGISTRY, GENE_CAVEATS, NOTICE_RESULT_TYPES, REPORT_NOTICES, STATE_CAVEAT
 from prompts import (DRUGS, PGX_DRUG_SENTENCE, PHENOTYPE_TERMS, confirmed_drugs, drugs_phrase, new_type_claim,
                      pgf_02u_text)
 
@@ -532,6 +532,14 @@ def check(findings_path, report, findings=None):
         for cvid in caveat_ids:
             if cvid not in CAVEAT_REGISTRY:
                 err("R6", f"section {sid}: unknown caveat_id {cvid!r}")
+        # PGX-21 (r259 F-06): a gene-specific caveat only in a section that cites a gene result of its gene.
+        cited_genes = {findings_by_id[c.get("finding_id")].get("gene") for claim in section.get("claims", [])
+                       for c in claim.get("citations", []) if c.get("finding_id") in findings_by_id
+                       and findings_by_id[c.get("finding_id")].get("result_type") == "pgx_gene"}
+        for cvid in sorted(caveat_ids & set(GENE_CAVEATS)):
+            if GENE_CAVEATS[cvid] not in cited_genes:
+                err("R6", f"section {sid}: caveat_id {cvid!r} needs a cited {GENE_CAVEATS[cvid]} gene result in the "
+                          f"section")
         reported_contradictions |= set(section.get("contradiction_ids", []))
         section_type = SECTION_RESULT_TYPES.get(sid)
         if section_type is not None:
