@@ -10987,6 +10987,18 @@ def _r259_f06_gene_caveats():
                 if not any(code == "R6" and caveat_id in msg and gene in msg for code, msg in errors):
                     wrong.append((caveat_id, how, sid, errors))
     _require("a gene caveat without a cited result of its gene is accepted: %r" % wrong, not wrong)
+    # only a gene result counts: an existing-type finding given the symbol TPMT (invented) does not admit tpmt_coverage
+    doc = _r259_without_gene(base, "TPMT")
+    other = next(f for f in doc["findings"] if f.get("result_type") == "carrier_status")
+    other["gene"] = "TPMT"
+    ir = run.template_ir(doc, "0" * 64)
+    _require("the relabeled carrier report validates: %r" % _r245_validate(doc, ir), _r245_validate(doc, ir) == [])
+    section = next(s for s in ir["sections"]
+                   if any(c["finding_id"] == other["finding_id"] for cl in s["claims"] for c in cl["citations"])
+                   and s["section_id"] != "s_summary")
+    section["caveat_ids"].append("tpmt_coverage")
+    _require("an existing-type finding of the gene admits its caveat in %s" % section["section_id"],
+             any(code == "R6" and "tpmt_coverage" in msg for code, msg in _r245_validate(doc, ir)))
     for how in ("template", "model", None):
         ir = _r254_relabel(run.template_ir(base, "0" * 64), how)
         _require("%s: the staged report with its TPMT and DPYD results validates" % how, _r245_validate(base, ir) == [])
