@@ -5895,7 +5895,10 @@ def s2r7_marker(rsid, gene, chrom="10", af=0.2, strand="forward", ref="G", alt="
 def s2r7_gene_table(gene, t7, t8=(), copy_number=False):
     table = {"t7": list(t7), "t8": list(t8), "topic_id": "example-topic",
              "pairs": [{"drug": "otherdrug", "level": "B", "source_id": "cpic:%s-otherdrug" % gene.lower()},
-                       {"drug": "zetadrug", "level": "A", "source_id": "cpic:%s-zetadrug" % gene.lower()}]}
+                       {"drug": "zetadrug", "level": "A", "source_id": "cpic:%s-zetadrug" % gene.lower()}],
+             # pin move r260 (F-03): the annotator refuses a haplotype table without its superset map; the invented
+             # tables state the explicit empty map, as the invented table of `_s3b9_world` did since r255
+             "superset_alleles": {}}
     if copy_number:
         table["copy_number"] = True
     return table

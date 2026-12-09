@@ -400,6 +400,18 @@ def refuse_entry_strand(t, v, label):
                              f"dbSNP alleles hold the effect allele")
 
 
+def _check_superset_map(gene, value, defs):
+    """F-03 (PGX-8): the superset map of a PGx table is an object of allele-name strings; each value names an allele of
+    the same table (`defs`). `{}` is allowed. The messages name the gene and never print the offending value."""
+    if not isinstance(value, dict):
+        raise ValueError(f"{gene}: superset_alleles must be an object (an explicit empty object is allowed)")
+    for name, base in value.items():
+        if not isinstance(name, str) or not isinstance(base, str):
+            raise ValueError(f"{gene}: superset_alleles maps allele-name strings to allele-name strings")
+        if base not in defs:
+            raise ValueError(f"{gene}: a superset allele names a parent that is not an allele of this table")
+
+
 def check_pgx_tables(pgx, target_list):
     """docs/pharmacogenomics.md PGX-22, PGX-2, PGX-3, PGX-13 (build r230): the curated PGx tables file against the
     release targets, so a curation error fails at build time. `pgx` is {"genes": {gene: table}}; a table holds
@@ -434,7 +446,7 @@ def check_pgx_tables(pgx, target_list):
             raise ValueError(f"{gene}: a copy-number or hybrid-allele gene is out of scope (copy_number must be false)")
         cls = prompts.GENE_REGISTRY["pgx_gene"][gene]
         try:
-            markers, _defs, letters, _source = haplotype.allele_table(gene, table.get("t7") or [],
+            markers, defs, letters, _source = haplotype.allele_table(gene, table.get("t7") or [],
                                                                       table.get("allele_functions"))
             if cls == "single" and table.get("t8"):
                 raise ValueError(f"{gene}: a single-marker gene has no T8 row (PGX-13)")
@@ -442,6 +454,10 @@ def check_pgx_tables(pgx, target_list):
             # forgets it is refused here and not called as if no source allele carries the tested letters plus untested ones
             if cls == "haplotype" and "superset_alleles" not in table:
                 raise ValueError(f"{gene}: a haplotype gene table states superset_alleles (an explicit empty map is allowed)")
+            # r260 (F-03): a stated map is an object of allele-name strings whose values name an allele of the same table
+            # (null, a list or a string is not an empty map); the messages name the gene and print no value
+            if "superset_alleles" in table:
+                _check_superset_map(gene, table["superset_alleles"], defs)
             # the caller's own checks of the class and the T8 rows, on no calls
             haplotype.call_gene(gene, cls, table.get("t7") or [], {}, table.get("t8") or [],
                                 allele_functions=table.get("allele_functions"),

@@ -560,6 +560,10 @@ def assemble_pgx_gene(gene, variants, marker_findings, table, manifest_source):
         calls[v["rsid"]] = {"state": mf["state"], "zygosity": mf["call"].get("zygosity"),
                             "strand": mf["call"].get("strand", v.get("strand", "forward"))}
     chrom = variants[0]["chromosome"]
+    # r260 (F-03, PGX-8): a haplotype gene states its superset map as an object (`{}` is allowed): a table that never
+    # went through the build gate cannot change a finding by a missing, null or non-object map
+    if GENE_REGISTRY["pgx_gene"][gene] == "haplotype" and not isinstance(table.get("superset_alleles"), dict):
+        raise ValueError("%s: a haplotype gene table states superset_alleles as an object" % gene)
     result = haplotype.call_gene(gene, GENE_REGISTRY["pgx_gene"][gene], table.get("t7") or [], calls,
                                  table.get("t8") or [], chromosome=chrom, allele_functions=table.get("allele_functions"),
                                  superset_alleles=table.get("superset_alleles"),
