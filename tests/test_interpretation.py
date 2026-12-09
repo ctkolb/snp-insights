@@ -1689,8 +1689,19 @@ def _run_dp33(attempt):
             sent = json.dumps(res["calls"])
             _require("%s: leaks %r" % (name, _dp_leaks(doc, sent)), not _dp_leaks(doc, sent))
             payload = _dp_payload_findings(res["calls"][0])
+            # pin move r259 F-04: the provenance and coverage sources are compared after the raw-file header values are
+            # dropped (converter_version removed; a non-vendor array version becomes "unknown" and the coverage source
+            # the annotator's unlabelled form); everything else stays byte-for-byte as in the document.
+            want = json.loads(json.dumps(dict(doc, findings=_dp_kept(doc))))
+            want["provenance"].pop("converter_version", None)
+            want["provenance"]["array_version"] = "unknown"
+            for f in want["findings"]:
+                if "source" in f.get("coverage", {}):
+                    f["coverage"]["source"] = "raw file manifest"
+            _require("%s: the fixture's header values are not vendor labels" % name,
+                     doc["provenance"]["array_version"] == "TESTARRAY-1" and doc["provenance"]["converter_version"])
             _require("%s: the payload is the document without the new-type findings" % name,
-                     payload == dict(doc, findings=_dp_kept(doc)) and len(payload["findings"]) < len(doc["findings"]))
+                     payload == want and len(payload["findings"]) < len(doc["findings"]))
             printed = _dp_route(doc, ["--mode", "full", "--print-payload"])
             _require("%s: the printed full payload is the request's user message" % name,
                      printed["code"] == 0 and printed["stdout"] == res["calls"][0][1]["content"] + "\n"

@@ -6563,6 +6563,14 @@ S2R7F_BASE_PAYLOADS = {
     ("raw.release.synthetic.states.txt", "local"): "c3f6eda4803cc6ad13bdbf165538d36144253ccef041ccff8ba4a1fc8ffc765e",
     ("raw.release.synthetic.states.txt", "online"): "8956fa0b56e73b42a3508ceb1589cd22fda2f992a331af7bf43cd9c8b1bd51c6",
 }
+# r259 F-04: the same payloads as sent, without the raw-file header values (no converter_version; the non-vendor fixture
+# array version "unknown" and the coverage sources in their unlabelled form).
+S2R7F_R259_PAYLOADS = {
+    ("raw.release.synthetic.txt", "local"): "7f57941b7297ed5350b3f6a24491d202e13c0e870e743882ac7b20f3f3bcfe61",
+    ("raw.release.synthetic.txt", "online"): "24c56c0fa1c0a7859f0a0cdb9a71a55070eb94d0318a59368e21367b2cfe6b01",
+    ("raw.release.synthetic.states.txt", "local"): "37bf4864514e87d4dbebf231995858e99260b62a88537febfe56bef48ca45d0f",
+    ("raw.release.synthetic.states.txt", "online"): "8da898e08f5761e76b7b3d5c905bd302667c7f065e3ebe53cbb807ac19655e50",
+}
 S2R7F_BASE_CAVEAT_IDS = ("array_limits", "no_call", "not_assayable", "not_covered", "rare_ppv", "strand_ambiguous",
                          "strand_resolved", "uninterpretable")
 
@@ -6575,13 +6583,20 @@ def _s2r7f_b2_full_payload_of_existing_documents_as_at_base():
     _require("the new-type ids are exactly the registry's additions since base 5a50d12",
              set(caveats.CAVEAT_REGISTRY) - set(caveats.NEW_TYPE_CAVEAT_IDS) == set(S2R7F_BASE_CAVEAT_IDS)
              and set(caveats.NEW_TYPE_CAVEAT_IDS) <= set(caveats.CAVEAT_REGISTRY))
+    from unittest import mock
     for (raw, mode), want in S2R7F_BASE_PAYLOADS.items():
         doc = s2r7_annotator_doc("targets.release-panel.json", raw)
         _require("%s: a 1.2.0 document" % raw, doc["schema_version"] == "1.2.0")
         kw = {"redact_alleles": True, "omit_input_hash": True} if mode == "online" else {}
-        msgs = prompt.build_messages(doc, "0" * 64, **kw)
+        # pin move r259 F-04: the base payload is reproduced with the header-value step (prompt.header_free) as the
+        # identity, so nothing else changed since base 5a50d12; the payload as sent is pinned in S2R7F_R259_PAYLOADS.
+        with mock.patch.object(prompt, "header_free", lambda view: view):
+            msgs = prompt.build_messages(doc, "0" * 64, **kw)
         got = hashlib.sha256(json.dumps(msgs, sort_keys=True).encode()).hexdigest()
         _require("%s/%s: the payload differs from base 5a50d12: %s" % (raw, mode, got), got == want)
+        msgs = prompt.build_messages(doc, "0" * 64, **kw)
+        got = hashlib.sha256(json.dumps(msgs, sort_keys=True).encode()).hexdigest()
+        _require("%s/%s: the payload as sent differs from r259: %s" % (raw, mode, got), got == S2R7F_R259_PAYLOADS[(raw, mode)])
         allowed = [ln for ln in msgs[1]["content"].splitlines() if ln.startswith("Allowed caveat_ids")][0]
         _require("%s/%s: no new-type caveat id is offered" % (raw, mode),
                  not any(k in allowed for k in ("prompt_scope", "pgx_limits", "pgx_population", "g6pd_scope")))

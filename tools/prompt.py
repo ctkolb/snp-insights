@@ -13,6 +13,7 @@ local model, but both shrink what leaves the machine:
 import copy
 import json
 import os
+import re
 
 from caveats import CAVEAT_REGISTRY, NEW_TYPE_CAVEAT_IDS
 
@@ -69,9 +70,48 @@ def narration_view(findings):
     return view
 
 
+# F-04 (r259, DP-25, DP-26): the provenance fields a model may receive, an allow-list. Each value is a hash, a code-set
+# constant or enum, a count, a timestamp or curated panel data; none is free text read from the raw file. The
+# converter-version header comment (`converter_version`) and any field not listed never reach a model; `input_hash` stays
+# governed by `omit_input_hash`. The array version is a header comment too: it is sent only as a vendor version label.
+MODEL_PROVENANCE_FIELDS = ("input_hash", "array_version", "genome_build", "input_build", "build_basis", "strand",
+                           "inferred_sex", "manifest_row_count", "generated_at", "pipeline_version",
+                           "annotation_snapshots")
+ARRAY_VERSION_LABEL = re.compile(r"V[0-9]{1,3}(?:\.[0-9]{1,3}){0,3}")
+# The coverage source the annotator writes when the raw file names no array version (stage2/annotate.py).
+UNLABELLED_SOURCE = "raw file manifest"
+
+
+def array_version_label(value):
+    """The array version as a model may see it: the vendor label (`V2.0`) when the header value is exactly one, else
+    "unknown", the annotator's own value for a file without an array-version line."""
+    return value if isinstance(value, str) and ARRAY_VERSION_LABEL.fullmatch(value) else "unknown"
+
+
+def header_free(view):
+    """F-04: drop every raw-file header value from a model view (in place): the provenance block keeps only
+    MODEL_PROVENANCE_FIELDS, in document order, with the array version reduced to its label; a finding's
+    `coverage.source` keeps only the two forms the annotator writes for such a label (`AncestryDNA <label> file
+    manifest`, or `raw file manifest`), so the array-version text is carried nowhere else."""
+    provenance = view.get("provenance")
+    label = "unknown"
+    if isinstance(provenance, dict):
+        kept = {k: v for k, v in provenance.items() if k in MODEL_PROVENANCE_FIELDS}
+        if "array_version" in kept:
+            kept["array_version"] = label = array_version_label(kept["array_version"])
+        view["provenance"] = kept
+    allowed = {UNLABELLED_SOURCE} | ({f"AncestryDNA {label} file manifest"} if label != "unknown" else set())
+    for f in view.get("findings", []):
+        coverage = f.get("coverage") if isinstance(f, dict) else None
+        if isinstance(coverage, dict) and "source" in coverage and coverage["source"] not in allowed:
+            coverage["source"] = UNLABELLED_SOURCE
+    return view
+
+
 def model_view(findings, redact_alleles=False, omit_input_hash=False):
-    """Return a copy of findings suitable for sending to a model: the DP-33 filtered copy, optionally redacted."""
-    view = narration_view(findings)
+    """Return a copy of findings suitable for sending to a model: the DP-33 filtered copy without raw-file header values
+    (F-04), optionally redacted."""
+    view = header_free(narration_view(findings))
     if omit_input_hash:
         view.get("provenance", {}).pop("input_hash", None)
     if redact_alleles:
