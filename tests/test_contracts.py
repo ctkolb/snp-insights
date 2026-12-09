@@ -9116,6 +9116,8 @@ def run(check):
         attempt(name, fn)
     for name, fn in R260_GATES:
         attempt(name, fn)
+    for name, fn in R262_GATES:
+        attempt(name, fn)
 
 
 # =============================================================================
@@ -11555,6 +11557,302 @@ def _r260_f10_readme_excerpt():
     readme = _read(os.path.join(ROOT, "README.md"))
     _require("README.md quotes %r" % line, "- " + line + " [f_" in readme)
     _require("README.md no longer quotes the old line", "nineteen curated markers" not in readme)
+    return True
+
+
+# =============================================================================
+# v0.5.0 S4 FIX r262 (fix round 2 of at most 3, part 2): F-11 every PGX-5 field a frame reads is checked for its type and
+# its value before any frame is rendered, in the shared frame path (template and validator oracle alike). The oracle below
+# reads the enumerations from schema/findings.schema.json and the vocabulary from the contract text, not from production.
+# =============================================================================
+R262_GATES = []
+
+
+def r262_gate(name):
+    def register(fn):
+        R262_GATES.append((name, fn))
+        return fn
+    return register
+
+
+R262_SENTINEL = "Zq9-sentinel"
+
+
+def r262_schema_sets():
+    """The closed sets of PGX-5 as the schema states them (the independent oracle of the gates below)."""
+    pgx = json.loads(_read(os.path.join(ROOT, "schema", "findings.schema.json")))["$defs"]["pgx"]["properties"]
+    marker = pgx["defining_markers"]["items"]["properties"]
+    return {"class": set(pgx["class"]["enum"]), "completeness": set(pgx["completeness"]["enum"]),
+            "phasing": set(pgx["phasing"]["enum"]), "term": {t for t in pgx["phenotype_term"]["enum"] if t is not None},
+            "state": set(marker["state"]["enum"]), "zygosity": set(marker["zygosity"]["enum"])}
+
+
+def r262_probes():
+    """[(label, setter)]: one malformed PGX-5 value per entry. `setter(pgx)` damages one field of the pgx object in place.
+    Every field a frame reads, set to null, to a wrong type, out of range, out of its enumeration, to an empty string or
+    list, to a bool where an integer is required, to a string where a list is required. Strings carry the sentinel so a
+    message that prints the rejected value is caught."""
+    def put(key, value):
+        return lambda pgx: pgx.__setitem__(key, value() if callable(value) else value)
+
+    def marker(key, value, index=0):
+        return lambda pgx: pgx["defining_markers"][index].__setitem__(key, value)
+
+    out = []
+    for value in (None, 5, ["haplotype"], "", "Haplotype", R262_SENTINEL, True):
+        out.append(("class=%r" % (value,), put("class", value)))
+    for value in (None, 1, [], "", "full", R262_SENTINEL + "-COMPLETE", {}):
+        out.append(("completeness=%r" % (value,), put("completeness", value)))
+    for value in (None, 0, "", "resolved ", R262_SENTINEL, ["resolved"], {}):
+        out.append(("phasing=%r" % (value,), put("phasing", value)))
+    for value in (None, "three", 2.0, True, 0, -1, [], R262_SENTINEL):
+        out.append(("defining_total=%r" % (value,), put("defining_total", value)))
+    out.append(("measured_count=None", put("measured_count", None)))
+    out.append(("measured_count=str", put("measured_count", R262_SENTINEL)))
+    out.append(("measured_count=float", put("measured_count", 1.0)))
+    out.append(("measured_count=True", put("measured_count", True)))
+    out.append(("measured_count=False", put("measured_count", False)))
+    out.append(("measured_count=-1", put("measured_count", -1)))
+    out.append(("measured_count=total+1", put("measured_count", lambda: 99)))
+    out.append(("measured_count=list", put("measured_count", [1])))
+    for value in (None, R262_SENTINEL + "-allele", ("*2", "*2"), {"*2": 1}, [""], [None], [2], [["*2"]], ["*2", ""], 5,
+                  ["*2", True], [R262_SENTINEL, ""]):
+        out.append(("alleles_detected=%r" % (value,), put("alleles_detected", value)))
+    for value in (None, R262_SENTINEL, {}, [], ["x"], [None], [{}], 5):
+        out.append(("defining_markers=%r" % (value,), put("defining_markers", value)))
+    for key, values in (("state", (None, 1, "", R262_SENTINEL, ["detected"], "Detected")),
+                        ("zygosity", (None, 1, "", R262_SENTINEL, ["het"], "homozygous")),
+                        ("rsid", (None, 9000711, "", ["rs9000711"], {}))):
+        for value in values:
+            out.append(("marker.%s=%r" % (key, value), marker(key, value)))
+    out.append(("marker.last.state", marker("state", R262_SENTINEL, -1)))
+    out.append(("marker.last.zygosity", marker("zygosity", R262_SENTINEL, -1)))
+    out.append(("marker.last.rsid", marker("rsid", None, -1)))
+    out.append(("marker=not a dict", lambda pgx: pgx["defining_markers"].append(R262_SENTINEL)))
+    for value in ([], "poor", R262_SENTINEL, "", 5, True, {"t": 1}, "Poor Metabolizer", "poor metabolizer "):
+        out.append(("phenotype_term=%r" % (value,), put("phenotype_term", value)))
+    for value in (None, R262_SENTINEL, [1], [""], 5):
+        out.append(("detected_markers=%r" % (value,), put("detected_markers", value)))
+    for value in (None, R262_SENTINEL, [1], [""], [["x"]], 5):
+        out.append(("ambiguous_drugs=%r" % (value,), put("ambiguous_drugs", value)))
+    return out
+
+
+def r262_targets():
+    """[(label, document, finding)]: one finding per frame family of the invented frame-layer panel (a printed term, a
+    confirmed allele without a term, a marker-only result, an unphased result with its medicines, a not-covered result and
+    a covered-reference result), each with the sex its run inferred."""
+    wanted = {"TESTH1": "PGF-01", "TESTH2": "PGF-02", "TESTH4": "PGF-02m", "TESTH5": "PGF-02u", "TESTH9": "PGF-05a",
+              "TESTH6": "PGF-03", "TESTH7": "PGF-04"}
+    found = {}
+    for name, (doc, _ir, _errors) in r256_frame_docs().items():
+        if name != "raw.v050.frames.synthetic.txt":
+            continue
+        for f in doc["findings"]:
+            if f.get("gene") in wanted:
+                found[f["gene"]] = (wanted[f["gene"]], doc, f)
+    _require("every frame family has a target: %r" % sorted(found), set(found) == set(wanted))
+    return [found[g] for g in wanted]
+
+
+def r262_strings(value):
+    """The sentinel-bearing strings inside a probe value."""
+    if isinstance(value, str):
+        return [value] if R262_SENTINEL in value else []
+    if isinstance(value, dict):
+        return [s for v in list(value) + list(value.values()) for s in r262_strings(v)]
+    if isinstance(value, (list, tuple)):
+        return [s for v in value for s in r262_strings(v)]
+    return []
+
+
+def r262_damaged(doc, fid, setter):
+    """A deep copy of the document in which the pgx object of finding `fid` is damaged by `setter`, and the probe's
+    sentinel strings (read back from the damaged object)."""
+    copy = json.loads(json.dumps(doc))
+    finding = next(f for f in copy["findings"] if f["finding_id"] == fid)
+    setter(finding["pgx"])
+    return copy, finding, r262_strings(finding["pgx"])
+
+
+@r262_gate("R262.f11_the_schema_sets_and_every_annotator_finding_pass_the_field_oracle")
+def _r262_f11_characterization():
+    """CHARACTERIZATION (F-11, PGX-5): every pgx_gene finding the annotator makes for the shipped release panel, the invented
+    frame-layer panel and the staged gene states holds, in every field the frames read, a value of the type and the closed
+    set PGX-5 gives (read from the schema and the contract's vocabulary), so a check of exactly those sets refuses none
+    of them; the template renders each and the validator finds no frame error. This passes before and after the fix."""
+    run, validate_report = importlib.import_module("run"), importlib.import_module("validate_report")
+    sets = r262_schema_sets()
+    _require("the schema sets are the contract's: %r" % sets,
+             sets["class"] == {"haplotype", "single"} and sets["completeness"] == {"complete", "partial", "none"}
+             and sets["phasing"] == {"not_needed", "resolved", "unphased_ambiguous"} and len(sets["state"]) == 6
+             and len(sets["zygosity"]) == 6 and sets["term"] == set(importlib.import_module("prompts").PHENOTYPE_TERMS))
+    seen = 0
+    with r256_registry():
+        for source, doc, f in r260_pgx_findings():
+            pgx, fid = f["pgx"], f["finding_id"]
+            why = "%s %s: " % (source, fid)
+            _require(why + "class", pgx["class"] in sets["class"])
+            _require(why + "completeness", pgx["completeness"] in sets["completeness"])
+            _require(why + "phasing", pgx["phasing"] in sets["phasing"])
+            _require(why + "term", pgx["phenotype_term"] is None or pgx["phenotype_term"] in sets["term"])
+            for key in ("defining_total", "measured_count"):
+                _require(why + key, type(pgx[key]) is int)
+            _require(why + "counts", pgx["defining_total"] >= 1 and 0 <= pgx["measured_count"] <= pgx["defining_total"])
+            _require(why + "alleles", isinstance(pgx["alleles_detected"], list)
+                     and all(isinstance(a, str) and a for a in pgx["alleles_detected"]))
+            _require(why + "markers", isinstance(pgx["defining_markers"], list) and pgx["defining_markers"]
+                     and all(isinstance(m, dict) and m["state"] in sets["state"] and m["zygosity"] in sets["zygosity"]
+                             and isinstance(m["rsid"], str) and m["rsid"] for m in pgx["defining_markers"]))
+            _require(why + "detected markers", all(isinstance(r, str) and r for r in pgx.get("detected_markers", [])))
+            _require(why + "ambiguous drugs", all(isinstance(r, str) and r for r in pgx.get("ambiguous_drugs", [])))
+            sex = (doc.get("provenance") or {}).get("inferred_sex")
+            run.readable_claim(f, sex)
+            problem = validate_report.closed_frame_problem("x", [f], "pgx_gene", sex)
+            _require(why + "the validator reports a frame mismatch, not a field refusal: %r" % problem,
+                     problem == "%s of finding %s" % (validate_report.R12_FRAME_MESSAGE, fid))
+            seen += 1
+    _require("the oracle looked at the gene findings of every run: %d" % seen, seen >= 50)
+    return True
+
+
+@r262_gate("R262.f11_a_wrong_typed_pgx_field_is_refused_by_the_template_and_the_validator")
+def _r262_f11_probes():
+    """F-11 (PGX-5, PGX-6, PGX-8, PGX-10, PGX-20): at least 40 malformed values of the fields the frames read, each set on
+    findings of every frame family, are refused by the template (ReportRefused: the finding id once, no rejected value
+    printed) and by the validator (an R12 frame error naming the finding, no rejected value printed), never rendered."""
+    run, validate_report = importlib.import_module("run"), importlib.import_module("validate_report")
+    probes = r262_probes()
+    _require("at least forty malformed probes: %d" % len(probes), len(probes) >= 40)
+    wrong = []
+    with r256_registry():
+        for frame, doc, f in r262_targets():
+            fid, sex = f["finding_id"], (doc.get("provenance") or {}).get("inferred_sex")
+            for label, setter in probes:
+                damaged, g, strings = r262_damaged(doc, fid, setter)
+                where = "%s %s: %s" % (frame, fid, label)
+                try:
+                    run.readable_claim(g, sex)
+                except run.ReportRefused as exc:
+                    message = str(exc)
+                    if message.count(fid) != 1:
+                        wrong.append("%s: the template message names the id %d times" % (where, message.count(fid)))
+                    if "PGX-5" not in message:
+                        wrong.append("%s: the template message does not cite PGX-5: %r" % (where, message[:90]))
+                    if any(s in message for s in strings):
+                        wrong.append("%s: the template message prints the rejected value" % where)
+                except Exception as exc:  # a stray attribute or type error is not a refusal
+                    wrong.append("%s: the template raised %s, not a refusal" % (where, type(exc).__name__))
+                else:
+                    wrong.append("%s: the template rendered it" % where)
+                try:
+                    problem = validate_report.closed_frame_problem("x", [g], "pgx_gene", sex)
+                except Exception as exc:
+                    wrong.append("%s: the validator raised %s" % (where, type(exc).__name__))
+                    continue
+                if (not problem or validate_report.R12_FRAME_MESSAGE not in problem or fid not in problem
+                        or "PGX-5" not in problem):
+                    wrong.append("%s: the validator said %r" % (where, problem))
+                elif any(s in problem for s in strings):
+                    wrong.append("%s: the validator message prints the rejected value" % where)
+    _require("%d probes accepted or refused for the wrong reason, first: %r" % (len(wrong), wrong[:5]), not wrong)
+    return True
+
+
+@r262_gate("R262.f11_the_validator_refuses_a_hand_edited_findings_document_whole")
+def _r262_f11_validator_whole_document():
+    """F-11: the report of an intact document, validated against the same document with one pgx field malformed, carries an
+    R12 error that names the finding and never raises, for each probe and for a finding the report cites in its Summary
+    only as well as in its own section (the check is made on the whole document, not on a cited claim only)."""
+    run, validate_report = importlib.import_module("run"), importlib.import_module("validate_report")
+    wrong = []
+    with r256_registry():
+        for frame, doc, f in r262_targets()[:4]:
+            fid = f["finding_id"]
+            ir = run.template_ir(doc, "0" * 64)
+            for label, setter in r262_probes():
+                damaged, g, strings = r262_damaged(doc, fid, setter)
+                where = "%s %s: %s" % (frame, fid, label)
+                try:
+                    errors = _validate(damaged, ir)
+                except Exception as exc:
+                    wrong.append("%s: the validator raised %s" % (where, type(exc).__name__))
+                    continue
+                named = [m for code, m in errors if code == "R12" and fid in m and "PGX-5" in m]
+                if not named:
+                    wrong.append("%s: no R12 error naming the finding: %r" % (where, errors[:2]))
+                elif any(s in m for s in strings for _c, m in errors):
+                    wrong.append("%s: a validator message prints the rejected value" % where)
+    _require("%d documents validated, first: %r" % (len(wrong), wrong[:5]), not wrong)
+    return True
+
+
+@r262_gate("R262.f11_a_pgx_field_of_an_unmeasured_or_uncited_gene_finding_is_refused_too")
+def _r262_f11_every_state():
+    """F-11: the check does not depend on the frame the state selects: every pgx_gene finding of the frame-layer panel (all
+    six states, haplotype and single genes, chromosome X) refuses a null `completeness` and a string `alleles_detected`."""
+    run = importlib.import_module("run")
+    wrong = []
+    with r256_registry():
+        for name, (doc, _ir, _errors) in r256_frame_docs().items():
+            sex = (doc.get("provenance") or {}).get("inferred_sex")
+            for f in doc["findings"]:
+                if f.get("result_type") != "pgx_gene":
+                    continue
+                for label, setter in (("completeness", lambda p: p.__setitem__("completeness", None)),
+                                      ("alleles", lambda p: p.__setitem__("alleles_detected", R262_SENTINEL))):
+                    _damaged, g, _s = r262_damaged(doc, f["finding_id"], setter)
+                    try:
+                        run.readable_claim(g, sex)
+                    except run.ReportRefused:
+                        continue
+                    wrong.append("%s %s %s: rendered" % (name, f["finding_id"], label))
+    _require("%d findings rendered: %r" % (len(wrong), wrong[:4]), not wrong)
+    return True
+
+
+@r262_gate("R262.f11_every_route_refuses_a_malformed_gene_finding_once_and_writes_nothing")
+def _r262_f11_routes():
+    """F-11 (ADJ-A): on every route (template only, skeleton and full runs, local and online, and the printed payloads) a
+    document holding a pgx_gene finding with a malformed field ends in exit 1, one stderr line that names the finding id
+    once and not the value, nothing on stdout, no file written and no model call."""
+    import contextlib
+    import io
+    import tempfile
+    from unittest import mock
+    run = importlib.import_module("run")
+    with r256_registry():
+        frame, doc, f = r262_targets()[0]
+        routes = {"template only": ["--template-only"], "skeleton": [], "skeleton payload": ["--print-payload"],
+                  "full": ["--mode", "full"], "full payload": ["--mode", "full", "--print-payload"],
+                  "full online": ["--mode", "full", "--endpoint", "openrouter", "--accept-privacy-risk"],
+                  "full online payload": ["--mode", "full", "--endpoint", "openrouter", "--print-payload"]}
+        wrong = []
+        for what, setter in (("alleles_detected", lambda p: p.__setitem__("alleles_detected", R262_SENTINEL)),
+                             ("completeness", lambda p: p.__setitem__("completeness", None))):
+            damaged, _g, strings = r262_damaged(doc, f["finding_id"], setter)
+            for name, extra in routes.items():
+                with tempfile.TemporaryDirectory() as d:
+                    path = os.path.join(d, "findings.json")
+                    with open(path, "w", encoding="utf-8") as fh:
+                        json.dump(damaged, fh)
+                    stdout, stderr = io.StringIO(), io.StringIO()
+                    with mock.patch.object(run.llm, "chat", return_value="{}") as chat, \
+                            mock.patch.object(run.llm, "resolve_endpoint", return_value=("http://127.0.0.1:9", "k", None, {})), \
+                            contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                        try:
+                            code = run.main([path, "-o", os.path.join(d, "report.md")] + extra)
+                        except SystemExit as stop:  # a bare exit is a failure of this gate, not an end of the suite
+                            code = "SystemExit(%r)" % (stop.code,)
+                    lines = stderr.getvalue().splitlines()
+                    ok = (code == 1 and len(lines) == 1 and lines[0].count(f["finding_id"]) == 1 and not stdout.getvalue()
+                          and os.listdir(d) == ["findings.json"] and chat.call_count == 0
+                          and not any(s in stderr.getvalue() for s in strings))
+                    if not ok:
+                        wrong.append("%s %s: exit %r, stderr %r, stdout %d bytes, files %r, calls %d"
+                                     % (what, name, code, stderr.getvalue()[:100], len(stdout.getvalue()),
+                                        sorted(os.listdir(d)), chat.call_count))
+    _require("routes that did not refuse once: %r" % wrong[:4], not wrong)
     return True
 
 
