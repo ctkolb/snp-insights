@@ -636,6 +636,13 @@ def main(argv=None):
                 run_full(findings, args.findings, findings_hash, args, messages, chat_kwargs)
 
     markdown = render(findings, report)
+    notice_errors = validate_report.notice_violations(findings, markdown)
+    if notice_errors:
+        # DP-23 (S4): the Limitations notice rule is checked on the rendered report, however it was written; a failure is a
+        # bug, and nothing is written.
+        print("rendered report failed the notice rule (bug):", file=sys.stderr)
+        print_template_violations(notice_errors)
+        return 1
     base_out = os.path.splitext(args.out)[0]
     ir_path = base_out + ".ir.json"
     run_path = base_out + ".run.json"

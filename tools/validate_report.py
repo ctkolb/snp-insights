@@ -40,7 +40,7 @@ import re
 import sys
 import unicodedata
 
-from caveats import CAVEAT_REGISTRY, REPORT_NOTICES, STATE_CAVEAT
+from caveats import CAVEAT_REGISTRY, NOTICE_RESULT_TYPES, REPORT_NOTICES, STATE_CAVEAT
 from prompts import (DRUGS, PGX_DRUG_SENTENCE, PHENOTYPE_TERMS, confirmed_drugs, drugs_phrase, new_type_claim,
                      pgf_02u_text)
 
@@ -230,6 +230,35 @@ def closed_frame_problem(text, cited, section_type, inferred_sex=None):
     if text != expected:
         return f"{R12_FRAME_MESSAGE} of finding {findings[0].get('finding_id')}"
     return None
+
+
+def notice_violations(findings, markdown):
+    """DP-23 (amended: r251-F2) on a rendered report: when the document holds a finding of a new result type, the
+    `## Limitations` block exists and its last line is the `prompt_notice` text, which occurs once in the whole report;
+    without one, the notice text does not occur. Any other final line is scanned by R12 as a notice (exempt only by
+    exact equality, EQ-08). Returns [(code, message)]."""
+    notice = REPORT_NOTICES["prompt_notice"]
+    types = sorted({f.get("result_type") for f in findings.get("findings", ())} & set(NOTICE_RESULT_TYPES))
+    count = markdown.count(notice)
+    if not types:
+        return [("R12", f"prompt_notice occurs {count} time(s) in a report without a new-type finding")] if count else []
+    lines = markdown.split("\n")
+    if "## Limitations" not in lines:
+        return [("R12", "prompt_notice: the Limitations block is missing from a report with a new-type finding")]
+    items = []
+    for line in lines[lines.index("## Limitations") + 1:]:
+        if line.startswith("## "):
+            break
+        if line.startswith("- "):
+            items.append(line[2:])
+    out = []
+    if not items or items[-1] != notice:
+        last = items[-1] if items else ""
+        hits = sorted({hit for rt in types for hit in r12_hits(last, rt, "notice")})
+        out.append(("R12", f"prompt_notice is not the last Limitations line (the last line reads {hits or 'no pattern'})"))
+    if count != 1:
+        out.append(("R12", f"prompt_notice occurs {count} time(s); it is rendered once"))
+    return out
 
 
 def strong_wording_forbidden(fobj):
