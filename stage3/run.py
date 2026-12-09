@@ -671,6 +671,9 @@ def _run_main(args):
     # or pharmacogenomic finding); the code-owned sections are restored after narration; nothing left, no model call.
     narratable = bool(prompt.narration_view(findings).get("findings"))
     if args.print_payload:
+        # F-05 (r259, ADJ-A): a finding the template refuses is refused first on every print route (ReportRefused: exit
+        # 1, the finding named once, nothing printed), before the full routes filter the new-type findings out.
+        template_ir(findings, findings_hash)
         if args.mode == "skeleton":
             ir, _ = build_skeleton(findings, findings_hash)
             msgs = skeleton_prompt(findings, ir, findings_hash)
