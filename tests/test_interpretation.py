@@ -1948,6 +1948,7 @@ def run(check):
     _run_dp33(attempt)
     _run_r256_privacy(attempt)
     _run_r256_routes(attempt)
+    _run_r259_l1(attempt)
 
 
 def main():
@@ -2019,6 +2020,57 @@ def _run_r256_routes(attempt):
 
     attempt("R256.every_route_keeps_new_type_findings_out_of_every_request",
             every_route_keeps_new_type_findings_out_of_every_request)
+
+
+# =============================================================================
+# v0.5.0 S4 FIX r259. L-1 (DP-26): the online privacy test above never sees an allele value (its kept findings are
+# `not_covered`), so it passes with the redaction branch of tools/prompt.py disabled. Here a kept existing-type finding
+# carries invented non-null alleles: the online route withholds them from the first request and from the repair turn,
+# and the same document with `--send-alleles` carries them, so the assertion can fail.
+# =============================================================================
+R259_ALLELES = ("T", "C")
+R259_ONLINE = ("run", ["--mode", "full", "--endpoint", "openrouter", "--accept-privacy-risk", "--attempts", "2"]), \
+              ("print", ["--mode", "full", "--endpoint", "openrouter", "--print-payload"])
+
+
+def _r259_allele_doc(doc):
+    """A copy of `doc` whose first kept existing-type finding with a call carries the invented alleles R259_ALLELES."""
+    doc = json.loads(json.dumps(doc))
+    kept = next(f for f in _dp_kept(doc) if isinstance(f.get("call"), dict))
+    kept["call"]["allele1"], kept["call"]["allele2"] = R259_ALLELES
+    return doc, kept["finding_id"]
+
+
+def _r259_requests(res):
+    """The message lists a route sent (each model request), or the printed payload as one user message."""
+    return res["calls"] or [[None, {"content": res["stdout"].rstrip("\n")}]]
+
+
+def _run_r259_l1(attempt):
+    def online_route_withholds_allele_values():
+        marks = ['"allele1":"%s"' % R259_ALLELES[0], '"allele2":"%s"' % R259_ALLELES[1]]
+        for name, base in _dp_docs().items():
+            doc, fid = _r259_allele_doc(base)
+            for label, extra in R259_ONLINE:
+                for send in (False, True):
+                    res = _dp_route(doc, extra + (["--send-alleles"] if send else []))
+                    where = "%s %s%s" % (name, label, " --send-alleles" if send else "")
+                    requests = _r259_requests(res)
+                    _require("%s: exit 0, the first request and the repair turn: %r" % (where, (res["code"], len(res["calls"]))),
+                             res["code"] == 0 and (len(res["calls"]) == 2 and len(res["calls"][1]) == 4
+                                                   if label == "run" else not res["calls"]))
+                    want = R259_ALLELES if send else (None, None)
+                    for i, messages in enumerate(requests):
+                        call = next(f for f in _dp_payload_findings(messages)["findings"] if f["finding_id"] == fid)["call"]
+                        _require("%s request %d: want the alleles %r, got %r" % (where, i, want, (call.get("allele1"),
+                                                                                                    call.get("allele2"))),
+                                 (call.get("allele1"), call.get("allele2")) == want)
+                        text = "\n".join(m["content"] for m in messages if m)
+                        _require("%s request %d: the allele values %s" % (where, i, "are sent" if send else "are withheld"),
+                                 all((mark in text) == send for mark in marks))
+        return True
+
+    attempt("R259.l1_online_route_withholds_real_allele_values", online_route_withholds_allele_values)
 
 
 if __name__ == "__main__":
