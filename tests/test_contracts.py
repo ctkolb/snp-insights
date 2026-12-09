@@ -9066,6 +9066,8 @@ def run(check):
         attempt(name, fn)
     for name, fn in R254_GATES:
         attempt(name, fn)
+    for name, fn in R256_GATES:
+        attempt(name, fn)
 
 
 # =============================================================================
@@ -10503,6 +10505,411 @@ def main():
         print(f"  FAIL {name}")
     print(f"\n{len(passed)} passed, {len(failed)} failed")
     return 1 if failed else 0
+
+
+
+# =============================================================================
+# v0.5.0 S4 BUILD #15 (r256) item 2 (a) and (b): the FRAME LAYER and the COVERAGE RULE (definition of done V5, sheet r244
+# section 5). An invented panel (genes TESTP1, TESTP2, TESTH1 to TESTH11, TESTS1 to TESTS4, TESTX1, TESTX2; markers
+# rs92... and rs93...) and three invented raw files (fixtures/raw.v050.frames*.synthetic.txt: an unknown sex, an inferred
+# male, an inferred female) go through the annotator, the template and the validator. The expected claim of every new-type
+# finding is built by an oracle from the frame templates of the two contract documents (DPF_FRAMES, PGF_FRAMES, the
+# allele statements and the singular forms), not from production. The coverage table below names, for every fixture and
+# finding, its type, state and frame id; it must equal what the run produces, and its frame ids must equal the ids the
+# documents list (parsed from docs/discussion-prompts.md and docs/pharmacogenomics.md).
+# =============================================================================
+R256_GATES = []
+
+
+def r256_gate(name):
+    def register(fn):
+        R256_GATES.append((name, fn))
+        return fn
+    return register
+
+
+R256_FRAME_RAWS = {"raw.v050.frames.synthetic.txt": "unknown", "raw.v050.frames-male.synthetic.txt": "male",
+                   "raw.v050.frames-female.synthetic.txt": "female"}
+R256_PROMPT_GENES = {"test": ("TESTP1", "Example level marker"), "deeper": ("TESTP2", "Example enzyme marker")}
+R256_ACTIONABLE = ("zetadrug", "otherdrug")  # level A, then level B: the drug order of PGX-16
+R256_DRUGS_PHRASE = "zeta medicine and other medicine"
+R256_TERM = "intermediate metabolizer"
+_R256_WORDS = ("zero", "one", "two", "three", "four", "five")
+
+
+def r256_prompt_entry(rsid, kind, chrom="1", effect="A", assay="snp"):
+    gene, label = R256_PROMPT_GENES[kind]
+    return {"rsid": rsid, "gene": gene, "condition": label, "category": "prompt", "result_type": "discussion_prompt",
+            "effect_allele": effect, "assayability": assay, "strand": "forward",
+            "prompt": {"kind": kind, "basis": "guideline", **R245_REGISTERED_PROMPTS[kind]},
+            "chromosome": chrom, "position": int(rsid[2:]), "reference_allele": "G", "alternate_alleles": ["A"],
+            "alternate_allele": "A", "gnomad_af": 0.2, "clinvar": None, "snpedia": None, "association": "none"}
+
+
+def r256_genes():
+    """{gene: (class, chromosome, [(rsid, allele name, actionable)], t8 rows, marker assayability, rare marker)}."""
+    t8 = lambda g: [s2r7_t8(g, ["*2"], R256_TERM), s2r7_t8(g, ["*3"], R256_TERM),  # noqa: E731
+                    s2r7_t8(g, ["*2", "*3"], "poor metabolizer")]
+    genes = {}
+
+    def hap(g, n, t8rows=None, assay="snp", rows=None, chrom="10", cls="haplotype", rare=None):
+        rows = rows or [("rs93%s01" % n, "*2", True), ("rs93%s02" % n, "*3", True)]
+        genes[g] = (cls, chrom, rows, t8(g) if t8rows is None else t8rows, assay, rare)
+    hap("TESTH1", "001")                                     # PGF-01
+    hap("TESTH2", "002", t8rows=[s2r7_t8("TESTH2", ["*3"], R256_TERM)])  # PGF-02, AS-1, no term for this combination
+    hap("TESTH3", "003")                                     # PGF-02, partial
+    worked = lambda n, act: [("rs93%s01" % n, "*2", act), ("rs93%s02" % n, "*2", act),  # noqa: E731
+                             ("rs93%s01" % n, "*3", act), ("rs93%s02" % n, "*4", act)]
+    worked_t8 = lambda g: [s2r7_t8(g, ["*2"], R256_TERM), s2r7_t8(g, ["*3", "*4"], "poor metabolizer")]  # noqa: E731
+    hap("TESTH4", "004", t8rows=worked_t8("TESTH4"), rows=worked("004", False))  # PGF-02m (the PGX-11 worked example)
+    hap("TESTH5", "005", t8rows=worked_t8("TESTH5"), rows=worked("005", True))   # PGF-02u
+    hap("TESTH6", "006")                                     # PGF-03 plural
+    hap("TESTH7", "007")                                     # PGF-04 no call
+    hap("TESTH8", "008")                                     # PGF-04 uninterpretable
+    hap("TESTH9", "009")                                     # PGF-05a
+    hap("TESTH10", "010")                                    # PGF-05b (unreachable for a real table gene, PGX-6)
+    hap("TESTH11", "011")  # PGF-06 at the caller seam (a copy-number table is refused before assembly, PGX-24)
+    hap("TESTX1", "012", chrom="X")                          # chromosome X haplotype gene
+    hap("TESTS1", "021", cls="single", rows=[("rs9302101", "*2A", True), ("rs9302102", "*13", True)], t8rows=[],
+        rare="rs9302101")                                    # PGF-02 single, rare allele
+    hap("TESTS2", "022", cls="single", rows=[("rs9302201", "*2", True)], t8rows=[])   # PGF-03 singular
+    hap("TESTS3", "023", cls="single", rows=[("rs9302301", "the rs9302301 variant", True)], t8rows=[])  # a label
+    hap("TESTS4", "024", cls="single", rows=[("rs9302401", "*2", True)], t8rows=[])   # PGF-04 singular, nothing read
+    hap("TESTX2", "025", cls="single", rows=[("rs9302501", "*2", True)], t8rows=[], chrom="X")  # AS-1 to AS-3
+    return genes
+
+
+def r256_actionable():
+    return {(g, rsid, allele): R256_ACTIONABLE for g, (_c, _ch, rows, _t8, _a, _r) in r256_genes().items()
+            for rsid, allele, act in rows if act}
+
+
+def r256_panel():
+    """The invented frame-layer panel: twenty discussion prompts (ten per kind) and eighteen invented genes."""
+    variants = []
+    for kind, base in (("test", "rs92001"), ("deeper", "rs92002")):
+        for suffix in ("01", "02", "04", "05", "06", "07", "08", "09"):
+            variants.append(r256_prompt_entry(base + suffix, kind, effect="G" if suffix == "05" else "A",
+                                              assay="not_assayable" if suffix == "09" else "snp"))
+        variants.append(r256_prompt_entry(base + "03", kind, chrom="X"))
+    pgx_genes = {}
+    for gene, (cls, chrom, rows, t8, assay, rare) in r256_genes().items():
+        seen = []
+        for rsid, _allele, _act in rows:
+            if rsid not in seen:
+                seen.append(rsid)
+                marker = s2r7_marker(rsid, gene, chrom=chrom, af=0.0001 if rsid == rare else 0.2)
+                marker["assayability"] = assay
+                variants.append(marker)
+        t7 = [s2r7_t7(gene, rsid, allele, drugs=",".join(R256_ACTIONABLE) if act else "-") for rsid, allele, act in rows]
+        pgx_genes[gene] = s2r7_gene_table(gene, t7, t8)
+        if gene == "TESTS3":  # PGX-5: a labelled marker carries the source alleles it stands for and their functions
+            t7[0].update(source_allele_name="-", source_alleles="*5;*9")
+            pgx_genes[gene]["allele_functions"] = {"*5": "No function", "*9": "No function"}
+    return {"genome_build": "GRCh37", "strand": "forward", "sources": [], "merges": {}, "variants": variants,
+            "pgx_genes": pgx_genes}
+
+
+class r256_registry:
+    """Registers the invented genes, the example drug topic, the two example drugs, their CPIC pairs and the invented
+    actionable rows and the marker label of TESTS3 for one block and restores every registry (the shipped registries are never changed)."""
+
+    def __enter__(self):
+        prompts = _prompts()
+        genes = r256_genes()
+        pairs = {"cpic:%s-%s" % (g.lower(), d): {"gene": g, "drug": d, "level": lvl}
+                 for g in genes for d, lvl in (("otherdrug", "B"), ("zetadrug", "A"))}
+        self.regs = [(prompts.GENE_REGISTRY["pgx_gene"], {g: v[0] for g, v in genes.items()}),
+                     (prompts.GENE_REGISTRY["discussion_prompt"], {g: "single" for g, _l in R256_PROMPT_GENES.values()}),
+                     (prompts.TOPICS, S2R7_TOPICS), (prompts.DRUGS, S2R7_DRUGS), (prompts.CPIC_PAIRS, pairs),
+                     (prompts.PGX_ACTIONABLE, r256_actionable()),
+                     (prompts.MARKER_LABELS, {("TESTS3", "rs9302301"): "the rs9302301 variant"})]
+        self.saved = [dict(reg) for reg, _add in self.regs]
+        for reg, add in self.regs:
+            reg.update(add)
+        return self
+
+    def __exit__(self, *exc):
+        for (reg, _add), saved in zip(self.regs, self.saved):
+            reg.clear()
+            reg.update(saved)
+        return False
+
+
+def r256_frame_docs():
+    """fixture -> (findings document, template report, validation errors), built inside the registry block."""
+    annotate, run = importlib.import_module("annotate"), importlib.import_module("run")
+    out = {}
+    with r256_registry():
+        for raw in R256_FRAME_RAWS:
+            doc = annotate.build_findings(os.path.join(ROOT, "fixtures", raw), r256_panel(), {})
+            doc["provenance"]["generated_at"] = S2R7_CHAR_FIXED_AT
+            ir = run.template_ir(doc, "0" * 64)
+            out[raw] = (doc, ir, _validate(doc, ir))
+        # PGF-06: the only not_assayable gene result is the caller's copy-number path (PGX-15); the annotator refuses a
+        # copy-number table before assembly (PGX-24, S2-R216-F4), so the seam hands the caller the flag for TESTH11 only
+        # and the rest of the run is the production assembly, template and validator.
+        from unittest import mock
+        real = importlib.import_module("haplotype").call_gene
+
+        def copy_number_caller(gene, *args, **kwargs):
+            return real(gene, *args, **dict(kwargs, copy_number=gene == "TESTH11"))
+        with mock.patch.object(annotate.haplotype, "call_gene", copy_number_caller):
+            doc = annotate.build_findings(os.path.join(ROOT, "fixtures", R256_SEAM[1]), r256_panel(), {})
+        doc["provenance"]["generated_at"] = S2R7_CHAR_FIXED_AT
+        ir = run.template_ir(doc, "0" * 64)
+        out[R256_SEAM[0]] = (doc, ir, _validate(doc, ir))
+    return out
+
+
+def _r256_alleles(names):
+    counts = {}
+    for n in names:
+        counts[n] = counts.get(n, 0) + 1
+    parts = [("one copy of " if c == 1 else "%s copies of " % _R256_WORDS[c]) + n for n, c in counts.items()]
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def r256_oracle(f, sex):
+    """(frame id, variant tag, expected text) of a new-type finding of the frame layer, from the document frames:
+    the DPF and PGF tables, the allele statements AS-1 to AS-3, the closed reasons and the singular forms. Production
+    supplies only the shipped A7 sentence of DPF-05 to DPF-10 (the documents reuse it verbatim)."""
+    run = importlib.import_module("run")
+    prompts = _prompts()
+    state = f["state"]
+    if f["result_type"] == "discussion_prompt":
+        obj = f["prompt"]
+        topic = prompts.TOPICS[obj["topic_id"]]["phrase"]
+        vals = {"<label>": f["condition"], "<gene>": f["gene"], "<X>": f["effect_allele"], "<topic>": topic,
+                "<source>": SOURCE.replace("<registry source phrase>",
+                                           prompts.GUIDELINES[obj["source_ids"][0].split(":", 1)[1]]["source_phrase"])}
+        if state == "detected":
+            zyg, x = f["call"]["zygosity"], f["chromosome"] == "X"
+            if x and zyg == "hemizygous" and sex == "male":
+                fid = "DPF-03"
+            elif zyg in ("het", "hom_alt") and (not x or sex == "female"):
+                fid = "DPF-01" if zyg == "het" else "DPF-02"
+            else:
+                fid = "DPF-04"
+            return fid, ("X " + sex) if x else zyg, _fill(DPF_FRAMES[fid][2], vals)
+        if state == "covered_reference":
+            provable = f.get("effect_allele") != "G" and f["call"]["allele1"] == f["call"]["allele2"] == "G"
+            fid = "DPF-05" if provable else "DPF-06"
+        else:
+            fid = {"covered_nocall": "DPF-07", "covered_uninterpretable": "DPF-08", "not_covered": "DPF-09",
+                   "not_assayable": "DPF-10"}[state]
+        return fid, state, run.coverage_sentence(f) + " " + _fill(NS1, vals)
+    pgx, gene = f["pgx"], f["gene"]
+    total, measured = pgx["defining_total"], pgx["measured_count"]
+    words = dict(measured=_R256_WORDS[measured], total=_R256_WORDS[total])
+    x = f["chromosome"] == "X"
+    detected = [m for m in pgx["defining_markers"] if m["state"] == "detected"]
+    if state == "detected":
+        alleles = pgx["alleles_detected"]
+        if pgx["phasing"] == "unphased_ambiguous" and not alleles and pgx.get("ambiguous_drugs"):
+            return "PGF-02u", "", r246_text("PGF-02u", gene, drugs=R256_DRUGS_PHRASE, **words)
+        if not alleles:
+            return "PGF-02m", "", r246_text("PGF-02m", gene, **words)
+        drugs = R256_DRUGS_PHRASE
+        counted = all(m["zygosity"] in ("het", "hom_alt") for m in detected)
+        if (pgx["class"] == "haplotype" and pgx["completeness"] == "complete" and not x and counted
+                and pgx["phasing"] in ("not_needed", "resolved") and pgx["phenotype_term"]):
+            return "PGF-01", "", r246_text("PGF-01", gene, alleles=_r256_alleles(alleles), term=pgx["phenotype_term"],
+                                           drugs=drugs, **words)
+        if counted and (not x or sex == "female"):
+            tag, statement = "AS-1", r246_as1(_r256_alleles(alleles))
+        elif x and sex == "male" and all(m["zygosity"] == "hemizygous" for m in detected):
+            tag, statement = "AS-2", ALLELE_STATEMENTS["AS-2"][1]
+        else:
+            tag, statement = "AS-3", ALLELE_STATEMENTS["AS-3"][1]
+        if pgx["class"] != "haplotype":
+            reason = "this gene is reported marker by marker"
+        elif pgx["completeness"] != "complete":
+            reason = "some defining markers were not measured or returned no usable call"
+        elif pgx["phasing"] == "unphased_ambiguous":
+            reason = "the markers cannot be assigned to a chromosome from array data"
+        elif x:
+            reason = R256_REASON_X
+        else:
+            reason = R256_REASON_NO_TERM
+        return "PGF-02", tag + " " + reason, r246_text("PGF-02", gene, statement=statement, reason=reason, drugs=drugs,
+                                                     **words)
+    if state == "covered_reference":
+        text = _fill(PGF_FRAMES["PGF-03"][1], {"<gene>": gene, "<total>": words["total"]})
+        if total == 1:
+            text = text.replace("all one defining markers were measured and none showed a tested allele",
+                                "the one defining marker was measured and showed no tested allele")
+        return "PGF-03", "singular" if total == 1 else "plural", text
+    fid = {"covered_nocall": "PGF-04", "covered_uninterpretable": "PGF-04", "not_assayable": "PGF-06"}.get(state)
+    if fid is None:
+        fid = "PGF-05a" if pgx["completeness"] == "none" else "PGF-05b"
+    return fid, state, r246_text(fid, gene, **words)
+
+
+R256_REASON_X = "this report does not interpret phenotype terms for chromosome X"  # PGX-20 (amended: r252-F4)
+R256_REASON_NO_TERM = "the source table gives no phenotype term for this tested combination"  # PGX-20 (amended: r247-F2)
+_RF, _RM, _RW = "raw.v050.frames.synthetic.txt", "raw.v050.frames-male.synthetic.txt", "raw.v050.frames-female.synthetic.txt"
+R256_SEAM = ("raw.v050.frames.synthetic.txt, TESTH11 copy number at the caller", _RF)
+R256_HAPLOTYPE_GENES = tuple("TESTH%d" % n for n in range(1, 12))
+R256_SINGLE_GENES = ("TESTS1", "TESTS2", "TESTS3", "TESTS4")
+
+
+def _r256_coverage():
+    """The COVERAGE TABLE (V5): (fixture, finding key, type, state, frame id, variant). The key is the rsID of a prompt and
+    the gene of a gene result; the variant is the zygosity, sex or state of a prompt and the allele statement and closed
+    reason (or the plural or singular form) of a gene result. Every new-type finding of every frame-layer document has
+    exactly one row."""
+    rows = []
+    for base in ("rs92001", "rs92002"):
+        rows += [
+            (_RF, base + "01", "discussion_prompt", "detected", "DPF-01", "het"),
+            (_RF, base + "02", "discussion_prompt", "detected", "DPF-02", "hom_alt"),
+            (_RM, base + "03", "discussion_prompt", "detected", "DPF-03", "X male"),
+            (_RF, base + "03", "discussion_prompt", "detected", "DPF-04", "X unknown"),
+            (_RW, base + "03", "discussion_prompt", "detected", "DPF-01", "X female"),
+            (_RF, base + "04", "discussion_prompt", "covered_reference", "DPF-05", "covered_reference"),
+            (_RF, base + "05", "discussion_prompt", "covered_reference", "DPF-06", "covered_reference"),
+            (_RF, base + "06", "discussion_prompt", "covered_nocall", "DPF-07", "covered_nocall"),
+            (_RF, base + "07", "discussion_prompt", "covered_uninterpretable", "DPF-08", "covered_uninterpretable"),
+            (_RF, base + "08", "discussion_prompt", "not_covered", "DPF-09", "not_covered"),
+            (_RF, base + "09", "discussion_prompt", "not_assayable", "DPF-10", "not_assayable"),
+        ]
+        for raw in (_RM, _RW):  # the sex files hold chromosome X and Y rows only: every autosomal prompt is not measured
+            rows += [(raw, base + s, "discussion_prompt", "not_covered", "DPF-09", "not_covered")
+                     for s in ("01", "02", "04", "05", "06", "07", "08")]
+            rows.append((raw, base + "09", "discussion_prompt", "not_assayable", "DPF-10", "not_assayable"))
+    genes = [
+        (_RF, "TESTH1", "pgx_gene", "detected", "PGF-01", ""),
+        (_RF, "TESTH2", "pgx_gene", "detected", "PGF-02", "AS-1 " + R256_REASON_NO_TERM),
+        (_RF, "TESTH3", "pgx_gene", "detected", "PGF-02",
+         "AS-1 some defining markers were not measured or returned no usable call"),
+        (_RF, "TESTH4", "pgx_gene", "detected", "PGF-02m", ""),
+        (_RF, "TESTH5", "pgx_gene", "detected", "PGF-02u", ""),
+        (_RF, "TESTH6", "pgx_gene", "covered_reference", "PGF-03", "plural"),
+        (_RF, "TESTH7", "pgx_gene", "covered_nocall", "PGF-04", "covered_nocall"),
+        (_RF, "TESTH8", "pgx_gene", "covered_uninterpretable", "PGF-04", "covered_uninterpretable"),
+        (_RF, "TESTH9", "pgx_gene", "not_covered", "PGF-05a", "not_covered"),
+        (_RF, "TESTH10", "pgx_gene", "not_covered", "PGF-05b", "not_covered"),
+        (_RF, "TESTH11", "pgx_gene", "covered_reference", "PGF-03", "plural"),
+        (_RF, "TESTX1", "pgx_gene", "detected", "PGF-02", "AS-3 " + R256_REASON_X),
+        (_RM, "TESTX1", "pgx_gene", "detected", "PGF-02m", ""),
+        (_RW, "TESTX1", "pgx_gene", "detected", "PGF-02", "AS-1 " + R256_REASON_X),
+        (_RF, "TESTS1", "pgx_gene", "detected", "PGF-02", "AS-1 this gene is reported marker by marker"),
+        (_RF, "TESTS2", "pgx_gene", "covered_reference", "PGF-03", "singular"),
+        (_RF, "TESTS3", "pgx_gene", "detected", "PGF-02", "AS-1 this gene is reported marker by marker"),
+        (_RF, "TESTS4", "pgx_gene", "covered_nocall", "PGF-04", "covered_nocall"),
+        (_RF, "TESTX2", "pgx_gene", "detected", "PGF-02", "AS-3 this gene is reported marker by marker"),
+        (_RM, "TESTX2", "pgx_gene", "detected", "PGF-02", "AS-2 this gene is reported marker by marker"),
+        (_RW, "TESTX2", "pgx_gene", "detected", "PGF-02", "AS-1 this gene is reported marker by marker"),
+    ]
+    for raw in (_RM, _RW):
+        genes += [(raw, g, "pgx_gene", "not_covered", "PGF-05a", "not_covered")
+                  for g in R256_HAPLOTYPE_GENES + R256_SINGLE_GENES]
+    rows += genes
+    # the caller-seam document: the unknown-sex file again, with TESTH11 the caller's not_assayable result (PGF-06)
+    rows += [(R256_SEAM[0],) + r[1:] for r in rows if r[0] == _RF and r[1] != "TESTH11"]
+    rows.append((R256_SEAM[0], "TESTH11", "pgx_gene", "not_assayable", "PGF-06", "not_assayable"))
+    return rows
+
+
+R256_COVERAGE = _r256_coverage()
+R256_DOC_FRAME_ROW = re.compile(r"^\| ((?:DPF|PGF)-[0-9]{2}[a-z]?) \|", re.M)
+
+
+def r256_document_frame_ids():
+    """The frame ids the two contract documents list in their frame tables, parsed from the documents."""
+    ids = set()
+    for rel in ("docs/discussion-prompts.md", "docs/pharmacogenomics.md"):
+        with open(os.path.join(ROOT, rel), encoding="utf-8") as fh:
+            ids |= set(R256_DOC_FRAME_ROW.findall(fh.read()))
+    return ids
+
+
+def r256_observed(docs):
+    """[(fixture, key, type, state, frame id, variant)] of every new-type finding of the documents, with the rendered claim
+    and the oracle text: (rows, mismatches)."""
+    rows, bad = [], []
+    for raw, (doc, ir, _errors) in docs.items():
+        sex = doc["provenance"]["inferred_sex"]
+        claims = {c["citations"][0]["finding_id"]: c["text"] for s in ir["sections"] for c in s["claims"]
+                  if s["section_id"] in ("s_pgx", "s_discussion_prompts")}
+        for f in doc["findings"]:
+            if f.get("result_type") not in ("discussion_prompt", "pgx_gene"):
+                continue
+            fid, tag, want = r256_oracle(f, sex)
+            key = f["rsid"] if f["result_type"] == "discussion_prompt" else f["gene"]
+            rows.append((raw, key, f["result_type"], f["state"], fid, tag))
+            if claims.get(f["finding_id"]) != want:
+                bad.append((raw, key, fid, claims.get(f["finding_id"]), want))
+    return rows, bad
+
+
+@r256_gate("R256.frame_layer_claims_are_the_document_frames")
+def _r256_frame_layer_claims_are_the_document_frames():
+    """V5 frame layer: every new-type claim of the four invented documents (unknown sex, inferred male, inferred female,
+    the caller seam) equals the oracle's frame built from the document templates, every report validates, and the run
+    produces exactly the coverage table, row for row. The rare marker of TESTS1 carries rare_ppv and its section carries
+    pgx_limits; the PGX-20 reason "phasing", which no raw construction of this panel reaches (a complete, unphased
+    ambiguous result with a confirmed allele), is rendered from an edited TESTH2 finding."""
+    docs = r256_frame_docs()
+    for raw, (doc, _ir, errors) in docs.items():
+        _require("%s: the template report validates: %r" % (raw, errors[:3]), errors == [])
+        _require("%s: the sex the fixture is built for: %r" % (raw, doc["provenance"]["inferred_sex"]),
+                 doc["provenance"]["inferred_sex"] == R256_FRAME_RAWS[raw if raw in R256_FRAME_RAWS else R256_SEAM[1]])
+        _require("%s: schema 1.3.0" % raw, doc["schema_version"] == "1.3.0")
+    rows, bad = r256_observed(docs)
+    _require("rendered claims differ from the document frames: %r" % bad[:3], not bad)
+    _require("the run differs from the coverage table: produced only %r; table only %r"
+             % (sorted(set(rows) - set(R256_COVERAGE))[:4], sorted(set(R256_COVERAGE) - set(rows))[:4]),
+             sorted(rows) == sorted(R256_COVERAGE))
+    doc, ir, _e = docs[_RF]
+    rare = _s2r7_gene(doc, "TESTS1")
+    caveats = importlib.import_module("caveats")
+    _require("the rare allele carries rare_ppv", caveats.CAVEAT_REGISTRY["rare_ppv"] in rare["caveats"])
+    pgx_section = next(s for s in ir["sections"] if s["section_id"] == "s_pgx")
+    _require("s_pgx carries rare_ppv and pgx_limits: %r" % pgx_section["caveat_ids"],
+             {"rare_ppv", "pgx_limits", "prompt_scope"} <= set(pgx_section["caveat_ids"]))
+    run = importlib.import_module("run")
+    edited = json.loads(json.dumps(_s2r7_gene(doc, "TESTH2")))
+    edited["pgx"]["phasing"] = "unphased_ambiguous"
+    with r256_registry():
+        fid, tag, want = r256_oracle(edited, "unknown")
+        got = run.readable_claim(edited, "unknown")["text"]
+        edited_doc = dict(doc, findings=[edited if f["finding_id"] == edited["finding_id"] else f
+                                         for f in doc["findings"]])
+        errors = _validate(edited_doc, run.template_ir(edited_doc, "0" * 64))
+    _require("the phasing reason: %r, want %r" % (got, want),
+             (fid, tag) == ("PGF-02", "AS-1 the markers cannot be assigned to a chromosome from array data") and got == want)
+    _require("the edited report validates: %r" % errors[:3], errors == [])
+    return True
+
+
+@r256_gate("R256.coverage_rule_every_document_frame_is_exercised")
+def _r256_coverage_rule_every_document_frame_is_exercised():
+    """V5 coverage rule: the frame ids of the coverage table equal the frame ids the two documents list (DPF-01 to DPF-10,
+    PGF-01, PGF-02, PGF-02m, PGF-02u, PGF-03, PGF-04, PGF-05a, PGF-05b, PGF-06): an id no fixture exercises fails, and an
+    id a fixture produces that the documents do not list fails. Every state of both types, both prompt kinds, both PGF-03
+    forms, AS-1 to AS-3 and four closed reasons have rows (the fifth reason is the edited finding of the frame gate)."""
+    listed = r256_document_frame_ids()
+    _require("the documents list the nineteen frame ids: %r" % sorted(listed),
+             len(listed) == 19 and {"DPF-%02d" % n for n in range(1, 11)} <= listed)
+    table = {r[4] for r in R256_COVERAGE}
+    _require("frame ids no fixture exercises: %r" % sorted(listed - table), not listed - table)
+    _require("frame ids the documents do not list: %r" % sorted(table - listed), not table - listed)
+    states = {"detected", "covered_reference", "covered_nocall", "covered_uninterpretable", "not_covered", "not_assayable"}
+    for rt in ("discussion_prompt", "pgx_gene"):
+        got = {r[3] for r in R256_COVERAGE if r[2] == rt}
+        _require("%s: every state has a row: %r" % (rt, sorted(states - got)), got == states)
+    kinds = {r[1][:7] for r in R256_COVERAGE if r[2] == "discussion_prompt"}
+    _require("both prompt kinds", kinds == {"rs92001", "rs92002"})
+    for kind in ("rs92001", "rs92002"):
+        frames = {r[4] for r in R256_COVERAGE if r[1].startswith(kind)}
+        _require("kind %s: every DPF frame: %r" % (kind, sorted(frames)), frames == {"DPF-%02d" % n for n in range(1, 11)})
+    tags = {r[5] for r in R256_COVERAGE if r[4] in ("PGF-02", "PGF-03")}
+    for want in ("plural", "singular", "AS-1 " + R256_REASON_NO_TERM, "AS-1 " + R256_REASON_X, "AS-3 " + R256_REASON_X, "AS-2 this gene is reported marker by marker",
+                 "AS-1 some defining markers were not measured or returned no usable call"):
+        _require("the coverage table has %r" % want, want in tags)
+    return True
 
 
 if __name__ == "__main__":

@@ -1,0 +1,12 @@
+#Invented synthetic raw data for the v0.5.0 frame-layer end-to-end tests (inferred male); not a real person.
+#Data was collected using AncestryDNA array version: TESTARRAY-1
+#Data is formatted using AncestryDNA converter version: TESTCONVERTER-1
+#Genetic data is provided below as five TAB delimited columns.
+#using human reference build 37.1 coordinates.
+rsid	chromosome	position	allele1	allele2
+rs9200103	23	9200103	A	A
+rs9200203	23	9200203	A	A
+rs9301201	23	9301201	A	A
+rs9301202	23	9301202	G	G
+rs9302501	23	9302501	A	A
+rs9399901	24	9399901	A	A
