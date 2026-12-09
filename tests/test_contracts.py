@@ -9556,6 +9556,7 @@ def _r252_variants(drugs, other):
     prompts = importlib.import_module("prompts")
     variants = {
         "a different medicine": R252_SENTENCE % other,
+        "an unregistered medicine": R252_SENTENCE % "inventedmed",
         "an extra medicine": R252_SENTENCE % (phrase + " and " + other),
         "the sentence twice": sentence + " " + sentence,
         "double space": sentence.replace("starting ", "starting  "),
@@ -9645,10 +9646,16 @@ def _r252_no_sentence_without_actionable_or_with_other_citations():
         ir, claim = _r252_template(one_doc)
         _require("no actionable medicine: control has no sentence: %r" % claim["text"], "Mention this" not in claim["text"])
         _require("no actionable medicine: control validates", _r245_validate(one_doc, ir) == [])
-        for drug in ("clopidogrel", "zeta medicine"):
-            text = claim["text"].replace(" This statement", " " + R252_SENTENCE % drug + " This statement")
+        # a registered medicine, an unregistered one, and the sentence with its case or letters changed (the sentence is
+        # found whatever its form, so a medicine the registry does not know is refused too)
+        sentences = [R252_SENTENCE % drug for drug in ("clopidogrel", "zeta medicine", "inventedmed")]
+        sentences += [(R252_SENTENCE % "inventedmed").lower(), (R252_SENTENCE % "inventedmed").upper(),
+                      R252_SENTENCE.replace("Mention", "\uff2dention") % "inventedmed",
+                      R252_SENTENCE.replace("this result", "this\u00a0result") % "inventedmed"]
+        for sentence in sentences:
+            text = claim["text"].replace(" This statement", " " + sentence + " This statement")
             errors = _r252_validate_text(one_doc, ir, text)
-            _require("no actionable medicine: %s was accepted: %r" % (drug, errors), _r252_medicine_errors(errors))
+            _require("no actionable medicine: %r was accepted: %r" % (sentence, errors), _r252_medicine_errors(errors))
     with r246_registry(R246_ACT):
         doc = r246_doc(r246_genes("rs9000801", "rs9000803", drugs="otherdrug,zetadrug"))
         g = next(f for f in doc["findings"] if f.get("gene") == "TESTG1")
