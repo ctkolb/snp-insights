@@ -11187,9 +11187,9 @@ def _run_r255_adja(attempt):
     def a_refused_finding_ends_in_one_message_and_exit_one():
         sys.path.insert(0, os.path.join(ROOT, "stage2"))
         annotate = importlib.import_module("annotate")
-        doc = annotate.build_findings(os.path.join(ROOT, "fixtures", "raw.release.synthetic.txt"), read_panel())
+        doc = annotate.build_findings(os.path.join(ROOT, "fixtures", STAGED_E2E_FIXTURE), read_panel())
         prompt_f = next(f for f in doc["findings"] if f["result_type"] == "discussion_prompt")
-        pgx_f = next(f for f in doc["findings"] if f["result_type"] == "pgx_gene")
+        pgx_f = next(f for f in doc["findings"] if f["result_type"] == "pgx_gene" and f["gene"] == "ABCG2")
 
         def broken(kind):
             import copy
@@ -11202,7 +11202,7 @@ def _run_r255_adja(attempt):
                 target["prompt"]["topic_id"] = "no-such-topic"
             else:
                 target = next(f for f in d["findings"] if f["finding_id"] == pgx_f["finding_id"])
-                del target["pgx"]
+                del target["pgx"]["defining_total"]
             return d, target["finding_id"]
 
         directory = tempfile.mkdtemp(prefix="r255-adja-")

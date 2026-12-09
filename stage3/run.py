@@ -215,9 +215,24 @@ def association_sentence(f):
     return f"This is an association with {condition}; this report does not diagnose the condition."
 
 
+class ReportRefused(ValueError):
+    """r255 (ADJ-A): the template or a frame builder refuses a finding. `main` prints the one message (it names the finding
+    id), writes nothing and exits 1. A ValueError subclass, so every caller that caught the refusal still does."""
+
+
 def readable_claim(f, inferred_sex=None):
     if f.get("result_type") in NEW_RESULT_TYPES:
-        return new_type_claim(f, inferred_sex)
+        try:
+            return new_type_claim(f, inferred_sex)
+        except ReportRefused:
+            raise
+        except (ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
+            fid = f.get("finding_id")
+            if isinstance(exc, ValueError) and repr(fid) in str(exc):
+                raise ReportRefused(str(exc)) from None
+            detail = str(exc) if isinstance(exc, ValueError) else "a field the frame needs is missing or malformed (%s)" \
+                % type(exc).__name__
+            raise ReportRefused(f"finding {fid!r} ({f.get('result_type')}): {detail}") from None
     if f["state"] == "detected":
         text = _detected_core(f) + " " + evidence_clause(f)
         if f.get("result_type") in ("risk_association", "trait"):
@@ -334,8 +349,8 @@ def refuse_unknown_result_types(fs):
     known = {result_type for result_type, _title, _sid in RESULT_TYPE_SECTIONS}
     for f in fs:
         if "result_type" in f and f["result_type"] not in known:
-            raise ValueError(f"finding {f.get('finding_id')!r} has result_type "
-                             f"{f['result_type']!r}, which has no report section")
+            raise ReportRefused(f"finding {f.get('finding_id')!r} has result_type "
+                                f"{f['result_type']!r}, which has no report section")
 
 
 def _release_sections(findings):
@@ -634,7 +649,16 @@ def main(argv=None):
     ap.add_argument("--send-alleles", action="store_true", help="online: include raw alleles (not recommended)")
     ap.add_argument("--keep-input-hash", action="store_true", help="online: include the raw file hash (not recommended)")
     args = ap.parse_args(argv)
+    try:
+        return _run_main(args)
+    except ReportRefused as exc:
+        # r255 (ADJ-A): a finding the template refuses is one message and exit 1 in every mode; nothing is written
+        # (the output files are written after the report is built)
+        print(f"error: the report cannot be written: {exc}", file=sys.stderr)
+        return 1
 
+
+def _run_main(args):
     with open(args.findings) as fh:
         findings = json.load(fh)
     findings_hash = sha256_file(args.findings)
