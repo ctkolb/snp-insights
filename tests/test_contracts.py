@@ -7265,7 +7265,11 @@ def _s3b8_phenotype_whole_phrases():
     claim = next(s for s in ir["sections"] if s["section_id"] == "s_pgx")["claims"][0]
     claim["text"] = 'The source term for this tested combination is "possible intermediate metabolizer".'
     errs = _validate(multi, ir)
-    _require("the valid exact vocabulary term does not match a shorter term within it: %r" % errs, errs == [])
+    # pin move r254 item 1 d (DP-16 step 1): a bare phenotype sentence is not the closed frame of the gene result, so the
+    # closed-frame error is now expected; the R2 whole-phrase point of this gate is unchanged (no other error).
+    _require("the valid exact vocabulary term does not match a shorter term within it: %r" % errs,
+             [e for e in errs if not (e[0] == "R12" and "is not the closed frame" in e[1])] == []
+             and any(e[0] == "R12" and "is not the closed frame" in e[1] for e in errs))
     claim["text"] = 'The source term for this tested combination is "intermediate metabolizer".'
     _require("the shorter term alone is refused when the cited result carries the longer one",
              any(code == "R2" and "intermediate metabolizer" in message for code, message in _validate(multi, ir)))
@@ -8364,9 +8368,15 @@ def _r246_pgf01():
                     del prompts.PGX_ACTIONABLE[k]
             try:
                 claims, ir = r246_claims(doc)
+                # pin move r254 item 1 d (DP-16 step 1): the report is validated under the registry it was rendered with;
+                # under the restored registry the frame names the medicines, so the claim without them is refused.
+                errors = _r245_validate(doc, ir)
             finally:
                 prompts.PGX_ACTIONABLE.clear()
                 prompts.PGX_ACTIONABLE.update(saved)
+            if not with_drugs:
+                _require("the claim without the medicine sentence the registry calls for is refused",
+                         any(e[0] == "R12" and "is not the closed frame" in e[1] for e in _r245_validate(doc, ir)))
             want = r246_text("PGF-01", "TESTG1", "two", "two", alleles=alleles, term=term,
                              drugs="zeta medicine and other medicine" if with_drugs else "")
             got = claims["TESTG1"]["text"]
@@ -8375,7 +8385,6 @@ def _r246_pgf01():
             cited = {c["field_path"] for c in claims["TESTG1"]["citations"]}
             _require("PGF-01 cites its fields: %r" % sorted(cited), {"state", "gene", "pgx.defining_total", "pgx.measured_count",
                                                                      "pgx.alleles_detected", "pgx.phenotype_term"} <= cited)
-            errors = _r245_validate(doc, ir)
             _require("PGF-01 validates: %r" % errors, errors == [])
     return True
 

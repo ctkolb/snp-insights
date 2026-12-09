@@ -41,7 +41,8 @@ import sys
 import unicodedata
 
 from caveats import CAVEAT_REGISTRY, REPORT_NOTICES, STATE_CAVEAT
-from prompts import DRUGS, PGX_DRUG_SENTENCE, PHENOTYPE_TERMS, confirmed_drugs, drugs_phrase, pgf_02u_text
+from prompts import (DRUGS, PGX_DRUG_SENTENCE, PHENOTYPE_TERMS, confirmed_drugs, drugs_phrase, new_type_claim,
+                     pgf_02u_text)
 
 STRONG_WORDS = ["definitive", "definitively", "confirmed", "proven", "guaranteed", "causes", "known to cause"]
 PRESCRIPTIVE = [
@@ -131,6 +132,7 @@ R12_EXACT_EXEMPT = (
     ("EQ-14", "caveat", "tpmt_coverage", ("pgx_gene",)),
 )
 R12_NON_ASCII = "R12-NON-ASCII"
+R12_FRAME_MESSAGE = "claim is not the closed frame"
 R12_RESULT_TYPES = ("discussion_prompt", "pgx_gene")
 # PGX-10: the one sentence of a claim that the registry can exempt (EQ-12), filled with a term of the closed vocabulary.
 PHENOTYPE_SENTENCE = 'The source term for this tested combination is "{term}".'
@@ -202,6 +204,32 @@ def r12_cited_identifiers(findings):
         out += [("star", a) for a in pgx.get("alleles_detected") or ()]
         out += [("rsid", m.get("rsid")) for m in pgx.get("defining_markers") or () if isinstance(m, dict)]
     return tuple((kind, value) for kind, value in out if isinstance(value, str) and value)
+
+
+def closed_frame_text(finding, inferred_sex=None):
+    """DP-16, PGX-20: the closed frame a new-type finding calls for, built by the template's own code path
+    (tools/prompts.py `new_type_claim`). Raises ValueError when the finding has no frame (an unregistered topic, a
+    missing prompt object)."""
+    try:
+        return new_type_claim(finding, inferred_sex)["text"]
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise ValueError(f"no closed frame can be built for this finding ({type(exc).__name__}: {exc})") from exc
+
+
+def closed_frame_problem(text, cited, section_type, inferred_sex=None):
+    """DP-16 step 1 (C-43 step 1) for one claim of a new-type section: the claim cites exactly one finding, of the
+    section's result type, and its text is exactly that finding's closed frame. Returns the message, or None."""
+    findings = list({f.get("finding_id"): f for f in cited}.values())
+    if len(findings) != 1 or findings[0].get("result_type") != section_type:
+        return (f"{R12_FRAME_MESSAGE}: it cites {len(findings)} finding(s) of types "
+                f"{sorted(str(f.get('result_type')) for f in findings)}, not one {section_type} finding")
+    try:
+        expected = closed_frame_text(findings[0], inferred_sex)
+    except ValueError as exc:
+        return f"{R12_FRAME_MESSAGE} of finding {findings[0].get('finding_id')}: {exc}"
+    if text != expected:
+        return f"{R12_FRAME_MESSAGE} of finding {findings[0].get('finding_id')}"
+    return None
 
 
 def strong_wording_forbidden(fobj):
@@ -447,6 +475,7 @@ def check(findings_path, report, findings=None):
         warnings.append(("schema", "jsonschema not installed; structural checks skipped"))
 
     findings_by_id = {f["finding_id"]: f for f in findings["findings"]}
+    inferred_sex = (findings.get("provenance") or {}).get("inferred_sex")
     for f in findings["findings"]:
         # PGX-10, PGX-13 (r228-D): a single-marker gene never carries a source phenotype term, whatever a claim prints.
         pgx = f.get("pgx") or {}
@@ -546,6 +575,16 @@ def check(findings_path, report, findings=None):
                     err("R4", f"{sid}/{cid}: prescriptive language {p!r}")
             for problem in semantic_violations(text, cited_objs):
                 err("R2", f"{sid}/{cid}: {problem}")
+            if section_type is not None:
+                # DP-16 step 1 (S4): a claim of a new-type section is exactly the closed frame of its one cited finding.
+                problem = closed_frame_problem(text, cited_objs, section_type, inferred_sex)
+                if problem:
+                    err("R12", f"{sid}/{cid}: {problem}")
+            elif sid != "s_summary" and any(f.get("result_type") in R12_RESULT_TYPES for f in cited_objs):
+                # DP-7, DP-16: a new-type finding is stated only by its closed frame in its own section; the Summary's
+                # counting claims are the one other place that cites it.
+                err("R12", f"{sid}/{cid}: {R12_FRAME_MESSAGE}: a claim outside s_discussion_prompts and s_pgx cites a "
+                           f"finding of a new result type")
             if section_type is not None:
                 # DP-21 R12 (S4): steps 0 to 4 and 3a on every claim of a new-type section, in every report.
                 for hit in r12_hits(text, section_type, "claim", r12_cited_identifiers(cited_objs)):
