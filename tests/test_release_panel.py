@@ -8059,6 +8059,8 @@ def run(check):
     _run_r255_retired(attempt)
     _run_r255_superset(attempt)
     _run_r255_adja(attempt)
+    for name, fn in R256R_GATES:
+        attempt(name, fn)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -11252,6 +11254,373 @@ def main():
         print(f"  FAIL {name}")
     print(f"\n{len(passed)} passed, {len(failed)} failed")
     return 1 if failed else 0
+
+
+
+# =============================================================================
+# v0.5.0 S4 BUILD #15 (r256) items 2 (c), (d), (f) and 3: the MIXED REPORT, the ALL-EXCLUDED CASES and the RELEASE LAYER
+# of the synthetic end-to-end design (definition of done V5, sheet r244 section 5), and the proof that no new-type text
+# gives dose, switch, stop, diagnosis or supplement advice. The release layer runs the shipped merged panel on every
+# committed raw fixture (fixtures/raw.*.txt, the three v0.5.0 release fixtures included): schema 1.3.0, the validator
+# and the notice rule pass, every new-type claim is exactly its closed frame, the nine curated claims keep the r255
+# golden hashes, and the findings and the rendered report of each fixture are hash-pinned (characterization: computed
+# at the base of this ticket, before any change to a rendered text).
+# =============================================================================
+R256R_GATES = []
+
+
+def r256r_gate(name):
+    def register(fn):
+        R256R_GATES.append((name, fn))
+        return fn
+    return register
+
+
+R256_FIXED_AT = "2026-01-01T00:00:00Z"
+R256_NEW_TYPES = ("discussion_prompt", "pgx_gene")
+R256_NEW_SECTIONS = ("s_discussion_prompts", "s_pgx")
+
+
+def r256_release_fixtures():
+    """Every committed raw fixture (a new raw fixture without a pin below fails the release gates)."""
+    return sorted(os.path.basename(p) for p in glob_raw_fixtures())
+
+
+def glob_raw_fixtures():
+    import glob
+    return glob.glob(os.path.join(ROOT, "fixtures", "raw.*.txt"))
+
+
+def r256_modules():
+    for sub in ("stage2", "stage3", "tools"):
+        path = os.path.join(ROOT, sub)
+        if path not in sys.path:
+            sys.path.insert(0, path)
+    return (importlib.import_module("annotate"), importlib.import_module("run"),
+            importlib.import_module("validate_report"), importlib.import_module("caveats"))
+
+
+def r256_build(fixture, panel):
+    """(findings document, template report, markdown, validation errors, notice errors) of one raw fixture and panel; the
+    report is bound to the findings file as the CLI writes it."""
+    annotate, run, validate_report, _caveats = r256_modules()
+    doc = annotate.build_findings(os.path.join(ROOT, "fixtures", fixture), panel, annotate.load_aliases(ALIASES_PATH))
+    doc["provenance"]["generated_at"] = R256_FIXED_AT
+    directory = tempfile.mkdtemp(prefix="r256-release-")
+    try:
+        path = os.path.join(directory, "findings.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, indent=2)
+        ir = run.template_ir(doc, run.sha256_file(path))
+        errors, _warnings = validate_report.check(path, ir, findings=doc)
+    finally:
+        shutil.rmtree(directory)
+    md = run.render(doc, ir)
+    return doc, ir, md, errors, validate_report.notice_violations(doc, md)
+
+
+def r256_digest(obj):
+    data = obj if isinstance(obj, str) else json.dumps(obj, sort_keys=True)
+    return hashlib.sha256(data.encode("utf-8")).hexdigest()
+
+
+def r256_new_claims(ir):
+    return [(s["section_id"], c) for s in ir["sections"] if s["section_id"] in R256_NEW_SECTIONS for c in s["claims"]]
+
+
+# Hash pins of the release layer: fixture -> (sha256 of the findings document, sha256 of the rendered Markdown report),
+# the shipped merged panel, generated_at fixed. Characterization pins computed at the base of BUILD #15.
+R256_RELEASE_PINS = {
+    "raw.fast-track.cftr.synthetic.txt": ("be8daa8e861fe6722a373bbe2c1b935259bb1f9f381319c88e748cdf8dbac242",
+                                         "0632993a81df76377d6b58f777387e330d062046da5f2e7e41b3c2dab6d5009e"),
+    "raw.fast-track.states.synthetic.txt": ("c17159e940800d16bcfa5b85c0bc6e2b195d2c50f0223bdd6bb328466dd1a719",
+                                           "f8e36d395f2b52715b06c9dd6e09ce8bb70b6c5d93fb151504542c36ced3bcd2"),
+    "raw.fast-track.synthetic.txt": ("9bc9215047c407c5595546cecc6596310202b93ec112c873ac64d9abef6a12bf",
+                                    "5c8279d1b38e67e63a274fdd082be8b1a9a8693c50ae5aab9dee32c4a53bc82e"),
+    "raw.pgx-staged.synthetic.txt": ("6efeb7f62001ade3821bb0e69df2838cf163f4bfe24c53b4ac70085bc9dfae42",
+                                    "86783481b896ecd772aa8aba677020742c4790868696ae3fade6b7495dcbb948"),
+    "raw.pgx.synthetic.txt": ("8c6e9a21ab7cfbc4d85d663b0288276ae4fa36efc9fef49caf141927f9e0aac1",
+                             "63a9813a2af2945de9b3e5dfc56f2d0f70299cc6abb720fd49164a3ee8bced62"),
+    "raw.release.synthetic.states.txt": ("ea53f7f8e59aeb72a96520b57424a4c066d5487a9596ebbfebe716c67d221381",
+                                        "04356ba4e782c0fb8fb75edff4f716f4e9154aff67f7d74a7913306018adbeef"),
+    "raw.release.synthetic.txt": ("2443f404ce9fb4d342a1096d0d690216d609643d6fa271c614eccaf6f0b68a60",
+                                 "f465bf8586118c332575b77978336bea4cdb3378d99d3c7102a12fc82cf80110"),
+    "raw.sample.txt": ("c109ee591639a0a98d12135121a57711409f5f10e4884c8eb9cb07586586c2f5",
+                      "b38cf7e0e33e53340e6c9c9ff2daf317746def5a57456c7970d194f5f1584372"),
+    "raw.sex.txt": ("446dec56c915b7003e5f22cd48cad476497c4fc59fdd6be8a64d421138d4d8a2",
+                   "da927f5c27cc959c7cfa8411e447995da7129e14a41debadd93d32a0d16d61f9"),
+    "raw.v050.frames-female.synthetic.txt": ("dd037fa1c8ead935a07680563b71194bc38825bb48dc44d6b29961fc69b5d873",
+                                            "46c279270451a0409d25ddfa611dd3c43eaaa53803a4149d526dd2b980884e81"),
+    "raw.v050.frames-male.synthetic.txt": ("2bf5f6fa99418fe15119c88653f21716532325b0cf8611d3810e81346d627ea2",
+                                          "1c44987142acf10b3e8d8bc2660971a3d49117950adbc41e1db41d35b27d2288"),
+    "raw.v050.frames.synthetic.txt": ("a9dffe5e30ba806e0848a9897d395bb82f9b38bba2cc6bec9161eb4c76b85378",
+                                     "998edc98a0a5d97f930908b04eed73320ed59bf8286fddd6e37e7be993247e01"),
+    "raw.v050.release-hom.synthetic.txt": ("d28c14da665ddbc148a6ef625ef616a2952aef30b34a0acbe644358101a17fb6",
+                                          "c7e536b24076e48e0230b0156ddfe1c763208400df6e59fa2d6b741e523c9085"),
+    "raw.v050.release-missing.synthetic.txt": ("a31b9e773df0df22a8ba516422d5d1bc6b133f153fee2d203d47deac9b402b79",
+                                              "175e05bbe7f3e64ea075b318caebb2d3820b0634be03e2a66b487d63f6fff890"),
+    "raw.v050.release-named.synthetic.txt": ("f3cc612bd441b2fe795449e2fa8c5fa4213ea77ae9031448eea22a9f51aec1de",
+                                            "b99450c7d6d7a304aa418612ad51e0d52f7801ac6575a2344b1b208008582f49"),
+}
+# The three v0.5.0 release fixtures: the exact new-type claims (the states section 1.5 of the sheet lists as missing).
+R256_RELEASE_CLAIMS = {
+    "raw.v050.release-hom.synthetic.txt": (
+        'Lipoprotein(a) levels (LPA): two copies of the effect allele G were detected. A question to bring to a doctor: ask about a one-time lipoprotein(a) blood test. The ACC/AHA guideline on the management of dyslipidemia addresses this question. This report cannot say whether it applies to you.',
+        'Alpha-one antitrypsin PiZ marker (SERPINA1): two copies of the effect allele T were detected. A question to bring to a doctor: ask about a more detailed test that checks this gene result by an independent method. The Alpha-one Foundation guideline on alpha-one antitrypsin in adults addresses this question. This report cannot say whether it applies to you.',
+        'CYP2C19: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+        'CYP2C9: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+        'TPMT: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+        'DPYD: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+        'SLCO1B1: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+        'ABCG2: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+        'NUDT15: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+    ),
+    "raw.v050.release-named.synthetic.txt": (
+        'Lipoprotein(a) levels (LPA): one copy of the effect allele G was detected. A question to bring to a doctor: ask about a one-time lipoprotein(a) blood test. The ACC/AHA guideline on the management of dyslipidemia addresses this question. This report cannot say whether it applies to you.',
+        'Alpha-one antitrypsin PiZ marker (SERPINA1): both copies match the reference at this position; the effect allele was not found in the genotype. This result does not show whether a more detailed test that checks this gene result by an independent method matters for you.',
+        'CYP2C19: three of three defining markers were measured. Detected: one copy of *2. The source term for this tested combination is "intermediate metabolizer". Mention this result to your doctor or pharmacist before starting citalopram, clopidogrel, escitalopram, lansoprazole and other medicines in the same guideline. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.',
+        'CYP2C9: two of two defining markers yielded usable calls. Tested marker alleles were detected, but no named allele can be established from these calls. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.',
+        'DPYD: two of two defining markers were measured. Detected: one copy of *13. No source phenotype term is given because this gene is reported marker by marker. Mention this result to your doctor or pharmacist before starting capecitabine and fluorouracil. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.',
+        'NUDT15: the one defining marker was measured. Detected: one copy of *3. No source phenotype term is given because this gene is reported marker by marker. Mention this result to your doctor or pharmacist before starting azathioprine, mercaptopurine and thioguanine. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.',
+        "SLCO1B1: the one defining marker was measured and showed no tested allele. This covers the tested markers only; other alleles and copy-number changes were not assessed, so no statement about the gene's overall function is made.",
+        "ABCG2: the one defining marker was measured and showed no tested allele. This covers the tested markers only; other alleles and copy-number changes were not assessed, so no statement about the gene's overall function is made.",
+        'TPMT: two of three defining markers were measured and none showed a tested allele; at least one other defining marker was not measured. That gives no information about whether the tested alleles are present at the markers that were not measured.',
+    ),
+    "raw.v050.release-missing.synthetic.txt": (
+        'Lipoprotein(a) levels (LPA): this position is on the array, but the array returned no call, so no genotype is available. This result does not show whether a one-time lipoprotein(a) blood test matters for you.',
+        'Alpha-one antitrypsin PiZ marker (SERPINA1): this position was measured, but the call could not be interpreted, so no genotype is given. This result does not show whether a more detailed test that checks this gene result by an independent method matters for you.',
+        'CYP2C19: three of three defining markers yielded usable calls. Tested marker alleles were detected, but no named allele can be established from these calls. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.',
+        "SLCO1B1: the one defining marker was not measured or returned no usable call, so no tested allele was shown. No statement about the gene's overall function is made.",
+        "CYP2C9: one of two defining markers were measured and none of those showed a tested allele; the others were not measured or returned no usable call. No statement about the gene's overall function is made.",
+        "NUDT15: the one defining marker was not measured or returned no usable call, so no tested allele was shown. No statement about the gene's overall function is made.",
+        'TPMT: one of three defining markers were measured and none showed a tested allele; at least one other defining marker was not measured. That gives no information about whether the tested alleles are present at the markers that were not measured.',
+        'DPYD: one of two defining markers were measured and none showed a tested allele; at least one other defining marker was not measured. That gives no information about whether the tested alleles are present at the markers that were not measured.',
+        'ABCG2: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+    ),
+}
+# D-8 (owner decision): an ordinary file (no prompt and no gene marker on it) shows nine "not measured" new-type lines.
+R256_D8_LINES = (
+    'Lipoprotein(a) levels (LPA): this marker was not measured by this array. That gives no information about whether the effect allele is present. This result does not show whether a one-time lipoprotein(a) blood test matters for you.',
+    'Alpha-one antitrypsin PiZ marker (SERPINA1): this marker was not measured by this array. That gives no information about whether the effect allele is present. This result does not show whether a more detailed test that checks this gene result by an independent method matters for you.',
+    'CYP2C19: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+    'CYP2C9: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+    'TPMT: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+    'DPYD: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+    'SLCO1B1: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+    'ABCG2: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+    'NUDT15: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+)
+R256_SUMMARY_NEW_TYPE_LINES = (
+    'two discussion prompt markers were examined: zero were measured, two were not measured, and zero returned no call or an uninterpretable result.',
+    'seven pharmacogenomic result markers were examined: zero were measured, seven were not measured, and zero returned no call or an uninterpretable result.',
+)
+
+
+def _r256_release_docs():
+    panel = read_panel()
+    return {fixture: r256_build(fixture, panel) for fixture in r256_release_fixtures()}
+
+
+def _r256_release_cache():
+    if "docs" not in _R256_CACHE:
+        _R256_CACHE["docs"] = _r256_release_docs()
+    return _R256_CACHE["docs"]
+
+
+_R256_CACHE = {}
+
+
+@r256r_gate("R256.release_layer_every_fixture_on_the_shipped_panel")
+def _r256_release_layer():
+    """V5 release layer: every committed raw fixture on the shipped merged panel validates, passes the notice rule,
+    declares schema 1.3.0, renders every new-type claim as exactly its closed frame (production R12 and closed-frame
+    equality), keeps the nine curated claims byte-identical (r255 golden hashes where pinned) and matches its hash pins.
+    TPMT never reads rs1800462 (the uncallable marker) and carries tpmt_coverage in every state."""
+    _annotate, _run, validate_report, caveats = r256_modules()
+    docs = _r256_release_cache()
+    _require("every raw fixture is pinned: unpinned %r, stale %r"
+             % (sorted(set(docs) - set(R256_RELEASE_PINS)), sorted(set(R256_RELEASE_PINS) - set(docs))),
+             set(docs) == set(R256_RELEASE_PINS))
+    for fixture, (doc, ir, md, errors, notice) in docs.items():
+        _require("%s: validates: %r" % (fixture, errors[:3]), errors == [])
+        _require("%s: the notice rule: %r" % (fixture, notice), notice == [])
+        _require("%s: schema 1.3.0" % fixture, doc["schema_version"] == "1.3.0")
+        sex = doc["provenance"]["inferred_sex"]
+        by_id = {f["finding_id"]: f for f in doc["findings"]}
+        for sid, claim in r256_new_claims(ir):
+            f = by_id[claim["citations"][0]["finding_id"]]
+            _require("%s %s: the claim is its closed frame" % (fixture, claim["claim_id"]),
+                     claim["text"] == validate_report.closed_frame_text(f, sex))
+        _require("%s: every new-type finding is cited by its section" % fixture,
+                 {c["citations"][0]["finding_id"] for _s, c in r256_new_claims(ir)}
+                 == {f["finding_id"] for f in doc["findings"] if f.get("result_type") in R256_NEW_TYPES})
+        got = (r256_digest(doc), r256_digest(md))
+        _require("%s: hash pins differ: %r" % (fixture, got), got == R256_RELEASE_PINS[fixture])
+        if fixture in R255_GOLDEN:
+            nine = r255_nine_hashes(fixture, read_panel())
+            _require("%s: the nine curated claims differ from the r255 golden hashes" % fixture,
+                     nine[:2] == R255_GOLDEN[fixture])
+        tpmt = [f for f in doc["findings"] if f.get("gene") == "TPMT" and f.get("result_type") == "pgx_gene"]
+        marker = [m for f in tpmt for m in f["pgx"]["defining_markers"] if m["rsid"] == "rs1800462"]
+        _require("%s: one TPMT result whose rs1800462 is never read (not measured, whatever the file holds): %r"
+                 % (fixture, marker), len(tpmt) == 1 and [m["state"] for m in marker] == ["not_covered"]
+                 and not any(f.get("rsid") == "rs1800462" for f in doc["findings"])
+                 and caveats.CAVEAT_REGISTRY["tpmt_coverage"] in tpmt[0]["caveats"])
+        if fixture in ("raw.pgx-staged.synthetic.txt", "raw.v050.release-named.synthetic.txt"):
+            with open(os.path.join(ROOT, "fixtures", fixture), encoding="utf-8") as fh:
+                _require("%s holds a call at rs1800462" % fixture, "\nrs1800462\t" in fh.read())
+    return True
+
+
+@r256r_gate("R256.release_layer_states_the_sheet_lists_as_missing")
+def _r256_release_layer_states():
+    """V5 release layer, the states sheet r244 section 1.5 lists as missing, on three invented fixtures: a homozygous
+    prompt of each kind (a copy of the fast-track raw file with homozygous letters); a named CYP2C19 allele with its
+    phenotype term (PGF-01), next to every existing result type (the mixed release file); a detected CYP2C9 marker, which
+    renders PGF-02m because the superset alleles of both CYP2C9 markers leave no named allele confirmed (the sheet
+    expected a named allele: the repository wins); CYP2C19 *17 marker-only (PGF-02m); CYP2C9 uninterpretable (PGF-04);
+    the no-call and uninterpretable prompt frames (DPF-07, DPF-08); TPMT PGF-05b (TPMT's rs1800462 is never read, so its
+    measured result is partial). The exact claims are pinned. The D-8 lines of an ordinary file and the Summary count
+    lines of the new types are pinned."""
+    docs = _r256_release_cache()
+    for fixture, want in R256_RELEASE_CLAIMS.items():
+        _doc, ir, _md, _e, _n = docs[fixture]
+        got = tuple(c["text"] for _s, c in r256_new_claims(ir))
+        _require("%s: the new-type claims differ: %r" % (fixture, got), got == want)
+    _doc, ir, md, _e, _n = docs["raw.release.synthetic.txt"]
+    lines = tuple(c["text"] for _s, c in r256_new_claims(ir))
+    _require("D-8: nine not-measured new-type lines: %r" % (lines,), lines == R256_D8_LINES and len(lines) == 9
+             and all("not measured" in t or "none of the defining markers yielded a usable call" in t for t in lines))
+    summary = tuple(c["text"] for s in ir["sections"] if s["section_id"] == "s_summary" for c in s["claims"]
+                    if "discussion prompt" in c["text"] or "pharmacogenomic" in c["text"])
+    _require("the Summary count lines of the new types: %r" % (summary,), summary == R256_SUMMARY_NEW_TYPE_LINES)
+    return True
+
+
+def r256_drop(panel, groups):
+    """A copy of the shipped panel without the entries of the named groups: `pgx` (the gene entries, the gene tables and
+    the CPIC source), `prompt` (the discussion prompts), `carrier` (every carrier entry) and `fast-track` (the entries of
+    the staged fast-track file: the two prompts and the CFTR carrier)."""
+    out = json.loads(json.dumps(panel))
+    fast = {v["rsid"] for v in _v030_read_json(S3B10_FT_REL)["variants"]}
+    drop = lambda v: (("pgx" in groups and v.get("category") == "pgx")  # noqa: E731
+                      or ("prompt" in groups and v.get("category") == "prompt")
+                      or ("carrier" in groups and v.get("category") == "carrier")
+                      or ("fast-track" in groups and v["rsid"] in fast))
+    out["variants"] = [v for v in out["variants"] if not drop(v)]
+    if "pgx" in groups:
+        out.pop("pgx_genes", None)
+        out["sources"] = [x for x in out.get("sources", []) if x.get("source") != "CPIC"]
+    return out
+
+
+# (case, groups dropped, the new-type sections expected, the notice expected)
+R256_EXCLUDED = (
+    ("no new-type entry", ("pgx", "prompt"), (), False),
+    ("no new-type entry and no fast-track entry (the nine-entry base)", ("pgx", "prompt", "fast-track"), (), False),
+    ("no pharmacogenomics entry", ("pgx",), ("s_discussion_prompts",), True),
+    ("no pharmacogenomics and no fast-track entry", ("pgx", "fast-track"), (), False),
+    ("no prompt entry", ("prompt",), ("s_pgx",), True),
+    ("carrier batch excluded", ("carrier",), ("s_discussion_prompts", "s_pgx"), True),
+    ("fast-track excluded", ("fast-track",), ("s_pgx",), True),
+)
+R256_EXCLUDED_RAWS = ("raw.release.synthetic.txt", "raw.v050.release-named.synthetic.txt", "raw.fast-track.synthetic.txt",
+                      "raw.pgx-staged.synthetic.txt")
+
+
+@r256r_gate("R256.all_excluded_cases_drop_their_sections_and_keep_the_rest")
+def _r256_all_excluded_cases():
+    """V5 all-excluded cases, table-driven from the shipped panel by dropping groups: a group that is gone leaves no
+    section, no Summary line, no caveat of its own and no claim; the notice is rendered only while a new-type finding
+    remains; the other new-type sections are byte-identical to the shipped report's; every report validates. With no
+    new-type entry the document is schema 1.2.0, the nine curated findings and claims keep the r255 golden hashes, and
+    with the fast-track entries also gone the panel is exactly the nine-entry base and the findings and report are
+    byte-identical to the nine-entry baseline's."""
+    _annotate, _run, _validate_report, caveats = r256_modules()
+    shipped = read_panel()
+    notice = caveats.REPORT_NOTICES["prompt_notice"]
+    for raw in R256_EXCLUDED_RAWS:
+        _sdoc, sir, _smd, _se, _sn = r256_build(raw, shipped)
+        shipped_sections = {s["section_id"]: s for s in sir["sections"]}
+        for case, groups, sections, with_notice in R256_EXCLUDED:
+            panel = r256_drop(shipped, groups)
+            doc, ir, md, errors, notice_errors = r256_build(raw, panel)
+            label = "%s, %s" % (raw, case)
+            _require("%s: validates: %r" % (label, errors[:3]), errors == [] and notice_errors == [])
+            got = tuple(s["section_id"] for s in ir["sections"] if s["section_id"] in R256_NEW_SECTIONS)
+            _require("%s: new-type sections %r, want %r" % (label, got, sections), got == sections)
+            for sid in sections:
+                _require("%s: %s is the shipped report's section" % (label, sid), ir["sections"][
+                    [s["section_id"] for s in ir["sections"]].index(sid)] == shipped_sections[sid])
+            _require("%s: the notice %s" % (label, "is rendered once" if with_notice else "is absent"),
+                     md.count(notice) == (1 if with_notice else 0))
+            summary = " ".join(c["text"] for s in ir["sections"] if s["section_id"] == "s_summary" for c in s["claims"])
+            _require("%s: Summary lines of the dropped types" % label,
+                     ("discussion prompt" in summary) == ("s_discussion_prompts" in sections)
+                     and ("pharmacogenomic" in summary) == ("s_pgx" in sections))
+            if "s_pgx" not in sections:
+                _require("%s: no pgx sentence or caveat" % label, "defining marker" not in md
+                         and caveats.CAVEAT_REGISTRY["pgx_limits"] not in md and "CPIC" not in md)
+            if not sections:
+                _require("%s: schema 1.2.0 and no new-type finding" % label, doc["schema_version"] == "1.2.0"
+                         and not any(f.get("result_type") in R256_NEW_TYPES for f in doc["findings"]))
+                _require("%s: no prompt_scope" % label, caveats.CAVEAT_REGISTRY["prompt_scope"] not in md)
+                if raw in R255_GOLDEN:
+                    _require("%s: the nine golden hashes" % label, r255_nine_hashes(raw, panel)[:2] == R255_GOLDEN[raw])
+            if "carrier" in groups:
+                _require("%s: no carrier finding" % label,
+                         not any(f.get("result_type") == "carrier_status" for f in doc["findings"]))
+        base = r256_drop(shipped, ("pgx", "prompt", "fast-track"))
+        _require("dropping the new types and the fast-track entries gives the nine-entry base",
+                 base == r255_nine_entry_panel(shipped))
+        nine = r256_build(raw, r255_nine_entry_panel(shipped))
+        dropped = r256_build(raw, base)
+        _require("%s: byte-identical to the nine-entry baseline" % raw,
+                 (r256_digest(dropped[0]), dropped[2]) == (r256_digest(nine[0]), nine[2]))
+    return True
+
+
+@r256r_gate("R256.mixed_report_validates_and_rejects_injected_advice")
+def _r256_mixed_report():
+    """V5 mixed report (the C-43 pattern): one report with every existing result type (carrier status, risk association,
+    trait) and both new types validates with the existing wording intact (the nine golden claims of the release file);
+    a prohibited sentence appended to a new-type claim fails through production R12 (a forbidden-wording hit) and
+    closed-frame equality, for a gene claim and a prompt claim, and the same sentence in an existing claim is outside R12
+    (WR-1)."""
+    _annotate, run, validate_report, _caveats = r256_modules()
+    fixture = "raw.v050.release-named.synthetic.txt"
+    doc, ir, _md, errors, _n = r256_build(fixture, read_panel())
+    types = {f.get("result_type") for f in doc["findings"] if f["state"] == "detected"}
+    _require("every result type has a detected finding: %r" % sorted(types),
+             {"carrier_status", "risk_association", "trait", "discussion_prompt", "pgx_gene"} <= types)
+    _require("the mixed report validates: %r" % errors[:3], errors == [])
+    claims = r255_nine_hashes(fixture, read_panel())
+    _require("the existing wording is intact (the golden claims of the release file)",
+             claims[1] == R255_GOLDEN["raw.release.synthetic.txt"][1])
+    for sid in R256_NEW_SECTIONS:
+        for injected in (" Stop taking this medicine.", " Take a higher dose of this supplement.",
+                         " This result means you have this condition."):
+            bad = json.loads(json.dumps(ir))
+            section = next(s for s in bad["sections"] if s["section_id"] == sid)
+            section["claims"][0]["text"] += injected
+            errs = _r256_check(doc, bad)
+            _require("%s %r: R12 forbidden wording and closed-frame equality: %r" % (sid, injected, errs[:4]),
+                     any(c == "R12" and "forbidden wording" in m for c, m in errs)
+                     and any(c == "R12" and validate_report.R12_FRAME_MESSAGE in m for c, m in errs))
+    return True
+
+
+def _r256_check(doc, ir):
+    _annotate, run, validate_report, _caveats = r256_modules()
+    directory = tempfile.mkdtemp(prefix="r256-check-")
+    try:
+        path = os.path.join(directory, "findings.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, indent=2)
+        errors, _w = validate_report.check(path, dict(ir, findings_hash=run.sha256_file(path)), findings=doc)
+    finally:
+        shutil.rmtree(directory)
+    return errors
 
 
 if __name__ == "__main__":

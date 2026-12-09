@@ -1947,6 +1947,7 @@ def run(check):
     _run_fix_round(attempt)
     _run_dp33(attempt)
     _run_r256_privacy(attempt)
+    _run_r256_routes(attempt)
 
 
 def main():
@@ -1965,6 +1966,59 @@ def main():
         print(f"  FAIL {name}")
     print(f"\n{len(passed)} passed, {len(failed)} failed")
     return 1 if failed else 0
+
+
+
+# =============================================================================
+# v0.5.0 S4 BUILD #15 (r256) item 2 (e): the NARRATION ROUTING table. Every route (skeleton local and online, full local
+# and online, the printed skeleton and full payloads, template-only) runs on the mixed release document (the shipped
+# panel with every existing result type and both new types, fixtures/raw.v050.release-named.synthetic.txt) and on the
+# same document holding only its new-type findings; no new-type finding, gene, rsID, claim, registry phrase, caveat or
+# notice reaches any request or printed payload, and the all-new-type document makes no request on any route.
+# =============================================================================
+R256_ROUTES = (
+    ("skeleton, local", [], "request"),
+    ("skeleton, online", ["--endpoint", "openrouter", "--accept-privacy-risk"], "request"),
+    ("full, local", ["--mode", "full", "--attempts", "2"], "request"),
+    ("full, online", ["--mode", "full", "--endpoint", "openrouter", "--accept-privacy-risk", "--attempts", "2"], "request"),
+    ("print-payload, skeleton", ["--print-payload"], "printed"),
+    ("print-payload, full", ["--mode", "full", "--print-payload"], "printed"),
+    ("print-payload, full online", ["--mode", "full", "--endpoint", "openrouter", "--print-payload"], "printed"),
+    ("template-only", ["--template-only"], "none"),
+)
+
+
+def _r256_route_docs():
+    import importlib
+    _dp_modules()
+    trp = importlib.import_module("test_release_panel")
+    doc = trp.r256_build("raw.v050.release-named.synthetic.txt", trp.read_panel())[0]
+    return {"mixed": doc, "all-new-type": dict(doc, findings=[f for f in doc["findings"]
+                                                               if f.get("result_type") in NEW_TYPES])}
+
+
+def _run_r256_routes(attempt):
+    def every_route_keeps_new_type_findings_out_of_every_request():
+        docs = _r256_route_docs()
+        _require("the mixed document holds both new types and the existing ones",
+                 {f.get("result_type") for f in docs["mixed"]["findings"]} >= set(NEW_TYPES) | {"carrier_status", "trait"})
+        for name, doc in docs.items():
+            for route, extra, kind in R256_ROUTES:
+                res = _dp_route(doc, extra)
+                sent = json.dumps(res["calls"]) + res["stdout"]
+                label = "%s, %s" % (name, route)
+                _require("%s: exit 0: %r" % (label, (res["code"], res["stderr"][-200:])), res["code"] == 0)
+                _require("%s: leaks %r" % (label, _dp_leaks(doc, sent)), not _dp_leaks(doc, sent))
+                if name == "all-new-type" or kind != "request":
+                    _require("%s: no model request: %d" % (label, len(res["calls"])), not res["calls"])
+                else:
+                    _require("%s: the model is asked: %d" % (label, len(res["calls"])), res["calls"])
+                if kind == "printed" and name == "mixed":
+                    _require("%s: a payload is printed" % label, res["stdout"].strip())
+        return True
+
+    attempt("R256.every_route_keeps_new_type_findings_out_of_every_request",
+            every_route_keeps_new_type_findings_out_of_every_request)
 
 
 if __name__ == "__main__":
