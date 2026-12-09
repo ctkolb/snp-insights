@@ -9022,6 +9022,8 @@ def run(check):
         attempt(name, fn)
     for name, fn in R247_GATES:
         attempt(name, fn)
+    for name, fn in R251_GATES:
+        attempt(name, fn)
 
 
 # =============================================================================
@@ -9256,6 +9258,85 @@ def _r247_one_marker():
     paragraph = amendment[0][-4000:] + amendment[1][:3000]
     for opening in R247_ONE_MARKER_OPENINGS:
         _require("the amendment states %r" % opening, opening in paragraph)
+    return True
+
+
+# =============================================================================
+# v0.5.0 S4 FIX r251 (owner answer "accept all" of the paired code review r248 and r250). F5 and G4a: a registered
+# guideline id or topic id with padding is refused, never trimmed. G1: a new-type label equal to its gene is not
+# repeated on the paths that still build the gene segment. F2: `prompt_notice` is the last Limitations line of every
+# report that holds a new-type finding, however it was written.
+# =============================================================================
+R251_GATES = []
+
+
+def r251_gate(name):
+    def register(fn):
+        R251_GATES.append((name, fn))
+        return fn
+    return register
+
+
+# padded and lookalike forms of one registered id: leading and trailing space, tab, newline, carriage return, a
+# no-break space and a Unicode hyphen in place of the first ASCII hyphen
+def _r251_padded(text):
+    return (text + " ", " " + text, text + "\n", "\n" + text, "\t" + text, text + "\r\n", text + "\u00a0",
+            "\u00a0" + text, text.replace("-", "\u2010", 1))
+
+
+def _r251_refused(run, f):
+    try:
+        text = run.readable_claim(f)["text"]
+    except ValueError as exc:
+        return str(exc)
+    raise GateError("rendered %r instead of being refused" % text)
+
+
+@r251_gate("R251.padded_registered_guideline_id_refused")
+def _r251_padded_registered_guideline_id_refused():
+    """F5 (DP-18): a registered guideline id with padding (after the `guideline:` prefix or around the whole typed id)
+    or a lookalike character is refused, never trimmed to the registered id, in a detected and a non-detected state.
+    The exact id renders (control)."""
+    trp, run = _trp(), importlib.import_module("run")
+    lpa = next(f for f in trp.s3b10_e2e_docs()["detected-one-copy"]["findings"] if f.get("rsid") == "rs10455872")
+    gid = lpa["prompt"]["source_ids"][0].split(":", 1)[1]
+    _require("the control guideline is registered for the topic", gid in _prompts().GUIDELINES)
+    forms = ["guideline:" + g for g in _r251_padded(gid)] + [" guideline:" + gid, "guideline:" + gid + " ",
+                                                             "guideline: " + gid, "guideline:\n" + gid]
+    for state in ("detected", "not_covered"):
+        phrase = _prompts().TOPICS[lpa["prompt"]["topic_id"]]["phrase"]
+        _require("the exact id renders (%s)" % state, phrase in run.readable_claim(dict(lpa, state=state))["text"])
+        for source in forms:
+            g = dict(lpa, state=state, prompt=dict(lpa["prompt"], source_ids=[source]))
+            why = _r251_refused(run, g)
+            _require("%r (%s) refused for its guideline: %s" % (source, state, why), "no registered guideline" in why)
+    return True
+
+
+@r251_gate("R251.padded_registered_topic_id_refused")
+def _r251_padded_registered_topic_id_refused():
+    """G4a (DP-18): a registered topic id with padding or a lookalike character is refused by the topic gate, never
+    trimmed to the registered topic. The topic gate is checked on its own: the supporting guideline is temporarily
+    registered for the padded id, so only the topic lookup can refuse it; the registry is restored afterwards."""
+    trp, run, prompts = _trp(), importlib.import_module("run"), _prompts()
+    lpa = next(f for f in trp.s3b10_e2e_docs()["detected-one-copy"]["findings"] if f.get("rsid") == "rs10455872")
+    topic = lpa["prompt"]["topic_id"]
+    gid = lpa["prompt"]["source_ids"][0].split(":", 1)[1]
+    _require("the control topic is registered", topic in prompts.TOPICS and prompts.GUIDELINE_TOPICS.get(gid) == topic)
+    saved = dict(prompts.GUIDELINE_TOPICS)
+    try:
+        for padded in _r251_padded(topic):
+            prompts.GUIDELINE_TOPICS[gid] = padded
+            for state in ("detected", "not_covered"):
+                g = dict(lpa, state=state, prompt=dict(lpa["prompt"], topic_id=padded))
+                why = _r251_refused(run, g)
+                _require("topic %r (%s) refused by the topic gate: %s" % (padded, state, why),
+                         "is not a registered" in why)
+    finally:
+        prompts.GUIDELINE_TOPICS.clear()
+        prompts.GUIDELINE_TOPICS.update(saved)
+    _require("the registry is restored", prompts.GUIDELINE_TOPICS == saved and prompts.GUIDELINE_TOPICS.get(gid) == topic)
+    _require("the exact topic renders", "ask about" in run.readable_claim(lpa)["text"])
     return True
 
 
