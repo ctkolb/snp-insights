@@ -405,6 +405,10 @@ marker) (amended: r190-F03):
 | AS-2 | `hemizygous` (chromosome X, RC-2) | `The effect allele was detected on the single X chromosome copy.` |
 | AS-3 | any other zygosity | `The effect allele was detected; this report does not interpret the number of copies for this call.` |
 
+On chromosome X production applies the RC-2 sex rule to AS-1 to AS-3: a copy count (AS-1) only for an inferred
+female, the single-copy statement (AS-2) only for an inferred male, and any other inferred sex gives the neutral AS-3
+(amended: r255-ADJC).
+
 PGF-01 is written with AS-1 and is used only when every detected defining marker is
 `het` or `hom_alt`. AS-2 and AS-3 occur only for a single-marker gene (PGF-02 with the
 reason `this gene is reported marker by marker`); for a haplotype gene a detected marker

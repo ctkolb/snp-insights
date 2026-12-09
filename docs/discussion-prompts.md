@@ -251,6 +251,9 @@ the last. Numbers are words (rule R1); `<X>` and rsIDs are cited fields.
 `<A7>` is the existing A7 sentence of the state (stage3/run.py `coverage_sentence`:
 for `covered_reference` the provable or the no-copy form; for `not_covered` it
 contains "not measured"). `NS-1` = `This result does not show whether <topic> matters for you.`
+
+The function `coverage_sentence` now lives in tools/prompts.py (stage3/run.py imports it); its text is unchanged
+(amended: r255-DP16).
 Frames DPF-05 to DPF-10 reuse the shipped A7 sentences verbatim, so the existing
 coverage wording and its pins are not touched; only the NS-1 tail is new. DPF-03 uses
 the chromosome-X rule RC-2. Gene-level `drug` frames are PGX-20 (they contain the
