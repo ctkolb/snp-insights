@@ -9776,6 +9776,86 @@ def _r252_uncounted_detected_marker_prints_no_term():
     return True
 
 
+# ---- F4 (PGX-20, amended: r252-F4): the closed reason for a complete, unambiguous haplotype result with a confirmed allele
+# on chromosome X. PGX-10 prints no term there, so "the source table gives no phenotype term" would be false when the table
+# has one. Unreachable for the staged genes (none is an X haplotype gene); pinned with invented genes.
+R252_REASON_X = "this report does not interpret phenotype terms for chromosome X"
+R252_REASON_NO_TERM = "the source table gives no phenotype term for this tested combination"
+R252_X_SCOPE = "This statement covers the tested markers only; other alleles and copy-number changes were not assessed."
+R252_X_AS3 = "The effect allele was detected; this report does not interpret the number of copies for this call."
+
+
+def _r252_x_genes(t8_kind="term"):
+    """An invented haplotype gene TESTG1 on chromosome X (*2 at rs9000811, *3 at rs9000812); T8 rows give a term."""
+    rows = [s2r7_t7("TESTG1", "rs9000811", "*2"), s2r7_t7("TESTG1", "rs9000812", "*3")]
+    t8 = [s2r7_t8("TESTG1", ["*2"], S2R7_VOCAB[1]), s2r7_t8("TESTG1", ["*2", "*3"], S2R7_VOCAB[0]),
+          s2r7_t8("TESTG1", ["*3"], S2R7_VOCAB[0])] if t8_kind == "term" else []
+    markers = [s2r7_marker(r, "TESTG1", chrom="X") for r in ("rs9000811", "rs9000812")]
+    return {"TESTG1": (markers, s2r7_gene_table("TESTG1", rows, t8))}
+
+
+@r252_gate("R252.f4_the_chromosome_x_reason_is_in_the_closed_list_and_the_production_table")
+def _r252_chromosome_x_reason_listed():
+    """F4: PGX-20 lists the closed reason `this report does not interpret phenotype terms for chromosome X` (amended:
+    r252-F4) after the no-term reason, and production carries exactly that text beside the four earlier reasons."""
+    run_mod = importlib.import_module("run")
+    body = open(os.path.join(ROOT, "docs", "pharmacogenomics.md"), encoding="utf-8").read()
+    closed = body.split("`<reason>` closed list:")[1].split("A gene-specific scope line")[0]
+    _require("PGX-20 lists the reason (amended: r252-F4): %r" % closed, "`%s` (amended: r252-F4)" % R252_REASON_X in closed
+             and "`%s` (amended: r247-F2)" % R252_REASON_NO_TERM in closed)
+    _require("the production reasons are the contract texts: %r" % run_mod.PGX_REASONS,
+             R252_REASON_X in run_mod.PGX_REASONS.values() and run_mod.PGX_REASONS.get("no_term") == R252_REASON_NO_TERM
+             and len(run_mod.PGX_REASONS) == 5)
+    return True
+
+
+@r252_gate("R252.f4_chromosome_x_haplotype_result_gives_its_own_reason_never_the_no_term_one")
+def _r252_chromosome_x_reason():
+    """F4: a complete, unambiguous haplotype result with a confirmed allele on chromosome X (the T8 table has a term)
+    renders PGF-02 with the chromosome X reason and never with the no-term reason, in the AS-1 and AS-3 forms; the
+    reasons of an earlier step of the order still win; an autosomal result whose table has no row keeps the no-term
+    reason; the claim is R12-clean and validates."""
+    head = "TESTG1: two of two defining markers were measured. "
+    with r246_registry({}):
+        doc = r246_doc(_r252_x_genes(), extra_rows=R246_X_FEMALE)
+        f = next(x for x in doc["findings"] if x.get("gene") == "TESTG1")
+        _require("setup: X, complete, unambiguous, confirmed: %r" % f["pgx"], f.get("chromosome") == "X"
+                 and f["pgx"]["class"] == "haplotype" and f["pgx"]["completeness"] == "complete"
+                 and f["pgx"]["phasing"] == "not_needed" and f["pgx"]["alleles_detected"] == ["*2"])
+        with_term = r246_edit(f, phenotype_term=S2R7_VOCAB[1])  # a finding that carries the table's term still prints none on X
+        for label, g, sex, statement in (("female, annotator result", f, "female", "Detected: one copy of *2."),
+                                         ("female, finding with the table term", with_term, "female", "Detected: one copy of *2."),
+                                         ("sex unknown", f, None, R252_X_AS3), ("male", f, "male", R252_X_AS3),
+                                         ("male, finding with the table term", with_term, "male", R252_X_AS3)):
+            want = "%s%s No source phenotype term is given because %s. %s" % (head, statement, R252_REASON_X, R252_X_SCOPE)
+            got = r246_render(g, sex)["text"]
+            _require("%s: %r, want %r" % (label, got, want), got == want)
+            _require("%s: no source term printed, no no-term reason" % label, "source term" not in got
+                     and R252_REASON_NO_TERM not in got)
+            r246_clean(g, got)
+        claims, ir = r246_claims(doc)
+        errors = _r245_validate(doc, ir)
+        _require("the X claim: %r; validates: %r" % (claims["TESTG1"]["text"], errors),
+                 R252_REASON_X in claims["TESTG1"]["text"] and errors == [])
+        # the reason order of PGX-10: class, completeness and phasing come first, then chromosome X, then no term
+        for what, edit, reason in (("partial", {"completeness": "partial"}, "some defining markers were not measured"),
+                                   ("single", {"class": "single"}, "this gene is reported marker by marker")):
+            text = r246_render(r246_edit(f, **edit), "female")["text"]
+            _require("X %s: %r" % (what, text), reason in text and R252_REASON_X not in text)
+    with r246_registry(R246_ACT):
+        doc = r246_doc(r246_genes("rs9000801", "rs9000803", drugs="otherdrug,zetadrug", t8_kind="none"))
+        f = next(x for x in doc["findings"] if x.get("gene") == "TESTG1")
+        _require("setup: autosome, no T8 row, confirmed: %r" % f["pgx"], f.get("chromosome") != "X"
+                 and f["pgx"]["phenotype_term"] is None and f["pgx"]["alleles_detected"] == ["*2"])
+        text = r246_render(f)["text"]
+        _require("autosome without a row keeps the no-term reason: %r" % text,
+                 R252_REASON_NO_TERM in text and R252_REASON_X not in text)
+        text = r246_render(r246_edit(f, phenotype_term=S2R7_VOCAB[1]))["text"]
+        _require("a term on an autosome prints PGF-01, never a reason: %r" % text,
+                 R252_REASON_NO_TERM not in text and R252_REASON_X not in text and "source term" in text)
+    return True
+
+
 def main():
     sys.path.insert(0, os.path.join(ROOT, "scripts"))
     import runtmp
