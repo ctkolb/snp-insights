@@ -1415,6 +1415,22 @@ def _run_r65(attempt):
             f = _finding([("rs900001", 1, 1000, "I", "D")], dv)
             got = f["confidence"]["array_reliability"]["rarity_class"]
             _require(f"indel effect={effect} ref={ref} alts={alts}: rarity {got!r}, want {want!r}", got == want)
+        # r251 F3 (additive rows): a malformed alternate shape stays unknown end to end. A plural field that is present
+        # but not a list never falls back to the singular alternate; the one listed alternate must be a non-empty
+        # string. The singular-only record shape (no plural field) keeps the singular alternate.
+        absent = object()
+        for plural, single, want in (("T,TC", "T", "unknown"), (("T",), "T", "unknown"), (None, "T", "unknown"),
+                                     ({"T"}, "T", "unknown"), ([""], "T", "unknown"), ([""], "", "unknown"),
+                                     ([None], "T", "unknown"), ([["T"]], "T", "unknown"), (absent, "T", "rare"),
+                                     (absent, "", "unknown")):
+            dv = _variant("rs900001", "1", 1000, "TCTT", single, effect="D", assay="indel")
+            dv.update(category="carrier", result_type="carrier_status", gnomad_af=0.008)
+            if plural is not absent:
+                dv["alternate_alleles"] = plural
+            f = _finding([("rs900001", 1, 1000, "I", "D")], dv)
+            got = f["confidence"]["array_reliability"]["rarity_class"]
+            shape = "absent" if plural is absent else repr(plural)
+            _require(f"deletion, plural {shape}, singular {single!r}: rarity {got!r}, want {want!r}", got == want)
         # missing frequency: unknown
         v = _release(effect_allele="A", gnomad_af=None)
         _require("missing frequency rarity is unknown", _rc(v) == "unknown")
@@ -1462,6 +1478,36 @@ def _run_r67_rarity(attempt):
         check_rc("I", 0.008, "unknown", ref="TCTT", alt="T", assay="indel", extra=["T"])
         check_rc("D", 0.008, "unknown", ref="T", alt="TCTT", assay="indel", extra=["TCTT"])
         check_rc("D", 0.008, "unknown", ref="TCTT", alt="T", assay="indel", extra=["T", "TC"])
+        # r251 F3 (additive rows): the release_rarity_class matrix over the alternate shapes. Only a list counts as the
+        # plural field (no fallback to the singular alternate when it is present with another type); it must hold
+        # exactly one alternate, a non-empty string shorter than a string reference. The valid r245 shapes keep their
+        # results, in every frequency class for the one shorter alternate.
+        import annotate
+        rel = annotate.release_rarity_class
+        base = {"effect_allele": "D", "reference_allele": "TCTT", "alternate_allele": "T", "assayability": "indel"}
+        for af, want in ((0.2, "common"), (0.02, "low_frequency"), (0.008, "rare"), (0.00001, "ultra_rare")):
+            for shape in ({"alternate_alleles": ["T"]}, {}):
+                got = rel(dict(base, **shape), af)
+                _require(f"valid deletion {shape} af={af}: {got} != {want}", got == want)
+        unknown_shapes = (
+            {"alternate_alleles": "T,TC"}, {"alternate_alleles": "T"}, {"alternate_alleles": ("T",)},
+            {"alternate_alleles": None}, {"alternate_alleles": {"T": 1}}, {"alternate_alleles": [""]},
+            {"alternate_alleles": [""], "alternate_allele": ""}, {"alternate_alleles": []},
+            {"alternate_alleles": [None]}, {"alternate_alleles": [1]}, {"alternate_alleles": [["T"]]},
+            {"alternate_alleles": ["T", "TC"]}, {"alternate_alleles": ["T", "T"]}, {"alternate_alleles": ["TCTTA"]},
+            {"alternate_alleles": ["TCTA"]}, {"alternate_allele": ""}, {"alternate_allele": None},
+            {"alternate_allele": ["T"]}, {"reference_allele": None, "alternate_alleles": ["T"]},
+            {"reference_allele": "", "alternate_alleles": ["T"]}, {"reference_allele": ["TCTT"], "alternate_alleles": ["T"]},
+            {"effect_allele": "I", "alternate_alleles": ["T"]}, {"reference_allele": "I", "alternate_alleles": ["D"]},
+            {"reference_allele": "I", "alternate_allele": "D"},
+        )
+        for shape in unknown_shapes:
+            got = rel(dict(base, **shape), 0.008)
+            _require(f"malformed or unsupported deletion shape {shape!r}: {got} != unknown", got == "unknown")
+        missing_ref = dict(base, alternate_alleles=["T"])
+        missing_ref.pop("reference_allele")
+        _require("a deletion without a reference allele is unknown", rel(missing_ref, 0.008) == "unknown")
+        _require("a deletion without a frequency is unknown", rel(dict(base, alternate_alleles=["T"]), None) == "unknown")
         return True
     attempt("R67.release_rarity_branch_matrix", rarity_branch_matrix)
 
