@@ -8064,6 +8064,7 @@ def run(check):
     _run_r255_char(attempt)
     _run_r255_bound(attempt)
     _run_r255_merge(attempt)
+    _run_r255_retired(attempt)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -11233,6 +11234,51 @@ def _run_r255_merge(attempt):
                                "pgx_gene": 7})
         return True
     attempt("R255.the_shipped_build_reads_the_merged_panel", the_shipped_build_reads_the_merged_panel)
+
+
+# =============================================================================
+# v0.5.0 S4 BUILD #14 (r255) item 4: the staged exemption (owner answer C1, option 1) was a temporary design for the window
+# before the merge. After the merge the T1 rows of the entries of data/targets.release-fast-track.json are shipped rows:
+# the gates that count or compare shipped rows apply to them again and skip no rsID.
+# =============================================================================
+def _run_r255_retired(attempt):
+    import inspect
+
+    def the_staged_exemption_is_retired():
+        _require("staged_exempt_rsids is retired", "staged_exempt_rsids" not in globals())
+        _require("_staged_fast_track_variants (its only reader) is retired", "_staged_fast_track_variants" not in globals())
+        for fn, want in ((check_1bb_included_count_within_goal, ["t1_rows"]), (shipped_t1_rows, ["t1_rows"]),
+                         (check_row_bijections, ["t1_rows", "shipped_entries"])):
+            got = list(inspect.signature(fn).parameters)
+            _require("%s takes %r, got %r (no staged or exempt parameter)" % (fn.__name__, want, got), got == want)
+        return True
+    attempt("R255.the_staged_exemption_is_retired", the_staged_exemption_is_retired)
+
+    def a_merged_entry_is_counted_and_compared():
+        text, t, targets = _real_world()
+        rows = t["T1"]
+        carriers = [r for r in _live(rows, "included") if r["category"] == "carrier"]
+        _require("the real T1 holds eight included carrier rows, CFTR among them: %r" % [r["rsID"] for r in carriers],
+                 len(carriers) == 8 and "rs113993960" in {r["rsID"] for r in carriers})
+        _clean(real_included_count_errors(rows), "the eight real carrier rows")
+        ninth = _t1(rsid="rs9400009", cat="carrier", rt="carrier_status", dec="included")
+        _has(real_included_count_errors(rows + [ninth]), "carrier has 9 included rows, bound is 8",
+             "the ninth carrier row (CFTR is counted)")
+        _clean(real_bijection_errors(rows, targets), "the real rows against the real targets")
+        _has(real_bijection_errors(rows + [ninth], targets), "row-without-entry: rs9400009", "a carrier row without an entry")
+        for rs in ("rs113993960", "rs10455872", "rs4244285"):
+            row = next(r for r in rows if r["rsID"] == rs)
+            _has(real_bijection_errors([r for r in rows if r is not row], targets), "entry-without-row: %s" % rs,
+                 "the merged entry %s without its row" % rs)
+            _has(real_bijection_errors([dict(r, decision="excluded") if r is row else r for r in rows], targets),
+                 "entry-without-row: %s" % rs, "the merged entry %s whose row is excluded" % rs)
+        shipped = shipped_t1_rows(rows)
+        _require("shipped_t1_rows keeps the CFTR row: the exemption is gone",
+                 "rs113993960" in {r["rsID"] for r in shipped})
+        _require("shipped_t1_rows holds the health and trait rows only (pgx and prompt rows have their own gates)",
+                 {r["category"] for r in shipped} <= {"carrier", "trait"})
+        return True
+    attempt("R255.a_merged_entry_is_counted_and_compared", a_merged_entry_is_counted_and_compared)
 
 
 def main():
