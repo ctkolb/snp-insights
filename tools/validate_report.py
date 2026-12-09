@@ -164,11 +164,13 @@ def r12_exempt_texts(result_type, kind):
 
 def _r12_strip_cited(text, cited):
     """DP-21 step 3: remove complete occurrences of the cited identifiers whose value matches the grammar of its kind,
-    longest first; a malformed value is not removed and stays in the scan (r192-N01)."""
+    longest first; a malformed value is not removed and stays in the scan (r192-N01). r259 F-09: an occurrence is complete
+    only as a whole token: neither side touches a letter, a digit or a hyphen (nor, on the left, an asterisk), so a cited
+    identifier joined by a hyphen to a longer token stays in the scan."""
     tokens = {value for kind, value in cited
               if isinstance(value, str) and kind in _R12_IDENTIFIER and _R12_IDENTIFIER[kind].fullmatch(value)}
     for token in sorted(tokens, key=len, reverse=True):
-        text = re.sub(r"(?<![A-Za-z0-9*])" + re.escape(token) + r"(?![A-Za-z0-9])", " ", text)
+        text = re.sub(r"(?<![A-Za-z0-9*-])" + re.escape(token) + r"(?![A-Za-z0-9-])", " ", text)
     return text
 
 
