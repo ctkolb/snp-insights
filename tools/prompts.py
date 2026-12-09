@@ -301,13 +301,15 @@ PGX_DRUG_SENTENCE = "Mention this result to your doctor or pharmacist before sta
 
 
 def drugs_phrase(drugs, who="a PGX-20 frame"):
-    """The `<drugs>` phrase of a gene frame (DP-17, PGX-16): registry display names, at most four, joined by commas and
-    a final "and"; when more qualify the claim ends with the fixed registry clause. `drugs` is already ordered by CPIC
-    level, then name. An unregistered medicine is refused, never printed."""
+    """The `<drugs>` phrase of a gene frame (DP-16, DP-17, PGX-16): registry display names, at most four, joined by ", "
+    with " or " before the last ("A or B", "A, B or C": no serial comma, the medicines are alternatives, r260 F-01);
+    when more qualify the first four are joined by ", " and followed by the fixed registry clause "and other medicines
+    in the same guideline", whose "and" is the registry phrase's own. `drugs` is already ordered by CPIC level, then
+    name. An unregistered medicine is refused, never printed."""
     if any(drug not in DRUGS for drug in drugs):
         raise ValueError("%s contains an unregistered medicine" % who)
     names = [DRUGS[d]["display_name"] for d in drugs[:4]]
-    phrase = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+    phrase = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " or " + names[-1]
     if len(drugs) > 4:
         phrase = ", ".join(names) + " and other medicines in the same guideline"
     return phrase

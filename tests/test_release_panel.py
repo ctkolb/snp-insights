@@ -8976,7 +8976,7 @@ def _run_s3b9_e2e(attempt):
             _require("the template report has a claim for %s" % gene, any(t.startswith(gene) for t in texts))
         _require("the TPMT claim is the PGF-02u frame with the three thiopurines", any(
             t.startswith("TPMT:") and "cannot be assigned to a chromosome" in t
-            and "azathioprine, mercaptopurine and thioguanine" in t for t in texts))
+            and "azathioprine, mercaptopurine or thioguanine" in t for t in texts))
         return True
     attempt("S3B9E.staged_end_to_end_through_the_validator", staged_end_to_end)
 
@@ -11330,6 +11330,8 @@ def r256_new_claims(ir):
 
 # Hash pins of the release layer: fixture -> (sha256 of the findings document, sha256 of the rendered Markdown report),
 # the shipped merged panel, generated_at fixed. Characterization pins computed at the base of BUILD #15.
+# Pin move r260 (F-01): the report digests of raw.pgx-staged and raw.v050.release-named moved with the medicine list
+# ("A or B"); every document digest and every other report digest is unchanged.
 R256_RELEASE_PINS = {
     "raw.fast-track.cftr.synthetic.txt": ("be8daa8e861fe6722a373bbe2c1b935259bb1f9f381319c88e748cdf8dbac242",
                                          "0632993a81df76377d6b58f777387e330d062046da5f2e7e41b3c2dab6d5009e"),
@@ -11338,7 +11340,7 @@ R256_RELEASE_PINS = {
     "raw.fast-track.synthetic.txt": ("9bc9215047c407c5595546cecc6596310202b93ec112c873ac64d9abef6a12bf",
                                     "5c8279d1b38e67e63a274fdd082be8b1a9a8693c50ae5aab9dee32c4a53bc82e"),
     "raw.pgx-staged.synthetic.txt": ("6efeb7f62001ade3821bb0e69df2838cf163f4bfe24c53b4ac70085bc9dfae42",
-                                    "86783481b896ecd772aa8aba677020742c4790868696ae3fade6b7495dcbb948"),
+                                    "173d589ae0a87baf2efcb1da330dd5122a3e28cf9dee8f9c61f28980fcd19b5b"),
     "raw.pgx.synthetic.txt": ("8c6e9a21ab7cfbc4d85d663b0288276ae4fa36efc9fef49caf141927f9e0aac1",
                              "63a9813a2af2945de9b3e5dfc56f2d0f70299cc6abb720fd49164a3ee8bced62"),
     "raw.release.synthetic.states.txt": ("ea53f7f8e59aeb72a96520b57424a4c066d5487a9596ebbfebe716c67d221381",
@@ -11360,7 +11362,7 @@ R256_RELEASE_PINS = {
     "raw.v050.release-missing.synthetic.txt": ("a31b9e773df0df22a8ba516422d5d1bc6b133f153fee2d203d47deac9b402b79",
                                               "175e05bbe7f3e64ea075b318caebb2d3820b0634be03e2a66b487d63f6fff890"),
     "raw.v050.release-named.synthetic.txt": ("f3cc612bd441b2fe795449e2fa8c5fa4213ea77ae9031448eea22a9f51aec1de",
-                                            "b99450c7d6d7a304aa418612ad51e0d52f7801ac6575a2344b1b208008582f49"),
+                                            "b11eec1e5b92246fbedb39d5e57b136b84cba534b87d829dda32731fa4e023ab"),
 }
 # The three v0.5.0 release fixtures: the exact new-type claims (the states section 1.5 of the sheet lists as missing).
 R256_RELEASE_CLAIMS = {
@@ -11380,8 +11382,8 @@ R256_RELEASE_CLAIMS = {
         'Alpha-one antitrypsin PiZ marker (SERPINA1): both copies match the reference at this position; the effect allele was not found in the genotype. This result does not show whether a more detailed test that checks this gene result by an independent method matters for you.',
         'CYP2C19: three of three defining markers were measured. Detected: one copy of *2. The source term for this tested combination is "intermediate metabolizer". Mention this result to your doctor or pharmacist before starting citalopram, clopidogrel, escitalopram, lansoprazole and other medicines in the same guideline. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.',
         'CYP2C9: two of two defining markers yielded usable calls. Tested marker alleles were detected, but no named allele can be established from these calls. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.',
-        'DPYD: two of two defining markers were measured. Detected: one copy of *13. No source phenotype term is given because this gene is reported marker by marker. Mention this result to your doctor or pharmacist before starting capecitabine and fluorouracil. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.',
-        'NUDT15: the one defining marker was measured. Detected: one copy of *3. No source phenotype term is given because this gene is reported marker by marker. Mention this result to your doctor or pharmacist before starting azathioprine, mercaptopurine and thioguanine. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.',
+        'DPYD: two of two defining markers were measured. Detected: one copy of *13. No source phenotype term is given because this gene is reported marker by marker. Mention this result to your doctor or pharmacist before starting capecitabine or fluorouracil. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.',
+        'NUDT15: the one defining marker was measured. Detected: one copy of *3. No source phenotype term is given because this gene is reported marker by marker. Mention this result to your doctor or pharmacist before starting azathioprine, mercaptopurine or thioguanine. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.',
         "SLCO1B1: the one defining marker was measured and showed no tested allele. This covers the tested markers only; other alleles and copy-number changes were not assessed, so no statement about the gene's overall function is made.",
         "ABCG2: the one defining marker was measured and showed no tested allele. This covers the tested markers only; other alleles and copy-number changes were not assessed, so no statement about the gene's overall function is made.",
         'TPMT: two of three defining markers were measured and none showed a tested allele; at least one other defining marker was not measured. That gives no information about whether the tested alleles are present at the markers that were not measured.',

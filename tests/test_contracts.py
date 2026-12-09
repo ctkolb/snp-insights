@@ -7112,7 +7112,7 @@ def _s3b8_02u_claim_checks(run_mod, prompt, doc, f):
                  any(word in e[1] for e in errs))
     two = dict(f, pgx=dict(f["pgx"], ambiguous_drugs=["zetadrug", "otherdrug"]))
     _require("two drugs are joined with and: %r" % run_mod.new_type_claim(two)["text"],
-             "starting zeta medicine and other medicine." in run_mod.new_type_claim(two)["text"])
+             "starting zeta medicine or other medicine." in run_mod.new_type_claim(two)["text"])
     for phasing in ("not_needed", "resolved"):
         wrong = dict(f, pgx=dict(f["pgx"], phasing=phasing))
         _require("PGF-02u needs the unphased-ambiguous phasing (%s)" % phasing, run_mod.new_type_claim(wrong)["text"] ==
@@ -8441,7 +8441,7 @@ def _r246_pgf01():
                 _require("the claim without the medicine sentence the registry calls for is refused",
                          any(e[0] == "R12" and "is not the closed frame" in e[1] for e in _r245_validate(doc, ir)))
             want = r246_text("PGF-01", "TESTG1", "two", "two", alleles=alleles, term=term,
-                             drugs="zeta medicine and other medicine" if with_drugs else "")
+                             drugs="zeta medicine or other medicine" if with_drugs else "")
             got = claims["TESTG1"]["text"]
             _require("PGF-01 %s: %r, want %r" % (alleles, got, want), got == want)
             r246_clean(f, got)
@@ -8463,7 +8463,7 @@ def _r246_pgf02_haplotype():
                  and f["pgx"]["alleles_detected"] == ["*2"] and f["pgx"]["phenotype_term"] is None)
         claims, ir = r246_claims(doc)
         want = r246_text("PGF-02", "TESTG1", "one", "two", statement=r246_as1("one copy of *2"),
-                         reason=R246_REASON_PARTIAL, drugs="zeta medicine and other medicine")
+                         reason=R246_REASON_PARTIAL, drugs="zeta medicine or other medicine")
         _require("incomplete: %r, want %r" % (claims["TESTG1"]["text"], want), claims["TESTG1"]["text"] == want)
         r246_clean(f, want)
         errors = _r245_validate(doc, ir)
@@ -8473,7 +8473,7 @@ def _r246_pgf02_haplotype():
                                                                  "pgx.alleles_detected", "pgx.completeness"} <= cited)
         ambiguous = r246_edit(f, phasing="unphased_ambiguous", completeness="complete", measured_count=2)
         want = r246_text("PGF-02", "TESTG1", "two", "two", statement=r246_as1("one copy of *2"),
-                         reason=R246_REASON_PHASE, drugs="zeta medicine and other medicine")
+                         reason=R246_REASON_PHASE, drugs="zeta medicine or other medicine")
         _require("ambiguous with a confirmed allele: %r" % r246_render(ambiguous)["text"], r246_render(ambiguous)["text"] == want)
         both = r246_edit(f, phasing="unphased_ambiguous")
         _require("incomplete and ambiguous: the incomplete reason first (PGX-10 order)",
@@ -8492,7 +8492,7 @@ def _r246_pgf02_single():
         for rows, alleles, drugs in ((("rs9000801", "rs9000807"), "one copy of *2", "zeta medicine"),
                                      (("rs9000804", "rs9000807"), "two copies of *2", "zeta medicine"),
                                      (("rs9000801", "rs9000810"), "one copy of *2 and one copy of *3",
-                                      "zeta medicine and other medicine")):
+                                      "zeta medicine or other medicine")):
             doc = r246_doc(r246_single_genes(*rows, drugs="-"))
             f = [x for x in doc["findings"] if x.get("gene") == "TESTG2"][0]
             claims, ir = r246_claims(doc)
@@ -8614,7 +8614,7 @@ def _r246_staged_detected():
     tail = "other alleles and copy-number changes were not assessed."
     want = {
         "DPYD": r246_text("PGF-02", "DPYD", "two", "two", statement=r246_as1("one copy of *2A"), reason=R246_REASON_SINGLE,
-                          drugs="capecitabine and fluorouracil"),
+                          drugs="capecitabine or fluorouracil"),
         "SLCO1B1": r246_text("PGF-02", "SLCO1B1", "one", "one", statement=r246_as1("one copy of the rs4149056 variant"),
                              reason=R246_REASON_SINGLE,
                              drugs="atorvastatin, fluvastatin, lovastatin, pitavastatin and other medicines in the same guideline"),
@@ -8768,7 +8768,7 @@ def _r246_staged_every_state():
         "TPMT": ("TPMT: two of three defining markers were measured. Tested marker alleles were detected, but the markers "
                  "cannot be assigned to a chromosome from array data, so no named allele and no source phenotype term can "
                  "be given. Mention this result to your doctor or pharmacist before starting azathioprine, mercaptopurine "
-                 "and thioguanine. This statement covers the tested markers only; other alleles and copy-number changes "
+                 "or thioguanine. This statement covers the tested markers only; other alleles and copy-number changes "
                  "were not assessed."),
         "ABCG2": PGF03_ONE % "ABCG2",
         "NUDT15": r246_text("PGF-05a", "NUDT15"),
@@ -9173,7 +9173,7 @@ def _r247_pgf_02m_row():
 R247_REASON_NO_TERM = "the source table gives no phenotype term for this tested combination"
 R247_AS1 = r246_as1("one copy of *2")
 R247_NO_TERM_TEXT = r246_text("PGF-02", "TESTG1", "two", "two", alleles="", statement=R247_AS1, reason=R247_REASON_NO_TERM,
-                              drugs="zeta medicine and other medicine")
+                              drugs="zeta medicine or other medicine")
 
 
 @r247_gate("R247.no_term_reason_is_rendered_and_documented")
@@ -10577,7 +10577,7 @@ R256_FRAME_RAWS = {"raw.v050.frames.synthetic.txt": "unknown", "raw.v050.frames-
                    "raw.v050.frames-female.synthetic.txt": "female"}
 R256_PROMPT_GENES = {"test": ("TESTP1", "Example level marker"), "deeper": ("TESTP2", "Example enzyme marker")}
 R256_ACTIONABLE = ("zetadrug", "otherdrug")  # level A, then level B: the drug order of PGX-16
-R256_DRUGS_PHRASE = "zeta medicine and other medicine"
+R256_DRUGS_PHRASE = "zeta medicine or other medicine"
 R256_TERM = "intermediate metabolizer"
 _R256_WORDS = ("zero", "one", "two", "three", "four", "five")
 
