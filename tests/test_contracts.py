@@ -9707,6 +9707,75 @@ def _r252_each_cited_finding_checked_once():
     return True
 
 
+# ---- G2 and G3 (survivors of the paired code review): two production gates pinned by a mutation that no suite caught.
+@r252_gate("R252.g2_only_a_level_a_or_b_pair_names_a_medicine")
+def _r252_only_level_a_or_b_names_a_medicine():
+    """G2 (PGX-3, PGX-16): `confirmed_drugs` names a registered medicine only when the CPIC pair of this gene and that
+    medicine is registered at level A or B. An invented gene whose pair for one medicine is level C (and for another
+    medicine is missing, or has another level, or another gene) never names it; the rendered claim and the validator agree."""
+    prompts = importlib.import_module("prompts")
+    with r246_registry(R246_ACT):
+        pairs = prompts.CPIC_PAIRS
+        _require("setup: both invented pairs are level B and A: %r" % [pairs["cpic:testg1-otherdrug"]["level"],
+                                                                      pairs["cpic:testg1-zetadrug"]["level"]],
+                 pairs["cpic:testg1-otherdrug"]["level"] == "B" and pairs["cpic:testg1-zetadrug"]["level"] == "A")
+        _require("control: both are named, level A before B",
+                 prompts.confirmed_drugs("TESTG1", ["*2"]) == ["zetadrug", "otherdrug"])
+        pairs["cpic:testg1-zetadrug"] = {"gene": "TESTG1", "drug": "zetadrug", "level": "C"}
+        _require("a level C pair is not named: %r" % prompts.confirmed_drugs("TESTG1", ["*2"]),
+                 prompts.confirmed_drugs("TESTG1", ["*2"]) == ["otherdrug"])
+        del pairs["cpic:testg1-zetadrug"]
+        _require("a medicine with no registered pair is not named: %r" % prompts.confirmed_drugs("TESTG1", ["*2"]),
+                 prompts.confirmed_drugs("TESTG1", ["*2"]) == ["otherdrug"])
+        for level in ("C", "D", "", None, "a"):
+            pairs["cpic:testg1-otherdrug"] = {"gene": "TESTG1", "drug": "otherdrug", "level": level}
+            _require("level %r names no medicine" % (level,), prompts.confirmed_drugs("TESTG1", ["*2"]) == [])
+        pairs["cpic:testg1-otherdrug"] = {"gene": "TESTG2", "drug": "otherdrug", "level": "A"}
+        _require("a pair of another gene names no medicine", prompts.confirmed_drugs("TESTG1", ["*2"]) == [])
+        # the claim: a level C pair gives no drug sentence, and the validator refuses the sentence
+        pairs["cpic:testg1-otherdrug"] = {"gene": "TESTG1", "drug": "otherdrug", "level": "C"}
+        pairs["cpic:testg1-zetadrug"] = {"gene": "TESTG1", "drug": "zetadrug", "level": "C"}
+        doc = r246_doc(r246_genes("rs9000801", "rs9000803", drugs="otherdrug,zetadrug"))
+        g = next(f for f in doc["findings"] if f.get("gene") == "TESTG1")
+        one_doc = dict(doc, findings=[g])
+        ir, claim = _r252_template(one_doc)
+        _require("no sentence for level C pairs: %r" % claim["text"], "Mention this" not in claim["text"]
+                 and "medicine" not in claim["text"])
+        _require("control validates", _r245_validate(one_doc, ir) == [])
+        errors = _r252_validate_text(one_doc, ir, claim["text"].replace(" This statement", " " + R252_SENTENCE % "zeta medicine"
+                                                                         + " This statement"))
+        _require("the sentence for a level C pair is refused: %r" % errors, _r252_medicine_errors(errors))
+    return True
+
+
+@r252_gate("R252.g3_an_uncounted_detected_marker_prints_no_term")
+def _r252_uncounted_detected_marker_prints_no_term():
+    """G3 (PGX-10): a complete, unambiguous haplotype result with a confirmed allele and a term of the closed vocabulary
+    prints the term only when every detected defining marker has a counted call (`het`, `hom_alt`). With one detected
+    marker whose zygosity is anything else, PGF-02 with AS-3 is rendered and the term is not printed, in every position
+    of the uncounted marker; the same result with counted calls prints the term (control)."""
+    with r246_registry(R246_ACT):
+        doc = r246_doc(r246_genes("rs9000801", "rs9000802", drugs="otherdrug,zetadrug"))
+        f = next(x for x in doc["findings"] if x.get("gene") == "TESTG1")
+        term = f["pgx"]["phenotype_term"]
+        _require("setup: complete, unambiguous, confirmed, both markers detected, a term: %r" % f["pgx"],
+                 f["pgx"]["completeness"] == "complete" and f["pgx"]["phasing"] in ("not_needed", "resolved")
+                 and f["pgx"]["alleles_detected"] and term in S2R7_VOCAB
+                 and [m["state"] for m in f["pgx"]["defining_markers"]] == ["detected", "detected"])
+        _require("control: the term is printed: %r" % r246_render(f)["text"], 'The source term for this tested combination is "%s"' % term
+                 in r246_render(f)["text"])
+        as3 = "The effect allele was detected; this report does not interpret the number of copies for this call."
+        for index in (0, 1):
+            for zygosity in ("unknown", "hemizygous", "hom_ref"):
+                g = json.loads(json.dumps(f))
+                g["pgx"]["defining_markers"][index]["zygosity"] = zygosity
+                text = r246_render(g)["text"]
+                _require("marker %d %s: no term, AS-3: %r" % (index, zygosity, text),
+                         "source term" not in text and term not in text and as3 in text
+                         and "No source phenotype term is given because" in text)
+    return True
+
+
 def main():
     sys.path.insert(0, os.path.join(ROOT, "scripts"))
     import runtmp
