@@ -11473,5 +11473,84 @@ def _r260_f01_claims_and_validator():
     return True
 
 
+R260_SUMMARY_TAIL = ("returned no call or an uninterpretable result.")
+R260_NEW_NOUNS = {"discussion_prompt": "discussion prompt", "pgx_gene": "pharmacogenomic gene result", None: "finding"}
+R260_OLD_LABELS = {"carrier_status": "carrier status", "risk_association": "association", "trait": "trait", None: "curated"}
+
+
+def r260_summary_line(group, noun):
+    """One Summary count line, built from the states of `group` (literal wording; the numbers are words)."""
+    prompts = importlib.import_module("prompts")
+    measured = sum(1 for f in group if f["state"] in ("detected", "covered_reference"))
+    absent = sum(1 for f in group if f["state"] in ("not_covered", "not_assayable"))
+    other = len(group) - measured - absent
+    verb = lambda n: "was" if n == 1 else "were"  # noqa: E731
+    return ("%s %s%s %s examined: %s %s measured, %s %s not measured, and %s %s" % (
+        prompts.words(len(group)), noun, "" if len(group) == 1 else "s", verb(len(group)), prompts.words(measured),
+        verb(measured), prompts.words(absent), verb(absent), prompts.words(other), R260_SUMMARY_TAIL))
+
+
+def r260_expected_summary(doc):
+    """{claim id: text} of the Summary count claims the document calls for: a document that holds a finding of a new
+    result type counts findings and gene results (the nouns of R260_NEW_NOUNS) and keeps the marker nouns of the
+    other types; a document without one keeps "curated marker" and "<label> marker" byte for byte."""
+    fs = doc["findings"]
+    new = any(f.get("result_type") in NEW_TYPES for f in fs)
+    out = {}
+    for rt in ("carrier_status", "risk_association", "discussion_prompt", "pgx_gene", "trait"):
+        group = [f for f in fs if f.get("result_type") == rt]
+        if group:
+            noun = R260_NEW_NOUNS[rt] if new and rt in NEW_TYPES else R260_OLD_LABELS.get(rt, rt) + " marker"
+            out["cl_summary_" + rt] = r260_summary_line(group, noun)
+    if fs:
+        out["cl_summary_total"] = r260_summary_line(fs, R260_NEW_NOUNS[None] if new else "curated marker")
+    return out
+
+
+@r260_gate("R260.f10_the_summary_names_what_it_counts_when_a_new_type_is_present")
+def _r260_f10_summary_unit():
+    """F-10 (DP-7, PGX-4): in a document that holds a finding of a new result type the Summary counts findings (the total)
+    and gene results and discussion prompts, never "markers" for a count of findings; a document with none keeps the
+    marker nouns byte for byte (the nine-entry report). Every fixture of the release layer on the shipped panel and
+    every document of the invented frame-layer panel is compared with the expected lines."""
+    trp = _trp()
+    docs = [(name, doc, ir) for name, (doc, ir, _md, _errors, _notice) in trp._r256_release_cache().items()]
+    docs += [(name, doc, ir) for name, (doc, ir, _errors) in r256_frame_docs().items()]
+    # documents without a new-type finding: the nine-entry panel (the characterization base of the nine curated findings)
+    for raw in ("raw.release.synthetic.txt", "raw.release.synthetic.states.txt", "raw.sample.txt", "raw.sex.txt"):
+        doc, ir, _md = char9_artifacts(raw)
+        docs.append((raw + " on the nine-entry panel", doc, ir))
+    seen = {"new": 0, "old": 0}
+    for name, doc, ir in docs:
+        summary = next(s for s in ir["sections"] if s["section_id"] == "s_summary")
+        counts = {"cl_summary_total"} | {"cl_summary_" + rt for rt in R260_OLD_LABELS if rt} \
+            | {"cl_summary_discussion_prompt", "cl_summary_pgx_gene"}
+        got = {c["claim_id"]: c["text"] for c in summary["claims"] if c["claim_id"] in counts}
+        want = r260_expected_summary(doc)
+        _require("%s: the Summary count lines are %r, the contract gives %r" % (name, got, want), got == want)
+        if any(f.get("result_type") in NEW_TYPES for f in doc["findings"]):
+            seen["new"] += 1
+            _require("%s: a count of findings is not a count of markers: %r" % (name, got["cl_summary_total"]),
+                     " findings were examined" in got["cl_summary_total"] and "markers" not in got["cl_summary_total"])
+        else:
+            seen["old"] += 1
+    _require("both kinds of document were compared: %r" % seen, seen["new"] >= 4 and seen["old"] >= 4)
+    return True
+
+
+@r260_gate("R260.f10_the_readme_excerpt_carries_the_new_summary_line")
+def _r260_f10_readme_excerpt():
+    """F-10: the report excerpt of README.md quotes the total line of the report the command above it writes (the shipped
+    panel on fixtures/raw.release.synthetic.txt), in the new wording."""
+    trp = _trp()
+    doc = trp._r256_release_cache()["raw.release.synthetic.txt"][0]
+    line = r260_expected_summary(doc)["cl_summary_total"]
+    _require("the expected total line names the findings: %r" % line, line.startswith("nineteen findings were examined: "))
+    readme = _read(os.path.join(ROOT, "README.md"))
+    _require("README.md quotes %r" % line, "- " + line + " [f_" in readme)
+    _require("README.md no longer quotes the old line", "nineteen curated markers" not in readme)
+    return True
+
+
 if __name__ == "__main__":
     sys.exit(main())
