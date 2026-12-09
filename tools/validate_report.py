@@ -514,7 +514,9 @@ def check(findings_path, report, findings=None):
 
     want = sha256_file(findings_path)
     if report.get("findings_hash") != want:
-        err("hash", f"findings_hash {report.get('findings_hash')!r} != sha256({findings_path}) {want}")
+        # r256 (owner answer, privacy fix): the message names the two hashes, never the findings path; a violation
+        # message can reach a model in the full-mode repair turn (stage3/run.py run_full), online included.
+        err("hash", f"findings_hash {report.get('findings_hash')!r} != sha256 of the findings file {want}")
 
     referenced = set()
     reported_contradictions = set()
