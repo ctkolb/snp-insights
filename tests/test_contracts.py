@@ -11057,5 +11057,31 @@ def _r259_f07_frame_citations():
     return True
 
 
+@r259_gate("R259.f08_every_non_blank_limitations_line_is_read")
+def _r259_f08_notice_block():
+    """DP-23 (F-08): every non-blank line of the Limitations block, from its heading to the next heading of level one or
+    two, is read: a plain line, an indented line, a sub-heading or a quoted line after the notice fails, as a bullet does;
+    the rendered report, blank lines after the notice and a following level-two section pass; the notice stays once."""
+    run = importlib.import_module("run")
+    doc = r245_staged_pgx_doc()
+    md = _r254_markdown(doc, run.template_ir(doc, "0" * 64))
+    line = "- " + NEW_TEXTS["prompt_notice"]
+    _require("the rendered report passes", _r254_notice_problems(doc, md) == [])
+    refused = {"a bullet": "- An extra line.", "a plain line": "An extra line.", "an indented line": "   An extra line.",
+               "a sub-heading": "### Extra", "a quoted line": "> An extra line.", "a numbered line": "1. An extra line."}
+    wrong = [what for what, extra in refused.items()
+             if not _r254_notice_problems(doc, md.replace(line, line + "\n" + extra))]
+    wrong += [what + " after a blank line" for what, extra in refused.items()
+              if not _r254_notice_problems(doc, md.replace(line, line + "\n\n" + extra))]
+    _require("a non-blank line after the notice passes: %r" % wrong, not wrong)
+    passed = {"blank lines": md.replace(line, line + "\n\n  \n"),
+              "a following section": md.rstrip("\n") + "\n\n## Appendix\n\nAn invented closing line.\n"}
+    for what, text in passed.items():
+        _require("%s after the block: %r" % (what, _r254_notice_problems(doc, text)), _r254_notice_problems(doc, text) == [])
+    _require("a plain notice line is not the rendered notice",
+             _r254_notice_problems(doc, md.replace(line, NEW_TEXTS["prompt_notice"])) != [])
+    return True
+
+
 if __name__ == "__main__":
     sys.exit(main())
