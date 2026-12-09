@@ -8732,11 +8732,11 @@ def _staged_combined_build(staged, fast_track=None):
     from the frozen pack). With `fast_track` (the staged fast-track file, r233) its entries follow the staged PGx
     entries, merged by `merge_staged_fast_track`. Returns the combined panel."""
     merge = _s3b9_merge()
-    shipped_panel = read_panel()
+    shipped_panel = r255_nine_entry_panel(read_panel())
     directory = tempfile.mkdtemp(prefix="s3b9-combined-")
     try:
-        targets, evidence_file = merge(_v030_read_json("data/targets.release.json"),
-                                       _v030_read_json("data/targets.release-evidence.json"), staged)
+        targets, evidence_file = merge(r255_nine_targets(),
+                                       r255_nine_evidence(), staged)
         build_inputs = dict(staged["build_inputs"])
         staged_entries = list(staged["variants"])
         if fast_track is not None:
@@ -8807,8 +8807,8 @@ def _run_s3b9_curation(attempt):
     def staged_tables_pass_the_build_checks():
         merge = _s3b9_merge()
         staged = _v030_read_json(STAGED_PGX_REL)
-        targets, evidence_file = merge(_v030_read_json("data/targets.release.json"),
-                                       _v030_read_json("data/targets.release-evidence.json"), staged)
+        targets, evidence_file = merge(r255_nine_targets(),
+                                       r255_nine_evidence(), staged)
         _require("the merged targets hold the nine shipped and the staged entries",
                  len(targets["variants"]) == 9 + STAGED_PGX_COUNTS["entries"])
         _require("the merged evidence file holds the staged tables", evidence_file["pgx"] == staged["pgx"])
@@ -9146,8 +9146,8 @@ def _run_s3b10_staged(attempt):
         merge_pgx, merge = _s3b9_merge(), _s3b10_merge()
         staged = _v030_read_json(S3B10_FT_REL)
         prompts = _staged_prompts_module()
-        shipped = _v030_read_json("data/targets.release.json")
-        evidence_file = _v030_read_json("data/targets.release-evidence.json")
+        shipped = r255_nine_targets()
+        evidence_file = r255_nine_evidence()
         targets, ev = merge_pgx(shipped, evidence_file, _v030_read_json(STAGED_PGX_REL))
         targets, ev = merge(targets, ev, staged)
         _require("the merged targets hold the nine, the staged PGx and the staged fast-track entries",
@@ -10020,7 +10020,7 @@ def _run_r239_fix(attempt):
         staged = _v030_read_json(STAGED_PGX_REL)
         staged["pgx"]["genes"]["CYP2C9"]["superset_alleles"] = {"*35": "*7"}
         try:
-            merge(_v030_read_json("data/targets.release.json"), _v030_read_json("data/targets.release-evidence.json"),
+            merge(r255_nine_targets(), r255_nine_evidence(),
                   staged)
         except ValueError as exc:
             _require("the merge names the superset map: %s" % exc, "superset" in str(exc))
@@ -10052,8 +10052,8 @@ def _run_r239_fix(attempt):
         staged = _v030_read_json(STAGED_PGX_REL)
         edit(staged)
         try:
-            _s3b9_merge()(_v030_read_json("data/targets.release.json"),
-                          _v030_read_json("data/targets.release-evidence.json"), staged)
+            _s3b9_merge()(r255_nine_targets(),
+                          r255_nine_evidence(), staged)
         except ValueError as exc:
             _require("%s: the refusal names %r: %s" % (label, token, exc), token in str(exc))
             return
@@ -10246,8 +10246,8 @@ def _run_r239_fix(attempt):
         _has(check_staged_pgx(text, staged, regs), "excluded-marker-staged: rs1800462",
              "the excluded rs1800462 row while TPMT does not list it as unresolved")
         try:
-            _s3b9_merge()(_v030_read_json("data/targets.release.json"),
-                          _v030_read_json("data/targets.release-evidence.json"), staged)
+            _s3b9_merge()(r255_nine_targets(),
+                          r255_nine_evidence(), staged)
         except ValueError as exc:
             _require("the merge refuses a T7 marker without an entry: %s" % exc, "T7 defining markers" in str(exc))
         else:
@@ -10367,23 +10367,23 @@ def _run_r240_merge(attempt):
             staged = _v030_read_json(S3B10_FT_REL)
             row = next(v for v in staged["variants"] if v["gene"] == entry)
             row["prompt"]["source_ids"] = [other]
-            _r240_refusal(merge, (_v030_read_json("data/targets.release.json"),
-                                  _v030_read_json("data/targets.release-evidence.json"), staged),
+            _r240_refusal(merge, (r255_nine_targets(),
+                                  r255_nine_evidence(), staged),
                           "guideline does not match", "the %s prompt citing the other registered guideline" % entry)
         # the right guideline beside a wrong one is refused too
         staged = _v030_read_json(S3B10_FT_REL)
         row = next(v for v in staged["variants"] if v["gene"] == "LPA")
         row["prompt"]["source_ids"] = ["guideline:lpa-acc-aha-2026", "guideline:serpina1-alpha1-foundation-2016"]
-        _r240_refusal(merge, (_v030_read_json("data/targets.release.json"),
-                              _v030_read_json("data/targets.release-evidence.json"), staged),
+        _r240_refusal(merge, (r255_nine_targets(),
+                              r255_nine_evidence(), staged),
                       "guideline does not match", "a prompt citing its guideline and another topic's guideline")
         return True
     attempt("R240.each_registered_guideline_resolves_to_its_topic", each_registered_guideline_resolves_to_its_topic)
 
     def pgx_merge_refuses_malformed_input():
         merge = _s3b9_merge()
-        base_targets = _v030_read_json("data/targets.release.json")
-        base_ev = _v030_read_json("data/targets.release-evidence.json")
+        base_targets = r255_nine_targets()
+        base_ev = r255_nine_evidence()
 
         def case(why, words, edit):
             staged = _v030_read_json(STAGED_PGX_REL)
@@ -10894,12 +10894,12 @@ def _run_r241_cftr(attempt):
         _require("the capture time of supplement 3 is recorded", "evidence/v0.5.0-supp3 2026-12-08T13:10:21Z to "
                  "2026-12-08T13:11:19Z" in staged["provenance"]["captured"])
         merge = _s3b10_merge()
-        targets, evid = merge(_v030_read_json("data/targets.release.json"),
-                              _v030_read_json("data/targets.release-evidence.json"), staged)
+        targets, evid = merge(r255_nine_targets(),
+                              r255_nine_evidence(), staged)
         _require("the merge appends the staged entries and the CFTR evidence last",
                  [v["rsid"] for v in targets["variants"][-3:]] == [e["rsid"] for e in staged["variants"]]
                  and evid["entries"][-1] == R241_CFTR_EVIDENCE
-                 and len(evid["entries"]) == len(_v030_read_json("data/targets.release-evidence.json")["entries"]) + 1)
+                 and len(evid["entries"]) == len(r255_nine_evidence()["entries"]) + 1)
         return True
     attempt("R241.cftr_is_staged_as_a_carrier_entry", cftr_is_staged_as_a_carrier_entry)
 
@@ -11048,6 +11048,23 @@ R255_GOLDEN = {
 def r255_staged_rsids():
     """The rsIDs of the two staged files (the entries the merge adds to the nine)."""
     return {v["rsid"] for rel in (STAGED_PGX_REL, S3B10_FT_REL) for v in _v030_read_json(rel)["variants"]}
+
+
+def r255_nine_targets():
+    """The nine-entry targets file: the shipped targets without the rsIDs of the staged files (D-6)."""
+    base = _v030_read_json("data/targets.release.json")
+    drop = r255_staged_rsids()
+    base["variants"] = [v for v in base["variants"] if v["rsid"] not in drop]
+    return base
+
+
+def r255_nine_evidence():
+    """The nine-entry curated evidence file: the shipped file without the staged carrier evidence and the pgx block."""
+    base = _v030_read_json("data/targets.release-evidence.json")
+    drop = r255_staged_rsids()
+    base["entries"] = [e for e in base["entries"] if e["rsid"] not in drop]
+    base.pop("pgx", None)
+    return base
 
 
 def r255_nine_entry_panel(panel):

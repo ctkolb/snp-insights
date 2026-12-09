@@ -1312,6 +1312,16 @@ def _f08_decision_pins():
 # separators) of the findings document with `provenance.generated_at` fixed, of the template IR with
 # `findings_hash` fixed, and of the rendered Markdown. S2 must not move any of them.
 CHAR9_PANEL = os.path.join(ROOT, "data", "targets.release-panel.json")
+
+
+def char9_panel():
+    """The nine-entry base of the release panel: the shipped panel without the rsIDs of the staged files and without the
+    pgx block (D-6, r255). The nine-entry characterization gates read this, so they hold before and after the merge."""
+    with open(CHAR9_PANEL, encoding="utf-8") as fh:
+        panel = json.load(fh)
+    return importlib.import_module("test_release_panel").r255_nine_entry_panel(panel)
+
+
 CHAR9_FIXED_AT = "2026-01-01T00:00:00Z"
 CHAR9_PAIRS = {("carrier", "carrier_status"), ("carrier", "risk_association"), ("trait", "trait")}
 CHAR9_SECTIONS = [["s_summary", "Summary"], ["s_carrier_status", "Health-related: carrier status"],
@@ -1337,8 +1347,7 @@ def char9_artifacts(name):
     annotate = importlib.import_module("annotate")
     stage3 = importlib.import_module("run")
     render_report = importlib.import_module("render_report")
-    with open(CHAR9_PANEL, encoding="utf-8") as fh:
-        panel = json.load(fh)
+    panel = char9_panel()
     doc = annotate.build_findings(os.path.join(ROOT, "fixtures", name), panel, {})
     doc["provenance"]["generated_at"] = CHAR9_FIXED_AT
     ir = stage3.template_ir(doc, "0" * 64)
@@ -1346,8 +1355,7 @@ def char9_artifacts(name):
 
 
 def _char9_nine_entry_document_and_report_unchanged():
-    with open(CHAR9_PANEL, encoding="utf-8") as fh:
-        panel = json.load(fh)
+    panel = char9_panel()
     variants = panel["variants"]
     _require("the release panel holds nine entries", len(variants) == 9)
     pairs = {(v["category"], v["result_type"]) for v in variants}
@@ -3749,8 +3757,7 @@ def s2c5_raw_sex_artifacts():
     annotate = importlib.import_module("annotate")
     stage3 = importlib.import_module("run")
     render_report = importlib.import_module("render_report")
-    with open(CHAR9_PANEL, encoding="utf-8") as fh:
-        release = json.load(fh)
+    release = char9_panel()
     out = {}
     for name, panel in (("sex_panel", _s2c5_sex_panel()), ("release_panel", release)):
         doc = annotate.build_findings(os.path.join(ROOT, "fixtures", "raw.sex.txt"), panel, {})
@@ -4545,8 +4552,7 @@ def s2r6_assoc_grid():
 
 def s2r6_nine_associations():
     ev = importlib.import_module("evidence")
-    with open(CHAR9_PANEL, encoding="utf-8") as fh:
-        panel = json.load(fh)
+    panel = char9_panel()
     out = []
     for v in panel["variants"]:
         n = 2 if v["category"] == "trait" else None
@@ -5498,6 +5504,8 @@ def s2r7_annotator_doc(panel_name, raw_name, panel=None):
     if panel is None:
         with open(os.path.join(ROOT, "data", panel_name), encoding="utf-8") as fh:
             panel = json.load(fh)
+        if panel_name == "targets.release-panel.json":
+            panel = importlib.import_module("test_release_panel").r255_nine_entry_panel(panel)
     doc = annotate.build_findings(os.path.join(ROOT, "fixtures", raw_name), panel,
                                   annotate.load_aliases(os.path.join(ROOT, "data", "condition_aliases.json")))
     doc["provenance"]["generated_at"] = S2R7_CHAR_FIXED_AT
@@ -5892,8 +5900,7 @@ def s2r7_gene_table(gene, t7, t8=(), copy_number=False):
 
 def s2r7_panel(genes, base=True):
     """The shipped release panel (nine entries) plus invented pgx genes {gene: (markers, table)}."""
-    with open(CHAR9_PANEL, encoding="utf-8") as fh:
-        panel = json.load(fh) if base else {"variants": [], "genome_build": "GRCh37"}
+    panel = char9_panel() if base else {"variants": [], "genome_build": "GRCh37"}
     for gene, (markers, table) in genes.items():
         panel["variants"] += markers
         panel.setdefault("pgx_genes", {})[gene] = table
