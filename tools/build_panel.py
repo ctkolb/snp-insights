@@ -403,7 +403,7 @@ def refuse_entry_strand(t, v, label):
 def check_pgx_tables(pgx, target_list):
     """docs/pharmacogenomics.md PGX-22, PGX-2, PGX-3, PGX-13 (build r230): the curated PGx tables file against the
     release targets, so a curation error fails at build time. `pgx` is {"genes": {gene: table}}; a table holds
-    `topic_id`, `copy_number`, `pairs`, `t7`, `t8`, `allele_functions` and, optionally, `superset_alleles` (r239-1) and
+    `topic_id`, `copy_number`, `pairs`, `t7`, `t8`, `allele_functions`, `superset_alleles` (r239-1; required for a haplotype gene, r255, an explicit `{}` is allowed) and, optionally,
     `unresolved_markers` (r239-7: defining markers with no entry, PGX-7).
     Every pgx_gene entry's gene has a table and every table has entries; the T7 rows pass the table reader (grammar,
     orientation tokens, license, label and source-name rules, verified carrier functions); the entries are exactly the
@@ -438,6 +438,10 @@ def check_pgx_tables(pgx, target_list):
                                                                       table.get("allele_functions"))
             if cls == "single" and table.get("t8"):
                 raise ValueError(f"{gene}: a single-marker gene has no T8 row (PGX-13)")
+            # r255 (sheet 3(e), F12): a haplotype gene states its superset map (an explicit `{}` is allowed), so a table that
+            # forgets it is refused here and not called as if no source allele carries the tested letters plus untested ones
+            if cls == "haplotype" and "superset_alleles" not in table:
+                raise ValueError(f"{gene}: a haplotype gene table states superset_alleles (an explicit empty map is allowed)")
             # the caller's own checks of the class and the T8 rows, on no calls
             haplotype.call_gene(gene, cls, table.get("t7") or [], {}, table.get("t8") or [],
                                 allele_functions=table.get("allele_functions"),

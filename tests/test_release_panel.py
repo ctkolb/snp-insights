@@ -8297,7 +8297,8 @@ def _s3b9_world():
              "pairs": [{"drug": "zetadrug", "level": "A", "source_id": "cpic:tpmt-zetadrug"}],
              "t7": [_s3b9_t7("rs9300101", "*2"), _s3b9_t7("rs9300102", "*3")],
              "t8": [{"gene": "TPMT", "alleles": ["*2"], "term": "intermediate metabolizer", "source_id": S3B9_SRC}],
-             "allele_functions": {}}
+             # pin move r255 item 6: a haplotype gene states its superset map (the invented table had no key)
+             "allele_functions": {}, "superset_alleles": {}}
     dbsnp = {rs: {"chromosome": "6", "position": int(rs[2:]), "reference_allele": "C", "alternate_alleles": ["T"],
                   "alternate_allele": "T"} for rs in ("rs9300101", "rs9300102")}
     return {"variants": entries, "panel_version": "0.4.0"}, {"genes": {"TPMT": table}}, dbsnp
