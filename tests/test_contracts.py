@@ -9024,6 +9024,8 @@ def run(check):
         attempt(name, fn)
     for name, fn in R251_GATES:
         attempt(name, fn)
+    for name, fn in R252_GATES:
+        attempt(name, fn)
 
 
 # =============================================================================
@@ -9473,6 +9475,235 @@ def _r251_accepted_skeleton_run_renders_the_final_notice():
     _require("no Evidence and sources block", "## Evidence and sources" not in md)
     _require("the notice is the last line, once: %r" % md[md.find("## Limitations"):],
              md.count(R245_NOTICE) == 1 and md.endswith(_r251_limitations_tail(caveats, True)))
+    return True
+
+
+# =============================================================================
+# v0.5.0 S4 FIX r252 (owner answer "accept all" of the paired code review r248 and r250). F1: the DP-17 medicine sentence
+# of a gene claim in s_pgx is accepted only for a claim that cites one detected gene result with a confirmed allele, only
+# when a medicine is actionable for those alleles, and only with exactly the medicines of `confirmed_drugs` in the phrase
+# of `drugs_phrase`; the exact PGF-02u claim is the one other claim that names medicines. F4, G2 and G3 follow below.
+# =============================================================================
+R252_GATES = []
+
+
+def r252_gate(name):
+    def register(fn):
+        R252_GATES.append((name, fn))
+        return fn
+    return register
+
+
+R252_SENTENCE = "Mention this result to your doctor or pharmacist before starting %s."
+R252_STAGED_CLASSES = {"CYP2C19": "haplotype", "CYP2C9": "haplotype", "TPMT": "haplotype", "DPYD": "single",
+                       "SLCO1B1": "single", "ABCG2": "single", "NUDT15": "single"}
+R252_OPTIONS = (("detected", "het"), ("detected", "hom_alt"), ("detected", "unknown"), ("covered_reference", "hom_ref"),
+                ("covered_nocall", "unknown"), ("covered_uninterpretable", "unknown"), ("not_covered", "unknown"))
+
+
+def _r252_states(doc):
+    """Every call state of every defining marker of the seven staged genes (511 results): (finding, one-finding document)."""
+    trp, hap = _trp(), _hap()
+    staged = trp._v030_read_json(trp.STAGED_PGX_REL)["pgx"]["genes"]
+    out = []
+    for finding in (f for f in doc["findings"] if f.get("result_type") == "pgx_gene"):
+        table = staged[finding["gene"]]
+        markers, _defs, _letters, _src = hap.allele_table(finding["gene"], table["t7"], table.get("allele_functions"))
+        unresolved = hap.unresolved_table(finding["gene"], markers, table.get("unresolved_markers"))
+        readable = [m for m in markers if m not in unresolved]
+        for combo in itertools.product(R252_OPTIONS, repeat=len(readable)):
+            calls = {m: {"state": s, "zygosity": z, "strand": "forward"} for m, (s, z) in zip(readable, combo)}
+            res = hap.call_gene(finding["gene"], R252_STAGED_CLASSES[finding["gene"]], table["t7"], calls, table["t8"],
+                                allele_functions=table.get("allele_functions"), superset_alleles=table.get("superset_alleles"),
+                                unresolved_markers=table.get("unresolved_markers"))
+            g = json.loads(json.dumps(finding))
+            g["state"], g["pgx"] = res["state"], res["pgx"]
+            if res["state"] == "detected" and res["pgx"]["phasing"] == "unphased_ambiguous" \
+                    and not res["pgx"]["alleles_detected"]:
+                g["pgx"]["ambiguous_drugs"] = ["azathioprine"]
+            out.append((g, dict(doc, findings=[g])))
+    return out
+
+
+def _r252_template(one_doc):
+    """The template report of a one-finding document, and its s_pgx claim."""
+    ir = importlib.import_module("run").template_ir(one_doc, "0" * 64)
+    section = next(s for s in ir["sections"] if s["section_id"] == "s_pgx")
+    return ir, section["claims"][0]
+
+
+def _r252_medicine_errors(errors):
+    return [msg for code, msg in errors if code == "R2" and "medicine sentence" in msg]
+
+
+def _r252_validate_text(one_doc, ir, text, cites=None):
+    """The validator errors of the report with the s_pgx claim text replaced (and its citations when `cites` is given)."""
+    ir = json.loads(json.dumps(ir))
+    claim = next(s for s in ir["sections"] if s["section_id"] == "s_pgx")["claims"][0]
+    claim["text"] = text
+    if cites is not None:
+        claim["citations"] = cites
+    return _r245_validate(one_doc, ir)
+
+
+def _r252_variants(drugs, other):
+    """label -> replacement for the exact sentence of `drugs`: a different, extra, missing, reordered, padded, case-changed,
+    Unicode and newline form."""
+    phrase = importlib.import_module("prompts").drugs_phrase(drugs)
+    sentence = R252_SENTENCE % phrase
+    prompts = importlib.import_module("prompts")
+    variants = {
+        "a different medicine": R252_SENTENCE % other,
+        "an extra medicine": R252_SENTENCE % (phrase + " and " + other),
+        "the sentence twice": sentence + " " + sentence,
+        "double space": sentence.replace("starting ", "starting  "),
+        "trailing words": sentence[:-1] + ", if needed.",
+        "leading words": "Please " + sentence[0].lower() + sentence[1:],
+        "lower case": sentence.lower(),
+        "upper case": sentence.upper(),
+        "no-break space": sentence.replace("Mention this", "Mention\u00a0this"),
+        "Cyrillic letter": sentence.replace("doctor", "d\u043ector"),
+        "zero-width space": sentence.replace("pharmacist", "pharma\u200bcist"),
+        "newline": sentence.replace("pharmacist before", "pharmacist\nbefore"),
+    }
+    if len(drugs) > 1:
+        variants["a missing medicine"] = R252_SENTENCE % prompts.drugs_phrase(drugs[1:])
+        variants["a reordered list"] = R252_SENTENCE % prompts.drugs_phrase(drugs[::-1])
+    return sentence, variants
+
+
+@r252_gate("R252.f1_every_staged_state_validates_and_names_exactly_the_confirmed_medicines")
+def _r252_every_staged_state_validates():
+    """F1 positive control: the template report of each of the 511 genotype states of the seven staged genes validates
+    with no error, and a claim that names medicines does so with exactly the `confirmed_drugs` of its confirmed alleles
+    (or is the exact PGF-02u claim); no claim of a result without a medicine names one."""
+    prompts = importlib.import_module("prompts")
+    seen = {"states": 0, "sentence": 0, "confirmed": 0, "pgf02u": 0}
+    for g, one_doc in _r252_states(r245_staged_pgx_doc()):
+        ir, claim = _r252_template(one_doc)
+        errors = _r245_validate(one_doc, ir)
+        _require("%s %s: the template report validates: %r" % (g["gene"], g["state"], errors), errors == [])
+        seen["states"] += 1
+        drugs = prompts.confirmed_drugs(g["gene"], g["pgx"]["alleles_detected"]) if g["state"] == "detected" else []
+        sentence = R252_SENTENCE % prompts.drugs_phrase(drugs) if drugs else None
+        has = "Mention this result" in claim["text"]
+        if has:
+            seen["sentence"] += 1
+        if g["pgx"].get("ambiguous_drugs") and not g["pgx"]["alleles_detected"]:
+            seen["pgf02u"] += 1
+        elif drugs:
+            seen["confirmed"] += 1
+            _require("%s: the claim names the confirmed medicines once: %r" % (g["gene"], claim["text"]),
+                     claim["text"].count(sentence) == 1 and claim["text"].count("Mention this result") == 1)
+        else:
+            _require("%s %s: no medicine without an actionable confirmed allele: %r" % (g["gene"], g["state"], claim["text"]),
+                     not has)
+    _require("every staged state was checked: %r" % seen,
+             seen == {"states": 511, "sentence": 360, "confirmed": 125, "pgf02u": 235})
+    return True
+
+
+@r252_gate("R252.f1_a_wrong_extra_missing_or_altered_medicine_sentence_is_refused_per_staged_gene")
+def _r252_altered_medicine_sentence_refused():
+    """F1: for each staged gene with a confirmed allele (six genes, the state with the most confirmed alleles first), the
+    claim with the DP-17 sentence replaced by a different medicine, an extra one, a missing one, a reordered list, a padded,
+    repeated, case-changed, Unicode or newline form is refused with R2, while the unmodified claim validates (control)."""
+    prompts = importlib.import_module("prompts")
+    states = _r252_states(r245_staged_pgx_doc())
+    refused = 0
+    for gene in ("CYP2C19", "TPMT", "DPYD", "SLCO1B1", "ABCG2", "NUDT15"):
+        g, one_doc = next((g, d) for g, d in states if g["gene"] == gene and g["state"] == "detected"
+                          and g["pgx"]["alleles_detected"])
+        drugs = prompts.confirmed_drugs(gene, g["pgx"]["alleles_detected"])
+        ir, claim = _r252_template(one_doc)
+        other = next(d for d in sorted(prompts.DRUGS) if d not in drugs)
+        sentence, variants = _r252_variants(drugs, prompts.DRUGS[other]["display_name"])
+        _require("%s: the template claim carries the sentence once: %r" % (gene, claim["text"]),
+                 claim["text"].count(sentence) == 1)
+        _require("%s: control validates" % gene, _r252_validate_text(one_doc, ir, claim["text"]) == [])
+        for label, replacement in variants.items():
+            text = claim["text"].replace(sentence, replacement)
+            errors = _r252_validate_text(one_doc, ir, text)
+            _require("%s: %s was accepted: %r (%r)" % (gene, label, text, errors), _r252_medicine_errors(errors))
+            refused += 1
+    _require("at least 25 negative reports: %d" % refused, refused >= 25)
+    return True
+
+
+@r252_gate("R252.f1_no_medicine_sentence_without_an_actionable_confirmed_allele_or_with_other_citations")
+def _r252_no_sentence_without_actionable_or_with_other_citations():
+    """F1: the sentence (and any medicine) is refused in a claim of a result with a confirmed allele but no actionable
+    medicine, with no confirmed allele (PGF-02m, PGF-04, a single-marker gene), citing two gene results, citing none, and
+    in the invented-gene claim of the reviewers' script; the exact PGF-02u claim and a valid invented claim pass."""
+    prompts = importlib.import_module("prompts")
+    with r246_registry({}):
+        doc = r246_doc(r246_genes("rs9000801", "rs9000803"))
+        g = next(f for f in doc["findings"] if f.get("gene") == "TESTG1")
+        one_doc = dict(doc, findings=[g])
+        ir, claim = _r252_template(one_doc)
+        _require("no actionable medicine: control has no sentence: %r" % claim["text"], "Mention this" not in claim["text"])
+        _require("no actionable medicine: control validates", _r245_validate(one_doc, ir) == [])
+        for drug in ("clopidogrel", "zeta medicine"):
+            text = claim["text"].replace(" This statement", " " + R252_SENTENCE % drug + " This statement")
+            errors = _r252_validate_text(one_doc, ir, text)
+            _require("no actionable medicine: %s was accepted: %r" % (drug, errors), _r252_medicine_errors(errors))
+    with r246_registry(R246_ACT):
+        doc = r246_doc(r246_genes("rs9000801", "rs9000803", drugs="otherdrug,zetadrug"))
+        g = next(f for f in doc["findings"] if f.get("gene") == "TESTG1")
+        one_doc = dict(doc, findings=[g])
+        ir, claim = _r252_template(one_doc)
+        drugs = prompts.confirmed_drugs("TESTG1", g["pgx"]["alleles_detected"])
+        sentence = R252_SENTENCE % prompts.drugs_phrase(drugs)
+        _require("invented gene: control %r" % claim["text"], sentence in claim["text"]
+                 and _r245_validate(one_doc, ir) == [])
+        errors = _r252_validate_text(one_doc, ir, claim["text"].replace(sentence, R252_SENTENCE % "clopidogrel"))
+        _require("invented gene: clopidogrel was accepted: %r" % errors, _r252_medicine_errors(errors))
+        # two gene results, and none: the sentence is refused whatever it names
+        other = r246_doc(r246_single_genes("rs9000801", "rs9000804", drugs="zetadrug"))
+        g2 = next(f for f in other["findings"] if f.get("gene") == "TESTG2")
+        two_doc = dict(doc, findings=[g, g2])
+        two_ir = importlib.import_module("run").template_ir(two_doc, "0" * 64)
+        base = [s for s in two_ir["sections"] if s["section_id"] == "s_pgx"][0]["claims"]
+        first = next(c for c in base if c["citations"][0]["finding_id"] == g["finding_id"])
+        cites = first["citations"] + [{"finding_id": g2["finding_id"], "field_path": "state"}]
+        first_ir = json.loads(json.dumps(two_ir))
+        target = next(c for c in next(s for s in first_ir["sections"] if s["section_id"] == "s_pgx")["claims"]
+                      if c["claim_id"] == first["claim_id"])
+        target["citations"] = cites
+        errors = _r245_validate(two_doc, first_ir)
+        _require("two gene results cited: accepted: %r" % errors, _r252_medicine_errors(errors))
+        errors = _r252_validate_text(one_doc, ir, claim["text"], [{"finding_id": "provenance", "field_path": "generated_at"}])
+        _require("no gene result cited: accepted: %r" % errors, _r252_medicine_errors(errors))
+    # a result with no confirmed allele keeps refusing any medicine sentence (every refusal of the base is kept)
+    doc = r245_staged_pgx_doc()
+    for gene in ("CYP2C9", "DPYD", "CYP2C19"):
+        g = next(f for f in doc["findings"] if f.get("gene") == gene)
+        if g["pgx"]["alleles_detected"]:
+            g = next(g2 for g2, _d in _r252_states(doc) if g2["gene"] == gene and g2["state"] == "covered_reference")
+        one_doc = dict(doc, findings=[g])
+        ir, claim = _r252_template(one_doc)
+        text = claim["text"] + " " + R252_SENTENCE % "clopidogrel"
+        errors = _r252_validate_text(one_doc, ir, text)
+        _require("%s: no confirmed allele, accepted: %r" % (gene, errors), any(code == "R2" for code, _m in errors))
+    return True
+
+
+@r252_gate("R252.f1_each_cited_finding_is_checked_once")
+def _r252_each_cited_finding_checked_once():
+    """F1: a claim that cites one finding through several field paths (as every frame does) gets one refusal for a wrong
+    medicine, never one per citation; a claim that cites the same result under two citations is not a second result."""
+    prompts = importlib.import_module("prompts")
+    states = _r252_states(r245_staged_pgx_doc())
+    g, one_doc = next((g, d) for g, d in states if g["gene"] == "DPYD" and g["state"] == "detected"
+                      and g["pgx"]["alleles_detected"])
+    drugs = prompts.confirmed_drugs("DPYD", g["pgx"]["alleles_detected"])
+    ir, claim = _r252_template(one_doc)
+    _require("the frame cites the finding through several paths: %r" % claim["citations"],
+             len({c["finding_id"] for c in claim["citations"]}) == 1 and len(claim["citations"]) > 3)
+    errors = _r252_validate_text(one_doc, ir, claim["text"].replace(R252_SENTENCE % prompts.drugs_phrase(drugs),
+                                                                    R252_SENTENCE % "clopidogrel"))
+    found = _r252_medicine_errors(errors)
+    _require("one refusal for one claim: %r" % found, len(found) == 1)
     return True
 
 
