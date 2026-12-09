@@ -10154,6 +10154,147 @@ def _r254_validator_scans_sections():
     return True
 
 
+# r254 item 1 (d): closed-frame equality (DP-16 step 1, C-43 step 1). A claim of s_pgx or s_discussion_prompts is exactly
+# the closed frame its one cited finding calls for, built by the code path the template uses (tools/prompts.py
+# new_type_claim); a claim elsewhere that cites a new-type finding is refused (the Summary's counting claims excepted).
+R254_FRAME = "is not the closed frame"
+
+
+def _r254_frame_errors(errors):
+    return [msg for code, msg in errors if code == "R12" and R254_FRAME in msg]
+
+
+def _r254_frame_text(f, sex=None):
+    v = importlib.import_module("validate_report")
+    fn = getattr(v, "closed_frame_text", None)
+    return fn(f, sex) if fn else None
+
+
+@r254_gate("R254.d_the_template_and_the_validator_share_one_frame_code_path")
+def _r254_one_code_path():
+    """DP-16 (S4): the frame builder is one function in tools/prompts.py; stage3/run.py renders with it and the validator's
+    closed-frame equality calls it, so the expected frame of every staged gene state, staged prompt state and chromosome
+    X case is the claim the template renders."""
+    prompts, run = _prompts(), importlib.import_module("run")
+    v = importlib.import_module("validate_report")
+    _require("run.new_type_claim is prompts.new_type_claim", getattr(prompts, "new_type_claim", None) is run.new_type_claim)
+    _require("the validator uses the same builder", getattr(v, "new_type_claim", None) is run.new_type_claim)
+    n = 0
+    for g, one_doc in _r252_states(r245_staged_pgx_doc()):
+        ir, claim = _r252_template(one_doc)
+        _require("%s %s: the expected frame is the rendered claim" % (g["gene"], g["state"]),
+                 _r254_frame_text(g) == claim["text"])
+        n += 1
+    for case, doc in sorted(_r254_staged_dp_doc().items()):
+        for f in doc["findings"]:
+            if f.get("result_type") == "discussion_prompt":
+                _require("%s %s: prompt frame" % (case, f["rsid"]), _r254_frame_text(f) == run.readable_claim(f)["text"])
+                for _fid, g, sex in _r245_x_cases(f):
+                    _require("%s %s X %s" % (case, f["rsid"], sex), _r254_frame_text(g, sex) == run.readable_claim(g, sex)["text"])
+                n += 1
+    _require("frames compared: %d" % n, n >= 511 + 2)
+    return True
+
+
+def _r254_mutations(text, f, others):
+    """label -> a claim text that is not the closed frame of f (each an invented edit)."""
+    prompts = _prompts()
+    out = {
+        "a free sentence": "%s: a result is shown here." % (f.get("gene") or "GENE"),
+        "the sentences reordered": " ".join(reversed(re.split(r"(?<=\.) ", text))),
+        "an added clause": text[:-1] + ", as listed.",
+        "an unregistered medicine outside the closed sentence": text + " Inventedmed was named.",
+        "lower case": text.lower(),
+        "a double space": text.replace(" ", "  ", 1),
+        "a trailing space": text + " ",
+        "another finding's frame": others[0] if others and others[0] != text else text + " Again.",
+    }
+    names = [d["display_name"] for d in prompts.DRUGS.values()]
+    named = [n for n in names if re.search(r"\b%s\b" % re.escape(n), text)]
+    if named:
+        other = next(n for n in sorted(names) if n not in named)
+        out["a wrong registered medicine"] = text.replace(named[0], other, 1)
+    for one, two in (("one copy of", "two copies of"), ("two copies of", "one copy of")):
+        if one in text:
+            out["a copy count swapped"] = text.replace(one, two, 1)
+    if f.get("result_type") == "discussion_prompt":
+        topic = prompts.TOPICS[f["prompt"]["topic_id"]]["phrase"]
+        other = next(t["phrase"] for t in prompts.TOPICS.values() if t["phrase"] != topic)
+        out["a wrong topic"] = text.replace(topic, other)
+        out["an unregistered topic"] = text.replace(topic, "an invented test")
+    return out
+
+
+@r254_gate("R254.d_a_claim_that_is_not_its_closed_frame_is_refused")
+def _r254_closed_frame_refused():
+    """DP-16 step 1 (closes the recorded risk R-1): for every new-type claim of the staged gene report and of each staged
+    prompt report, a free sentence, a reordered frame, an added clause, an unregistered medicine outside the closed sentence,
+    a wrong registered medicine, a wrong or unregistered topic, a swapped copy count, a case or spacing change and another
+    finding's frame are each refused with the closed-frame error, while the unmodified report validates."""
+    run = importlib.import_module("run")
+    docs = [("staged pgx", r245_staged_pgx_doc(), "s_pgx")]
+    docs += [("prompts " + case, doc, "s_discussion_prompts") for case, doc in sorted(_r254_staged_dp_doc().items())]
+    refused = 0
+    for label, doc, sid in docs:
+        ir = run.template_ir(doc, "0" * 64)
+        _require("%s: control validates" % label, _r245_validate(doc, ir) == [])
+        claims = next(s for s in ir["sections"] if s["section_id"] == sid)["claims"]
+        for i, claim in enumerate(claims):
+            fid = claim["citations"][0]["finding_id"]
+            f = next(x for x in doc["findings"] if x["finding_id"] == fid)
+            others = [c["text"] for c in claims if c is not claim]
+            for what, text in _r254_mutations(claim["text"], f, others).items():
+                forged = json.loads(json.dumps(ir))
+                next(s for s in forged["sections"] if s["section_id"] == sid)["claims"][i]["text"] = text
+                errors = _r245_validate(doc, forged)
+                _require("%s %s: %s accepted: %r (%r)" % (label, fid, what, text, errors), _r254_frame_errors(errors))
+                refused += 1
+    _require("at least sixty refused claims: %d" % refused, refused >= 60)
+    return True
+
+
+@r254_gate("R254.d_a_new_type_claim_cites_one_finding_of_its_section_and_appears_only_there")
+def _r254_frame_citations():
+    """DP-16, DP-7: a claim of a new-type section that cites two findings, a finding of another result type or none is not
+    a closed frame; the exact frame of a gene result placed in an existing section, or a claim there that cites a new-type
+    finding, is refused; the Summary's counting claims, which cite every finding, stay valid."""
+    run = importlib.import_module("run")
+    doc = r245_staged_pgx_doc()
+    ir = run.template_ir(doc, "0" * 64)
+    pgx = next(s for s in ir["sections"] if s["section_id"] == "s_pgx")
+    assoc = next(s for s in ir["sections"] if s["section_id"] == "s_associations")
+    first, second = pgx["claims"][0], pgx["claims"][1]
+    cases = {
+        "two gene findings cited": lambda r: _r254_claim(r, "s_pgx", 0).update(
+            citations=first["citations"] + second["citations"]),
+        "an association finding cited": lambda r: _r254_claim(r, "s_pgx", 0).update(citations=assoc["claims"][0]["citations"]),
+        "only provenance cited": lambda r: _r254_claim(r, "s_pgx", 0).update(
+            citations=[{"finding_id": "provenance", "field_path": "pipeline_version"}]),
+        "a gene frame in the association section": lambda r: _r254_section(r, "s_associations")["claims"].append(
+            json.loads(json.dumps(first))),
+        "an association claim that also cites a gene result": lambda r: _r254_claim(r, "s_associations", 0)["citations"].append(
+            first["citations"][0]),
+    }
+    for what, edit in cases.items():
+        forged = json.loads(json.dumps(ir))
+        edit(forged)
+        errors = _r245_validate(doc, forged)
+        _require("%s accepted: %r" % (what, errors), _r254_frame_errors(errors))
+    summary = next(s for s in ir["sections"] if s["section_id"] == "s_summary")
+    _require("the Summary cites the gene results", any(c["finding_id"] == first["citations"][0]["finding_id"]
+                                                       for cl in summary["claims"] for c in cl["citations"]))
+    _require("control: the template report validates", _r245_validate(doc, ir) == [])
+    return True
+
+
+def _r254_section(report, sid):
+    return next(s for s in report["sections"] if s["section_id"] == sid)
+
+
+def _r254_claim(report, sid, i):
+    return _r254_section(report, sid)["claims"][i]
+
+
 def main():
     sys.path.insert(0, os.path.join(ROOT, "scripts"))
     import runtmp
