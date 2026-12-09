@@ -11378,5 +11378,100 @@ def _r260_f02_routes():
     return True
 
 
+def r260_contract_join():
+    """The `<drugs>` join rule and the overflow clause, read from the text of the two contract documents (not from
+    production): (separator, last separator, clause)."""
+    dp = _flat(_read(DP_DOC))
+    m = re.search(r'`<drugs>` registry drug names joined by "([^"]*)" with "([^"]*)" before the last', dp)
+    _require("DP-16 states the `<drugs>` join rule", m is not None)
+    clause = re.search(r'ends with the fixed clause "([^"]*)" \(registry phrase\)', _flat(_clause(_read(PGX_DOC), "PGX", 16)))
+    _require("PGX-16 states the fixed clause", clause is not None)
+    return m.group(1), m.group(2), clause.group(1)
+
+
+def r260_drugs_oracle(names, cap=4):
+    """`<drugs>` (DP-16, DP-17, PGX-16) for the display names of the qualifying medicines, in order: up to four names
+    joined by the separator, the last one after the last separator; with more than four, the first four joined by the
+    separator and followed by the registry clause."""
+    sep, last, clause = r260_contract_join()
+    if len(names) > cap:
+        return sep.join(names[:cap]) + " " + clause
+    return names[0] if len(names) == 1 else sep.join(names[:-1]) + last + names[-1]
+
+
+def r260_phrase_names(phrase, display):
+    """(the medicine names a rendered `<drugs>` phrase lists, whether the registry clause follows them), split by the
+    contract separators whichever conjunction the phrase uses, for the oracle to rebuild it; (None, False) when the phrase
+    is not built from registry names."""
+    sep, last, clause = r260_contract_join()
+    more = phrase.endswith(" " + clause)
+    if more:
+        names = phrase[:-len(clause) - 1].split(sep)
+    else:
+        for conj in (last, " and "):
+            if conj in phrase:
+                head, tail = phrase.rsplit(conj, 1)
+                names = head.split(sep) + [tail]
+                break
+        else:
+            names = [phrase]
+    return (names, more) if all(n in display for n in names) else (None, False)
+
+
+@r260_gate("R260.f01_drugs_phrase_joins_by_the_contract_rule")
+def _r260_f01_drugs_phrase():
+    """DP-16, DP-17, PGX-16 (F-01): `drugs_phrase` joins up to four registry names by ", " with " or " before the last
+    ("A or B", "A, B or C", "A, B, C or D"), and more than four give the first four, ", " and the fixed registry clause
+    ("A, B, C, D and other medicines in the same guideline": the clause is the registry phrase and keeps its "and").
+    The oracle reads the join rule and the clause from the contract text."""
+    prompts = importlib.import_module("prompts")
+    sep, last, clause = r260_contract_join()
+    _require("the contract rule is ', ' and ' or ', the clause the fixed phrase: %r" % ((sep, last, clause),),
+             (sep, last, clause) == (", ", " or ", "and other medicines in the same guideline"))
+    keys = sorted(prompts.DRUGS)[:7]
+    for n in range(1, 8):
+        want = r260_drugs_oracle([prompts.DRUGS[k]["display_name"] for k in keys[:n]])
+        got = prompts.drugs_phrase(keys[:n])
+        _require("%d medicine(s): %r, the contract gives %r" % (n, got, want), got == want)
+    return True
+
+
+@r260_gate("R260.f01_rendered_claims_and_the_validator_agree_with_the_oracle")
+def _r260_f01_claims_and_validator():
+    """F-01: every rendered gene claim with the medicine sentence (PGF-01, PGF-02, PGF-02u; the invented frame-layer
+    panel and the staged genes with their real registry names) carries the phrase the oracle builds from its own names;
+    the validator accepts that text and refuses the same claim with " and " in the place of " or "."""
+    prompts, run = importlib.import_module("prompts"), importlib.import_module("run")
+    validate_report = importlib.import_module("validate_report")
+    display = {v["display_name"] for v in prompts.DRUGS.values()}
+    seen = {"or": 0, "pgf02u": 0}
+    with r256_registry():
+        display |= {v["display_name"] for v in prompts.DRUGS.values()}
+        findings = [(doc, f) for _name, doc, f in r260_pgx_findings()] \
+            + [(doc, f) for doc in [r245_staged_pgx_doc()] for f in doc["findings"] if f.get("result_type") == "pgx_gene"]
+        for doc, f in findings:
+            sex = (doc.get("provenance") or {}).get("inferred_sex")
+            claim = run.readable_claim(f, sex)
+            m = re.search(r"before starting ([^.]+)\.", claim["text"])
+            if not m:
+                continue
+            names, more = r260_phrase_names(m.group(1), display)
+            _require("%s: the phrase %r is built from registry names" % (f["finding_id"], m.group(1)), names is not None)
+            want = r260_drugs_oracle(names + (["<a fifth medicine>"] if more else []))
+            _require("%s: the claim says %r, the contract gives %r" % (f["finding_id"], m.group(1), want),
+                     m.group(1) == want)
+            _require("%s: the validator accepts the oracle text" % f["finding_id"],
+                     validate_report.closed_frame_problem(claim["text"], [f], "pgx_gene", sex) is None)
+            if " or " in m.group(1):
+                seen["or"] += 1
+                seen["pgf02u"] += "no named allele and no source phenotype term can be given" in claim["text"]
+                altered = claim["text"].replace(m.group(1), m.group(1).replace(" or ", " and "))
+                _require("%s: the validator refuses ' and ' in the place of ' or '" % f["finding_id"],
+                         validate_report.closed_frame_problem(altered, [f], "pgx_gene", sex) is not None)
+    _require("the runs hold claims with two or more medicines, PGF-02u among them: %r" % seen,
+             seen["or"] >= 3 and seen["pgf02u"] >= 1)
+    return True
+
+
 if __name__ == "__main__":
     sys.exit(main())
