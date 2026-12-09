@@ -8062,6 +8062,7 @@ def run(check):
     _run_r241_exemption(attempt)
     _run_r241_cftr(attempt)
     _run_r255_char(attempt)
+    _run_r255_bound(attempt)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -11114,6 +11115,28 @@ def _run_r255_char(attempt):
                          got[1] == want_claims)
         return True
     attempt("R255.nine_findings_and_report_claims_are_pinned", nine_findings_and_claims_are_pinned)
+
+
+# =============================================================================
+# v0.5.0 S4 BUILD #14 (r255) item 3 (owner decision D-1, 2026-12-08, "accept all"): the carrier group has its own bound
+# of 8 (CARRIER_BOUND); the trait bound stays 7 (GOAL_BOUND). A deliberate, on-the-record gate change, not a limit.
+# =============================================================================
+def _run_r255_bound(attempt):
+    def carrier_bound_is_eight_and_trait_bound_stays_seven():
+        _require("CARRIER_BOUND is the carrier bound of 8 (D-1)", globals().get("CARRIER_BOUND") == 8)
+        _require("GOAL_BOUND stays 7 for traits", GOAL_BOUND == 7)
+
+        def traits(n):
+            return [_t1(rsid="rs95%05d" % i, dec="included") for i in range(n)]
+        _clean(check_1bb_included_count_within_goal(_r241_carriers(1, 8)), "eight included carriers")
+        _has(check_1bb_included_count_within_goal(_r241_carriers(1, 9)), "carrier has 9 included rows, bound is 8",
+             "nine included carriers")
+        _clean(check_1bb_included_count_within_goal(traits(7)), "seven included traits")
+        _has(check_1bb_included_count_within_goal(traits(8)), "trait has 8 included rows, bound is 7", "eight traits")
+        _clean(check_1bb_included_count_within_goal(_r241_carriers(1, 8) + traits(7)),
+               "eight carriers and seven traits do not share a bound")
+        return True
+    attempt("R255.carrier_bound_is_eight_and_trait_bound_stays_seven", carrier_bound_is_eight_and_trait_bound_stays_seven)
 
 
 def main():
