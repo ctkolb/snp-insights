@@ -9085,6 +9085,8 @@ def run(check):
         attempt(name, fn)
     for name, fn in R259_GATES:
         attempt(name, fn)
+    for name, fn in R260_GATES:
+        attempt(name, fn)
 
 
 # =============================================================================
@@ -11115,6 +11117,96 @@ def _r259_f09_hyphenated_tokens():
     wrong = [(text, v.r12_hits(text, "pgx_gene", "claim", cited)) for text, cited in removed
              if v.r12_hits(text, "pgx_gene", "claim", cited)]
     _require("a whole cited identifier stays removed: %r" % wrong, not wrong)
+    return True
+
+
+# =============================================================================
+# v0.5.0 S4 FIX r260 (fix round 1 of at most 3, part 2): F-03 the superset map is an object, F-02 a gene result carries
+# its pgx object, F-01 the medicine list says "or", F-10 the Summary says what it counts. Each gate is red before its fix.
+# =============================================================================
+R260_GATES = []
+
+
+def r260_gate(name):
+    def register(fn):
+        R260_GATES.append((name, fn))
+        return fn
+    return register
+
+
+def r260_staged_doc(mutate):
+    """The findings document of the invented staged PGx raw file on the combined panel, after `mutate(panel)` changed
+    the built panel (a table that never went through the build gate)."""
+    import shutil
+    import tempfile
+    trp, annotate = _trp(), importlib.import_module("annotate")
+    combined = trp._staged_combined_build(trp._v030_read_json(trp.STAGED_PGX_REL))
+    mutate(combined)
+    directory = tempfile.mkdtemp(prefix="r260-pgx-")
+    try:
+        raw = os.path.join(directory, "raw.txt")
+        with open(os.path.join(ROOT, "fixtures", trp.STAGED_E2E_FIXTURE), encoding="utf-8") as src, \
+                open(raw, "w", encoding="utf-8") as fh:
+            fh.write(src.read())
+        return annotate.build_findings(raw, combined, {})
+    finally:
+        shutil.rmtree(directory)
+
+
+@r260_gate("R260.f03_superset_map_is_an_object_of_allele_names")
+def _r260_f03_superset_map_is_an_object():
+    """PGX-8 (F-03): check_pgx_tables requires the superset map of a haplotype gene to be an object whose keys and
+    values are allele-name strings and whose values name an allele of the same table; `{}` is allowed. Each refusal is a
+    ValueError that names the gene and prints none of the offending value."""
+    import copy
+    build_panel = importlib.import_module("build_panel")
+    with open(os.path.join(ROOT, "data", "targets.release-pgx.json"), encoding="utf-8") as fh:
+        staged = json.load(fh)
+    build_panel.check_pgx_tables(staged["pgx"], staged["variants"])
+    cases = {"null": (None, None), "a list": (["ZZVAL"], "ZZVAL"), "a string": ("ZZVAL", "ZZVAL"),
+             "a number": (7, None), "a non-string key": ({("ZZKEY",): "*17"}, "ZZKEY"),
+             "a non-string value": ({"*4": ["ZZVAL"]}, "ZZVAL"), "an unknown parent": ({"*4": "*ZZ99"}, "ZZ99")}
+    for gene in ("CYP2C19", "CYP2C9", "TPMT"):
+        for what, (value, secret) in cases.items():
+            bad = copy.deepcopy(staged)
+            bad["pgx"]["genes"][gene]["superset_alleles"] = value
+            try:
+                build_panel.check_pgx_tables(bad["pgx"], bad["variants"])
+            except ValueError as exc:
+                _require("%s, %s: the refusal names the gene: %s" % (gene, what, exc), gene in str(exc))
+                _require("%s, %s: the refusal prints no value: %s" % (gene, what, exc),
+                         not secret or secret not in str(exc))
+            else:
+                raise GateError("check_pgx_tables accepted %s as the superset map of %s" % (what, gene))
+        ok = copy.deepcopy(staged)
+        ok["pgx"]["genes"][gene]["superset_alleles"] = {}
+        build_panel.check_pgx_tables(ok["pgx"], ok["variants"])
+    return True
+
+
+@r260_gate("R260.f03_the_caller_refuses_a_missing_or_non_object_map")
+def _r260_f03_caller_refuses():
+    """PGX-8 (F-03): a panel whose haplotype table never went through the build gate (the map missing, null, a list, a
+    string) cannot change a finding: the annotator refuses it with the gene named; an explicit `{}` and a single-marker
+    gene without the key still annotate."""
+    annotate = importlib.import_module("annotate")
+
+    def with_map(gene, value):
+        def mutate(panel):
+            if value == "ABSENT":
+                panel["pgx_genes"][gene].pop("superset_alleles", None)
+            else:
+                panel["pgx_genes"][gene]["superset_alleles"] = value
+        return mutate
+    for what, value in (("missing", "ABSENT"), ("null", None), ("a list", []), ("a string", "{}")):
+        try:
+            r260_staged_doc(with_map("CYP2C19", value))
+        except annotate.PanelRefused as exc:
+            _require("%s: the refusal names the gene: %s" % (what, exc), "CYP2C19" in str(exc))
+        else:
+            raise GateError("the annotator accepted a CYP2C19 table whose superset map is %s" % what)
+    r260_staged_doc(with_map("CYP2C19", {}))
+    r260_staged_doc(with_map("DPYD", "ABSENT"))
     return True
 
 
