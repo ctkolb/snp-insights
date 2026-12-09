@@ -244,11 +244,20 @@ def readable_claim(f, inferred_sex=None):
     return {"claim_id": "cl_" + f["finding_id"][2:], "text": text, "citations": citations}
 
 
-def _count_claim(group, claim_id, label):
+# F-10 (r260): in a document that holds a finding of a new result type, a Summary count says what it counts: the total
+# counts findings, and the two new types count discussion prompts and gene results (a gene result stands for several
+# defining markers, so "markers" would misstate the unit). A document without one keeps "curated marker" and
+# "<label> marker" byte for byte.
+NEW_TYPE_COUNT_NOUNS = {"discussion_prompt": "discussion prompt", "pgx_gene": "pharmacogenomic gene result", None: "finding"}
+
+
+def _count_claim(group, claim_id, label, singular=None):
     measured = sum(1 for f in group if f["state"] in MEASURED_STATES)
     not_measured = sum(1 for f in group if f["state"] in NOT_MEASURED_STATES)
     nocall = sum(1 for f in group if f["state"] in NOCALL_STATES)
-    noun = (f"{label} marker" if label else "curated marker") + ("" if len(group) == 1 else "s")
+    if singular is None:
+        singular = f"{label} marker" if label else "curated marker"
+    noun = singular + ("" if len(group) == 1 else "s")
     verb = "was" if len(group) == 1 else "were"
     text = (f"{words(len(group))} {noun} {verb} examined: {words(measured)} "
             f"{'was' if measured == 1 else 'were'} measured, {words(not_measured)} "
@@ -261,13 +270,15 @@ def _count_claim(group, claim_id, label):
 def _summary_section(findings):
     fs = findings["findings"]
     claims = []
+    new_type = any(f.get("result_type") in NEW_RESULT_TYPES for f in fs)
     for result_type, _title, _sid in RESULT_TYPE_SECTIONS:
         group = [f for f in fs if f.get("result_type") == result_type]
         if group:
+            noun = NEW_TYPE_COUNT_NOUNS[result_type] if new_type and result_type in NEW_RESULT_TYPES else None
             claims.append(_count_claim(group, f"cl_summary_{result_type}",
-                                       RESULT_TYPE_LABELS[result_type]))
+                                       RESULT_TYPE_LABELS[result_type], noun))
     if fs:
-        claims.append(_count_claim(fs, "cl_summary_total", None))
+        claims.append(_count_claim(fs, "cl_summary_total", None, NEW_TYPE_COUNT_NOUNS[None] if new_type else None))
     provenance = findings.get("provenance") or {}
     version, build = provenance.get("array_version"), provenance.get("genome_build")
     # The array version is carried verbatim in each finding's coverage.source, so

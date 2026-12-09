@@ -11331,38 +11331,40 @@ def r256_new_claims(ir):
 # Hash pins of the release layer: fixture -> (sha256 of the findings document, sha256 of the rendered Markdown report),
 # the shipped merged panel, generated_at fixed. Characterization pins computed at the base of BUILD #15.
 # Pin move r260 (F-01): the report digests of raw.pgx-staged and raw.v050.release-named moved with the medicine list
-# ("A or B"); every document digest and every other report digest is unchanged.
+# ("A or B"); every document digest and every other report digest is unchanged. Pin move r260 (F-10): all fifteen report
+# digests moved with the Summary count nouns ("findings", "discussion prompts", "gene results"); a report with the old nouns
+# put back hashes to the earlier pin, so nothing else in a report changed; no document digest moved.
 R256_RELEASE_PINS = {
     "raw.fast-track.cftr.synthetic.txt": ("be8daa8e861fe6722a373bbe2c1b935259bb1f9f381319c88e748cdf8dbac242",
-                                         "0632993a81df76377d6b58f777387e330d062046da5f2e7e41b3c2dab6d5009e"),
+                                         "fe2f42f0aa7db9afd9b7265cee52dc479670a99b80e4ba40a231789baacf0a0b"),
     "raw.fast-track.states.synthetic.txt": ("c17159e940800d16bcfa5b85c0bc6e2b195d2c50f0223bdd6bb328466dd1a719",
-                                           "f8e36d395f2b52715b06c9dd6e09ce8bb70b6c5d93fb151504542c36ced3bcd2"),
+                                           "40ff4e049a19dc6c2fe78b7d7c053fed7da699d1ab467f78f882a760b2b4f3cc"),
     "raw.fast-track.synthetic.txt": ("9bc9215047c407c5595546cecc6596310202b93ec112c873ac64d9abef6a12bf",
-                                    "5c8279d1b38e67e63a274fdd082be8b1a9a8693c50ae5aab9dee32c4a53bc82e"),
+                                    "d6dd9271044b1751a970f536860c7f2b65d1236768e68cf9c3219da273cb6b8e"),
     "raw.pgx-staged.synthetic.txt": ("6efeb7f62001ade3821bb0e69df2838cf163f4bfe24c53b4ac70085bc9dfae42",
-                                    "173d589ae0a87baf2efcb1da330dd5122a3e28cf9dee8f9c61f28980fcd19b5b"),
+                                    "985596ee91ebd2caecf2f061cf3336784b83d99a3acb417477eff46e26d532db"),
     "raw.pgx.synthetic.txt": ("8c6e9a21ab7cfbc4d85d663b0288276ae4fa36efc9fef49caf141927f9e0aac1",
-                             "63a9813a2af2945de9b3e5dfc56f2d0f70299cc6abb720fd49164a3ee8bced62"),
+                             "a89ea723fc453ad02e370efcf05f9b1286dca0e91a0765e5fc4849f29d66a278"),
     "raw.release.synthetic.states.txt": ("ea53f7f8e59aeb72a96520b57424a4c066d5487a9596ebbfebe716c67d221381",
-                                        "04356ba4e782c0fb8fb75edff4f716f4e9154aff67f7d74a7913306018adbeef"),
+                                        "7c187f706e357d8ab8aa81f22a4bf6b9507e4485003200a8ae9ec3849a0c8a68"),
     "raw.release.synthetic.txt": ("2443f404ce9fb4d342a1096d0d690216d609643d6fa271c614eccaf6f0b68a60",
-                                 "f465bf8586118c332575b77978336bea4cdb3378d99d3c7102a12fc82cf80110"),
+                                 "e7fa1a1e32eb0d4605bef3c3b82d3dfd0ac9ee26d449a5ce50388b44d807cac2"),
     "raw.sample.txt": ("c109ee591639a0a98d12135121a57711409f5f10e4884c8eb9cb07586586c2f5",
-                      "b38cf7e0e33e53340e6c9c9ff2daf317746def5a57456c7970d194f5f1584372"),
+                      "7e4dfa48e1d656fb3cd1fab0bf78e5640000b4a394f2076696564eb24f141546"),
     "raw.sex.txt": ("446dec56c915b7003e5f22cd48cad476497c4fc59fdd6be8a64d421138d4d8a2",
-                   "da927f5c27cc959c7cfa8411e447995da7129e14a41debadd93d32a0d16d61f9"),
+                   "0ecd460d3eca6a0d4ed56aced0989375877a2ac641db720aada21251b613bfee"),
     "raw.v050.frames-female.synthetic.txt": ("dd037fa1c8ead935a07680563b71194bc38825bb48dc44d6b29961fc69b5d873",
-                                            "46c279270451a0409d25ddfa611dd3c43eaaa53803a4149d526dd2b980884e81"),
+                                            "3156024ff4bcc4cc7d67548efb1a181b7b4684e03bed6e32bae96a1520837ce0"),
     "raw.v050.frames-male.synthetic.txt": ("2bf5f6fa99418fe15119c88653f21716532325b0cf8611d3810e81346d627ea2",
-                                          "1c44987142acf10b3e8d8bc2660971a3d49117950adbc41e1db41d35b27d2288"),
+                                          "433a9526f5e2d68516036d6fc736ab7afdefa79af760b49a0d8a57e731fb1620"),
     "raw.v050.frames.synthetic.txt": ("a9dffe5e30ba806e0848a9897d395bb82f9b38bba2cc6bec9161eb4c76b85378",
-                                     "998edc98a0a5d97f930908b04eed73320ed59bf8286fddd6e37e7be993247e01"),
+                                     "c8293b73c722245c00dedaf3a63f05b966719591ee01cdbcfa667b43526d4c9e"),
     "raw.v050.release-hom.synthetic.txt": ("d28c14da665ddbc148a6ef625ef616a2952aef30b34a0acbe644358101a17fb6",
-                                          "c7e536b24076e48e0230b0156ddfe1c763208400df6e59fa2d6b741e523c9085"),
+                                          "7ab448ba0305f10a26760107bf3dbdde42d0be61b11965aa8985cd2515690e5d"),
     "raw.v050.release-missing.synthetic.txt": ("a31b9e773df0df22a8ba516422d5d1bc6b133f153fee2d203d47deac9b402b79",
-                                              "175e05bbe7f3e64ea075b318caebb2d3820b0634be03e2a66b487d63f6fff890"),
+                                              "e5697a1c643bc8f11021aac7608be847281506698a5f3b50a0fdbc897f1c3c3f"),
     "raw.v050.release-named.synthetic.txt": ("f3cc612bd441b2fe795449e2fa8c5fa4213ea77ae9031448eea22a9f51aec1de",
-                                            "b11eec1e5b92246fbedb39d5e57b136b84cba534b87d829dda32731fa4e023ab"),
+                                            "bf11b77bb61c07d046fbfe8c165ecf1dfce8866af02d4e77e3d976bad03a266d"),
 }
 # The three v0.5.0 release fixtures: the exact new-type claims (the states section 1.5 of the sheet lists as missing).
 R256_RELEASE_CLAIMS = {
@@ -11412,9 +11414,10 @@ R256_D8_LINES = (
     'ABCG2: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
     'NUDT15: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
 )
+# pin move r260 (F-10): the two new-type Summary lines count discussion prompts and gene results, not markers
 R256_SUMMARY_NEW_TYPE_LINES = (
-    'two discussion prompt markers were examined: zero were measured, two were not measured, and zero returned no call or an uninterpretable result.',
-    'seven pharmacogenomic result markers were examined: zero were measured, seven were not measured, and zero returned no call or an uninterpretable result.',
+    'two discussion prompts were examined: zero were measured, two were not measured, and zero returned no call or an uninterpretable result.',
+    'seven pharmacogenomic gene results were examined: zero were measured, seven were not measured, and zero returned no call or an uninterpretable result.',
 )
 
 

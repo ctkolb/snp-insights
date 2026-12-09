@@ -73,7 +73,7 @@ nothing about you. A piece of the report:
 ...
 ## Summary
 ...
-- nineteen curated markers were examined: eight were measured, eleven were not measured, and zero returned no call or an uninterpretable result. [f_065a9790e8ec · state] [f_b7dae4647a6b · state] [f_bfc3a4f653bb · state] [f_a96ae54fd3b4 · state] [f_45738a4169e2 · state] [f_267e6220ca25 · state] [f_9c828d9896e4 · state] [f_1d985d06c208 · state] [f_07cb35f0d30c · state] [f_7b3ab91b401d · state] [f_e4ad2cdaca67 · state] [f_6ad21ba298b8 · state] [f_48ba45d3f7df · state] [f_083d5c0e68a3 · state] [f_bf7bbc4fb6bc · state] [f_167335bf489e · state] [f_457c59ec5bea · state] [f_7cd3d94e0b53 · state] [f_21ea0a072dd1 · state]
+- nineteen findings were examined: eight were measured, eleven were not measured, and zero returned no call or an uninterpretable result. [f_065a9790e8ec · state] [f_b7dae4647a6b · state] [f_bfc3a4f653bb · state] [f_a96ae54fd3b4 · state] [f_45738a4169e2 · state] [f_267e6220ca25 · state] [f_9c828d9896e4 · state] [f_1d985d06c208 · state] [f_07cb35f0d30c · state] [f_7b3ab91b401d · state] [f_e4ad2cdaca67 · state] [f_6ad21ba298b8 · state] [f_48ba45d3f7df · state] [f_083d5c0e68a3 · state] [f_bf7bbc4fb6bc · state] [f_167335bf489e · state] [f_457c59ec5bea · state] [f_7cd3d94e0b53 · state] [f_21ea0a072dd1 · state]
 ```
 
 `python -m snp_insights <command>` works when the repository is the current

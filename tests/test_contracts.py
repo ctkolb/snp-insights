@@ -1854,8 +1854,11 @@ def _dp7_new_sections_render_only_with_a_finding():
                 want = r246_text("PGF-05a", "TESTG1")
             _require("%s/%s: the claim text: %r" % (kind, state, claims[0]["text"]), claims[0]["text"] == want)
             summary = " ".join(cl["text"] for cl in secs["s_summary"]["claims"])
-            _require("%s/%s: the Summary counts it by its label" % (kind, state),
-                     stage3.RESULT_TYPE_LABELS[new_ids[sid]] + " marker" in summary)
+            # pin move r260 (F-10): a document with a new-type finding counts discussion prompts and gene results, not
+            # markers (the nouns are the literals of R260_NEW_NOUNS; the Summary lines are pinned in full by R260.f10_*)
+            _require("%s/%s: the Summary counts it by its noun" % (kind, state),
+                     R260_NEW_NOUNS[new_ids[sid]] in summary
+                     and stage3.RESULT_TYPE_LABELS[new_ids[sid]] + " marker" not in summary)
     return True
 
 
