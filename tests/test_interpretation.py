@@ -1863,6 +1863,62 @@ def _dp_hash(doc, messages):
     return line.split(": ", 1)[1]
 
 
+# =============================================================================
+# v0.5.0 S4 BUILD #15 (r256) item 1 (owner answer, privacy fix): a violation message can go back to the model in the
+# full-mode repair turn (local and online). No message that can reach a repair turn carries a filesystem path: not the
+# findings path, not its directory, not the user's home directory.
+# =============================================================================
+R256_DIR_MARK = "QZXW"  # an invented mark in the temporary directory names, so any path fragment is visible
+
+
+def _r256_route_in_named_dir(doc, extra, reply):
+    """Run stage3/run.py main on `doc` written under two distinctive directories; returns (code, calls, path, stderr)."""
+    from unittest import mock
+    run, _prompt, _prompts, _caveats = _dp_modules()
+    with tempfile.TemporaryDirectory(prefix="r256-private-dir-%s-" % R256_DIR_MARK) as d:
+        sub = os.path.join(d, "owner-folder-%s" % R256_DIR_MARK)
+        os.mkdir(sub)
+        path = os.path.join(sub, "findings.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.object(run.llm, "chat", side_effect=lambda **kw: reply(kw["messages"])) as chat, \
+                mock.patch.object(run.llm, "resolve_endpoint", return_value=("http://127.0.0.1:9", "k", None, {})), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = run.main([path, "-o", os.path.join(sub, "report.md")] + extra)
+        calls = [c.kwargs["messages"] for c in chat.call_args_list]
+    return code, calls, path, stderr.getvalue()
+
+
+def _run_r256_privacy(attempt):
+    def repair_turn_carries_no_filesystem_path():
+        """r256 item 1: the full route, local and online, with a model reply that mis-copies findings_hash: the second
+        request carries the repair turn with the `hash` violation, and no message of any request holds the absolute
+        findings path, its directory, the temporary directory or the user's home directory. A document with the new
+        result types and one without them (the repair turn of the existing types is not filtered by DP-25)."""
+        docs = dict(_dp_docs())
+        docs["existing-types-only"] = dict(docs["pgx"], findings=_dp_kept(docs["pgx"]))
+        home = os.path.expanduser("~")
+        for name, doc in docs.items():
+            for extra in (["--mode", "full", "--attempts", "2"],
+                          ["--mode", "full", "--endpoint", "openrouter", "--accept-privacy-risk", "--attempts", "2"]):
+                code, calls, path, stderr = _r256_route_in_named_dir(
+                    doc, extra, lambda messages, doc=doc: _dp_model_ir(doc, "0" * 64))
+                _require("%s %s: two requests, exit 0: %r" % (name, ("online" if "openrouter" in extra else "local"), (code, len(calls), stderr[-300:])),
+                         code == 0 and len(calls) == 2 and len(calls[1]) == 4)
+                repair = calls[1][3]["content"]
+                _require("%s %s: the repair turn carries the hash violation: %r" % (name, ("online" if "openrouter" in extra else "local"), repair[:400]),
+                         "[hash]" in repair)
+                sent = "\n".join(m["content"] for messages in calls for m in messages)
+                forbidden = (path, os.path.dirname(path), os.path.dirname(os.path.dirname(path)), home,
+                             R256_DIR_MARK, "owner-folder", "r256-private-dir")
+                leaked = [s for s in forbidden if s and s in sent]
+                _require("%s %s: a request carries a filesystem path: %r" % (name, ("online" if "openrouter" in extra else "local"), leaked), not leaked)
+        return True
+
+    attempt("R256.repair_turn_carries_no_filesystem_path", repair_turn_carries_no_filesystem_path)
+
+
 def run(check):
     def attempt(name, fn):
         try:
@@ -1890,6 +1946,7 @@ def run(check):
     _run_build(attempt)
     _run_fix_round(attempt)
     _run_dp33(attempt)
+    _run_r256_privacy(attempt)
 
 
 def main():
