@@ -659,6 +659,56 @@ def _pgx_reason(f):
     return PGX_REASONS["no_term"]  # a complete, unambiguous haplotype result with a confirmed allele and no printable term
 
 
+# PGX-5 (schema 1.3.0): the closed sets of the enumerated fields of the `pgx` object and of its defining markers.
+PGX_CLASSES = ("haplotype", "single")
+PGX_COMPLETENESS = ("complete", "partial", "none")
+PGX_PHASING = ("not_needed", "resolved", "unphased_ambiguous")
+PGX_MARKER_STATES = ("detected", "covered_reference", "covered_nocall", "covered_uninterpretable", "not_covered",
+                     "not_assayable")
+PGX_ZYGOSITIES = ("hom_ref", "het", "hom_alt", "hemizygous", "homoplasmic", "unknown")
+
+
+def _member(value, closed):
+    return isinstance(value, str) and value in closed
+
+
+def _count(value):
+    return isinstance(value, int) and not isinstance(value, bool)  # a bool is not a count
+
+
+def _names(value):
+    return isinstance(value, list) and all(isinstance(name, str) and name for name in value)
+
+
+def pgx_field_problems(pgx):
+    """PGX-5 (r262 F-11): the names of the fields of a `pgx` object (a dict that holds every PGX_FIELDS key) that a frame
+    reads and that have the wrong type or a value outside the closed set or range, in field order; [] for a well-formed
+    object. `class`, `completeness` and `phasing` are members of their enumerations; `defining_total` is an integer of at
+    least one and `measured_count` an integer from zero to `defining_total` (a bool is neither); `alleles_detected` is a
+    list of non-empty strings; `defining_markers` is a non-empty list of objects with a state and a zygosity of their
+    enumerations and a non-empty rsid string; `phenotype_term` is null or a term of PHENOTYPE_TERMS. The optional
+    `detected_markers` and `ambiguous_drugs` are lists of non-empty strings when present. Only names are returned: a
+    rejected value is never printed."""
+    total, measured = pgx["defining_total"], pgx["measured_count"]
+    markers = pgx["defining_markers"]
+    checks = (
+        ("class", _member(pgx["class"], PGX_CLASSES)),
+        ("defining_markers", isinstance(markers, list) and bool(markers) and all(
+            isinstance(m, dict) and _member(m.get("state"), PGX_MARKER_STATES)
+            and _member(m.get("zygosity"), PGX_ZYGOSITIES) and isinstance(m.get("rsid"), str) and bool(m["rsid"])
+            for m in markers)),
+        ("defining_total", _count(total) and total >= 1),
+        ("measured_count", _count(measured) and measured >= 0 and (not _count(total) or measured <= total)),
+        ("alleles_detected", _names(pgx["alleles_detected"])),
+        ("completeness", _member(pgx["completeness"], PGX_COMPLETENESS)),
+        ("phasing", _member(pgx["phasing"], PGX_PHASING)),
+        ("phenotype_term", pgx["phenotype_term"] is None or _member(pgx["phenotype_term"], PHENOTYPE_TERMS)),
+        ("detected_markers", "detected_markers" not in pgx or _names(pgx["detected_markers"])),
+        ("ambiguous_drugs", "ambiguous_drugs" not in pgx or _names(pgx["ambiguous_drugs"])),
+    )
+    return [name for name, okay in checks if not okay]
+
+
 def require_pgx(f):
     """PGX-5 (r260 F-02): a pgx_gene finding carries its `pgx` object with every field the frames read (PGX_FIELDS:
     the gene class, the defining markers and their counts, the confirmed alleles, the completeness, the phasing and the
@@ -669,6 +719,10 @@ def require_pgx(f):
     if missing:
         raise ValueError(f"finding {f.get('finding_id')!r}: a pgx_gene finding must carry its pgx object with every "
                          f"field its frame reads (missing: {', '.join(missing)})")
+    invalid = pgx_field_problems(pgx)
+    if invalid:  # r262 F-11: the names of the fields only, never a rejected value
+        raise ValueError(f"finding {f.get('finding_id')!r}: the pgx object does not match PGX-5 in "
+                         f"{', '.join(invalid)} (a wrong type, or a value outside its closed set or range)")
     return pgx
 
 

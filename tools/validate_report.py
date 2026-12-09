@@ -42,7 +42,7 @@ import unicodedata
 
 from caveats import CAVEAT_REGISTRY, GENE_CAVEATS, NOTICE_RESULT_TYPES, REPORT_NOTICES, STATE_CAVEAT
 from prompts import (DRUGS, PGX_DRUG_SENTENCE, PHENOTYPE_TERMS, confirmed_drugs, drugs_phrase, new_type_claim,
-                     pgf_02u_text)
+                     pgf_02u_text, require_pgx)
 
 STRONG_WORDS = ["definitive", "definitively", "confirmed", "proven", "guaranteed", "causes", "known to cause"]
 PRESCRIPTIVE = [
@@ -524,6 +524,20 @@ def check(findings_path, report, findings=None):
 
     findings_by_id = {f["finding_id"]: f for f in findings["findings"]}
     inferred_sex = (findings.get("provenance") or {}).get("inferred_sex")
+    malformed = False
+    for f in findings["findings"]:
+        # PGX-5 (r262 F-11, with r260 F-02): a gene result whose pgx object is missing a frame field, or holds a field of
+        # the wrong type or outside its closed set or range, is an R12 frame error whether or not a claim cites it: the
+        # frames and the closed-frame equality are built from this object, so a malformed one is no oracle. The message
+        # names the finding and the fields, never a value.
+        if f.get("result_type") == "pgx_gene":
+            try:
+                require_pgx(f)
+            except ValueError as exc:
+                err("R12", f"{R12_FRAME_MESSAGE} of finding {f.get('finding_id')}: {exc}")
+                malformed = True
+    if malformed:
+        return errors, warnings  # the later rules read the same fields; none of them can be judged on a malformed object
     for f in findings["findings"]:
         # PGX-10, PGX-13 (r228-D): a single-marker gene never carries a source phenotype term, whatever a claim prints.
         pgx = f.get("pgx") or {}

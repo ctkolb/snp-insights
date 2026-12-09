@@ -4297,7 +4297,11 @@ def _s2_rc2_y_par_mt_stay_excluded():
 
 def r260_full_pgx(**over):
     """An invented single-marker gene object with every field the frames read (PGX_FIELDS), no confirmed allele."""
-    pgx = {"class": "single", "defining_markers": [], "defining_total": 1, "measured_count": 1, "alleles_detected": [],
+    # pin move r262 (F-11): PGX-5 gives `defining_markers` at least one object, so the stub carries its one marker (a
+    # covered reference call: no detected marker, so no frame reads a call from it and no claim text moves)
+    pgx = {"class": "single", "defining_markers": [{"rsid": "rs9000711", "effect_allele": "G", "allele_name": "*2",
+                                                     "state": "covered_reference", "zygosity": "hom_ref"}],
+           "defining_total": 1, "measured_count": 1, "alleles_detected": [],
            "completeness": "complete", "phasing": "not_needed", "phenotype_term": None}
     pgx.update(over)
     return pgx
@@ -8177,6 +8181,7 @@ def _r245_pgf03_singular_for_a_one_marker_gene():
     for total, word in ((1, "one"), (2, "two"), (5, "five")):
         g = json.loads(json.dumps(genes["CYP2C9"]))
         g["pgx"]["defining_total"] = total
+        g["pgx"]["measured_count"] = total  # pin move r262 (F-11): PGX-5 bounds `measured_count` by `defining_total`
         got = run.readable_claim(g)["text"]
         want = PGF03_ONE % "CYP2C9" if total == 1 else PGF03 % ("CYP2C9", word)
         _require("total %d: %r" % (total, got), got == want)
@@ -8577,12 +8582,21 @@ def _r246_selection_order():
                         ):
             text = r246_render(g)["text"]
             _require("%s: no term (PGX-10): %r" % (what, text), not term(g) and "metabolizer" not in text)
-        for what, g in (("term null", r246_edit(f, phenotype_term=None)),
-                        ("term outside the vocabulary", r246_edit(f, phenotype_term="normal metabolizer"))):
+        for what, g in (("term null", r246_edit(f, phenotype_term=None)),):
             # pin move r247 F-2: a complete, unambiguous haplotype result with a confirmed allele and no printable term
             # has the closed `<reason>` of PGX-20 (amended: r247-F2); the refusal of r246 is replaced by the rendered claim
             _require("%s: the closed reason, no free text: %r" % (what, r246_render(g)["text"]),
                      r246_render(g)["text"] == R247_NO_TERM_TEXT)
+        # pin move r262 (F-11): a term outside the closed vocabulary (PGX-10, PHENOTYPE_TERMS) is no longer rendered with
+        # the closed no-term reason (the r247 pin above): PGX-5 gives `phenotype_term` as null or a term of the
+        # vocabulary, so the annotator never makes one and a hand-made one is refused before any frame, the value unprinted
+        try:
+            r246_render(r246_edit(f, phenotype_term="normal metabolizer"))
+        except ValueError as exc:
+            _require("a term outside the vocabulary is refused by field name only: %s" % exc,
+                     "phenotype_term" in str(exc) and "normal metabolizer" not in str(exc))
+        else:
+            raise GateError("a term outside the closed vocabulary was rendered")
         x = json.loads(json.dumps(f))
         x["chromosome"] = "X"
         # a haplotype gene on chromosome X: no term is printed (the validator's PGX-10 rule); pin move r247 F-2: the state
