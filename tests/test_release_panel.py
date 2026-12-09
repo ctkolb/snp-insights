@@ -8063,6 +8063,7 @@ def run(check):
     _run_r241_cftr(attempt)
     _run_r255_char(attempt)
     _run_r255_bound(attempt)
+    _run_r255_merge(attempt)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -8727,11 +8728,12 @@ def _s3b10_merge():
     return fn
 
 
-def _staged_combined_build(staged, fast_track=None):
+def _staged_combined_build(staged, fast_track=None, raw=False):
     """The nine shipped entries plus the staged ones, built offline into a temporary panel from the in-repository cache
     of the shipped panel and the staged build inputs (GRCh37 placement and the gnomAD frequency of the effect allele,
     from the frozen pack). With `fast_track` (the staged fast-track file, r233) its entries follow the staged PGx
-    entries, merged by `merge_staged_fast_track`. Returns the combined panel."""
+    entries, merged by `merge_staged_fast_track`. Returns the combined panel (the bytes of the built file with `raw`).
+    The base is the nine-entry base (r255, D-6), so the build is the same before and after the merge."""
     merge = _s3b9_merge()
     shipped_panel = r255_nine_entry_panel(read_panel())
     directory = tempfile.mkdtemp(prefix="s3b9-combined-")
@@ -8773,6 +8775,9 @@ def _staged_combined_build(staged, fast_track=None):
                "-o", out]
         proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
         _require("the combined build failed: " + proc.stderr.strip()[-400:], proc.returncode == 0)
+        if raw:
+            with open(out, "rb") as fh:
+                return fh.read()
         with open(out, encoding="utf-8") as fh:
             return json.load(fh)
     finally:
@@ -11137,6 +11142,97 @@ def _run_r255_bound(attempt):
                "eight carriers and seven traits do not share a bound")
         return True
     attempt("R255.carrier_bound_is_eight_and_trait_bound_stays_seven", carrier_bound_is_eight_and_trait_bound_stays_seven)
+
+
+# =============================================================================
+# v0.5.0 S4 BUILD #14 (r255) item 2: the merge of the two staged files into the shipped targets and evidence files and the
+# rebuild of the shipped panel, offline, from the frozen public inputs. The three data files change only by the merge
+# (`merge_staged_pgx`, then `merge_staged_fast_track`) and the rebuild; this test redoes both from the nine-entry base
+# and compares bytes. The staged files stay byte-identical (D-6) as the provenance record of the merge.
+# =============================================================================
+R255_STAGED_SHA256 = {
+    STAGED_PGX_REL: "ea1e26315b64a0325aceaf3d376dc4e52f0147c36465fa3ae20aa8e1e6286bc0",
+    S3B10_FT_REL: "16d4cc2fb3ccc61b28b46472726588c789c2d798c479f7e4f59367cc9dcfc961",
+}
+R255_PAIRS = {("carrier", "carrier_status"): 6, ("carrier", "risk_association"): 2, ("trait", "trait"): 2,
+              ("pgx", "pgx_gene"): 12, ("prompt", "discussion_prompt"): 2}
+
+
+def _r255_file_bytes(rel):
+    with open(os.path.join(ROOT, rel), "rb") as fh:
+        return fh.read()
+
+
+def _r255_dump(obj):
+    return (json.dumps(obj, indent=2) + "\n").encode("utf-8")
+
+
+def _run_r255_merge(attempt):
+    def the_three_files_reproduce_from_the_merge_and_the_rebuild():
+        pgx, ft = _v030_read_json(STAGED_PGX_REL), _v030_read_json(S3B10_FT_REL)
+        targets, evidence = _s3b9_merge()(r255_nine_targets(), r255_nine_evidence(), pgx)
+        targets, evidence = _s3b10_merge()(targets, evidence, ft)
+        _require("data/targets.release.json is the merge of the nine and both staged files, byte for byte",
+                 _r255_dump(targets) == _r255_file_bytes("data/targets.release.json"))
+        _require("data/targets.release-evidence.json is the merged evidence file, byte for byte",
+                 _r255_dump(evidence) == _r255_file_bytes("data/targets.release-evidence.json"))
+        built = _staged_combined_build(pgx, ft, raw=True)
+        _require("data/targets.release-panel.json is the offline rebuild of the merged files, byte for byte",
+                 built == _r255_file_bytes("data/targets.release-panel.json"))
+        digest = hashlib.sha256(json.dumps(json.loads(built), sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        _require("the shipped panel has the pinned combined digest (got %s)" % digest, digest == S3B10_FT_DIGEST)
+        return True
+    attempt("R255.the_three_files_reproduce_from_the_merge_and_the_rebuild",
+            the_three_files_reproduce_from_the_merge_and_the_rebuild)
+
+    def the_merged_panel_holds_twenty_four_entries_in_merge_order():
+        panel = read_panel()
+        counts = {}
+        for v in panel["variants"]:
+            counts[(v["category"], v["result_type"])] = counts.get((v["category"], v["result_type"]), 0) + 1
+        _require("the merged panel holds %r, got %r" % (R255_PAIRS, counts), counts == R255_PAIRS)
+        pgx, ft = _v030_read_json(STAGED_PGX_REL), _v030_read_json(S3B10_FT_REL)
+        want = list(R255_NINE) + [e["rsid"] for e in pgx["variants"]] + [e["rsid"] for e in ft["variants"]]
+        _require("the order is the nine, the twelve PGx entries, then the fast-track entries: %r"
+                 % [v["rsid"] for v in panel["variants"]], [v["rsid"] for v in panel["variants"]] == want)
+        _require("24 entries: nine, twelve, two prompts and one carrier", len(want) == 24
+                 and [e["result_type"] for e in ft["variants"]] == ["discussion_prompt", "discussion_prompt", "carrier_status"])
+        _require("the panel records the seven PGx genes", sorted(panel.get("pgx_genes") or {}) ==
+                 sorted(pgx["pgx"]["genes"]))
+        targets, evidence = _v030_read_json("data/targets.release.json"), _v030_read_json("data/targets.release-evidence.json")
+        _require("the shipped targets list the same 24 rsIDs in the same order",
+                 [v["rsid"] for v in targets["variants"]] == want)
+        _require("the shipped evidence file holds the pgx tables block and the CFTR entry",
+                 evidence.get("pgx") == pgx["pgx"] and evidence["entries"][-1] == ft["evidence"][0])
+        for name, doc in (("targets", targets), ("evidence", evidence), ("panel", panel)):
+            _require("%s: panel_version stays 0.4.0 until the release-verification ticket" % name,
+                     doc["panel_version"] == "0.4.0")
+        return True
+    attempt("R255.the_merged_panel_holds_twenty_four_entries_in_merge_order",
+            the_merged_panel_holds_twenty_four_entries_in_merge_order)
+
+    def the_staged_files_stay_byte_identical():
+        for rel, want in R255_STAGED_SHA256.items():
+            got = hashlib.sha256(_r255_file_bytes(rel)).hexdigest()
+            _require("%s changed (sha256 %s): the staged files are the provenance record of the merge (D-6)" % (rel, got),
+                     got == want)
+        return True
+    attempt("R255.the_staged_files_stay_byte_identical", the_staged_files_stay_byte_identical)
+
+    def the_shipped_build_reads_the_merged_panel():
+        sys.path.insert(0, os.path.join(ROOT, "stage2"))
+        annotate = importlib.import_module("annotate")
+        doc = annotate.build_findings(os.path.join(ROOT, "fixtures", "raw.release.synthetic.txt"), read_panel())
+        kinds = {}
+        for f in doc["findings"]:
+            kinds[f["result_type"]] = kinds.get(f["result_type"], 0) + 1
+        _require("the shipped panel gives a 1.3.0 document of 19 findings, got %s and %r"
+                 % (doc["schema_version"], kinds),
+                 doc["schema_version"] == "1.3.0" and len(doc["findings"]) == 19
+                 and kinds == {"carrier_status": 6, "risk_association": 2, "trait": 2, "discussion_prompt": 2,
+                               "pgx_gene": 7})
+        return True
+    attempt("R255.the_shipped_build_reads_the_merged_panel", the_shipped_build_reads_the_merged_panel)
 
 
 def main():
