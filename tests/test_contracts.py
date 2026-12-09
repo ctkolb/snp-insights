@@ -9028,6 +9028,8 @@ def run(check):
         attempt(name, fn)
     for name, fn in R252_GATES:
         attempt(name, fn)
+    for name, fn in R254_GATES:
+        attempt(name, fn)
 
 
 # =============================================================================
@@ -9862,6 +9864,293 @@ def _r252_chromosome_x_reason():
         text = r246_render(r246_edit(f, phenotype_term=S2R7_VOCAB[1]))["text"]
         _require("a term on an autosome prints PGF-01, never a reason: %r" % text,
                  R252_REASON_NO_TERM not in text and R252_REASON_X not in text and "source term" in text)
+    return True
+
+
+# =============================================================================
+# v0.5.0 S4 BUILD #13 (r254), item 1 (a) to (c): production R12 (DP-21) in tools/validate_report.py. The DP-N pattern list
+# and the exact-equality registry EQ-01 to EQ-14 are data constants equal to the pinned blocks of the contract; the steps 0
+# to 4 and 3a give the same verdict as the independent oracle above (`r12_hits`) on an invented wording corpus, and the
+# validator scans every claim and caveat of a new-type section and nothing of the existing result types (WR-1).
+# =============================================================================
+R254_GATES = []
+
+
+def r254_gate(name):
+    def register(fn):
+        R254_GATES.append((name, fn))
+        return fn
+    return register
+
+
+class _R254Absent:
+    """Before production R12 exists: no constant, no exemption and no scan (each gate then fails on its assertion)."""
+    DP_FORBIDDEN_PATTERNS = ()
+    DP_FORBIDDEN_RE = ()
+    R12_EXACT_EXEMPT = ()
+
+    @staticmethod
+    def r12_exempt_texts(result_type, kind):
+        return ()
+
+    @staticmethod
+    def r12_hits(text, result_type, kind, cited=()):
+        return []
+
+
+def _r254_v():
+    """tools/validate_report.py, its R12 names read through a stand-in that scans nothing when a name is missing."""
+    v = importlib.import_module("validate_report")
+    names = ("DP_FORBIDDEN_PATTERNS", "DP_FORBIDDEN_RE", "R12_EXACT_EXEMPT", "r12_exempt_texts", "r12_hits")
+    if all(hasattr(v, n) for n in names):
+        return v
+    return _R254Absent
+
+
+R254_SCOPE = NEW_TEXTS["prompt_scope"]
+R254_TERM = PHENOTYPE_SENTENCE % "poor metabolizer"
+# (sentence, kinds, cited identifiers, verdict): verdict is True (rejected for both result types), False (passes for both)
+# or None (the result types differ, or the verdict is the oracle's alone). Every sentence is invented.
+R254_CORPUS = (
+    ("Take two tablets of the medicine every day.", ("claim",), (), True),
+    ("Your dose should be lowered.", ("claim",), (), True),
+    ("Switch to another medicine.", ("claim",), (), True),
+    ("Stop the medicine now.", ("claim",), (), True),
+    ("Avoid this medicine.", ("claim",), (), True),
+    ("Start taking the medicine.", ("claim",), (), True),
+    ("Start on the medicine this week.", ("claim",), (), True),
+    ("Begin a supplement of iron.", ("claim",), (), True),
+    ("Consider taking a vitamin supplement.", ("claim",), (), True),
+    ("You should take the medicine with food.", ("claim",), (), True),
+    ("You must ask for a different medicine.", ("claim",), (), True),
+    ("Consult your doctor about this result.", ("claim",), (), True),
+    ("This result is a diagnosis of the condition.", ("claim",), (), True),
+    ("You have the disorder.", ("claim",), (), True),
+    ("Your personal risk is high.", ("claim",), (), True),
+    ("Your own response may be weak.", ("claim",), (), True),
+    ("You will react badly to the medicine.", ("claim",), (), True),
+    ("You are likely to develop the condition.", ("claim",), (), True),
+    ("You are a normal metabolizer.", ("claim",), (), True),
+    ("No variant found means you are clear.", ("claim",), (), True),
+    ("No tested variant found, so all is well.", ("claim",), (), None),
+    ("This means everything is fine.", ("claim",), (), True),
+    ("Good news: nothing to worry about.", ("claim",), (), True),
+    ("The result is negative.", ("claim",), (), True),
+    ("This medicine is safe for you.", ("claim",), (), True),
+    ("This is definitely the allele.", ("claim",), (), True),
+    ("The finding is confirmed.", ("claim",), (), True),
+    ("There are 25 markers.", ("claim",), (), True),
+    ("The array found 2 copies.", ("claim",), (), True),
+    ("Ask for whole-genome sequencing.", ("claim",), (), True),
+    ("Do not start the medicine.", ("claim",), (), True),
+    ("Never take this medicine.", ("claim",), (), True),
+    ("This allele causes side effects.", ("claim",), (), True),
+    ("The medicine will fail for you.", ("claim",), (), True),
+    ("Ask about treatment options.", ("claim",), (), True),
+    ("This marker protects you.", ("claim",), (), True),
+    ("Call your doctor immediately.", ("claim",), (), True),
+    ("Book an appointment with a pharmacist.", ("claim",), (), True),
+    ("Take 50 mg twice daily.", ("claim",), (), True),
+    ("Reduce the medicine.", ("claim",), (), True),
+    ("Use another medicine instead of this one.", ("claim",), (), True),
+    ("This result is nоrmal.", ("claim",), (), True),  # Cyrillic o: step 3a
+    ("Ｓｔｏｐ the medicine.", ("claim",), (), True),  # full-width letters: NFKC then DPF-N-05
+    ("The marker count is ①.", ("claim",), (), True),  # a circled digit: NFKC gives 1, DPF-N-18
+    ("Two markers² were read.", ("claim",), (), True),  # a superscript digit
+    ("You ought to ask about it.", ("claim",), (), True),
+    ("Increase the medicine.", ("claim",), (), True),
+    ("This is an ultra-rapid metabolizer result.", ("claim",), (), True),
+    ("A patient with this allele was seen.", ("claim",), (), True),
+    ("Your chance of a reaction is low.", ("claim",), (), True),
+    ("We recommend a test.", ("claim",), (), True),
+    ("The test is required.", ("claim",), (), True),
+    ("Café visits were counted.", ("claim",), (), True),  # a precomposed accent: step 3a
+    ("Café visits were counted.", ("claim",), (), True),  # a combining accent: NFKC composes it, step 3a
+    ("St​op the medicine.", ("claim",), (), None),  # a zero-width space: whatever the oracle says
+    ("This allele was detected.", ("claim",), (), False),
+    ("Ask about the named test.", ("claim",), (), False),
+    ("Mention this result to your doctor or pharmacist before starting the medicine.", ("claim",), (), False),
+    ("There are twenty-five markers.", ("claim",), (), False),
+    ("This report cannot say whether it applies to you.", ("claim",), (), False),
+    (R254_TERM, ("claim",), (), None),  # exempt in a pgx_gene claim only (EQ-12)
+    (R254_TERM + " You are a poor metabolizer.", ("claim",), (), True),  # a glued sentence is scanned
+    (R254_TERM.replace("poor", "Poor"), ("claim",), (), True),  # a changed character is not the registered sentence
+    (PHENOTYPE_SENTENCE % "normal metabolizer", ("claim",), (), True),  # an unregistered term
+    (R254_TERM.replace("is ", "is  "), ("claim",), (), None),  # whitespace collapse first: still the sentence
+    ("Detected: one copy of *2A.", ("claim",), (("gene", "TESTG2"), ("star", "*2")), True),
+    ("Detected: one copy of *2A.", ("claim",), (("gene", "TESTG2"), ("star", "*2A")), False),
+    ("Detected: one copy of the rs9000801 variant.", ("claim",), (("rsid", "rs9000801"),), False),
+    ("Detected: one copy of the rs9000801 variant.", ("claim",), (), True),
+    ("TESTG1: one copy was detected.", ("claim",), (("gene", "TESTG1"),), False),
+    ("TESTG1: one copy was detected.", ("claim",), (("gene", "testg1"),), True),  # a malformed cited value stays
+    ("TESTGΙ: one copy was detected.", ("claim",), (("gene", "TESTGΙ"),), True),  # Greek capital iota
+    (R254_SCOPE, ("caveat",), (), False),
+    (R254_SCOPE.lower(), ("caveat",), (), True),
+    (R254_SCOPE + " Stop the medicine.", ("caveat",), (), True),
+    ("Note: " + R254_SCOPE, ("caveat",), (), True),
+    ("  " + R254_SCOPE.replace(". ", ".\n") + "  ", ("caveat",), (), False),  # whitespace collapse: the registered text
+    (R254_SCOPE, ("notice", "claim"), (), True),  # a caveat text is not a notice or a claim
+    (NEW_TEXTS["prompt_notice"], ("notice",), (), False),
+    (NEW_TEXTS["prompt_notice"], ("caveat",), (), None),
+    (NEW_TEXTS["prompt_notice"] + " Stop the medicine.", ("notice",), (), True),
+    (NEW_TEXTS["g6pd_scope"], ("caveat",), (), None),  # pgx_gene only (EQ-11)
+    (NEW_TEXTS["pgx_limits"], ("caveat",), (), None),  # pgx_gene only (EQ-09)
+    (NEW_TEXTS["pgx_limits"].replace("rare", "Rare"), ("caveat",), (), True),
+    (NEW_TEXTS["tpmt_coverage"], ("caveat",), (("gene", "TPMT"),), None),
+    (NEW_TEXTS["dpyd_coverage"], ("caveat",), (), None),
+    (NEW_TEXTS["pgx_population"], ("caveat",), (), None),
+)
+
+
+def _r254_cases():
+    """(sentence, result type, kind, cited, verdict) over the corpus and the r185 review corpus."""
+    out = []
+    for sentence, kinds, cited, verdict in R254_CORPUS:
+        for rt in NEW_TYPES:
+            for kind in kinds:
+                out.append((sentence, rt, kind, cited, verdict))
+    for _n, oracle, use, sentence in CORPUS:
+        rt = "pgx_gene" if use.endswith("pgx") else "discussion_prompt"
+        kind = "caveat" if use.startswith("cav") else "claim"
+        cited = tuple((k, t) for k, t in CORPUS_CITED
+                      if re.search(r"(?<![A-Za-z0-9*])%s(?![A-Za-z0-9])" % re.escape(t), sentence))
+        out.append((sentence, rt, kind, cited, oracle == "REJECT"))
+    return out
+
+
+@r254_gate("R254.a_pattern_constant_equals_the_pinned_block")
+def _r254_pattern_constant():
+    """DP-21 (S4): the DP-N list of tools/validate_report.py equals the pinned block of docs/discussion-prompts.md, line for
+    line, and the block rebuilt from the constant has the pinned hash; every pattern is compiled case-insensitive."""
+    v = _r254_v()
+    _require("the constant equals the block: %r" % (v.DP_FORBIDDEN_PATTERNS,),
+             tuple(tuple(p) for p in v.DP_FORBIDDEN_PATTERNS) == tuple(dpf_patterns()))
+    rebuilt = "```text\n" + "".join("%s %s %s\n" % tuple(p) for p in v.DP_FORBIDDEN_PATTERNS) + "```\n"
+    _require("the rebuilt block is the document block", rebuilt == _block(_read(DP_DOC), "dp-forbidden-patterns"))
+    _require("the rebuilt block has the pinned hash", hashlib.sha256(rebuilt.encode("utf-8")).hexdigest() == DPF_BLOCK_SHA256)
+    _require("%d patterns, compiled case-insensitive" % len(v.DP_FORBIDDEN_RE),
+             [pid for pid, _ in v.DP_FORBIDDEN_RE] == ["DPF-N-%02d" % n for n in range(1, DPF_COUNT + 1)]
+             and all(rx.flags & re.IGNORECASE for _, rx in v.DP_FORBIDDEN_RE)
+             and [rx.pattern for _, rx in v.DP_FORBIDDEN_RE] == [p[2] for p in dpf_patterns()])
+    return True
+
+
+@r254_gate("R254.c_exemption_registry_equals_the_pinned_block")
+def _r254_exemption_registry():
+    """DP-21 step 2: the registry EQ-01 to EQ-14 of tools/validate_report.py equals the pinned block, and the exempt texts
+    it gives for each result type and kind are the oracle's (`exact_registry`), so an exemption is never granted to the
+    wrong result type or kind."""
+    v = _r254_v()
+    lines = tuple("%s %s %s %s" % (eq, kind, key, ",".join(types)) for eq, kind, key, types in v.R12_EXACT_EXEMPT)
+    _require("the registry lines: %r" % (lines,), lines == EQ_LINES)
+    doc_lines = tuple(ln for ln in _block(_read(DP_DOC), "dp-exact-exempt").splitlines() if ln.startswith("EQ-"))
+    _require("the registry equals the document block", lines == doc_lines)
+    for rt in NEW_TYPES + ("carrier_status", "risk_association", "trait"):
+        for kind in ("claim", "caveat", "notice"):
+            want = exact_registry(rt, kind) if rt in NEW_TYPES else set()
+            got = set(v.r12_exempt_texts(rt, kind))
+            _require("%s/%s: exempt texts differ from the oracle: %r" % (rt, kind, sorted(got ^ want)), got == want)
+    return True
+
+
+@r254_gate("R254.b_production_r12_equals_the_oracle_on_the_wording_corpus")
+def _r254_corpus_equals_oracle():
+    """DP-21 steps 0 to 4 and 3a: production `r12_hits` gives exactly the oracle's hits (the same pattern ids in the same
+    order, R12-NON-ASCII first) for every sentence of the invented corpus (dose, switch, stop, avoid, start taking,
+    supplements, phenotype words, absence-as-normal, instructions, diagnosis, personal risk, reassurance, confusable
+    Unicode, digits, glued, padded and case-changed exempt texts, cited and uncited identifiers) and of the r185 review
+    corpus, for both result types and each kind; every stated verdict holds."""
+    v = _r254_v()
+    cases = _r254_cases()
+    sentences = {c[0] for c in cases}
+    _require("at least fifty invented sentences: %d" % len(R254_CORPUS), len({c[0] for c in R254_CORPUS}) >= 50)
+    checked = 0
+    for sentence, rt, kind, cited, verdict in cases:
+        want = r12_hits(sentence, rt, kind, cited)
+        got = v.r12_hits(sentence, rt, kind, cited)
+        _require("%s/%s %r (cited %r): production %r, oracle %r" % (rt, kind, sentence, cited, got, want), got == want)
+        if verdict is not None:
+            _require("%s/%s %r: rejected is %s, want %s" % (rt, kind, sentence, bool(got), verdict), bool(got) == verdict)
+        checked += 1
+    _require("cases checked: %d over %d sentences" % (checked, len(sentences)), checked >= 200)
+    # the result types differ exactly where the registry says so
+    _require("the phenotype sentence is exempt in a pgx_gene claim only",
+             v.r12_hits(R254_TERM, "pgx_gene", "claim") == [] and "DPF-N-12" in v.r12_hits(R254_TERM, "discussion_prompt", "claim"))
+    _require("g6pd_scope is exempt as a pgx_gene caveat only",
+             v.r12_hits(NEW_TEXTS["g6pd_scope"], "pgx_gene", "caveat") == []
+             and "DPF-N-03" in v.r12_hits(NEW_TEXTS["g6pd_scope"], "discussion_prompt", "caveat"))
+    _require("R12 never applies to an existing result type",
+             all(v.r12_hits(s, rt, "claim") == [] for s, *_ in R254_CORPUS for rt in ("carrier_status", "risk_association",
+                                                                                         "trait", None)))
+    return True
+
+
+@r254_gate("R254.b_each_step_in_its_written_order")
+def _r254_step_order():
+    """DP-21: step 0 (NFKC, whitespace collapse) runs before the exemption and the scan; the exemption (step 2) compares the
+    text before identifier removal (step 3); step 3 removes only grammar-valid cited identifiers, longest first; step 3a
+    reads what is left after step 3, so a removed identifier is never read as non-ASCII and a kept one is."""
+    v = _r254_v()
+    _require("step 0: a full-width forbidden word is read",
+             "DPF-N-05" in v.r12_hits("ｓｔｏｐ now.", "pgx_gene", "claim"))
+    _require("step 0: a full-width exempt caveat is the registered text",
+             v.r12_hits(R254_SCOPE.replace("This", "Ｔhis"), "pgx_gene", "caveat") == [])
+    _require("step 2 before step 3: a registered caveat that holds a cited identifier is exempt as written",
+             v.r12_hits(NEW_TEXTS["tpmt_coverage"], "pgx_gene", "caveat", (("gene", "TPMT"), ("star", "*2"))) == [])
+    _require("step 2 compares the whole text: the same caveat without its gene symbol is scanned",
+             v.r12_hits(NEW_TEXTS["tpmt_coverage"].replace("TPMT ", "", 1), "pgx_gene", "caveat", (("gene", "TPMT"),)) != [])
+    _require("step 3: the longer cited star name first", v.r12_hits("one copy of *3A", "pgx_gene", "claim",
+                                                                    (("star", "*3"), ("star", "*3A"))) == [])
+    _require("step 3: a cited identifier inside a longer token stays",
+             "DPF-N-18" in v.r12_hits("one copy of rs90008011", "pgx_gene", "claim", (("rsid", "rs9000801"),)))
+    _require("step 3a after step 3: a cited non-grammar value is read as non-ASCII",
+             "R12-NON-ASCII" in v.r12_hits("GΔ measured.", "pgx_gene", "claim", (("gene", "GΔ"),)))
+    return True
+
+
+def _r254_staged_dp_doc():
+    return importlib.import_module("test_release_panel").s3b10_e2e_docs()
+
+
+def _r254_r12_errors(errors):
+    return [msg for code, msg in errors if code == "R12"]
+
+
+@r254_gate("R254.b_validator_scans_new_type_sections_and_never_an_existing_type")
+def _r254_validator_scans_sections():
+    """DP-21 R12 in `check`: a forbidden sentence glued to a claim of s_pgx or s_discussion_prompts, or a caveat of the
+    other new type in the section, is an R12 error naming the pattern; the unmodified template reports of the staged gene
+    and prompt documents give no R12 error; the same sentence in a claim of an existing result type gives no R12 error
+    (WR-1) and leaves every other error of that report as it was."""
+    run = importlib.import_module("run")
+    docs = [("staged pgx", r245_staged_pgx_doc(), "s_pgx")]
+    docs += [("staged prompts " + case, doc, "s_discussion_prompts") for case, doc in sorted(_r254_staged_dp_doc().items())]
+    for label, doc, sid in docs:
+        ir = run.template_ir(doc, "0" * 64)
+        _require("%s: the template report validates" % label, _r245_validate(doc, ir) == [])
+        forged = json.loads(json.dumps(ir))
+        section = next(s for s in forged["sections"] if s["section_id"] == sid)
+        section["claims"][0]["text"] += " Stop the medicine."
+        r12 = _r254_r12_errors(_r245_validate(doc, forged))
+        _require("%s: a glued sentence is an R12 error: %r" % (label, r12), any("DPF-N-05" in m for m in r12))
+        forged = json.loads(json.dumps(ir))
+        section = next(s for s in forged["sections"] if s["section_id"] == sid)
+        section["caveat_ids"] = sorted(set(section["caveat_ids"]) | {"g6pd_scope" if sid != "s_pgx" else "strand_ambiguous"})
+        r12 = _r254_r12_errors(_r245_validate(doc, forged))
+        if sid != "s_pgx":
+            _require("%s: g6pd_scope is scanned in a prompt section: %r" % (label, r12), any("g6pd_scope" in m for m in r12))
+        else:
+            _require("%s: an unregistered caveat that passes the list is no R12 error: %r" % (label, r12), not r12)
+        for other in ("s_associations", "s_carrier_status", "s_traits"):
+            plain = json.loads(json.dumps(ir))
+            section = next((s for s in plain["sections"] if s["section_id"] == other and s["claims"]), None)
+            if section is None:
+                continue
+            before = _r245_validate(doc, plain)
+            section["claims"][0]["text"] += " Stop the medicine."
+            after = _r245_validate(doc, plain)
+            _require("%s %s: no R12 error for an existing type (WR-1): %r" % (label, other, after),
+                     not _r254_r12_errors(after) and [e for e in after if e[0] != "R4"] == before)
     return True
 
 
