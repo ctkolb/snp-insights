@@ -11083,5 +11083,28 @@ def _r259_f08_notice_block():
     return True
 
 
+@r259_gate("R259.f09_identifier_removal_is_whole_token_with_hyphens")
+def _r259_f09_hyphenated_tokens():
+    """DP-21 step 3 (F-09): a cited identifier is removed only as a whole token: an occurrence joined by a hyphen to a
+    longer token (before or after) is not removed, so its digits stay in the scan (DPF-N-18); the complete cited gene
+    symbol, a cited hyphenated symbol and a token followed by punctuation are removed as before."""
+    v = _r254_v()
+    kept = (("CYP2C19-ALT: a marker was measured.", (("gene", "CYP2C19"),)),
+            ("ALT-CYP2C19: a marker was measured.", (("gene", "CYP2C19"),)),
+            ("TESTG1-B was measured.", (("gene", "TESTG1"),)),
+            ("one copy of rs9000801-x", (("rsid", "rs9000801"),)),
+            ("one copy of *2-x", (("star", "*2"),)))
+    wrong = [text for text, cited in kept if "DPF-N-18" not in v.r12_hits(text, "pgx_gene", "claim", cited)]
+    _require("a cited identifier joined to a longer hyphenated token is removed: %r" % wrong, not wrong)
+    removed = (("CYP2C19: a marker was measured.", (("gene", "CYP2C19"),)),
+               ("MT-RNR1 was measured.", (("gene", "MT-RNR1"),)),
+               ("MT-RNR1 was measured.", (("gene", "MT"), ("gene", "MT-RNR1"))),
+               ("(CYP2C19), rs9000801 and *2.", (("gene", "CYP2C19"), ("rsid", "rs9000801"), ("star", "*2"))))
+    wrong = [(text, v.r12_hits(text, "pgx_gene", "claim", cited)) for text, cited in removed
+             if v.r12_hits(text, "pgx_gene", "claim", cited)]
+    _require("a whole cited identifier stays removed: %r" % wrong, not wrong)
+    return True
+
+
 if __name__ == "__main__":
     sys.exit(main())
