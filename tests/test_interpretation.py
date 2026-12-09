@@ -1961,6 +1961,7 @@ def run(check):
     _run_r256_routes(attempt)
     _run_r259_l1(attempt)
     _run_r259_f04(attempt)
+    _run_r259_f05(attempt)
 
 
 def main():
@@ -2148,6 +2149,49 @@ def _run_r259_f04(attempt):
         return True
 
     attempt("R259.f04_raw_header_values_reach_no_request_on_any_route", header_values_reach_no_request)
+
+
+# F-05 (ADJ-A): a finding the template refuses is refused first on every route, the printed payloads included: exit 1, one
+# message that names the finding once, nothing on stdout, no file written and no model call.
+def _r259_refusal_route(doc, extra):
+    from unittest import mock
+    run, _prompt, _prompts, _caveats = _dp_modules()
+    with tempfile.TemporaryDirectory(prefix="r259-refusal-") as d:
+        path = os.path.join(d, "findings.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.object(run.llm, "chat", return_value="{}") as chat, \
+                mock.patch.object(run.llm, "resolve_endpoint", return_value=("http://127.0.0.1:9", "k", None, {})), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = run.main([path, "-o", os.path.join(d, "report.md"), "--attempts", "1"] + extra)
+        return code, stdout.getvalue(), stderr.getvalue(), sorted(os.listdir(d)), chat.call_count
+
+
+def _run_r259_f05(attempt):
+    def refused_finding_is_refused_first_on_every_print_route():
+        doc = json.loads(json.dumps(_r256_route_docs()["mixed"]))
+        refused = next(f for f in doc["findings"] if f.get("result_type") == "discussion_prompt")
+        del refused["prompt"]
+        fid = refused["finding_id"]
+        wrong = []
+        for route, extra, kind in R256_ROUTES:
+            code, out, err, files, calls = _r259_refusal_route(doc, extra)
+            good = (code == 1 and out == "" and len(err.strip().splitlines()) == 1 and err.count(fid) == 1
+                    and files == ["findings.json"] and (calls == 0 or kind == "request"))
+            if not good:
+                wrong.append((route, code, err.count(fid), len(out), files, calls))
+        _require("a refused finding is not refused first on: %r" % wrong, not wrong)
+        good_doc = _r256_route_docs()["mixed"]
+        for route, extra, kind in R256_ROUTES:
+            if kind == "printed":
+                code, out, err, files, calls = _r259_refusal_route(good_doc, extra)
+                _require("%s: the document without a refused finding still prints its payload: %r" % (route, (code, err)),
+                         code == 0 and out.strip() and files == ["findings.json"] and not calls)
+        return True
+
+    attempt("R259.f05_refused_finding_is_refused_first_on_every_print_route",
+            refused_finding_is_refused_first_on_every_print_route)
 
 
 if __name__ == "__main__":
