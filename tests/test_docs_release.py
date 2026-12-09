@@ -4725,6 +4725,25 @@ def _r255_loop_spec_section():
     return True
 
 
+def _r255_clarifying_sentences():
+    """r255 item 9: the two clarifying sentences (no behavior change): PGX-20 states the RC-2 sex rule that production applies
+    to AS-1 to AS-3 on chromosome X, and DP-16 names where `coverage_sentence` lives now."""
+    pgx = _flat(_read(os.path.join(DOCS, "pharmacogenomics.md")))
+    for phrase in ("On chromosome X production applies the RC-2 sex rule to AS-1 to AS-3",
+                   "a copy count (AS-1) only for an inferred female",
+                   "the single-copy statement (AS-2) only for an inferred male",
+                   "any other inferred sex gives the neutral AS-3", "(amended: r255-ADJC)"):
+        _require("PGX-20 lacks %r" % phrase, phrase in pgx)
+    dp = _flat(_read(os.path.join(DOCS, "discussion-prompts.md")))
+    for phrase in ("The function `coverage_sentence` now lives in tools/prompts.py (stage3/run.py imports it)",
+                   "its text is unchanged (amended: r255-DP16)"):
+        _require("DP-16 lacks %r" % phrase, phrase in dp)
+    import importlib
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    _require("coverage_sentence is defined in tools/prompts.py", hasattr(importlib.import_module("prompts"), "coverage_sentence"))
+    return True
+
+
 def _r254_loop_spec_section():
     """r254: the S4 BUILD #13 record is the last section of docs/loop-spec.md: the scope, production R12, closed-frame
     equality and the shared frame code path, the section rules and model-made reports, the payload filter, the pin moves
@@ -4874,6 +4893,7 @@ R239_GATES = [
     ("R252.loop_spec_fix_record", _r252_loop_spec_section),
     ("R254.loop_spec_build_record", _r254_loop_spec_section),
     ("R255.loop_spec_build_record", _r255_loop_spec_section),
+    ("R255.clarifying_sentences", _r255_clarifying_sentences),
     ("R239.F8_al064_states_the_partner_comparison", _r239_f8_al064),
 ]
 
