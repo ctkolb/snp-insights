@@ -12279,5 +12279,217 @@ def _r264_f12_characterization():
     return True
 
 
+@r264_gate("R264.f12_the_checker_implements_each_keyword_of_the_subset")
+def _r264_f12_keywords():
+    """F-12: the in-repo checker applies each keyword of the subset the `pgx` definition uses (and `const` and `maximum`) as
+    JSON Schema does: a valid and an invalid instance per keyword, the path of each failure, an extra property named by
+    the path of its object and never by its key, a bool never a number, and 2.0 an integer to the schema."""
+    prompts = importlib.import_module("prompts")
+
+    def problems(node, value, defs=None):
+        return prompts.pgx_schema_problems(value, (node, defs or {}))
+
+    cases = [
+        ("type string", {"type": "string"}, "a", 1), ("type integer", {"type": "integer"}, 3, "3"),
+        ("type integer rejects a bool", {"type": "integer"}, 3, True), ("type integer accepts 2.0", {"type": "integer"}, 2.0, 2.5),
+        ("type number", {"type": "number"}, 2.5, "2"), ("type number rejects a bool", {"type": "number"}, 2.5, False),
+        ("type boolean", {"type": "boolean"}, True, 1), ("type null", {"type": "null"}, None, 0),
+        ("type array", {"type": "array"}, [], {}), ("type object", {"type": "object"}, {}, []),
+        ("enum", {"enum": ["a", None, 2]}, None, "b"), ("enum: a bool is not 1", {"enum": [1]}, 1, True),
+        ("enum: 1.0 is 1", {"enum": [1]}, 1.0, 2), ("const", {"const": "a"}, "a", "b"),
+        ("pattern is a search", {"type": "string", "pattern": "b"}, "abc", "xyz"),
+        ("pattern anchored", {"type": "string", "pattern": "^b$"}, "b", "abc"),
+        ("pattern end of input", {"type": "string", "pattern": "^b$(?![\\s\\S])"}, "b", "b\n"),
+        ("maxLength", {"type": "string", "maxLength": 2}, "ab", "abc"),
+        ("minimum", {"type": "integer", "minimum": 1}, 1, 0), ("maximum", {"type": "integer", "maximum": 3}, 3, 4),
+        ("minItems", {"type": "array", "minItems": 1}, [0], []),
+        ("uniqueItems", {"type": "array", "uniqueItems": True}, [1, 2], [1, 1]),
+        ("uniqueItems: 1 and true differ", {"type": "array", "uniqueItems": True}, [1, True], [{"a": 1}, {"a": 1}]),
+        ("items", {"type": "array", "items": {"type": "string"}}, ["a"], ["a", 1]),
+        ("required", {"type": "object", "required": ["a"]}, {"a": 1}, {}),
+        ("properties", {"type": "object", "properties": {"a": {"type": "string"}}}, {"a": "x", "b": 1}, {"a": 1}),
+        ("additionalProperties false", {"type": "object", "properties": {"a": {}}, "additionalProperties": False}, {"a": 1}, {"b": 1}),
+        ("anyOf", {"anyOf": [{"type": "string"}, {"type": "integer"}]}, 3, None),
+        ("allOf", {"allOf": [{"type": "string"}, {"pattern": "^a"}]}, "ab", "b"),
+        ("$ref", {"$ref": "#/$defs/n"}, 1, "1"),
+    ]
+    defs = {"n": {"type": "integer"}}
+    for label, node, good, bad in cases:
+        _require("%s accepts %r" % (label, good), problems(node, good, defs) == [])
+        _require("%s refuses %r" % (label, bad), problems(node, bad, defs) != [])
+    # the paths
+    tree = {"type": "object", "required": ["a", "m"], "additionalProperties": False,
+            "properties": {"a": {"type": "array", "items": {"type": "string", "pattern": "^x$"}},
+                           "m": {"type": "array", "items": {"type": "object", "required": ["k"], "additionalProperties": False,
+                                                            "properties": {"k": {"type": "integer"}}}}}}
+    _require("a path names the item", problems(tree, {"a": ["x", "y"], "m": []}) == ["a[1]"])
+    _require("a missing key is named by its own path", problems(tree, {"a": []}) == ["m"]
+             and problems(tree, {"a": [], "m": [{}]}) == ["m[0].k"])
+    secret = "Zq9-secret-key"
+    _require("an extra key is named by the object's path, not by the key",
+             problems(tree, {"a": [], "m": [{"k": 1, secret: 1}]}) == ["m[0]"] and problems(tree, {"a": [], "m": [], secret: 1}) == ["pgx"]
+             and secret not in repr(problems(tree, {"a": [], "m": [], secret: 1})))
+    _require("a value that is not an object is the root", problems(tree, []) == ["pgx"] and problems(tree, None) == ["pgx"])
+    _require("a path is reported once, in schema order", problems(tree, {"a": ["y", "z"], "m": [{}, {}]})
+             == ["a[0]", "a[1]", "m[0].k", "m[1].k"])
+    # the two rules the repository adds on top of the schema
+    pgx = {"defining_total": 2, "measured_count": 1}
+    base = importlib.import_module("prompts").pgx_schema_problems
+    _require("the added rules need no schema: a float count and a count above the total",
+             prompts.pgx_field_problems(dict(pgx)) == base(pgx) and base(dict(pgx, defining_total=2.0)) == base(pgx))
+    return True
+
+
+@r264_gate("R264.f12_the_added_count_rules_and_the_message_forms")
+def _r264_f12_added_rules_and_messages():
+    """F-12: a count is an integer and `measured_count` does not exceed `defining_total` (the two rules the repository adds
+    to the schema, r262), the refusal message lists the paths in schema order, names no value and no extra key, caps a long
+    list of paths, and keeps the r260 'missing' wording when a frame field is absent."""
+    prompts = importlib.import_module("prompts")
+    with r256_registry():
+        _frame, _doc, f = r262_targets()[0]
+        good = json.loads(json.dumps(f["pgx"]))
+        _require("a valid object has no problem", prompts.pgx_field_problems(good) == [])
+        total = good["defining_total"]
+        for key, value in (("defining_total", float(total)), ("measured_count", float(good["measured_count"])),
+                           ("measured_count", total + 1)):
+            bad = dict(good, **{key: value})
+            _require("%s=%r is named: %r" % (key, value, prompts.pgx_field_problems(bad)),
+                     prompts.pgx_field_problems(bad) == [key])
+        both = dict(good, defining_total=float(total), measured_count=float(total) + 1)
+        _require("both counts: %r" % prompts.pgx_field_problems(both), prompts.pgx_field_problems(both) == ["defining_total", "measured_count"])
+        _require("a bool is not a count", "measured_count" in prompts.pgx_field_problems(dict(good, measured_count=True)))
+        # the message
+        secret = R262_SENTINEL + "-extra-key"
+        many = dict(good, alleles_detected=[R262_SENTINEL] * 20, **{secret: 1})
+        try:
+            prompts.require_pgx({"finding_id": "f_x", "pgx": many})
+        except ValueError as exc:
+            text = str(exc)
+        else:
+            raise GateError("a malformed object was accepted")
+        _require("the message names the finding once: %r" % text, text.count("f_x") == 1)
+        _require("the message shows twelve paths and counts the rest: %r" % text,
+                 "alleles_detected[11]" in text and "alleles_detected[12]" not in text and "and 9 more" in text)
+        _require("the message prints neither a value nor the extra key: %r" % text, R262_SENTINEL not in text)
+        empty = {}
+        try:
+            prompts.require_pgx({"finding_id": "f_y", "pgx": empty})
+        except ValueError as exc:
+            text = str(exc)
+        _require("a frame field that is absent keeps the r260 wording: %r" % text,
+                 "must carry its pgx object with every field its frame reads (missing: class," in text and "in gene," in text)
+        for bad in (None, [], "x", 5):
+            try:
+                prompts.require_pgx({"finding_id": "f_z", "pgx": bad})
+            except ValueError as exc:
+                _require("a non-object is refused with the finding id: %r" % str(exc), "f_z" in str(exc))
+            else:
+                raise GateError("a non-object pgx was accepted")
+    return True
+
+
+@r264_gate("R264.f12_the_checker_refuses_to_start_on_a_keyword_it_does_not_implement")
+def _r264_f12_refuses_to_start():
+    """F-12: a schema keyword, type or reference the checker does not implement stops it loudly (SchemaSubsetError, not a
+    refusal of the finding), wherever it sits in the definition or in a definition it references, and the real schema
+    loads. The schema is read from the file at run time (a copy with a changed rule changes the verdict)."""
+    import tempfile
+    prompts = importlib.import_module("prompts")
+    schema = json.loads(_read(os.path.join(ROOT, "schema", "findings.schema.json")))
+    node, defs = prompts.pgx_schema()  # raises SchemaSubsetError if the real schema asked for more than is implemented
+    _require("the real schema loads: its pgx definition is the file's", node == schema["$defs"]["pgx"] and defs == schema["$defs"])
+    swaps = (("a top-level keyword", ["pgx"], "oneOf", [{"type": "object"}]),
+             ("a keyword of the marker items", ["pgx", "properties", "defining_markers", "items"], "patternProperties", {}),
+             ("a keyword of a referenced definition", ["rsid"], "format", "x"),
+             ("minLength", ["gene_symbol"], "minLength", 1),
+             ("maxItems", ["pgx", "properties", "alleles_detected"], "maxItems", 3),
+             ("not", ["pgx", "properties", "class"], "not", {}),
+             ("if", ["pgx"], "if", {}),
+             ("an unknown type", ["allele"], "type", "tuple"),
+             ("an external reference", ["pgx", "properties", "gene"], "$ref", "other.json#/x"),
+             ("an unknown definition", ["pgx", "properties", "gene"], "$ref", "#/$defs/nope"),
+             ("a keyword in an anyOf branch", ["pgx", "properties", "alleles_detected", "items", "anyOf", 1], "contains", {}),
+             ("a keyword in an allOf branch", ["pgx", "properties", "function_source_id", "allOf", 1], "minLength", 2),
+             ("an array form of items", ["pgx", "properties", "alleles_detected"], "items", [{"type": "string"}]),
+             ("additionalProperties as a schema", ["pgx"], "additionalProperties", {"type": "string"}))
+    with tempfile.TemporaryDirectory() as d:
+        for label, where, key, value in swaps:
+            copy = json.loads(json.dumps(schema))
+            node = copy["$defs"]
+            for step in where:
+                node = node[step]
+            node[key] = value
+            path = os.path.join(d, "schema.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(copy, fh)
+            try:
+                prompts.pgx_schema(path)
+            except prompts.SchemaSubsetError:
+                continue
+            raise GateError("%s was not refused when the schema was read" % label)
+        # the same through the run-time path: a schema file that asks for more stops require_pgx, which is not a ValueError
+        copy = json.loads(json.dumps(schema))
+        copy["$defs"]["rsid"]["format"] = "x"
+        path = os.path.join(d, "runtime.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(copy, fh)
+        with r256_registry():
+            _frame, _doc, f = r262_targets()[0]
+        saved_path, saved_cache = prompts.FINDINGS_SCHEMA_PATH, list(prompts._PGX_SCHEMA)
+        try:
+            prompts.FINDINGS_SCHEMA_PATH = path
+            prompts._PGX_SCHEMA.clear()
+            try:
+                prompts.require_pgx(f)
+            except prompts.SchemaSubsetError:
+                pass
+            except ValueError:
+                raise GateError("an unimplemented keyword was reported as a refusal of the finding")
+            else:
+                raise GateError("an unimplemented keyword was ignored")
+            _require("SchemaSubsetError is no ValueError (no route turns it into a refusal)",
+                     not issubclass(prompts.SchemaSubsetError, ValueError))
+            # the verdict follows the file: the same object under a schema that forbids the gene symbol
+            tight = json.loads(json.dumps(schema))
+            tight["$defs"]["gene_symbol"]["pattern"] = "^NOGENE$"
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(tight, fh)
+            prompts._PGX_SCHEMA.clear()
+            _require("the verdict follows the schema file: %r" % prompts.pgx_field_problems(f["pgx"]),
+                     prompts.pgx_field_problems(f["pgx"]) == ["gene"])
+        finally:
+            prompts.FINDINGS_SCHEMA_PATH = saved_path
+            prompts._PGX_SCHEMA[:] = saved_cache
+    prompts._PGX_SCHEMA.clear()
+    _require("the restored schema accepts the object again", prompts.pgx_field_problems(f["pgx"]) == [])
+    return True
+
+
+@r264_gate("R264.f12_no_production_module_imports_jsonschema_for_the_pgx_check")
+def _r264_f12_no_jsonschema_in_the_check():
+    """F-12: the checker needs no jsonschema package: tools/prompts.py and stage3/run.py do not import it (the agreement
+    test, in the schema pass, is the only place the PGX-5 shape meets it), and `require_pgx` works with the module blocked."""
+    import ast
+    from unittest import mock
+    for rel in ("tools/prompts.py", "stage3/run.py"):
+        tree = ast.parse(_read(os.path.join(ROOT, rel)))
+        names = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+        names |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
+        _require("%s does not import jsonschema" % rel, "jsonschema" not in names)
+    prompts = importlib.import_module("prompts")
+    with r256_registry():
+        _frame, _doc, f = r262_targets()[0]
+    with mock.patch.dict(sys.modules, {"jsonschema": None}):
+        _require("the check runs with the package blocked", prompts.require_pgx(f) is f["pgx"])
+        try:
+            prompts.require_pgx(dict(f, pgx=dict(f["pgx"], gene="lower")))
+        except ValueError:
+            pass
+        else:
+            raise GateError("a malformed object was accepted with the package blocked")
+    return True
+
+
 if __name__ == "__main__":
     sys.exit(main())
