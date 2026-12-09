@@ -11213,5 +11213,147 @@ def _r260_f03_caller_refuses():
     return True
 
 
+R260_PGX_STATES = ("detected", "covered_reference", "covered_nocall", "covered_uninterpretable", "not_covered", "not_assayable")
+
+
+def r260_pgx_findings():
+    """[(source, document, finding)] for every pgx_gene finding of the synthetic runs: the invented frame-layer panel (all
+    states and frames, the copy-number seam included) and the shipped release panel on its synthetic raw file. The
+    invented genes and medicines are registered only inside `r256_registry()`: every gate renders inside that block."""
+    annotate = importlib.import_module("annotate")
+    out = []
+    for name, (doc, _ir, _errors) in r256_frame_docs().items():
+        out += [(name, doc, f) for f in doc["findings"] if f.get("result_type") == "pgx_gene"]
+    doc = annotate.build_findings(os.path.join(ROOT, "fixtures", "raw.release.synthetic.txt"), _trp().read_panel(), {})
+    out += [("shipped release panel", doc, f) for f in doc["findings"] if f.get("result_type") == "pgx_gene"]
+    return out
+
+
+def r260_in_registry(fn):
+    def wrapped():
+        with r256_registry():
+            return fn()
+    wrapped.__name__, wrapped.__doc__ = fn.__name__, fn.__doc__
+    return wrapped
+
+
+@r260_gate("R260.f02_every_pgx_gene_finding_the_annotator_makes_carries_its_pgx_object")
+@r260_in_registry
+def _r260_f02_characterization():
+    """CHARACTERIZATION (F-02, PGX-5): every pgx_gene finding of the synthetic runs (all six states) carries a pgx object
+    with every field the frames read (PGX_FIELDS), and the template renders each. These pass before and after the fix."""
+    prompts, run = importlib.import_module("prompts"), importlib.import_module("run")
+    found = r260_pgx_findings()
+    _require("the synthetic runs hold every state: %r" % sorted({f["state"] for _, _, f in found}),
+             set(R260_PGX_STATES) <= {f["state"] for _, _, f in found})
+    for source, doc, f in found:
+        _require("%s %s: the pgx object carries every frame field" % (source, f["finding_id"]),
+                 isinstance(f.get("pgx"), dict) and all(k in f["pgx"] for k in prompts.PGX_FIELDS))
+        run.readable_claim(f, (doc.get("provenance") or {}).get("inferred_sex"))
+    return True
+
+
+@r260_gate("R260.f02_a_gene_finding_without_its_pgx_fields_is_refused_by_the_template_and_the_validator")
+@r260_in_registry
+def _r260_f02_refusal():
+    """F-02 (PGX-5): a pgx_gene finding whose pgx object is missing, empty, not an object, or lacks any field the frames
+    read (PGX_FIELDS) is refused by the template (ReportRefused naming the finding id) and by the validator (an R12
+    frame error naming the finding), in every state, never rendered as a generic locus claim."""
+    prompts, run = importlib.import_module("prompts"), importlib.import_module("run")
+    validate_report = importlib.import_module("validate_report")
+    wrong = []
+    for source, doc, f in r260_pgx_findings():
+        sex = (doc.get("provenance") or {}).get("inferred_sex")
+        fid = f["finding_id"]
+        broken = {"missing": lambda g: g.pop("pgx"), "empty": lambda g: g.update(pgx={}),
+                  "null": lambda g: g.update(pgx=None), "a list": lambda g: g.update(pgx=[])}
+        for field in prompts.PGX_FIELDS:
+            broken["no " + field] = (lambda name: lambda g: g["pgx"].pop(name))(field)
+        for what, damage in broken.items():
+            g = json.loads(json.dumps(f))
+            damage(g)
+            try:
+                run.readable_claim(g, sex)
+            except run.ReportRefused as exc:
+                if str(exc).count(fid) != 1:
+                    wrong.append("%s %s %s: the template message names the id %d times" % (source, fid, what, str(exc).count(fid)))
+            else:
+                wrong.append("%s %s %s (%s): the template rendered it" % (source, fid, g["state"], what))
+            problem = validate_report.closed_frame_problem("x", [g], "pgx_gene", sex)
+            if not problem or validate_report.R12_FRAME_MESSAGE not in problem or fid not in problem:
+                wrong.append("%s %s %s: the validator said %r" % (source, fid, what, problem))
+    _require("%d refusals missing, first: %r" % (len(wrong), wrong[:4]), not wrong)
+    return True
+
+
+@r260_gate("R260.f02_a_hand_edited_report_of_a_gene_finding_without_its_pgx_object_does_not_validate")
+@r260_in_registry
+def _r260_f02_hand_edited_report():
+    """F-02: the report of an intact document, validated against the same document with one unmeasured gene finding
+    stripped of its pgx object, carries an R12 frame error that names the finding (the generic locus claim is not
+    accepted by the validator's own oracle)."""
+    run = importlib.import_module("run")
+    for source, doc, f in r260_pgx_findings():
+        if f["state"] != "not_covered":
+            continue
+        ir = run.template_ir(doc, "0" * 64)
+        damaged = json.loads(json.dumps(doc))
+        generic = None
+        for g in damaged["findings"]:
+            if g["finding_id"] == f["finding_id"]:
+                g.pop("pgx")
+                generic = {"claim_id": "cl_" + g["finding_id"][2:], "text": run.coverage_sentence(g),
+                           "citations": run._plain_citations(g)}
+        # the report a hand edit (or the base template) makes: the legacy coverage sentence in the place of the frame
+        for section in ir["sections"]:
+            section["claims"] = [generic if c["claim_id"] == generic["claim_id"] else c for c in section["claims"]]
+        errors = _validate(damaged, ir)
+        _require("%s %s: an R12 frame error names the finding: %r" % (source, f["finding_id"], errors[:3]),
+                 any(code == "R12" and f["finding_id"] in msg and "closed frame" in msg for code, msg in errors))
+        return True
+    raise GateError("no unmeasured gene finding in the synthetic runs")
+
+
+@r260_gate("R260.f02_every_route_refuses_the_gene_finding_once_and_writes_nothing")
+@r260_in_registry
+def _r260_f02_routes():
+    """F-02 (ADJ-A): on every route (template only, skeleton and full runs, local and online, and the printed payloads) a
+    document holding a pgx_gene finding without its pgx object ends in exit 1, one stderr line that names the finding id
+    once, nothing on stdout, no file written and no model call."""
+    import contextlib
+    import io
+    import tempfile
+    from unittest import mock
+    run = importlib.import_module("run")
+    source, doc, f = next(x for x in r260_pgx_findings() if x[0] == "shipped release panel" and x[2]["state"] == "not_covered")
+    damaged = json.loads(json.dumps(doc))
+    for g in damaged["findings"]:
+        if g["finding_id"] == f["finding_id"]:
+            g["pgx"] = {}
+    routes = {"template only": ["--template-only"], "skeleton": [], "skeleton payload": ["--print-payload"],
+              "full": ["--mode", "full"], "full payload": ["--mode", "full", "--print-payload"],
+              "full online": ["--mode", "full", "--endpoint", "openrouter", "--accept-privacy-risk"],
+              "full online payload": ["--mode", "full", "--endpoint", "openrouter", "--print-payload"]}
+    wrong = []
+    for name, extra in routes.items():
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "findings.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(damaged, fh)
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with mock.patch.object(run.llm, "chat", return_value="{}") as chat, \
+                    mock.patch.object(run.llm, "resolve_endpoint", return_value=("http://127.0.0.1:9", "k", None, {})), \
+                    contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                code = run.main([path, "-o", os.path.join(d, "report.md")] + extra)
+            lines = stderr.getvalue().splitlines()
+            ok = (code == 1 and len(lines) == 1 and lines[0].count(f["finding_id"]) == 1 and not stdout.getvalue()
+                  and os.listdir(d) == ["findings.json"] and chat.call_count == 0)
+            if not ok:
+                wrong.append("%s: exit %r, stderr %r, stdout %d bytes, files %r, calls %d"
+                             % (name, code, stderr.getvalue()[:120], len(stdout.getvalue()), sorted(os.listdir(d)), chat.call_count))
+    _require("routes that did not refuse once: %r" % wrong, not wrong)
+    return True
+
+
 if __name__ == "__main__":
     sys.exit(main())
