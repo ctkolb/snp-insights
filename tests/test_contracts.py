@@ -9132,6 +9132,16 @@ def run(check):
         attempt(name, fn)
     for name, fn in R262_GATES:
         attempt(name, fn)
+    try:
+        import jsonschema  # noqa: F401
+    except ImportError:
+        for name, _fn in R264_SCHEMA_GATES:
+            print("  SKIP %s: jsonschema not installed" % name)
+    else:
+        for name, fn in R264_SCHEMA_GATES:
+            attempt(name, fn)
+    for name, fn in R264_GATES:
+        attempt(name, fn)
 
 
 # =============================================================================
@@ -11889,6 +11899,375 @@ def _r262_f11_routes():
                                      % (what, name, code, stderr.getvalue()[:100], len(stdout.getvalue()),
                                         sorted(os.listdir(d)), chat.call_count))
     _require("routes that did not refuse once: %r" % wrong[:4], not wrong)
+    return True
+
+
+# =============================================================================
+# v0.5.0 S4 FIX r264 (fix round 3 of at most 3, part 2): F-12 the checks of the PGX-5 object are DERIVED from the `pgx`
+# definition of schema/findings.schema.json (types, enumerations, patterns, bounds, `required`, `additionalProperties`, for
+# the object, for the marker items and for every list item), not invented per field. The probes below damage the shape
+# inside the strings of the lists and the exact keys of the marker objects; the oracle is the schema itself (jsonschema, in
+# the schema pass) and the expected paths named here, never production.
+# =============================================================================
+R264_GATES = []
+R264_SCHEMA_GATES = []
+
+
+def r264_gate(name, schema=False):
+    def register(fn):
+        (R264_SCHEMA_GATES if schema else R264_GATES).append((name, fn))
+        return fn
+    return register
+
+
+def r264_probes():
+    """[(label, keyword, paths, setter)]: one schema 1.3.0 violation of the `pgx` object per entry. `keyword` names the
+    schema keyword the probe violates, `paths` the paths (`defining_markers[0].rsid`) the refusal must name, and
+    `setter(pgx)` damages the object in place. The first seven are the reviewer's probes (r263 F-12), the rest are the
+    builder's, each keyword of the definition at least once. Rejected strings carry the sentinel."""
+    s = R262_SENTINEL
+
+    def put(key, value):
+        return lambda pgx: pgx.__setitem__(key, value)
+
+    def drop(key):
+        return lambda pgx: pgx.pop(key)
+
+    def marker(key, value, index=0):
+        return lambda pgx: pgx["defining_markers"][index].__setitem__(key, value)
+
+    def marker_drop(key, index=0):
+        return lambda pgx: pgx["defining_markers"][index].pop(key)
+
+    def extra_marker(pgx):
+        pgx["defining_markers"].append(dict(pgx["defining_markers"][0]))
+        pgx["defining_markers"][-1][s + "-key"] = "x"
+
+    def with_last(items):
+        return lambda pgx: pgx.__setitem__("alleles_detected", ["*2"] + items)
+
+    out = [
+        ("r263: alleles_detected item outside the grammar", "pattern", ["alleles_detected[0]"], put("alleles_detected", [s])),
+        ("r263: detected_markers item not an rsID", "pattern", ["detected_markers[0]"], put("detected_markers", ["not-rsid-" + s])),
+        ("r263: ambiguous_drugs item outside the token grammar", "pattern", ["ambiguous_drugs[0]"],
+         put("ambiguous_drugs", ["Bad Drug!" + s])),
+        ("r263: marker rsid not an rsID", "pattern", ["defining_markers[0].rsid"], marker("rsid", "not-rsid-" + s)),
+        ("r263: marker without effect_allele", "required", ["defining_markers[0].effect_allele"], marker_drop("effect_allele")),
+        ("r263: marker without allele_name", "required", ["defining_markers[0].allele_name"], marker_drop("allele_name")),
+        ("r263: marker with an extra property", "additionalProperties", ["defining_markers[0]"], marker(s + "-key", "extra")),
+    ]
+    # pattern, in every list item and string field (the star-allele grammar, the closed marker label, the rsID, the token)
+    for value in ("*1234", "*2a", "*", "2", "*2*3", "*2\n", "*2 ", " *2", "the rs variant", "the rs1x variant", "The rs1 variant",
+                  "the rs1 variant\n", "the rs1 variant ", "the rs1 variants", "*" + s):
+        out.append(("pattern: alleles_detected[1]=%r" % (value,), "pattern", ["alleles_detected[1]"], with_last([value])))
+    out.append(("pattern: alleles_detected[2] after a valid pair", "pattern", ["alleles_detected[2]"],
+                put("alleles_detected", ["*2", "the rs9000711 variant", "*9" + s])))
+    out.append(("maxLength: a marker label of forty-one characters", "maxLength", ["alleles_detected[1]"],
+                with_last(["the rs" + "1" * 31 + " variant"])))
+    out.append(("maxLength: marker allele_name of forty-one characters", "maxLength", ["defining_markers[0].allele_name"],
+                marker("allele_name", "the rs" + "1" * 31 + " variant")))
+    for value in ("rs", "rs1x", "RS12", "rs12\n", " rs12", "rs-12", "", "12", "rs" + s):
+        out.append(("pattern: detected_markers[1]=%r" % (value,), "pattern", ["detected_markers[1]"],
+                    put("detected_markers", ["rs9000711", value])))
+    for value in ("Warfarin", "a_b", "", "-a", "a b", "a1", "a\n", "x" + s):
+        out.append(("pattern: ambiguous_drugs[1]=%r" % (value,), "pattern", ["ambiguous_drugs[1]"],
+                    put("ambiguous_drugs", ["clopidogrel", value])))
+    out.append(("maxLength: an ambiguous drug of forty-one characters", "maxLength", ["ambiguous_drugs[0]"],
+                put("ambiguous_drugs", ["a" * 41])))
+    out.append(("uniqueItems: a repeated ambiguous drug", "uniqueItems", ["ambiguous_drugs"],
+                put("ambiguous_drugs", ["clopidogrel", "clopidogrel"])))
+    for value in ("rs", "rs1x", "", "RS9", "rs9\n", "rs-9", s):
+        out.append(("pattern: marker rsid=%r" % (value,), "pattern", ["defining_markers[0].rsid"], marker("rsid", value)))
+    out.append(("pattern: last marker rsid", "pattern", ["defining_markers[1].rsid"],
+                lambda pgx: pgx["defining_markers"].append(dict(pgx["defining_markers"][0], rsid="rs" + s))))
+    for value in ("cyp2c19", "1ABC", "AB_C", "", "ABC\n", "ABC D", s):
+        out.append(("pattern: gene=%r" % (value,), "pattern", ["gene"], put("gene", value)))
+    out.append(("maxLength: gene of twenty-one characters", "maxLength", ["gene"], put("gene", "A" * 21)))
+    for value in ("pmid:123", "cpic:abc-x", "guideline:A", "guideline:ab", "guideline:abc\n", "guideline:ABC", "guideline:",
+                  "Guideline:abc", s):
+        out.append(("allOf/pattern: function_source_id=%r" % (value,), "allOf", ["function_source_id"],
+                    put("function_source_id", value)))
+    # enum
+    for value in ("N", "a", "", "AA", None, 5, ["A"], s):
+        out.append(("enum: marker effect_allele=%r" % (value,), "enum", ["defining_markers[0].effect_allele"],
+                    marker("effect_allele", value)))
+    out.append(("enum: marker zygosity of a later marker", "enum", ["defining_markers[1].zygosity"],
+                lambda pgx: pgx["defining_markers"].append(dict(pgx["defining_markers"][0], zygosity=s))))
+    # type
+    for key in ("gene", "function_source_id"):
+        for value in (None, 5, ["A"], {}, True):
+            out.append(("type: %s=%r" % (key, value), "type", [key], put(key, value)))
+    for key, value in (("allele_name", None), ("allele_name", 5), ("allele_name", ["*2"]), ("rsid", True)):
+        out.append(("type: marker %s=%r" % (key, value), "type", ["defining_markers[0]." + key], marker(key, value)))
+    for key, bad in (("alleles_detected", None), ("alleles_detected", 7), ("detected_markers", {}),
+                     ("ambiguous_drugs", "clopidogrel")):
+        out.append(("type: %s=%r" % (key, bad), "type", [key], put(key, bad)))
+    for key, bad in (("alleles_detected", [None]), ("alleles_detected", [5]), ("alleles_detected", [["*2"]]),
+                     ("detected_markers", [None]), ("detected_markers", [7]), ("ambiguous_drugs", [None]),
+                     ("ambiguous_drugs", [["a"]])):
+        out.append(("items type: %s=%r" % (key, bad), "type", [key + "[0]"], put(key, bad)))
+    out.append(("items type: a marker that is a string", "type", ["defining_markers[1]"],
+                lambda pgx: pgx["defining_markers"].append(s)))
+    out.append(("items type: a marker that is a list", "type", ["defining_markers[1]"],
+                lambda pgx: pgx["defining_markers"].append([s])))
+    # minimum and minItems
+    for value in (0, -1):
+        out.append(("minimum: defining_total=%r" % value, "minimum", ["defining_total"], put("defining_total", value)))
+    out.append(("minimum: measured_count=-1", "minimum", ["measured_count"], put("measured_count", -1)))
+    out.append(("minItems: defining_markers=[]", "minItems", ["defining_markers"], put("defining_markers", [])))
+    # required: every required key of the object and of the marker
+    for key in ("gene", "class", "defining_markers", "defining_total", "measured_count", "alleles_detected",
+                "detected_markers", "completeness", "phasing", "phenotype_term", "function_source_id"):
+        out.append(("required: pgx.%s missing" % key, "required", [key], drop(key)))
+    for key in ("rsid", "effect_allele", "allele_name", "state", "zygosity"):
+        out.append(("required: marker %s missing" % key, "required", ["defining_markers[0]." + key], marker_drop(key)))
+    out.append(("required: the second marker lacks a key", "required", ["defining_markers[1].allele_name"],
+                lambda pgx: (pgx["defining_markers"].append(dict(pgx["defining_markers"][0])),
+                             pgx["defining_markers"][1].pop("allele_name"))))
+    # additionalProperties
+    out.append(("additionalProperties: pgx with an unknown key", "additionalProperties", ["pgx"], put(s + "-key", 1)))
+    out.append(("additionalProperties: pgx with a null unknown key", "additionalProperties", ["pgx"], put("extra", None)))
+    out.append(("additionalProperties: the second marker with an unknown key", "additionalProperties",
+                ["defining_markers[1]"], extra_marker))
+    out.append(("additionalProperties: marker with the pgx key `gene`", "additionalProperties", ["defining_markers[0]"],
+                marker("gene", "ABC")))
+    return out
+
+
+def r264_target_findings():
+    """[(label, document, finding, inferred_sex)] for the seven frame families (reuses the r262 targets)."""
+    return [(frame, doc, f, (doc.get("provenance") or {}).get("inferred_sex")) for frame, doc, f in r262_targets()]
+
+
+R264_KINDS = ("the template rendered it", "does not name the path", "no R12 error naming", "the validator said", "raised",
+              "prints the rejected", "names the id", "does not cite PGX-5", "exit ")
+
+
+def r264_summary(wrong):
+    """How the failures divide: rendered or accepted, refused without the path, or another way."""
+    counts = {}
+    for w in wrong:
+        kind = next((k for k in R264_KINDS if k in w), "other")
+        counts[kind] = counts.get(kind, 0) + 1
+    return counts
+
+
+def r264_name_check(message, fid, paths, strings, where, wrong, once=False):
+    if message.count(fid) != (1 if once else message.count(fid) or 1):  # the template names the id once; the validator at least once
+        wrong.append("%s: the message names the id %d times" % (where, message.count(fid)))
+    if "PGX-5" not in message:
+        wrong.append("%s: the message does not cite PGX-5: %r" % (where, message[:100]))
+    for path in paths:
+        # a path is named as a whole token: `defining_markers[0]` must not be satisfied by `defining_markers[0].rsid`
+        if not re.search(r"(?:in |, )%s(?=,| \(|$)" % re.escape(path), message):
+            wrong.append("%s: the message does not name the path %s: %r" % (where, path, message[:140]))
+    if any(x in message for x in strings):
+        wrong.append("%s: the message prints the rejected value or key" % where)
+
+
+@r264_gate("R264.f12_the_seven_reviewer_probes_and_the_schema_shape_probes_are_refused_by_the_template_and_the_validator")
+def _r264_f12_probes():
+    """F-12 (PGX-5): at least forty-seven schema 1.3.0 violations inside the `pgx` object (the reviewer's seven and the
+    builder's, each keyword of the definition at least once: pattern, maxLength, enum, type, minimum, minItems, uniqueItems,
+    required, additionalProperties, items, allOf), set on a finding of every frame family, are refused by the template
+    (ReportRefused: the finding id once, PGX-5, the failing path, never a value) and by the validator (an R12 frame error
+    that names the same), and none is rendered."""
+    run, validate_report = importlib.import_module("run"), importlib.import_module("validate_report")
+    probes = r264_probes()
+    keywords = {k for _l, k, _p, _s in probes}
+    _require("at least forty-seven probes: %d" % len(probes), len(probes) >= 47)
+    _require("every keyword of the definition is violated: %r" % sorted(keywords),
+             {"pattern", "maxLength", "enum", "type", "minimum", "minItems", "uniqueItems", "required",
+              "additionalProperties", "allOf"} <= keywords)
+    wrong = []
+    with r256_registry():
+        for frame, doc, f, sex in r264_target_findings():
+            fid = f["finding_id"]
+            for label, _keyword, paths, setter in probes:
+                damaged, g, strings = r262_damaged(doc, fid, setter)
+                where = "%s %s: %s" % (frame, fid, label)
+                try:
+                    claim = run.readable_claim(g, sex)
+                except run.ReportRefused as exc:
+                    r264_name_check(str(exc), fid, paths, strings, "template " + where, wrong, once=True)
+                except Exception as exc:
+                    wrong.append("%s: the template raised %s, not a refusal" % (where, type(exc).__name__))
+                else:
+                    wrong.append("%s: the template rendered it: %r" % (where, claim["text"][:60]))
+                try:
+                    problem = validate_report.closed_frame_problem("x", [g], "pgx_gene", sex)
+                except Exception as exc:
+                    wrong.append("%s: the validator raised %s" % (where, type(exc).__name__))
+                    continue
+                if not problem or validate_report.R12_FRAME_MESSAGE not in problem:
+                    wrong.append("%s: the validator said %r" % (where, problem))
+                else:
+                    r264_name_check(problem, fid, paths, strings, "validator " + where, wrong)
+    _require("%d probes accepted or refused for the wrong reason %r, first: %r" % (len(wrong), r264_summary(wrong), wrong[:3]),
+             not wrong)
+    return True
+
+
+@r264_gate("R264.f12_the_validator_refuses_a_hand_edited_findings_document_whole")
+def _r264_f12_validator_whole_document():
+    """F-12: the intact report validated against a findings document in which one finding carries a schema-invalid `pgx`
+    shape carries an R12 error that names the finding and the path and never raises, for a finding the report cites and for
+    one no claim cites (the check is made on the findings of the document)."""
+    run = importlib.import_module("run")
+    wrong = []
+    with r256_registry():
+        for index, (frame, doc, f, _sex) in enumerate(r264_target_findings()[:3]):
+            fid = f["finding_id"]
+            ir = run.template_ir(doc, "0" * 64)
+            uncited = json.loads(json.dumps(ir))
+            for section in uncited["sections"]:
+                section["claims"] = [c for c in section["claims"] if fid not in {x["finding_id"] for x in c["citations"]}]
+            for label, _keyword, paths, setter in r264_probes():
+                damaged, g, strings = r262_damaged(doc, fid, setter)
+                for kind, report in (("cited", ir), ("uncited", uncited)):
+                    if kind == "uncited" and index > 0:
+                        continue
+                    where = "%s %s %s: %s" % (kind, frame, fid, label)
+                    try:
+                        errors = _validate(damaged, report)
+                    except Exception as exc:
+                        wrong.append("%s: the validator raised %s" % (where, type(exc).__name__))
+                        continue
+                    named = [m for code, m in errors if code == "R12" and fid in m and "PGX-5" in m]
+                    if not named:
+                        wrong.append("%s: no R12 error naming the finding: %r" % (where, errors[:2]))
+                        continue
+                    r264_name_check(named[0], fid, paths, strings, where, wrong)
+                    if any(x in m for x in strings for _c, m in errors):
+                        wrong.append("%s: a validator message prints the rejected value" % where)
+    _require("%d documents validated %r, first: %r" % (len(wrong), r264_summary(wrong), wrong[:3]), not wrong)
+    return True
+
+
+@r264_gate("R264.f12_every_route_refuses_a_schema_invalid_gene_finding_once_and_writes_nothing")
+def _r264_f12_routes():
+    """F-12 (ADJ-A): on every route (template only, skeleton and full runs, local and online, and the printed payloads) a
+    document holding a pgx_gene finding with a schema-invalid string inside a list, a marker without a required key or an
+    extra property ends in exit 1, one stderr line that names the finding id once and not the value, nothing on stdout, no
+    file written and no model call."""
+    import contextlib
+    import io
+    import tempfile
+    from unittest import mock
+    run = importlib.import_module("run")
+    chosen = ("r263: alleles_detected item outside the grammar", "r263: detected_markers item not an rsID",
+              "r263: ambiguous_drugs item outside the token grammar", "r263: marker without effect_allele",
+              "r263: marker with an extra property")
+    with r256_registry():
+        frame, doc, f = r262_targets()[0]
+        routes = {"template only": ["--template-only"], "skeleton": [], "skeleton payload": ["--print-payload"],
+                  "full": ["--mode", "full"], "full payload": ["--mode", "full", "--print-payload"],
+                  "full online": ["--mode", "full", "--endpoint", "openrouter", "--accept-privacy-risk"],
+                  "full online payload": ["--mode", "full", "--endpoint", "openrouter", "--print-payload"]}
+        wrong = []
+        for label, _keyword, _paths, setter in [p for p in r264_probes() if p[0] in chosen]:
+            damaged, _g, strings = r262_damaged(doc, f["finding_id"], setter)
+            for name, extra in routes.items():
+                with tempfile.TemporaryDirectory() as d:
+                    path = os.path.join(d, "findings.json")
+                    with open(path, "w", encoding="utf-8") as fh:
+                        json.dump(damaged, fh)
+                    stdout, stderr = io.StringIO(), io.StringIO()
+                    with mock.patch.object(run.llm, "chat", return_value="{}") as chat, \
+                            mock.patch.object(run.llm, "resolve_endpoint", return_value=("http://127.0.0.1:9", "k", None, {})), \
+                            contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                        try:
+                            code = run.main([path, "-o", os.path.join(d, "report.md")] + extra)
+                        except SystemExit as stop:
+                            code = "SystemExit(%r)" % (stop.code,)
+                    lines = stderr.getvalue().splitlines()
+                    ok = (code == 1 and len(lines) == 1 and lines[0].count(f["finding_id"]) == 1 and not stdout.getvalue()
+                          and "PGX-5" in stderr.getvalue() and "failed validation" not in stderr.getvalue()
+                          and os.listdir(d) == ["findings.json"] and chat.call_count == 0
+                          and not any(x in stderr.getvalue() for x in strings))
+                    if not ok:
+                        wrong.append("%s %s: exit %r, stderr %r, stdout %d bytes, files %r, calls %d"
+                                     % (label, name, code, stderr.getvalue()[:100], len(stdout.getvalue()),
+                                        sorted(os.listdir(d)), chat.call_count))
+    _require("routes that did not refuse once: %d, first %r" % (len(wrong), wrong[:3]), not wrong)
+    return True
+
+
+def r264_pgx_schema_validator():
+    """A jsonschema validator for the `pgx` object through the schema's own definition (the whole $defs travel along)."""
+    import jsonschema
+    schema = json.loads(_read(os.path.join(ROOT, "schema", "findings.schema.json")))
+    return jsonschema.Draft202012Validator({"$schema": schema["$schema"], "$defs": schema["$defs"],
+                                            "$ref": "#/$defs/pgx"})
+
+
+# Probes on which the repository is deliberately STRICTER than the schema, by label: PGX-5 bounds `measured_count` by
+# `defining_total` (a cross-field rule the schema cannot state) and a count is an integer, never a float (JSON Schema
+# accepts 2.0 as an integer; the frames spell a count as a word and need an int).
+R264_STRICTER_THAN_SCHEMA = {"defining_total=2.0", "measured_count=float", "measured_count=total+1"}
+
+
+@r264_gate("R264.f12_the_template_gate_and_jsonschema_agree_on_every_probe_and_every_valid_state", schema=True)
+def _r264_f12_agreement():
+    """F-12 (owner option A): `require_pgx` and `jsonschema` (the `pgx` object validated through the schema's own definition)
+    agree on every probe of the reviewers (r261 F-11, r263 F-12) and of the builder, and on every valid state: a schema-
+    invalid object is refused, a schema-valid one is accepted, and the only objects refused although the schema accepts
+    them are the named stricter probes (R264_STRICTER_THAN_SCHEMA). Runs in the schema pass only."""
+    prompts = importlib.import_module("prompts")
+    validator = r264_pgx_schema_validator()
+    _frame, doc, f = r262_targets()[0]
+    wrong, counts = [], {"invalid": 0, "valid": 0, "stricter": 0}
+
+    def verdict(pgx):
+        try:
+            prompts.require_pgx({"finding_id": "f_x", "pgx": pgx})
+            return True
+        except ValueError:
+            return False
+
+    with r256_registry():
+        for label, setter in [(l, s) for l, s in r262_probes()] + [(l, s) for l, _k, _p, s in r264_probes()]:
+            damaged, g, _s = r262_damaged(doc, f["finding_id"], setter)
+            accepted, valid = verdict(g["pgx"]), validator.is_valid(g["pgx"])
+            if not valid and accepted:
+                wrong.append("%s: the schema rejects it and the gate accepts it" % label)
+            elif valid and not accepted:
+                counts["stricter"] += 1
+                if label not in R264_STRICTER_THAN_SCHEMA:
+                    wrong.append("%s: the schema accepts it and the gate refuses it" % label)
+            else:
+                counts["valid" if valid else "invalid"] += 1
+        for source, document, finding in r260_pgx_findings():
+            pgx = finding["pgx"]
+            if not validator.is_valid(pgx):
+                wrong.append("%s %s: the annotator's object is schema-invalid" % (source, finding["finding_id"]))
+            elif not verdict(pgx):
+                wrong.append("%s %s: a schema-valid annotator object is refused" % (source, finding["finding_id"]))
+            else:
+                counts["valid"] += 1
+    _require("%d disagreements, first: %r" % (len(wrong), wrong[:4]), not wrong)
+    _require("the probes were exercised: %r" % counts, counts["invalid"] >= 90 and counts["valid"] >= 50 and counts["stricter"] == 3)
+    return True
+
+
+@r264_gate("R264.f12_every_annotator_object_carries_every_key_the_schema_requires_and_holds_no_other")
+def _r264_f12_characterization():
+    """CHARACTERIZATION (F-12): every pgx object the annotator makes (the invented frame-layer panel in all six states, and the
+    shipped release panel) holds every key the `pgx` definition requires, no key it does not list, and, in the marker
+    items, exactly the five required keys; so a check derived from the definition refuses none of them. Passes before and
+    after the fix; read from the schema, not from production."""
+    schema = json.loads(_read(os.path.join(ROOT, "schema", "findings.schema.json")))["$defs"]["pgx"]
+    marker = schema["properties"]["defining_markers"]["items"]
+    seen = 0
+    with r256_registry():
+        for source, _doc, f in r260_pgx_findings():
+            pgx, why = f["pgx"], "%s %s: " % (source, f["finding_id"])
+            _require(why + "required keys %r" % sorted(set(schema["required"]) - set(pgx)), set(schema["required"]) <= set(pgx))
+            _require(why + "unknown keys %r" % sorted(set(pgx) - set(schema["properties"])), set(pgx) <= set(schema["properties"]))
+            for m in pgx["defining_markers"]:
+                _require(why + "marker keys %r" % sorted(m), set(m) == set(marker["required"]))
+            seen += 1
+    _require("the annotator's objects were looked at: %d" % seen, seen >= 50)
     return True
 
 
