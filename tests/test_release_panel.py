@@ -8057,6 +8057,7 @@ def run(check):
     _run_r255_bound(attempt)
     _run_r255_merge(attempt)
     _run_r255_retired(attempt)
+    _run_r255_superset(attempt)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -11136,6 +11137,43 @@ def _run_r255_retired(attempt):
                  {r["category"] for r in shipped} <= {"carrier", "trait"})
         return True
     attempt("R255.a_merged_entry_is_counted_and_compared", a_merged_entry_is_counted_and_compared)
+
+
+# =============================================================================
+# v0.5.0 S4 BUILD #14 (r255) item 6 (sheet 3(e)): `check_pgx_tables` requires the `superset_alleles` key of a haplotype gene
+# (an explicit `{}` is allowed), so a table that forgets the map is refused at build time instead of being called as if
+# no source allele carries the tested letters plus untested positions (the F12 hazard). `call_gene`'s default for direct
+# callers stays.
+# =============================================================================
+def _run_r255_superset(attempt):
+    def a_haplotype_table_without_the_superset_key_is_refused():
+        import copy
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        build_panel = importlib.import_module("build_panel")
+        staged = _v030_read_json(STAGED_PGX_REL)
+        for gene in ("CYP2C19", "CYP2C9", "TPMT"):
+            _require("%s is a haplotype gene with the key in the staged file" % gene,
+                     "superset_alleles" in staged["pgx"]["genes"][gene])
+            bad = copy.deepcopy(staged)
+            del bad["pgx"]["genes"][gene]["superset_alleles"]
+            try:
+                build_panel.check_pgx_tables(bad["pgx"], bad["variants"])
+            except ValueError as exc:
+                _require("%s: the refusal names the gene and the key: %s" % (gene, exc),
+                         gene in str(exc) and "superset_alleles" in str(exc))
+            else:
+                raise AssertionError("check_pgx_tables accepted a %s table without superset_alleles" % gene)
+            _r240_refusal(_s3b9_merge(), (r255_nine_targets(), r255_nine_evidence(), bad), "superset_alleles",
+                          "a %s table without the superset map, through the merge" % gene)
+        # an explicit empty map is allowed for a haplotype gene, and a single-marker gene needs no key
+        ok = copy.deepcopy(staged)
+        ok["pgx"]["genes"]["TPMT"]["superset_alleles"] = {}
+        build_panel.check_pgx_tables(ok["pgx"], ok["variants"])
+        single = copy.deepcopy(staged)
+        del single["pgx"]["genes"]["DPYD"]["superset_alleles"]
+        build_panel.check_pgx_tables(single["pgx"], single["variants"])
+        return True
+    attempt("R255.a_haplotype_table_without_the_superset_key_is_refused", a_haplotype_table_without_the_superset_key_is_refused)
 
 
 def main():
