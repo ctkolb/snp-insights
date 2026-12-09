@@ -12380,7 +12380,8 @@ def _r264_f12_added_rules_and_messages():
         except ValueError as exc:
             text = str(exc)
         _require("a frame field that is absent keeps the r260 wording: %r" % text,
-                 "must carry its pgx object with every field its frame reads (missing: class," in text and "in gene," in text)
+                 "must carry its pgx object with every field its frame reads (missing: class," in text and "in gene," in text
+                 and "); the pgx object does not match PGX-5 (schema 1.3.0) in " in text)
         for bad in (None, [], "x", 5):
             try:
                 prompts.require_pgx({"finding_id": "f_z", "pgx": bad})
