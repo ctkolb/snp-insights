@@ -1772,7 +1772,9 @@ def _run_dp33(attempt):
             res = _dp_route(doc, ["--mode", "full", "--attempts", "1"],
                             reply=lambda messages, doc=doc, edit=edit: _dp_model_ir(doc, _dp_hash(doc, messages), edit),
                             files=True)
-            _require("%s: the run completes: %r" % (name, (res["code"], res["stderr"][-300:])), res["code"] == 0)
+            _require("%s: the run completes with the model's report: %r" % (name, (res["code"], res.get("audit"),
+                                                                                    res["stderr"][-300:])),
+                     res["code"] == 0 and res["audit"]["used_fallback"] is False)
             sections = {s["section_id"]: s for s in res["ir"]["sections"]}
             for sid, want in _dp_template_sections(doc).items():
                 _require("%s: %s is the template section" % (name, sid), sections.get(sid) == want)
@@ -1823,6 +1825,36 @@ def _run_dp33(attempt):
     attempt("DP.online_payload_has_no_new_type_finding_or_state", online_payload_has_no_new_type_finding_or_state)
     attempt("DP.model_claim_citing_new_type_rejected", model_claim_citing_new_type_rejected)
     attempt("DP.no_model_call_when_nothing_is_left", no_model_call_when_nothing_is_left)
+
+    def contradiction_citing_new_type_is_code_owned():
+        """DP-33: a contradiction that cites a new-type finding (invented here) leaves the payload with it, and its
+        template section is restored after narration like the code-owned sections; a contradiction between existing
+        findings stays in the payload and is the model's to report (positive control)."""
+        doc = _dp_docs()["pgx"]
+        new = [f["finding_id"] for f in doc["findings"] if f.get("result_type") in NEW_TYPES]
+        old = [f["finding_id"] for f in _dp_kept(doc)]
+        doc = dict(doc, contradictions=[
+            {"contradiction_id": "c_00000000aa01", "finding_ids": [new[0], old[0]], "kind": "other",
+             "description": "Invented: two records of this document disagree."},
+            {"contradiction_id": "c_00000000aa02", "finding_ids": [old[0], old[1]], "kind": "other",
+             "description": "Invented: two other records disagree."}])
+
+        def reply(messages):
+            ir = json.loads(_dp_model_ir(doc, _dp_hash(doc, messages)))
+            return json.dumps(ir)
+        res = _dp_route(doc, ["--mode", "full", "--attempts", "1"], reply=reply, files=True)
+        payload = _dp_payload_findings(res["calls"][0])
+        _require("only the contradiction between existing findings is sent",
+                 [c["contradiction_id"] for c in payload["contradictions"]] == ["c_00000000aa02"])
+        _require("the run uses the model report: %r" % ((res["code"], res.get("audit"), res["stderr"][-300:]),),
+                 res["code"] == 0 and res["audit"]["used_fallback"] is False)
+        sections = {s["section_id"]: s for s in res["ir"]["sections"]}
+        run, _prompt, _prompts, _caveats = _dp_modules()
+        want = {s["section_id"]: s for s in run.template_ir(doc, res["hash"])["sections"]}
+        _require("the contradiction citing a gene result is restored from the template",
+                 sections.get("s_c_00000000aa01") == want["s_c_00000000aa01"])
+        return True
+    attempt("DP.contradiction_citing_new_type_is_code_owned", contradiction_citing_new_type_is_code_owned)
 
 
 def _dp_hash(doc, messages):

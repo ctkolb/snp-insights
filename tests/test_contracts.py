@@ -10000,6 +10000,7 @@ R254_CORPUS = (
     ("This report cannot say whether it applies to you.", ("claim",), (), False),
     (R254_TERM, ("claim",), (), None),  # exempt in a pgx_gene claim only (EQ-12)
     (R254_TERM + " You are a poor metabolizer.", ("claim",), (), True),  # a glued sentence is scanned
+    ("In short: " + R254_TERM, ("claim",), (), True),  # a prefix in the same sentence: the sentence is not the registered one
     (R254_TERM.replace("poor", "Poor"), ("claim",), (), True),  # a changed character is not the registered sentence
     (PHENOTYPE_SENTENCE % "normal metabolizer", ("claim",), (), True),  # an unregistered term
     (R254_TERM.replace("is ", "is  "), ("claim",), (), None),  # whitespace collapse first: still the sentence
