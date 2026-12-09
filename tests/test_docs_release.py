@@ -3135,6 +3135,18 @@ LOOP_SPEC_R247_LINES = (
     '- **Exact-tail and section-order pins (fix r247).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, and the section-order assertions of the earlier v0.5.0 records move one place: the r246 record becomes the second-to-last section and the r245 record the third-to-last section.',
 )
 
+# r251: the S4 FIX record (part 1 of the code-review fixes: the notice of every report with a new type, the deletion alternate shapes, the test-only pins)
+LOOP_SPEC_R251_HEADING = '## v0.5.0 run: S4 FIX r251 (decisions log)'
+LOOP_SPEC_R251_LINES = (
+    '- **Scope (fix r251).** Fix round 1 of the paired code review of S4 BUILD #11 and BUILD #12 (reviews r248 and r250), part 1 of 2: the findings F2, F3 and F5 and the test-only pins G1 and G4a. Part 2 (fix r252) owns F1, F4 and the level and phenotype pins. Each item has a tests-only red commit; F2 and F3 then have the change, while F5, G4a and G1 are tests only (production was already correct, and the red evidence is a mutant that survived the suites at the base and is killed by the new gate).',
+    '- **Owner answers (2026-12-09), "accept all".** Every recommended disposition binds: F1 to F5 are fixed, F2 by option A (render the Limitations block, notice last, for any report that holds a new-type finding, template-made or not). The coverage gap of one review is accepted as not checked, and the confirming review runs its own mutants. No accepted-limits row is added.',
+    '- **F2 (DP-23, option A).** `tools/render_report.py` renders the Limitations block, with `prompt_notice` last and once, for every report that holds a `discussion_prompt` or `pgx_gene` finding, however it was written; before, a model-made report (an accepted skeleton narration) had neither the block nor the notice. The Evidence and sources block stays template-only. A report without a new-type finding is byte-identical: the template-made and model-made renders of every committed synthetic document are unchanged, and a model-made report with a new type differs only by the appended block. DP-23 states the rule (amended: r251-F2); no clause is removed. The model never receives the notice or a new-type caveat id.',
+    '- **F3 (R2 shapes).** `release_rarity_class` reads the singular `alternate_allele` only when the plural `alternate_alleles` field is absent; a plural field of another type (a string, a tuple, a null) gives `unknown`, with no fallback. The list must hold exactly one alternate, a non-empty string shorter than a string reference; an empty string alternate is `unknown`. The valid r245 shapes keep their results: a deletion `D` with one shorter alternate takes the gnomAD class, and an insertion, equal lengths, a longer alternate, several alternates, a missing reference and a missing frequency stay `unknown`.',
+    '- **Test-only pins (F5, G4a, G1).** `R251.padded_registered_guideline_id_refused` and `R251.padded_registered_topic_id_refused` refuse a registered guideline or topic id with leading or trailing whitespace, a newline or a lookalike character, never trimming it (the topic gate is checked on its own, with a temporarily registered guideline mapping that is restored). `R251.label_equal_to_the_gene_not_repeated_where_the_segment_is_built` restores a reachable check of owner D-5: on the A7 coverage sentence and the detected prompt core, a new-type label equal to its gene prints the gene once, and a differing label, a trait finding and a carrier finding keep the gene segment.',
+    '- **Pin moves (fix r251).** `R2E.rarity_effect_allele` and `R67.release_rarity_branch_matrix` in tests/test_interpretation.py gain the malformed-shape rows as additive rows; no existing row changes. The F2 gates are new (`R251.model_made_report_with_a_new_type_ends_with_the_notice` and `R251.accepted_skeleton_run_renders_the_final_notice`); `R245.prompt_notice_only_with_a_new_type` and the nine-entry digests are unchanged.',
+    '- **Exact-tail and section-order pins (fix r251).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, and the section-order assertions of the earlier v0.5.0 records move one place: the r247 record becomes the second-to-last section, the r246 record the third-to-last section and the r245 record the fourth-to-last section.',
+)
+
 LOOP_SPEC_S2F_HEADING = '## v0.5.0 run: S2 foundation'
 LOOP_SPEC_S2F_LINES = (
     '- **S2 foundation (build r198, 2026-11-30).** Landed: the DP-8 refusal (an unknown `result_type` raises in the template and is an R7 error in the validator, and a release finding cited only by the Summary is an R7 error); findings schema 1.3.0 for `discussion_prompt` and `pgx_gene`, with the two-way DP-6 gate and the DP-21 step 3 grammars on the gene, rsID and star-allele fields; the two DP-3 pairs in `tools/build_panel.py` and the checker tables; `tools/prompts.py` with the closed prompt-kind vocabulary, the closed gene registry and empty phrase registries; the sections `s_discussion_prompts` and `s_pgx`, rendered only when a finding of the type exists. The nine-entry document and report are byte-identical and still declare 1.2.0.',
@@ -3191,12 +3203,14 @@ def _v050p_loop_spec_part_p():
     want_r246 = "\n" + LOOP_SPEC_R246_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R246_LINES) + "\n"
     # pin move r247: the exact-tail assertion is extended by the S4 FIX r247 record
     want_r247 = "\n" + LOOP_SPEC_R247_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R247_LINES) + "\n"
+    # pin move r251: the exact-tail assertion is extended by the S4 FIX r251 record
+    want_r251 = "\n" + LOOP_SPEC_R251_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R251_LINES) + "\n"
     _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes, S1 code review, "
              "S1 confirm review, S2 foundation, S2 BUILD #4, the two S2 code review 1 fix, the S2 BUILD #5, the S2 BUILD #6, the S2 code review 2 fixes A, the S2 code review 2 fixes B, the S2 BUILD #7 and the S2 code review 3 fixes records, is not exactly the pinned text (a line was removed, "
              "changed, added or continued): %r" % tail[:200],
              tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d + want_s1n + want_s2f + want_s2r4 + want_s2c1 + want_s2c2
              + want_s2r5 + want_s2r6 + want_s2c3a + want_s2c3b + want_s2r7 + want_s2c4 + want_s3b8 + want_s3c1
-             + want_s3b9 + want_s3b10 + want_r239 + want_r240 + want_r241 + want_r243 + want_r245 + want_r246 + want_r247)
+             + want_s3b9 + want_s3b10 + want_r239 + want_r240 + want_r241 + want_r243 + want_r245 + want_r246 + want_r247 + want_r251)
     _require("one Part P heading", raw.decode("utf-8").count(LOOP_SPEC_PARTP_HEADING) == 1)
     return True
 
@@ -4495,7 +4509,8 @@ def _r245_loop_spec_section():
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r246: the S4 BUILD #12 record follows
     # pin move r247: the S4 FIX r247 record follows, so the r245 record is the third-to-last section
-    _require("the record is the third-to-last section", [ln for _, ln in _headings(text)][-3] == LOOP_SPEC_R245_HEADING)
+    # pin move r251: the S4 FIX r251 record follows, so the r245 record is the fourth-to-last section
+    _require("the record is the fourth-to-last section", [ln for _, ln in _headings(text)][-4] == LOOP_SPEC_R245_HEADING)
     _require("AL-069 is not appended to the register before the S4 close", "| AL-069 |" not in _read(LIMITS))
     return True
 
@@ -4522,7 +4537,8 @@ def _r246_loop_spec_section():
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r247: the S4 FIX r247 record follows, so the r246 record is the second-to-last section
-    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-2] == LOOP_SPEC_R246_HEADING)
+    # pin move r251: the S4 FIX r251 record follows, so the r246 record is the third-to-last section
+    _require("the record is the third-to-last section", [ln for _, ln in _headings(text)][-3] == LOOP_SPEC_R246_HEADING)
     _require("AL-069 is not appended to the register before the S4 close", "| AL-069 |" not in _read(LIMITS))
     return True
 
@@ -4549,7 +4565,35 @@ def _r247_loop_spec_section():
         _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the last section", [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_R247_HEADING)
+    # pin move r251: the S4 FIX r251 record follows, so the r247 record is the second-to-last section
+    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-2] == LOOP_SPEC_R247_HEADING)
+    _require("AL-069 is not appended to the register before the S4 close", "| AL-069 |" not in _read(LIMITS))
+    return True
+
+
+def _r251_loop_spec_section():
+    """r251: the S4 FIX record is the last section of docs/loop-spec.md: the scope, the owner answers, the F2 rendering
+    rule, the F3 shapes, the test-only pins, the pin moves and the exact-tail and section-order pin moves; no model name,
+    machine path or amount; AL-069 is still not in the register and no accepted-limits row is added."""
+    text = _read(LOOP_SPEC)
+    _require("one r251 heading", text.count(LOOP_SPEC_R251_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_R251_HEADING):].splitlines()
+    for line in LOOP_SPEC_R251_LINES:
+        _require("the r251 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_R251_LINES)
+    for word in ("**Scope (fix r251).**", "**Owner answers (2026-12-09), \"accept all\".**", "option A", "**F2 (DP-23, option A).**",
+                 "`prompt_notice` last and once", "however it was written", "Evidence and sources block stays template-only",
+                 "byte-identical", "(amended: r251-F2)", "**F3 (R2 shapes).**", "`release_rarity_class`", "no fallback",
+                 "non-empty string", "**Test-only pins (F5, G4a, G1).**", "owner D-5", "**Pin moves (fix r251).**",
+                 "additive rows", "exact-tail assertion", "section-order assertions", "second-to-last section",
+                 "third-to-last section", "fourth-to-last section", "No accepted-limits row is added"):
+        _require("the r251 record lacks %r" % word, word in body)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    problems = _generic_problems_in("\n".join(section), "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    _require("the record is the last section", [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_R251_HEADING)
     _require("AL-069 is not appended to the register before the S4 close", "| AL-069 |" not in _read(LIMITS))
     return True
 
@@ -4670,6 +4714,7 @@ R239_GATES = [
     ("R245.loop_spec_build11_record", _r245_loop_spec_section),
     ("R246.loop_spec_build12_record", _r246_loop_spec_section),
     ("R247.loop_spec_fix_record", _r247_loop_spec_section),
+    ("R251.loop_spec_fix_record", _r251_loop_spec_section),
     ("R239.F8_al064_states_the_partner_comparison", _r239_f8_al064),
 ]
 
