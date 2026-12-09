@@ -11797,6 +11797,23 @@ def _r262_f11_validator_whole_document():
                     wrong.append("%s: no R12 error naming the finding: %r" % (where, errors[:2]))
                 elif any(s in m for s in strings for _c, m in errors):
                     wrong.append("%s: a validator message prints the rejected value" % where)
+        # a malformed gene finding that no claim cites is refused as well (the check is made on the document's findings, not
+        # on a cited claim only): the report below lacks the claims that cite the damaged finding
+        for frame, doc, f in r262_targets()[:2]:
+            fid = f["finding_id"]
+            ir = run.template_ir(doc, "0" * 64)
+            for section in ir["sections"]:
+                section["claims"] = [c for c in section["claims"] if fid not in {x["finding_id"] for x in c["citations"]}]
+            for label, setter in r262_probes()[:30:3]:
+                damaged, g, strings = r262_damaged(doc, fid, setter)
+                where = "uncited %s %s: %s" % (frame, fid, label)
+                try:
+                    errors = _validate(damaged, ir)
+                except Exception as exc:
+                    wrong.append("%s: the validator raised %s" % (where, type(exc).__name__))
+                    continue
+                if not [m for code, m in errors if code == "R12" and fid in m and "PGX-5" in m]:
+                    wrong.append("%s: no R12 error naming the finding: %r" % (where, errors[:2]))
     _require("%d documents validated, first: %r" % (len(wrong), wrong[:5]), not wrong)
     return True
 
