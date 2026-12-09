@@ -11623,5 +11623,104 @@ def _r256_check(doc, ir):
     return errors
 
 
+# Item 3: the proof that no new-type text gives dose, switch, stop, diagnosis or supplement advice (sheet r244 section 5,
+# points 1 to 5). Scope (WR-1): only the claims, caveats and notice of the two new-type sections. The existing carrier,
+# association and trait sentences (the N1 negation included) are outside R12 by WR-1 and are not scanned here; this proof
+# says nothing about them.
+R256_BLUNT = re.compile(r"\b(?:dose|mg\b|switch|stop|instead|avoid|supplement|diagnos|take)", re.IGNORECASE)
+
+
+def r256_blunt_leaks(text, exempt):
+    """Blunt word-list hits outside the pattern machinery: a hit is allowed only inside a whole exact-equality sentence
+    (`exempt`: the registered caveat and notice texts and the phenotype-term sentences); every other hit is a leak."""
+    leaks = []
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        if R256_BLUNT.search(sentence) and sentence not in exempt and text not in exempt:
+            leaks.append(sentence)
+    return leaks
+
+
+def r256_exempt_texts():
+    _annotate, _run, validate_report, _caveats = r256_modules()
+    out = set()
+    for rt in R256_NEW_TYPES:
+        for kind in ("claim", "caveat", "notice"):
+            out |= validate_report.r12_exempt_texts(rt, kind)
+    return out
+
+
+@r256r_gate("R256.no_advice_structural_and_registry_scan")
+def _r256_no_advice_registry_scan():
+    """Item 3 points 1 and 2: every registry text that can enter a new-type claim (every drug display name, every topic
+    phrase, every guideline source phrase) carries no digit and, wrapped in each frame of the two documents, passes
+    production R12 and the oracle; point 1 (every new-type claim is exactly a closed frame) is the release-layer gate."""
+    _annotate, run, validate_report, _caveats = r256_modules()
+    tc = importlib.import_module("test_contracts")
+    prompts = importlib.import_module("prompts")
+    cited = (("gene", "TESTG1"),)
+    a7 = run.coverage_sentence({"finding_id": "f_0001", "condition": "Example level marker", "gene": "TESTG1",
+                                "state": "not_covered", "result_type": "discussion_prompt"})
+    phrases = [t["phrase"] for t in prompts.TOPICS.values()]
+    sources = [g["source_phrase"] for g in prompts.GUIDELINES.values()]
+    drugs = [d["display_name"] for d in prompts.DRUGS.values()]
+    for text in phrases + sources + drugs:
+        _require("a registry text carries a digit: %r" % text, not re.search(r"[0-9]", text))
+    checked = 0
+    for phrase in phrases:
+        for source in sources:
+            for fid, (_state, _zyg, tmpl) in tc.DPF_FRAMES.items():
+                vals = dict(tc.INV, **{"<topic>": phrase, "<source>": tc.SOURCE.replace("<registry source phrase>", source)})
+                text = (a7 + " " + tc._fill(tc.NS1, vals)) if tmpl == "<A7> <NS-1>" else tc._fill(tmpl, vals)
+                hits = (validate_report.r12_hits(text, "discussion_prompt", "claim", cited),
+                        tc.r12_hits(text, "discussion_prompt", "claim", cited))
+                _require("%s with %r: %r" % (fid, phrase, hits), hits == ([], []))
+                checked += 1
+    for drug in drugs:
+        for fid, (_desc, tmpl) in tc.PGF_FRAMES.items():
+            for reason in tc.PGF_REASONS:
+                text = tc._fill(tmpl, dict(tc.INV_PGX, **{"<drugs>": drug, "<reason>": reason,
+                                                          "<allele statement>": "Detected: one copy of *2."}))
+                cited_pgx = cited + (("gene", "TESTG2"), ("star", "*2"))
+                hits = (validate_report.r12_hits(text, "pgx_gene", "claim", cited_pgx),
+                        tc.r12_hits(text, "pgx_gene", "claim", cited_pgx))
+                _require("%s with %r: %r" % (fid, drug, hits), hits == ([], []))
+                checked += 1
+    _require("the scan ran: %d" % checked, checked > len(drugs))
+    return True
+
+
+@r256r_gate("R256.no_advice_rendered_scan_of_the_release_layer")
+def _r256_no_advice_rendered_scan():
+    """Item 3 point 3: every claim, caveat and notice of the new-type sections of every release-layer report passes the
+    oracle and production R12, and a blunt word list outside the pattern machinery (dose, mg, switch, stop, instead,
+    avoid, supplement, diagnos, take) hits only whole exact-equality sentences, so the exemption hides no leak."""
+    _annotate, _run, validate_report, caveats = r256_modules()
+    tc = importlib.import_module("test_contracts")
+    exempt = r256_exempt_texts()
+    notice = caveats.REPORT_NOTICES["prompt_notice"]
+    scanned = allowed = 0
+    for fixture, (doc, ir, md, _e, _n) in _r256_release_cache().items():
+        by_id = {f["finding_id"]: f for f in doc["findings"]}
+        for section in ir["sections"]:
+            if section["section_id"] not in R256_NEW_SECTIONS:
+                continue
+            rt = validate_report.SECTION_RESULT_TYPES[section["section_id"]]
+            items = [(c["text"], "claim", validate_report.r12_cited_identifiers(
+                [by_id[x["finding_id"]] for x in c["citations"]])) for c in section["claims"]]
+            items += [(caveats.CAVEAT_REGISTRY[k], "caveat", ()) for k in section["caveat_ids"]]
+            items += [(notice, "notice", ())] if notice in md else []
+            for text, kind, cited in items:
+                hits = (validate_report.r12_hits(text, rt, kind, cited), tc.r12_hits(text, rt, kind, cited))
+                _require("%s %s %r: %r" % (fixture, kind, text[:80], hits), hits == ([], []))
+                leaks = r256_blunt_leaks(text, exempt)
+                _require("%s %s: a blunt word outside an exempt sentence: %r" % (fixture, kind, leaks), not leaks)
+                scanned += 1
+                allowed += bool(R256_BLUNT.search(text))
+    # the exemption is exercised: array_limits and prompt_scope carry "diagnos" ("not diagnostic grade", "not ... a
+    # diagnosis"), and those whole exact-equality texts are the only hits
+    _require("the scan ran: %d texts, %d exempt hits" % (scanned, allowed), scanned > 100 and allowed > 0)
+    return True
+
+
 if __name__ == "__main__":
     sys.exit(main())
