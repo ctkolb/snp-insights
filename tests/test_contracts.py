@@ -9340,6 +9340,50 @@ def _r251_padded_registered_topic_id_refused():
     return True
 
 
+@r251_gate("R251.label_equal_to_the_gene_not_repeated_where_the_segment_is_built")
+def _r251_label_equal_to_the_gene_not_repeated_where_the_segment_is_built():
+    """G1 (owner D-5, r245 item 4): a new-type label that equals its gene does not repeat it ("DPYD (DPYD):" becomes
+    "DPYD:") on the paths that still build the gene segment: the A7 coverage sentence of a gene result and of a
+    discussion prompt, and the detected core of an invented prompt entry, whether the label is the condition or falls
+    back to the gene. A label that differs keeps the segment, and a trait or carrier finding whose label equals the gene
+    keeps "GENE (GENE):"."""
+    trp, run = _trp(), importlib.import_module("run")
+    doc = trp.s3b10_e2e_docs()["detected-one-copy"]
+    lpa = next(f for f in doc["findings"] if f.get("rsid") == "rs10455872")
+    gene = lpa["gene"]
+    twice = "%s (%s)" % (gene, gene)
+    as_condition = dict(lpa, condition=gene)
+    as_fallback = dict(lpa, condition=None, rsid=None)
+    for what, f in (("condition equal to the gene", as_condition), ("label falling back to the gene", as_fallback)):
+        _require("%s: the label is the gene" % what, run._label(f) == gene)
+        text = run.readable_claim(f)["text"]
+        _require("%s: the detected prompt opens with %r: %r" % (what, gene + ":", text),
+                 text.startswith(gene + ": ") and twice not in text)
+        for state in ("covered_reference", "covered_nocall", "covered_uninterpretable", "not_covered", "not_assayable"):
+            g = dict(f, state=state)
+            sentence = run.coverage_sentence(g)
+            _require("%s %s: the A7 sentence opens with %r: %r" % (what, state, gene + ":", sentence),
+                     sentence.startswith(gene + ": ") and twice not in sentence)
+            text = run.readable_claim(g)["text"]
+            _require("%s %s: the prompt claim does not repeat the gene: %r" % (what, state, text), twice not in text)
+    pgx = next(f for f in doc["findings"] if f.get("result_type") == "pgx_gene")
+    pgene = pgx["gene"]
+    for state in ("covered_nocall", "not_covered"):
+        sentence = run.coverage_sentence(dict(pgx, state=state, condition=None, rsid=None))
+        _require("pgx_gene %s: %r opens with %r" % (state, sentence, pgene + ":"),
+                 sentence.startswith(pgene + ": ") and "%s (%s)" % (pgene, pgene) not in sentence)
+    labelled = dict(lpa, condition="Example label")
+    _require("a label that differs keeps the gene segment",
+             run.readable_claim(labelled)["text"].startswith("Example label (%s): " % gene)
+             and run.coverage_sentence(dict(labelled, state="not_covered")).startswith("Example label (%s): " % gene))
+    for kind in ("trait", "carrier_status"):
+        f = dict(as_fallback, result_type=kind, state="not_covered")
+        f.pop("prompt", None)
+        _require("%s keeps the existing segment" % kind, run.coverage_sentence(f).startswith(twice + ": ")
+                 and run.readable_claim(f)["text"].startswith(twice + ": "))
+    return True
+
+
 def main():
     sys.path.insert(0, os.path.join(ROOT, "scripts"))
     import runtmp
