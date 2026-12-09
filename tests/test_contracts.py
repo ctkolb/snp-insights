@@ -10304,6 +10304,142 @@ def _r254_claim(report, sid, i):
     return _r254_section(report, sid)["claims"][i]
 
 
+# r254 item 1 (e) and (f): the section rules of DP-22 and DP-23 in production, and a model-made report checked with the
+# same R12, closed-frame and section rules as a template report (not only the named-section rule).
+def _r254_notice_problems(doc, markdown):
+    v = importlib.import_module("validate_report")
+    fn = getattr(v, "notice_violations", None)
+    return None if fn is None else fn(doc, markdown)
+
+
+def _r254_markdown(doc, ir):
+    return importlib.import_module("render_report").render(doc, ir)
+
+
+def _r254_relabel(ir, label):
+    out = json.loads(json.dumps(ir))
+    if label is None:
+        out.pop("generated_by", None)
+    else:
+        out["generated_by"] = label
+    return out
+
+
+@r254_gate("R254.e_prompt_scope_in_every_new_type_section_of_every_report")
+def _r254_prompt_scope_everywhere():
+    """DP-22: s_pgx and s_discussion_prompts carry prompt_scope in a template, a model-labelled and an unlabeled report;
+    removing it is an R6 error naming it, and the unmodified report validates."""
+    run = importlib.import_module("run")
+    docs = [("staged pgx", r245_staged_pgx_doc(), "s_pgx")]
+    docs += [("prompts " + case, doc, "s_discussion_prompts") for case, doc in sorted(_r254_staged_dp_doc().items())][:1]
+    for label, doc, sid in docs:
+        for how in ("template", "model", None):
+            ir = _r254_relabel(run.template_ir(doc, "0" * 64), how)
+            _require("%s %s: validates" % (label, how), _r245_validate(doc, ir) == [])
+            _r254_section(ir, sid)["caveat_ids"].remove("prompt_scope")
+            errors = _r245_validate(doc, ir)
+            _require("%s %s: prompt_scope missing accepted: %r" % (label, how, errors),
+                     any(code == "R6" and "prompt_scope" in msg for code, msg in errors))
+    return True
+
+
+@r254_gate("R254.e_prompt_notice_is_the_last_limitations_line_once_only_with_a_new_type")
+def _r254_notice_rule():
+    """DP-23 (amended: r251-F2): with a new-type finding the Limitations block ends with the prompt_notice line, once, in a
+    template and in a model-made report; without one the notice is absent. A missing, repeated, moved, altered or glued
+    notice, a missing block, or a notice in a report without a new type is refused by the production check; the shipped
+    nine-entry reports pass it unchanged."""
+    run = importlib.import_module("run")
+    notice = NEW_TEXTS["prompt_notice"]
+    doc = r245_staged_pgx_doc()
+    for how in ("template", "model"):
+        md = _r254_markdown(doc, _r254_relabel(run.template_ir(doc, "0" * 64), how))
+        _require("%s: the rendered report passes: %r" % (how, _r254_notice_problems(doc, md)),
+                 _r254_notice_problems(doc, md) == [])
+        line = "- " + notice
+        forged = {
+            "the notice missing": md.replace(line + "\n", ""),
+            "the notice twice": md.replace(line, line + "\n" + line),
+            "the notice not last": md.replace(line + "\n", "").replace(
+                "## Limitations\n\n", "## Limitations\n\n" + line + "\n"),
+            "the notice altered": md.replace(line, line.replace("risk", "risks")),
+            "a sentence glued to the notice": md.replace(line, line + " Stop the medicine."),
+            "the block missing": md.split("## Limitations")[0],
+            "the notice also in a claim line": md.replace("**Caveats**", "- " + notice + "\n\n**Caveats**", 1),
+        }
+        for what, text in forged.items():
+            _require("%s %s: the forged report differs" % (how, what), text != md)
+            problems = _r254_notice_problems(doc, text)
+            _require("%s %s accepted: %r" % (how, what, problems), problems)
+    for name in CHAR9_DIGESTS:
+        nine, _ir, md = char9_artifacts(name)
+        _require("%s: the nine-entry report passes the check: %r" % (name, _r254_notice_problems(nine, md)),
+                 _r254_notice_problems(nine, md) == [])
+        with_notice = md.rstrip("\n") + "\n- " + notice + "\n"
+        _require("%s: a notice without a new type is refused" % name, _r254_notice_problems(nine, with_notice))
+    return True
+
+
+@r254_gate("R254.e_stage3_refuses_a_rendered_report_that_breaks_the_notice_rule")
+def _r254_notice_rule_in_stage3():
+    """DP-23 in production: stage3/run.py checks the rendered Markdown before it writes anything; a renderer that drops
+    the notice makes the run exit 1 and leaves no report, IR or audit file (bytes compared before and after); the
+    correct renderer writes the report."""
+    import contextlib
+    import io
+    import tempfile
+    from unittest import mock
+    run = importlib.import_module("run")
+    doc = r245_staged_pgx_doc()
+    notice = "- " + NEW_TEXTS["prompt_notice"] + "\n"
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "findings.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+        before = sorted(os.listdir(d))
+        real = run.render
+        with mock.patch.object(run, "render", side_effect=lambda f, r: real(f, r).replace(notice, "")), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+            code = run.main([path, "--template-only", "-o", os.path.join(d, "out.md")])
+        _require("a report without the notice is refused: exit %r, files %r" % (code, sorted(os.listdir(d))),
+                 code == 1 and sorted(os.listdir(d)) == before and "prompt_notice" in err.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = run.main([path, "--template-only", "-o", os.path.join(d, "out.md")])
+        with open(os.path.join(d, "out.md"), encoding="utf-8") as fh:
+            md = fh.read()
+        _require("control: the report is written with the notice last", code == 0 and md.endswith(notice + "\n"))
+    return True
+
+
+@r254_gate("R254.f_a_model_report_is_checked_with_the_same_r12_frame_and_section_rules")
+def _r254_model_report_rules():
+    """DP-21, DP-16, DP-7, DP-22 for a model-made or unlabeled report: a forbidden sentence glued to a gene or prompt
+    claim (R12), a free sentence (closed frame), a gene frame placed in an existing section, and a citation of a
+    new-type finding from an existing section are each refused exactly as in a template report."""
+    run = importlib.import_module("run")
+    docs = [("staged pgx", r245_staged_pgx_doc(), "s_pgx")]
+    docs += [("prompts " + case, doc, "s_discussion_prompts") for case, doc in sorted(_r254_staged_dp_doc().items())][:1]
+    for label, doc, sid in docs:
+        for how in ("model", None):
+            ir = _r254_relabel(run.template_ir(doc, "0" * 64), how)
+            _require("%s %s: validates" % (label, how), _r245_validate(doc, ir) == [])
+            first = _r254_claim(ir, sid, 0)
+            edits = {
+                "a glued forbidden sentence": lambda r: _r254_claim(r, sid, 0).update(text=first["text"] + " Stop the medicine."),
+                "a free sentence": lambda r: _r254_claim(r, sid, 0).update(text="A result is shown here."),
+                "the frame in an existing section": lambda r: _r254_section(r, "s_associations")["claims"].append(
+                    json.loads(json.dumps(first))),
+                "an existing claim citing the new-type finding": lambda r: _r254_claim(r, "s_associations", 0)[
+                    "citations"].append(first["citations"][0]),
+            }
+            for what, edit in edits.items():
+                forged = json.loads(json.dumps(ir))
+                edit(forged)
+                errors = _r245_validate(doc, forged)
+                _require("%s %s: %s accepted: %r" % (label, how, what, errors), any(code == "R12" for code, _ in errors))
+    return True
+
+
 def main():
     sys.path.insert(0, os.path.join(ROOT, "scripts"))
     import runtmp
