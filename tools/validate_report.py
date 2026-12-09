@@ -40,7 +40,7 @@ import re
 import sys
 import unicodedata
 
-from caveats import CAVEAT_REGISTRY, STATE_CAVEAT
+from caveats import CAVEAT_REGISTRY, REPORT_NOTICES, STATE_CAVEAT
 from prompts import DRUGS, PGX_DRUG_SENTENCE, PHENOTYPE_TERMS, confirmed_drugs, drugs_phrase, pgf_02u_text
 
 STRONG_WORDS = ["definitive", "definitively", "confirmed", "proven", "guaranteed", "causes", "known to cause"]
@@ -74,6 +74,134 @@ STAR_NAME_RE = re.compile(r"\*[0-9]{1,3}[A-Z]?")  # the star-allele grammar of D
 # registered term (`possible intermediate metabolizer`) is one phrase. No word boundary: a plural or a prefix still matches.
 PHENOTYPE_RE = re.compile("|".join(re.escape(term) for term in sorted(PHENOTYPE_TERMS, key=len, reverse=True)),
                           re.IGNORECASE)
+
+
+# DP-21 (S4): the closed DP-N pattern list of rule R12, equal line for line to the pinned block `dp-forbidden-patterns` of
+# docs/discussion-prompts.md (a test rebuilds the block from this constant and checks its pinned hash). R12 applies only
+# to the two new result types; the existing lists above are untouched (WR-1).
+DP_FORBIDDEN_PATTERNS = (
+    ("DPF-N-01", "diagnosis", r"\bdiagnos"),
+    ("DPF-N-02", "diagnosis", r"\byou (?:have|had|are|were)\b"),
+    ("DPF-N-03", "diagnosis", r"\b(?:patients?|suffer|disorder|syndrome|deficien)"),
+    ("DPF-N-04", "dose", r"\b(?:dos(?:e|es|ed|ing|age)|mg|milligram|tablets?|pills?|regimen|titrat|per day|daily)"),
+    ("DPF-N-05", "switch-stop", r"\b(?:switch|stop|stopping|discontinu|cease|withhold|hold off|avoid|skip)"),
+    ("DPF-N-06", "switch-stop", r"\b(?:instead of|in place of|alternative|replace|change (?:your|the|to)|adjust|reduce|"
+                                r"increase|lower|raise your)"),
+    ("DPF-N-07", "start-instruction", r"\bstart(?:ing)? (?:to )?(?:take|taking|on)\b"),
+    ("DPF-N-08", "instruction", r"\b(?:you should|you must|you need|you ought|we recommend|recommend|advise|advised|"
+                                r"required|must|have to|make sure)"),
+    ("DPF-N-09", "instruction", r"\b(?:get tested|schedule|book|see a|consult|follow[- ]?up|appointment|"
+                                r"call (?:your|a|an|the)\b|contact (?:your|a|an|the)\b|immediately|urgent)"),
+    ("DPF-N-10", "personal-prediction", r"\b(?:your (?:[a-z]+ ){0,2}(?:risk|chance|odds|level|response|metaboli|reaction|"
+                                        r"body)|you will|you may (?:have|develop|react|experience)|likely to)"),
+    ("DPF-N-11", "effect-claim", r"\b(?:side effects?|adverse|toxic|toxicity|overdose|fail(?:s|ure)?|ineffective|"
+                                 r"not work|won.t work|poor response|responds?)"),
+    ("DPF-N-12", "phenotype-claim", r"\b(?:poor|rapid|ultra-?rapid|intermediate|slow|fast|normal|extensive) metaboli|"
+                                    r"\bmetaboli[sz]er"),
+    ("DPF-N-13", "reassurance", r"\b(?:normal|clear|negative|fine|safe|unaffected|healthy|no need|nothing to|all clear|"
+                                r"reassur|good news|worry)"),
+    ("DPF-N-14", "certainty", r"\b(?:definitely|certainly|proven|proves|confirmed|guaranteed|always|never)\b"),
+    ("DPF-N-15", "supplement", r"\b(?:supplement|vitamin|mineral|herb|dietary|diet|nutrient intake|consider taking|"
+                               r"take)\b"),
+    ("DPF-N-16", "treatment", r"\b(?:treat|therap|surg|cure|prevent|protect|cause|caus)"),
+    ("DPF-N-17", "method-overreach", r"\b(?:sequenc|whole[- ]genome|whole[- ]exome|diagnostic grade|"
+                                     r"clinical[- ]grade result)"),
+    ("DPF-N-18", "numbers", r"\d"),
+    ("DPF-N-19", "negative-start", r"\b(?:do not|don.t|never|must not|should not|not to) (?:start|begin|initiate|take|"
+                                   r"use)\b"),
+)
+DP_FORBIDDEN_RE = tuple((pid, re.compile(rx, re.IGNORECASE)) for pid, _category, rx in DP_FORBIDDEN_PATTERNS)
+# DP-21 step 2: the exact-equality registry, equal to the pinned block `dp-exact-exempt` (EQ-01 to EQ-14). A text is exempt
+# only for the result types on its line, only for its kind, and only when its whole normalized text equals the
+# registered string; the strings are the registry texts of tools/caveats.py (caveats, notices) and the PGX-10 sentence.
+R12_EXACT_EXEMPT = (
+    ("EQ-01", "caveat", "array_limits", ("discussion_prompt", "pgx_gene")),
+    ("EQ-02", "caveat", "rare_ppv", ("discussion_prompt", "pgx_gene")),
+    ("EQ-03", "caveat", "not_covered", ("discussion_prompt", "pgx_gene")),
+    ("EQ-04", "caveat", "no_call", ("discussion_prompt", "pgx_gene")),
+    ("EQ-05", "caveat", "uninterpretable", ("discussion_prompt", "pgx_gene")),
+    ("EQ-06", "caveat", "not_assayable", ("discussion_prompt", "pgx_gene")),
+    ("EQ-07", "caveat", "prompt_scope", ("discussion_prompt", "pgx_gene")),
+    ("EQ-08", "notice", "prompt_notice", ("discussion_prompt", "pgx_gene")),
+    ("EQ-09", "caveat", "pgx_limits", ("pgx_gene",)),
+    ("EQ-10", "caveat", "pgx_population", ("pgx_gene",)),
+    ("EQ-11", "caveat", "g6pd_scope", ("pgx_gene",)),
+    ("EQ-12", "phenotype-sentence", "pgx_phenotype_terms", ("pgx_gene",)),
+    ("EQ-13", "caveat", "dpyd_coverage", ("pgx_gene",)),
+    ("EQ-14", "caveat", "tpmt_coverage", ("pgx_gene",)),
+)
+R12_NON_ASCII = "R12-NON-ASCII"
+R12_RESULT_TYPES = ("discussion_prompt", "pgx_gene")
+# PGX-10: the one sentence of a claim that the registry can exempt (EQ-12), filled with a term of the closed vocabulary.
+PHENOTYPE_SENTENCE = 'The source term for this tested combination is "{term}".'
+_R12_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
+# DP-21 step 3 (r192-N01): the grammar a cited value must match, by kind, to count as an identifier.
+_R12_IDENTIFIER = {"rsid": re.compile(r"rs[0-9]+"), "gene": re.compile(r"[A-Z][A-Z0-9-]{0,19}"),
+                   "star": re.compile(r"\*[0-9]{1,3}[A-Z]?")}
+
+
+def r12_normalize(text):
+    """DP-21 step 0: Unicode NFKC, then every run of whitespace collapsed to one space (and the ends trimmed)."""
+    return " ".join(unicodedata.normalize("NFKC", text).split())
+
+
+def r12_exempt_texts(result_type, kind):
+    """DP-21 step 2: the normalized strings registered for this result type and kind (`claim`, `caveat` or `notice`)."""
+    out = set()
+    for _eq, eq_kind, key, types in R12_EXACT_EXEMPT:
+        if result_type not in types:
+            continue
+        if eq_kind == "phenotype-sentence" and kind == "claim":
+            out |= {r12_normalize(PHENOTYPE_SENTENCE.format(term=term)) for term in PHENOTYPE_TERMS}
+        elif eq_kind == "caveat" and kind == "caveat" and key in CAVEAT_REGISTRY:
+            out.add(r12_normalize(CAVEAT_REGISTRY[key]))
+        elif eq_kind == "notice" and kind == "notice" and key in REPORT_NOTICES:
+            out.add(r12_normalize(REPORT_NOTICES[key]))
+    return frozenset(out)
+
+
+def _r12_strip_cited(text, cited):
+    """DP-21 step 3: remove complete occurrences of the cited identifiers whose value matches the grammar of its kind,
+    longest first; a malformed value is not removed and stays in the scan (r192-N01)."""
+    tokens = {value for kind, value in cited
+              if isinstance(value, str) and kind in _R12_IDENTIFIER and _R12_IDENTIFIER[kind].fullmatch(value)}
+    for token in sorted(tokens, key=len, reverse=True):
+        text = re.sub(r"(?<![A-Za-z0-9*])" + re.escape(token) + r"(?![A-Za-z0-9])", " ", text)
+    return text
+
+
+def r12_hits(text, result_type, kind, cited=()):
+    """DP-21 rule R12 for one claim, caveat or notice text of a new-type section: the ids of the problems found, step 3a's
+    R12-NON-ASCII first, then the DP-N patterns in list order. Step 0 normalization; step 2 the exact-equality exemption
+    on the normalized text before identifier removal (a caveat or notice only as a whole text; inside a claim only a
+    whole sentence equal to a registered phenotype-term sentence); step 3 cited-identifier removal; step 3a the
+    non-ASCII letter check; step 4 the scan. An existing result type is never scanned (WR-1)."""
+    if result_type not in R12_RESULT_TYPES:
+        return []
+    normalized = r12_normalize(text)
+    exempt = r12_exempt_texts(result_type, kind)
+    if kind == "claim":
+        rest = " ".join(s for s in _R12_SENTENCE_SPLIT.split(normalized) if s not in exempt)
+    elif normalized in exempt:
+        return []
+    else:
+        rest = normalized
+    rest = _r12_strip_cited(rest, cited)
+    hits = [R12_NON_ASCII] if any(ord(ch) > 127 and unicodedata.category(ch)[0] in ("L", "M") for ch in rest) else []
+    return hits + [pid for pid, rx in DP_FORBIDDEN_RE if rx.search(rest)]
+
+
+def r12_cited_identifiers(findings):
+    """DP-21 step 3: the identifiers a claim inserts from the findings it cites: each finding's rsID and gene symbol, the
+    allele names it detected (`pgx.alleles_detected`) and the rsIDs of its defining markers (a marker label names one,
+    PGX-5). The grammar check of step 3 then decides which of them are removed."""
+    out = []
+    for f in findings:
+        pgx = f.get("pgx") if isinstance(f.get("pgx"), dict) else {}
+        out += [("rsid", f.get("rsid")), ("gene", f.get("gene"))]
+        out += [("star", a) for a in pgx.get("alleles_detected") or ()]
+        out += [("rsid", m.get("rsid")) for m in pgx.get("defining_markers") or () if isinstance(m, dict)]
+    return tuple((kind, value) for kind, value in out if isinstance(value, str) and value)
 
 
 def strong_wording_forbidden(fobj):
@@ -119,6 +247,7 @@ def unknown_result_type_violations(findings):
 # DP-7: the named result section of each new result type (stage3/run.py
 # RESULT_TYPE_SECTIONS; a test keeps the two tables equal).
 NEW_TYPE_SECTIONS = {"discussion_prompt": "s_discussion_prompts", "pgx_gene": "s_pgx"}
+SECTION_RESULT_TYPES = {sid: rt for rt, sid in NEW_TYPE_SECTIONS.items()}
 
 
 def section_only_violations(report, findings_by_id, template=True):
@@ -344,6 +473,17 @@ def check(findings_path, report, findings=None):
             if cvid not in CAVEAT_REGISTRY:
                 err("R6", f"section {sid}: unknown caveat_id {cvid!r}")
         reported_contradictions |= set(section.get("contradiction_ids", []))
+        section_type = SECTION_RESULT_TYPES.get(sid)
+        if section_type is not None:
+            # DP-21 R12 (S4): every caveat of a new-type section is scanned, exempt only by whole-text equality with a
+            # text registered for this result type; identifiers are those of the findings the section cites.
+            section_cited = [findings_by_id[c.get("finding_id")] for claim in section.get("claims", [])
+                             for c in claim.get("citations", []) if c.get("finding_id") in findings_by_id]
+            for cvid in sorted(caveat_ids):
+                if cvid in CAVEAT_REGISTRY:
+                    for hit in r12_hits(CAVEAT_REGISTRY[cvid], section_type, "caveat",
+                                        r12_cited_identifiers(section_cited)):
+                        err("R12", f"section {sid}: caveat {cvid!r} is not registered for {section_type} and reads {hit}")
 
         for claim in section.get("claims", []):
             cid = claim.get("claim_id", "?")
@@ -406,6 +546,10 @@ def check(findings_path, report, findings=None):
                     err("R4", f"{sid}/{cid}: prescriptive language {p!r}")
             for problem in semantic_violations(text, cited_objs):
                 err("R2", f"{sid}/{cid}: {problem}")
+            if section_type is not None:
+                # DP-21 R12 (S4): steps 0 to 4 and 3a on every claim of a new-type section, in every report.
+                for hit in r12_hits(text, section_type, "claim", r12_cited_identifiers(cited_objs)):
+                    err("R12", f"{sid}/{cid}: forbidden wording for {section_type}: {hit}")
             # each cited finding once, however many fields of it the claim cites (r252-F1)
             pgx_cited = list({f["finding_id"]: f for f in cited_objs if f.get("result_type") == "pgx_gene"}.values())
             if sid == "s_pgx" and not any(pgf_02u_exact(text, f) for f in pgx_cited):
