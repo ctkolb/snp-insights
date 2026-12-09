@@ -14,6 +14,8 @@ registry phrase is digit-free and free of the DP-21 patterns (a test scans them)
 The narrator never authors or selects this text, and the model-facing prompt never
 contains it (DP-25).
 """
+import json
+import os
 import re
 import unicodedata
 
@@ -659,70 +661,226 @@ def _pgx_reason(f):
     return PGX_REASONS["no_term"]  # a complete, unambiguous haplotype result with a confirmed allele and no printable term
 
 
-# PGX-5 (schema 1.3.0): the closed sets of the enumerated fields of the `pgx` object and of its defining markers.
-PGX_CLASSES = ("haplotype", "single")
-PGX_COMPLETENESS = ("complete", "partial", "none")
-PGX_PHASING = ("not_needed", "resolved", "unphased_ambiguous")
-PGX_MARKER_STATES = ("detected", "covered_reference", "covered_nocall", "covered_uninterpretable", "not_covered",
-                     "not_assayable")
-PGX_ZYGOSITIES = ("hom_ref", "het", "hom_alt", "hemizygous", "homoplasmic", "unknown")
+# PGX-5 (r264 F-12): the shape of the `pgx` object is a fact of schema/findings.schema.json (the `pgx` definition and the
+# definitions it references), not a list of per-field checks: the checker below READS that file at run time (the repository
+# already reads its schemas this way, as tools/prompt.py does for the report schema) and applies the definition. It is a
+# small checker for the subset of JSON Schema the definition uses and needs no jsonschema package, so it runs on every
+# route and in the validator. A keyword it does not implement makes it refuse to start (SchemaSubsetError), never be ignored.
+FINDINGS_SCHEMA_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "schema", "findings.schema.json")
+PGX_ROOT = "pgx"  # the name of the object itself in a problem path (a missing or extra key of the object, a non-object)
+PGX_SCHEMA_KEYWORDS = frozenset({
+    "type", "enum", "const", "pattern", "maxLength", "minimum", "maximum", "minItems", "uniqueItems", "items", "required",
+    "properties", "additionalProperties", "anyOf", "allOf", "$ref",
+    "description"})  # `description` is an annotation: it states the rule in words and constrains nothing
+PGX_SCHEMA_TYPES = ("object", "array", "string", "integer", "number", "boolean", "null")
+PGX_PROBLEMS_SHOWN = 12
 
 
-def _member(value, closed):
-    return isinstance(value, str) and value in closed
+class SchemaSubsetError(RuntimeError):
+    """The schema uses a keyword, a type or a reference the in-repo checker does not implement. Never a refusal of a
+    finding: a loud stop, so that a schema change cannot be ignored silently."""
 
 
-def _count(value):
-    return isinstance(value, int) and not isinstance(value, bool)  # a bool is not a count
+def _load_findings_schema(path=None):
+    with open(path or FINDINGS_SCHEMA_PATH, encoding="utf-8") as fh:
+        return json.load(fh)
 
 
-def _names(value):
-    return isinstance(value, list) and all(isinstance(name, str) and name for name in value)
+def _schema_ref(ref):
+    prefix = "#/$defs/"
+    if not (isinstance(ref, str) and ref.startswith(prefix) and "/" not in ref[len(prefix):]):
+        raise SchemaSubsetError("$ref %r is not a local #/$defs/<name> reference" % (ref,))
+    return ref[len(prefix):]
+
+
+def check_schema_subset(node, defs, where="pgx", _seen=None):
+    """Walk a schema node and every subschema and definition it reaches; raise SchemaSubsetError for a keyword outside
+    PGX_SCHEMA_KEYWORDS, a type outside PGX_SCHEMA_TYPES, a reference to an unknown definition or a keyword whose value has a
+    shape the checker does not read."""
+    _seen = set() if _seen is None else _seen
+    if not isinstance(node, dict):
+        raise SchemaSubsetError("%s: a schema node must be an object" % where)
+    unknown = sorted(set(node) - PGX_SCHEMA_KEYWORDS)
+    if unknown:
+        raise SchemaSubsetError("%s: the schema keyword %s is not implemented by the PGX-5 checker" % (where, ", ".join(unknown)))
+    if "type" in node and node["type"] not in PGX_SCHEMA_TYPES:
+        raise SchemaSubsetError("%s: the schema type %r is not implemented" % (where, node["type"]))
+    if "$ref" in node:
+        name = _schema_ref(node["$ref"])
+        if name not in defs:
+            raise SchemaSubsetError("%s: $ref to the unknown definition %s" % (where, name))
+        if name not in _seen:
+            _seen.add(name)
+            check_schema_subset(defs[name], defs, "$defs/" + name, _seen)
+    for key in ("enum", "required", "anyOf", "allOf"):
+        if key in node and not isinstance(node[key], list):
+            raise SchemaSubsetError("%s: %s must be an array" % (where, key))
+    if "properties" in node:
+        if not isinstance(node["properties"], dict):
+            raise SchemaSubsetError("%s: properties must be an object" % where)
+        for name, sub in node["properties"].items():
+            check_schema_subset(sub, defs, "%s.%s" % (where, name), _seen)
+    if "items" in node:
+        check_schema_subset(node["items"], defs, where + "[]", _seen)
+    if "additionalProperties" in node and not isinstance(node["additionalProperties"], bool):
+        raise SchemaSubsetError("%s: additionalProperties must be a boolean" % where)
+    for key in ("anyOf", "allOf"):
+        for i, sub in enumerate(node.get(key, [])):
+            check_schema_subset(sub, defs, "%s.%s[%d]" % (where, key, i), _seen)
+
+
+def _json_equal(a, b):
+    """JSON equality as the schema vocabulary means it: a bool is never a number, 1 equals 1.0."""
+    if isinstance(a, bool) or isinstance(b, bool):
+        return isinstance(a, bool) and isinstance(b, bool) and a == b
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return a == b
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(_json_equal(x, y) for x, y in zip(a, b))
+    if isinstance(a, dict) and isinstance(b, dict):
+        return set(a) == set(b) and all(_json_equal(a[k], b[k]) for k in a)
+    return type(a) is type(b) and a == b
+
+
+def _json_type(value, name):
+    if name == "object":
+        return isinstance(value, dict)
+    if name == "array":
+        return isinstance(value, list)
+    if name == "string":
+        return isinstance(value, str)
+    if name == "boolean":
+        return isinstance(value, bool)
+    if name == "null":
+        return value is None
+    if name == "number":
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    # a float with no fractional part is an integer to the schema (2.0); PGX-5 counts add their own rule below
+    return (isinstance(value, int) and not isinstance(value, bool)) or (isinstance(value, float) and value.is_integer())
+
+
+def _schema_problems(value, node, defs, path, out):
+    """Append to `out` the path of each place where `value` violates `node` (a path names a position, never a value; an extra
+    property is named by the path of its object, a missing one by the path of the key). A type mismatch ends the checks of
+    the node, as every other keyword is moot for a value of another type."""
+    if "$ref" in node:
+        _schema_problems(value, defs[_schema_ref(node["$ref"])], defs, path, out)
+    shown = path or PGX_ROOT
+    if "type" in node and not _json_type(value, node["type"]):
+        out.append(shown)
+        return
+    if "enum" in node and not any(_json_equal(value, member) for member in node["enum"]):
+        out.append(shown)
+    if "const" in node and not _json_equal(value, node["const"]):
+        out.append(shown)
+    if isinstance(value, str):
+        if "pattern" in node and not re.search(node["pattern"], value):
+            out.append(shown)
+        if "maxLength" in node and len(value) > node["maxLength"]:
+            out.append(shown)
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if "minimum" in node and value < node["minimum"]:
+            out.append(shown)
+        if "maximum" in node and value > node["maximum"]:
+            out.append(shown)
+    if isinstance(value, list):
+        if "minItems" in node and len(value) < node["minItems"]:
+            out.append(shown)
+        if node.get("uniqueItems") and any(_json_equal(a, b) for i, a in enumerate(value) for b in value[i + 1:]):
+            out.append(shown)
+        if "items" in node:
+            for i, item in enumerate(value):
+                _schema_problems(item, node["items"], defs, "%s[%d]" % (path, i), out)
+    if isinstance(value, dict):
+        for key in node.get("required", ()):
+            if key not in value:
+                out.append("%s.%s" % (path, key) if path else key)
+        properties = node.get("properties", {})
+        for key, sub in properties.items():
+            if key in value:
+                _schema_problems(value[key], sub, defs, "%s.%s" % (path, key) if path else key, out)
+        if node.get("additionalProperties") is False and set(value) - set(properties):
+            out.append(shown)
+    if "anyOf" in node:
+        branches = []
+        for sub in node["anyOf"]:
+            found = []
+            _schema_problems(value, sub, defs, path, found)
+            branches.append(found)
+        if node["anyOf"] and all(branches):
+            out.append(shown)
+    for sub in node.get("allOf", ()):
+        _schema_problems(value, sub, defs, path, out)
+
+
+_PGX_SCHEMA = []  # [(pgx definition, definitions)] once read and checked (one element)
+
+
+def pgx_schema(path=None):
+    """The `pgx` definition and the definitions of schema/findings.schema.json, read at run time and checked against the
+    implemented subset on first use (SchemaSubsetError when the schema asks for more than the checker does)."""
+    if path is not None:
+        schema = _load_findings_schema(path)
+        defs = schema["$defs"]
+        check_schema_subset(defs["pgx"], defs)
+        return defs["pgx"], defs
+    if not _PGX_SCHEMA:
+        schema = _load_findings_schema()
+        defs = schema["$defs"]
+        check_schema_subset(defs["pgx"], defs)
+        _PGX_SCHEMA.append((defs["pgx"], defs))
+    return _PGX_SCHEMA[0]
+
+
+def pgx_schema_problems(pgx, schema=None):
+    """The paths (`defining_markers[0].rsid`, in schema order, each once) at which a `pgx` value violates the `pgx` definition
+    of schema/findings.schema.json: type, enum, pattern, length, bounds, `required`, `additionalProperties` and the shape of
+    every item; [] for a valid one. `schema` is an optional (definition, definitions) pair for tests. Only names are
+    returned: a rejected value, and the name of an extra key, is never printed."""
+    node, defs = schema or pgx_schema()
+    out = []
+    _schema_problems(pgx, node, defs, "", out)
+    return list(dict.fromkeys(out))
 
 
 def pgx_field_problems(pgx):
-    """PGX-5 (r262 F-11): the names of the fields of a `pgx` object (a dict that holds every PGX_FIELDS key) that a frame
-    reads and that have the wrong type or a value outside the closed set or range, in field order; [] for a well-formed
-    object. `class`, `completeness` and `phasing` are members of their enumerations; `defining_total` is an integer of at
-    least one and `measured_count` an integer from zero to `defining_total` (a bool is neither); `alleles_detected` is a
-    list of non-empty strings; `defining_markers` is a non-empty list of objects with a state and a zygosity of their
-    enumerations and a non-empty rsid string; `phenotype_term` is null or a term of PHENOTYPE_TERMS. The optional
-    `detected_markers` and `ambiguous_drugs` are lists of non-empty strings when present. Only names are returned: a
-    rejected value is never printed."""
-    total, measured = pgx["defining_total"], pgx["measured_count"]
-    markers = pgx["defining_markers"]
-    checks = (
-        ("class", _member(pgx["class"], PGX_CLASSES)),
-        ("defining_markers", isinstance(markers, list) and bool(markers) and all(
-            isinstance(m, dict) and _member(m.get("state"), PGX_MARKER_STATES)
-            and _member(m.get("zygosity"), PGX_ZYGOSITIES) and isinstance(m.get("rsid"), str) and bool(m["rsid"])
-            for m in markers)),
-        ("defining_total", _count(total) and total >= 1),
-        ("measured_count", _count(measured) and measured >= 0 and (not _count(total) or measured <= total)),
-        ("alleles_detected", _names(pgx["alleles_detected"])),
-        ("completeness", _member(pgx["completeness"], PGX_COMPLETENESS)),
-        ("phasing", _member(pgx["phasing"], PGX_PHASING)),
-        ("phenotype_term", pgx["phenotype_term"] is None or _member(pgx["phenotype_term"], PHENOTYPE_TERMS)),
-        ("detected_markers", "detected_markers" not in pgx or _names(pgx["detected_markers"])),
-        ("ambiguous_drugs", "ambiguous_drugs" not in pgx or _names(pgx["ambiguous_drugs"])),
-    )
-    return [name for name, okay in checks if not okay]
+    """PGX-5 (r262 F-11, r264 F-12): the paths of the places where a `pgx` value does not match its schema definition
+    (pgx_schema_problems), then the two rules the repository adds that the schema cannot state or states more widely: a count
+    is an integer, never a float (the frames spell a count as a word), and `measured_count` does not exceed
+    `defining_total`. [] for a well-formed object. Only names are returned."""
+    found = pgx_schema_problems(pgx)
+    if isinstance(pgx, dict):
+        total, measured = pgx.get("defining_total"), pgx.get("measured_count")
+        for key in ("defining_total", "measured_count"):
+            if isinstance(pgx.get(key), float):
+                found.append(key)
+        number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)  # noqa: E731
+        if number(total) and number(measured) and measured > total:
+            found.append("measured_count")
+    return list(dict.fromkeys(found))
 
 
 def require_pgx(f):
-    """PGX-5 (r260 F-02): a pgx_gene finding carries its `pgx` object with every field the frames read (PGX_FIELDS:
-    the gene class, the defining markers and their counts, the confirmed alleles, the completeness, the phasing and the
-    term). A missing, empty or partial object is refused with the finding id (a ValueError naming it once), never
-    rendered as a generic locus claim and never taken as the validator's oracle. Returns the object."""
+    """PGX-5 (r260 F-02, r262 F-11, r264 F-12): a pgx_gene finding carries its `pgx` object with every field the frames read
+    (PGX_FIELDS) and the object matches the `pgx` definition of the findings schema (pgx_field_problems). A missing, empty,
+    partial or malformed object is refused with the finding id (a ValueError naming it once) and the paths of the failing
+    places, never a value; it is never rendered as a generic locus claim and never taken as the validator's oracle.
+    Returns the object."""
     pgx = f.get("pgx")
     missing = [k for k in PGX_FIELDS if not isinstance(pgx, dict) or k not in pgx]
-    if missing:
-        raise ValueError(f"finding {f.get('finding_id')!r}: a pgx_gene finding must carry its pgx object with every "
-                         f"field its frame reads (missing: {', '.join(missing)})")
-    invalid = pgx_field_problems(pgx)
-    if invalid:  # r262 F-11: the names of the fields only, never a rejected value
-        raise ValueError(f"finding {f.get('finding_id')!r}: the pgx object does not match PGX-5 in "
-                         f"{', '.join(invalid)} (a wrong type, or a value outside its closed set or range)")
+    invalid = pgx_field_problems(pgx) if isinstance(pgx, dict) else []
+    if missing or invalid:
+        text = f"finding {f.get('finding_id')!r}: "
+        if missing:
+            text += ("a pgx_gene finding must carry its pgx object with every field its frame reads "
+                     f"(missing: {', '.join(missing)})")
+        if invalid:
+            shown = ", ".join(invalid[:PGX_PROBLEMS_SHOWN]) + (
+                f" and {len(invalid) - PGX_PROBLEMS_SHOWN} more" if len(invalid) > PGX_PROBLEMS_SHOWN else "")
+            text += ("; " if missing else "") + (
+                f"the pgx object does not match PGX-5 (schema 1.3.0) in {shown} "
+                "(a wrong type, a value outside its closed set, pattern or range, a missing key or an unknown key)")
+        raise ValueError(text)
     return pgx
 
 

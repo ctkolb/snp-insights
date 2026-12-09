@@ -4303,6 +4303,9 @@ def r260_full_pgx(**over):
                                                      "state": "covered_reference", "zygosity": "hom_ref"}],
            "defining_total": 1, "measured_count": 1, "alleles_detected": [],
            "completeness": "complete", "phasing": "not_needed", "phenotype_term": None}
+    # pin move r264 (F-12): the `pgx` definition of schema 1.3.0 requires `gene`, `detected_markers` and `function_source_id`
+    # as well, so the stub carries them like every real finding (no claim text moves: the frames read none of them)
+    pgx.update({"gene": "TESTG1", "detected_markers": [], "function_source_id": "guideline:test-guideline"})
     pgx.update(over)
     return pgx
 
@@ -7124,11 +7127,12 @@ def _s3b8_02u_claim_checks(run_mod, prompt, doc, f):
         wrong = dict(f, pgx=dict(f["pgx"], phasing=phasing))
         _require("PGF-02u needs the unphased-ambiguous phasing (%s)" % phasing, run_mod.new_type_claim(wrong)["text"] ==
                  r247_marker_only(wrong))
-    five = dict(f, pgx=dict(f["pgx"], ambiguous_drugs=["zetadrug", "otherdrug", "zetadrug2", "a", "b"]))
+    # pin move r264 (F-12): the schema token grammar has no digit, so "zetadrug2" is renamed "thirddrug"
+    five = dict(f, pgx=dict(f["pgx"], ambiguous_drugs=["zetadrug", "otherdrug", "thirddrug", "a", "b"]))
     prompts_mod = importlib.import_module("prompts")
     saved = dict(prompts_mod.DRUGS)
     try:
-        prompts_mod.DRUGS.update({"zetadrug2": {"display_name": "third medicine"}, "a": {"display_name": "fourth medicine"},
+        prompts_mod.DRUGS.update({"thirddrug": {"display_name": "third medicine"}, "a": {"display_name": "fourth medicine"},
                                   "b": {"display_name": "fifth medicine"}})
         text5 = run_mod.new_type_claim(five)["text"]
     finally:
@@ -11939,7 +11943,11 @@ def r264_probes():
     def marker_drop(key, index=0):
         return lambda pgx: pgx["defining_markers"][index].pop(key)
 
+    def one_marker(pgx):
+        del pgx["defining_markers"][1:]  # the appended marker is then the second one, whatever the frame's gene holds
+
     def extra_marker(pgx):
+        one_marker(pgx)
         pgx["defining_markers"].append(dict(pgx["defining_markers"][0]))
         pgx["defining_markers"][-1][s + "-key"] = "x"
 
@@ -11979,7 +11987,7 @@ def r264_probes():
     for value in ("rs", "rs1x", "", "RS9", "rs9\n", "rs-9", s):
         out.append(("pattern: marker rsid=%r" % (value,), "pattern", ["defining_markers[0].rsid"], marker("rsid", value)))
     out.append(("pattern: last marker rsid", "pattern", ["defining_markers[1].rsid"],
-                lambda pgx: pgx["defining_markers"].append(dict(pgx["defining_markers"][0], rsid="rs" + s))))
+                lambda pgx: (one_marker(pgx), pgx["defining_markers"].append(dict(pgx["defining_markers"][0], rsid="rs" + s)))))
     for value in ("cyp2c19", "1ABC", "AB_C", "", "ABC\n", "ABC D", s):
         out.append(("pattern: gene=%r" % (value,), "pattern", ["gene"], put("gene", value)))
     out.append(("maxLength: gene of twenty-one characters", "maxLength", ["gene"], put("gene", "A" * 21)))
@@ -11992,7 +12000,7 @@ def r264_probes():
         out.append(("enum: marker effect_allele=%r" % (value,), "enum", ["defining_markers[0].effect_allele"],
                     marker("effect_allele", value)))
     out.append(("enum: marker zygosity of a later marker", "enum", ["defining_markers[1].zygosity"],
-                lambda pgx: pgx["defining_markers"].append(dict(pgx["defining_markers"][0], zygosity=s))))
+                lambda pgx: (one_marker(pgx), pgx["defining_markers"].append(dict(pgx["defining_markers"][0], zygosity=s)))))
     # type
     for key in ("gene", "function_source_id"):
         for value in (None, 5, ["A"], {}, True):
@@ -12007,9 +12015,9 @@ def r264_probes():
                      ("ambiguous_drugs", [["a"]])):
         out.append(("items type: %s=%r" % (key, bad), "type", [key + "[0]"], put(key, bad)))
     out.append(("items type: a marker that is a string", "type", ["defining_markers[1]"],
-                lambda pgx: pgx["defining_markers"].append(s)))
+                lambda pgx: (one_marker(pgx), pgx["defining_markers"].append(s))))
     out.append(("items type: a marker that is a list", "type", ["defining_markers[1]"],
-                lambda pgx: pgx["defining_markers"].append([s])))
+                lambda pgx: (one_marker(pgx), pgx["defining_markers"].append([s]))))
     # minimum and minItems
     for value in (0, -1):
         out.append(("minimum: defining_total=%r" % value, "minimum", ["defining_total"], put("defining_total", value)))
@@ -12022,7 +12030,7 @@ def r264_probes():
     for key in ("rsid", "effect_allele", "allele_name", "state", "zygosity"):
         out.append(("required: marker %s missing" % key, "required", ["defining_markers[0]." + key], marker_drop(key)))
     out.append(("required: the second marker lacks a key", "required", ["defining_markers[1].allele_name"],
-                lambda pgx: (pgx["defining_markers"].append(dict(pgx["defining_markers"][0])),
+                lambda pgx: (one_marker(pgx), pgx["defining_markers"].append(dict(pgx["defining_markers"][0])),
                              pgx["defining_markers"][1].pop("allele_name"))))
     # additionalProperties
     out.append(("additionalProperties: pgx with an unknown key", "additionalProperties", ["pgx"], put(s + "-key", 1)))
