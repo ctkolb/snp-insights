@@ -8061,6 +8061,7 @@ def run(check):
     _run_r240_hbb(attempt)
     _run_r241_exemption(attempt)
     _run_r241_cftr(attempt)
+    _run_r255_char(attempt)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -11018,6 +11019,84 @@ def _run_r241_cftr(attempt):
             shutil.rmtree(directory)
         return True
     attempt("R241.cftr_end_to_end_states", cftr_end_to_end_states)
+
+
+# =============================================================================
+# v0.5.0 S4 BUILD #14 (r255) item 1: CHARACTERIZATION of the nine curated entries. The golden hashes were computed
+# from the nine shipped entries at 88479b5, before the merge. The nine-entry base is built by dropping the rsIDs of the two
+# staged files from the shipped panel (owner decision D-6), so the pin holds before and after the merge: the findings of
+# the nine rsIDs and the nine claims of the template report (every section except the Summary, whose counts change with
+# the merge) are byte-identical to the golden hashes.
+# =============================================================================
+R255_NINE = ("rs1800562", "rs1799963", "rs6025", "rs1799807", "rs121908529", "rs185803104", "rs180177314",
+             "rs11591147", "rs10741657")
+R255_GOLDEN = {
+    # fixture: (sha256 of the nine findings, sha256 of the nine non-Summary template claims with their section titles)
+    "raw.release.synthetic.txt": ("c04bc34c3d0d107bdf9521bbdde05988b4b8cd7a13015d94610561610e3d7795",
+                                  "43ced76c4dcc92f6ddebfe6bcdd29e40a7283e2b7ece3ce401aef9a70e744bc6"),
+    "raw.release.synthetic.states.txt": ("502e90a6d83911dc54b5ac5afb88257b46bde0ef9dea0c1540828344e51aad47",
+                                         "ae79a475c19fa12f7aebc3d86b61f71640afd325af03428aefb283818fdb56a3"),
+    "raw.sample.txt": ("b912a862c299c8db4018fe9a132c3f5efca1efead0870e9ee095175e3b83746a",
+                       "ae611abc3e864e1d005c6818669406ef29f277745ee104ce8d933ed435e09475"),
+    "raw.sex.txt": ("91547924bccc06b86b7b51dd6b7339f381e7b1062ec9bc0de898bf221772d1ae",
+                    "1dc84167c06b278606229808a11b845ee135fa0ab5d5ba13ab4dc50165dce289"),
+    "raw.fast-track.synthetic.txt": ("ccdb9805010fe2798e7df421a2dd32194f029ea3ab96002209f198e9e3acc962",
+                                     "1dc84167c06b278606229808a11b845ee135fa0ab5d5ba13ab4dc50165dce289"),
+}
+
+
+def r255_staged_rsids():
+    """The rsIDs of the two staged files (the entries the merge adds to the nine)."""
+    return {v["rsid"] for rel in (STAGED_PGX_REL, S3B10_FT_REL) for v in _v030_read_json(rel)["variants"]}
+
+
+def r255_nine_entry_panel(panel):
+    """The nine-entry base: the panel without the rsIDs of the staged files (D-6) and without the pgx gene block."""
+    base = json.loads(json.dumps(panel))
+    drop = r255_staged_rsids()
+    base["variants"] = [v for v in base["variants"] if v["rsid"] not in drop]
+    base.pop("pgx_genes", None)
+    return base
+
+
+def r255_nine_hashes(fixture, panel):
+    """(sha256 of the nine findings, sha256 of the nine template claims, number of findings, number of claims)."""
+    sys.path.insert(0, os.path.join(ROOT, "stage2"))
+    sys.path.insert(0, os.path.join(ROOT, "stage3"))
+    annotate = importlib.import_module("annotate")
+    stage3_run = importlib.import_module("run")
+    doc = annotate.build_findings(os.path.join(ROOT, "fixtures", fixture), panel)
+    nine = [f for f in doc["findings"] if f.get("rsid") in R255_NINE]
+    ids = {f["finding_id"] for f in nine}
+    report = stage3_run.template_ir(doc, "0" * 64)
+    claims = [[s["title"], c] for s in report["sections"] if s["title"] != "Summary" for c in s["claims"]
+              if c["citations"] and all(ci["finding_id"] in ids for ci in c["citations"])]
+
+    def digest(obj):
+        return hashlib.sha256(json.dumps(obj, sort_keys=True).encode("utf-8")).hexdigest()
+
+    return digest(nine), digest(claims), len(nine), len(claims)
+
+
+def _run_r255_char(attempt):
+    def nine_findings_and_claims_are_pinned():
+        shipped = read_panel()
+        base = r255_nine_entry_panel(shipped)
+        _require("the nine-entry base holds exactly the nine curated rsIDs: %r" % [v["rsid"] for v in base["variants"]],
+                 tuple(v["rsid"] for v in base["variants"]) == R255_NINE)
+        _require("the shipped panel starts with the nine curated entries in order",
+                 tuple(v["rsid"] for v in shipped["variants"][:9]) == R255_NINE)
+        for fixture, (want_findings, want_claims) in R255_GOLDEN.items():
+            for label, panel in (("the nine-entry base", base), ("the shipped panel", shipped)):
+                got = r255_nine_hashes(fixture, panel)
+                _require("%s, %s: nine findings and nine claims, got %r" % (fixture, label, got[2:]),
+                         got[2:] == (9, 9))
+                _require("%s, %s: the nine findings differ from the golden hash (%s)" % (fixture, label, got[0]),
+                         got[0] == want_findings)
+                _require("%s, %s: the nine report claims differ from the golden hash (%s)" % (fixture, label, got[1]),
+                         got[1] == want_claims)
+        return True
+    attempt("R255.nine_findings_and_report_claims_are_pinned", nine_findings_and_claims_are_pinned)
 
 
 def main():
