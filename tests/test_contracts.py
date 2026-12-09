@@ -11001,5 +11001,61 @@ def _r259_f06_gene_caveats():
     return True
 
 
+def _r259_frame_docs():
+    trp = importlib.import_module("test_release_panel")
+    docs = {"staged pgx": r245_staged_pgx_doc()}
+    docs.update({"prompts " + k: d for k, d in sorted(_r254_staged_dp_doc().items())})
+    docs["release named"] = trp.r256_build("raw.v050.release-named.synthetic.txt", trp.read_panel())[0]
+    return docs
+
+
+@r259_gate("R259.f07_new_type_claim_cites_every_field_its_frame_rests_on")
+def _r259_f07_frame_citations():
+    """DP-16, DP-24, PGX-20 (F-07): a claim of s_pgx or s_discussion_prompts whose text is its closed frame but which no
+    longer cites one of the field paths the frame builder cites for it is an R12 error naming that path, in a template, a
+    model-made and an unlabeled report, for every claim of every staged and release document (PGF-01 with its measured
+    count and phenotype term included). Rule kept: an extra citation of the same finding that resolves is accepted; a
+    citation of another finding stays refused (one finding per claim)."""
+    run = importlib.import_module("run")
+    prompts = importlib.import_module("prompts")
+    wrong, checked = [], 0
+    for name, doc in _r259_frame_docs().items():
+        sex = (doc.get("provenance") or {}).get("inferred_sex")
+        ir = run.template_ir(doc, "0" * 64)
+        for sid in ("s_pgx", "s_discussion_prompts"):
+            if not any(s["section_id"] == sid for s in ir["sections"]):
+                continue
+            for i, claim in enumerate(_r254_section(ir, sid)["claims"]):
+                finding = next(f for f in doc["findings"] if f["finding_id"] == claim["citations"][0]["finding_id"])
+                frame = prompts.new_type_claim(finding, sex)
+                _require("%s %s: the template claim is the frame builder's" % (name, claim["claim_id"]),
+                         claim["text"] == frame["text"] and claim["citations"] == frame["citations"])
+                for j, cit in enumerate(claim["citations"]):
+                    for how in ("template", "model", None) if j == 0 or sid == "s_pgx" else ("model",):
+                        edited = _r254_relabel(ir, how)
+                        _r254_claim(edited, sid, i)["citations"].pop(j)
+                        if not _r254_claim(edited, sid, i)["citations"]:
+                            continue
+                        errors = _r245_validate(doc, edited)
+                        checked += 1
+                        if not any(code == "R12" and claim["claim_id"] in msg and repr(cit["field_path"]) in msg
+                                   for code, msg in errors):
+                            wrong.append((name, claim["claim_id"], cit["field_path"], how))
+                if name == "release named" and sid == "s_pgx" and i == 0:
+                    extra = json.loads(json.dumps(ir))
+                    paths = {c["field_path"] for c in claim["citations"]}
+                    more = next(p for p in ("coverage.state", "finding_id", "state") if p not in paths)
+                    _r254_claim(extra, sid, i)["citations"].append({"finding_id": finding["finding_id"], "field_path": more})
+                    _require("an extra resolving citation of the same finding is accepted: %r" % _r245_validate(doc, extra),
+                             _r245_validate(doc, extra) == [])
+                    other = next(f for f in doc["findings"] if f["finding_id"] != finding["finding_id"])
+                    _r254_claim(extra, sid, i)["citations"].append({"finding_id": other["finding_id"], "field_path": "state"})
+                    _require("a citation of another finding stays refused",
+                             any(code == "R12" for code, _msg in _r245_validate(doc, extra)))
+    _require("at least one hundred dropped-citation cases: %d" % checked, checked >= 100)
+    _require("a claim missing a frame citation is accepted: %d case(s), first %r" % (len(wrong), wrong[:6]), not wrong)
+    return True
+
+
 if __name__ == "__main__":
     sys.exit(main())
