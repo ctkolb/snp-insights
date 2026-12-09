@@ -9384,6 +9384,98 @@ def _r251_label_equal_to_the_gene_not_repeated_where_the_segment_is_built():
     return True
 
 
+def _r251_model_made(doc):
+    """A model-made report of `doc`: the skeleton IR with every existing finding's fallback sentence accepted as the
+    model's prose (the accepted-skeleton path, generated_by `model`), or None when no claim is narratable."""
+    run = importlib.import_module("run")
+    ir, fallback = run.build_skeleton(doc, "0" * 64)
+    if not fallback:
+        return None
+    used, _ = run.merge_prose(ir, fallback, dict(fallback))
+    _require("the model prose was accepted (%d of %d)" % (used, len(fallback)),
+             used == len(fallback) and ir["generated_by"] == "model")
+    return ir
+
+
+def _r251_limitations_tail(caveats, on):
+    return ("## Limitations\n\n" + "".join("- %s\n" % s for s in caveats.LIMITATIONS)
+            + ("- %s\n" % R245_NOTICE if on else "") + "\n")
+
+
+@r251_gate("R251.model_made_report_with_a_new_type_ends_with_the_notice")
+def _r251_model_made_report_with_a_new_type_ends_with_the_notice():
+    """F2 (DP-23, owner option A): every report that holds a new-type finding, however it was written, renders the
+    Limitations block with `prompt_notice` as its last line, exactly once. The Evidence and sources block stays
+    template-only, and a model-made report without a new-type finding renders neither block (as before)."""
+    caveats, render_report = importlib.import_module("caveats"), importlib.import_module("render_report")
+    doc = _trp().s3b10_e2e_docs()["detected-one-copy"]
+    variants = {"both": doc,
+                "prompt only": dict(doc, findings=[f for f in doc["findings"] if f.get("result_type") != "pgx_gene"]),
+                "gene only": dict(doc, findings=[f for f in doc["findings"] if f.get("result_type") != "discussion_prompt"]),
+                "neither": dict(doc, findings=[f for f in doc["findings"]
+                                               if f.get("result_type") not in ("discussion_prompt", "pgx_gene")])}
+    for what, d in variants.items():
+        ir = _r251_model_made(d)
+        _require("%s: a narratable existing finding" % what, ir is not None)
+        _require("%s: the mixed model-made report validates: %r" % (what, _r245_validate(d, ir)), not _r245_validate(d, ir))
+        md = render_report.render(d, ir)
+        on = what != "neither"
+        _require("%s: no Evidence and sources block in a model-made report" % what, "## Evidence and sources" not in md)
+        _require("%s: notice count %d" % (what, md.count(R245_NOTICE)), md.count(R245_NOTICE) == (1 if on else 0))
+        if on:
+            _require("%s: the Limitations block closes the report: %r" % (what, md[md.find("## Limitations"):]),
+                     md.count("## Limitations") == 1 and md.endswith(_r251_limitations_tail(caveats, True))
+                     and md.rstrip().endswith("- " + R245_NOTICE))
+        else:
+            _require("%s: a model-made report without a new type has no Limitations block" % what,
+                     "## Limitations" not in md)
+    for name in CHAR9_DIGESTS:
+        cdoc, _ir, _md = char9_artifacts(name)
+        ir = _r251_model_made(cdoc)
+        if ir is None:
+            continue
+        md = render_report.render(cdoc, ir)
+        _require("%s: the model-made nine-entry report renders neither block" % name,
+                 "## Limitations" not in md and "## Evidence and sources" not in md and R245_NOTICE not in md)
+    return True
+
+
+@r251_gate("R251.accepted_skeleton_run_renders_the_final_notice")
+def _r251_accepted_skeleton_run_renders_the_final_notice():
+    """F2 pin: the stage 3 entry point in skeleton mode, with an offline stand-in model whose sentence for an existing
+    finding is accepted, writes a model-made Markdown report whose last line is `prompt_notice`, exactly once, after the
+    eight Limitations lines; the model's messages carry neither the notice nor a new-type caveat id."""
+    import tempfile
+    from unittest import mock
+    caveats, run = importlib.import_module("caveats"), importlib.import_module("run")
+    doc = _trp().s3b10_e2e_docs()["detected-one-copy"]
+    with tempfile.TemporaryDirectory() as d:
+        doc_path = os.path.join(d, "findings.synthetic.json")
+        with open(doc_path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+        _ir, fallback = run.build_skeleton(doc, run.sha256_file(doc_path))
+        cid, prose = next(iter(fallback.items()))
+        out = os.path.join(d, "report.md")
+        with mock.patch.object(run.llm, "resolve_endpoint", return_value=("offline", None, "test", {})), \
+                mock.patch.object(run.llm, "chat", return_value=json.dumps({cid: prose})) as model:
+            code = run.main([doc_path, "--mode", "skeleton", "--attempts", "1", "-o", out])
+        _require("the run succeeded with one model call (exit %r, %d calls)" % (code, model.call_count),
+                 code == 0 and model.call_count == 1)
+        sent = json.dumps([c.args + tuple(c.kwargs.values()) for c in model.call_args_list], default=str)
+        for key in ("prompt_notice",) + tuple(caveats.NEW_TYPE_CAVEAT_IDS):
+            text = R245_NOTICE if key == "prompt_notice" else caveats.CAVEAT_REGISTRY[key]
+            _require("the model messages carry %s" % key, key not in sent and json.dumps(text)[1:-1] not in sent)
+        with open(os.path.splitext(out)[0] + ".ir.json", encoding="utf-8") as fh:
+            _require("the report is model-made", json.load(fh)["generated_by"] == "model")
+        with open(out, encoding="utf-8") as fh:
+            md = fh.read()
+    _require("the discussion prompts section is present", "## Discussion prompts" in md)
+    _require("no Evidence and sources block", "## Evidence and sources" not in md)
+    _require("the notice is the last line, once: %r" % md[md.find("## Limitations"):],
+             md.count(R245_NOTICE) == 1 and md.endswith(_r251_limitations_tail(caveats, True)))
+    return True
+
+
 def main():
     sys.path.insert(0, os.path.join(ROOT, "scripts"))
     import runtmp
