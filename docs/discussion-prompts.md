@@ -454,8 +454,9 @@ without one is byte-identical to today's:
 | `prompt_notice` | `Discussion prompts name a question and a source; they do not describe your own result, need or risk.` |
 
 The line is exempt from R12 only by exact equality of its whole text, like EX-11
-(amended: r185-S2). Enforcement: CODE (tools/caveats.py, tools/render_report.py),
-NEW-CHECK (S4).
+(amended: r185-S2). The Limitations block, with this line last and once, is rendered for
+every report that holds a new-type finding, however it was written (amended: r251-F2).
+Enforcement: CODE (tools/caveats.py, tools/render_report.py), NEW-CHECK (S4).
 
 **DP-24 Numbers.** A claim of a new type contains no digit outside an rsID, a gene
 symbol or a star-allele name that is a cited field (rule R1 and DPF-N-18 after step

@@ -14,7 +14,8 @@ import argparse
 import json
 import sys
 
-from caveats import CAVEAT_REGISTRY, STANDING_NOTICE, TEMPLATE_NOTICE, TIER_DEFINITIONS, limitations_for
+from caveats import (CAVEAT_REGISTRY, NOTICE_RESULT_TYPES, STANDING_NOTICE, TEMPLATE_NOTICE, TIER_DEFINITIONS,
+                     limitations_for)
 import validate_report
 
 
@@ -82,11 +83,15 @@ def render(findings, report):
             lines.append(f"- `{o['finding_id']}`: {o['reason']}")
         lines.append("")
 
-    if template_made and any("result_type" in f for f in findings["findings"]):
+    release_template = template_made and any("result_type" in f for f in findings["findings"])
+    if release_template:
         lines += ["## Evidence and sources", ""]
         lines += [f"- **{tier}**: {text}" for tier, text in TIER_DEFINITIONS.items()]
         lines += ["- Annotation sources and releases are listed under Provenance; each section's "
                   "Read more links, where present, point to the public records.", ""]
+    # DP-23 (r251 F2): the Limitations block, prompt_notice last, closes every report that holds a new-type finding,
+    # however it was written; without one it stays template-only, so such a report is byte-identical to before.
+    if release_template or any(f.get("result_type") in NOTICE_RESULT_TYPES for f in findings["findings"]):
         lines += ["## Limitations", ""]
         lines += [f"- {item}" for item in limitations_for(findings)]  # DP-23: prompt_notice only with a new type
         lines.append("")
