@@ -87,16 +87,22 @@ def release_rarity_class(variant, af):
     alternate allele and it is shorter than the reference allele (sequence alleles, e.g. reference TCTT and alternate
     T), so it takes gnomad_af. A record written with the I/D letters themselves (equal lengths), an insertion `I`, a
     longer alternate or several alternates stay "unknown".
+
+    r251 F3: a malformed alternate shape stays "unknown". Only a list counts as the plural `alternate_alleles` field;
+    when that field is present with any other type there is no fallback to the singular `alternate_allele`, which is
+    read only when the plural field is absent. The one alternate must be a non-empty string, shorter than a string
+    reference.
     """
     effect = variant.get("effect_allele")
     if af is None or not effect:
         return "unknown"
     if effect == "D":
         ref = variant.get("reference_allele")
-        alts = variant.get("alternate_alleles")
-        if not isinstance(alts, list):
-            alts = [variant["alternate_allele"]] if variant.get("alternate_allele") else []
-        if len(alts) == 1 and isinstance(ref, str) and isinstance(alts[0], str) and len(alts[0]) < len(ref):
+        alts = variant["alternate_alleles"] if "alternate_alleles" in variant else [variant.get("alternate_allele")]
+        if not isinstance(alts, list) or len(alts) != 1:
+            return "unknown"
+        alt = alts[0]
+        if isinstance(ref, str) and isinstance(alt, str) and 0 < len(alt) < len(ref):
             return rarity_class(af)
         return "unknown"
     if variant.get("assayability") == "indel" or effect == "I":
