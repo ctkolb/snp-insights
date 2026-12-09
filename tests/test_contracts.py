@@ -9083,6 +9083,8 @@ def run(check):
         attempt(name, fn)
     for name, fn in R256_GATES:
         attempt(name, fn)
+    for name, fn in R259_GATES:
+        attempt(name, fn)
 
 
 # =============================================================================
@@ -10924,6 +10926,78 @@ def _r256_coverage_rule_every_document_frame_is_exercised():
     for want in ("plural", "singular", "AS-1 " + R256_REASON_NO_TERM, "AS-1 " + R256_REASON_X, "AS-3 " + R256_REASON_X, "AS-2 this gene is reported marker by marker",
                  "AS-1 some defining markers were not measured or returned no usable call"):
         _require("the coverage table has %r" % want, want in tags)
+    return True
+
+
+# =============================================================================
+# v0.5.0 S4 FIX r259 (review r258 findings F-06 to F-09, owner answer 2026-12-09 "I am willing to accept them").
+# F-06: a gene-specific caveat only beside a cited result of its gene. F-07: a new-type claim cites every field its
+# closed frame rests on. F-08: every non-blank line of the Limitations block is read by the notice rule. F-09: R12
+# identifier removal is whole-token, hyphenated forms included.
+# =============================================================================
+R259_GATES = []
+
+
+def r259_gate(name):
+    def register(fn):
+        R259_GATES.append((name, fn))
+        return fn
+    return register
+
+
+def r259_gene_caveats_from_pgx21():
+    """The gene of each gene-specific caveat, read from the PGX-21 text (`<id>` (<GENE> only ...)): the oracle."""
+    clause = _flat(_clause(_read(PGX_DOC), "PGX", 21))
+    return dict(re.findall(r"`([a-z0-9_]+)` \(([A-Z][A-Z0-9-]*) only", clause))
+
+
+def _r259_without_gene(doc, gene):
+    out = json.loads(json.dumps(doc))
+    out["findings"] = [f for f in out["findings"] if not (f.get("result_type") == "pgx_gene" and f.get("gene") == gene)]
+    gone = {f["finding_id"] for f in doc["findings"]} - {f["finding_id"] for f in out["findings"]}
+    out["contradictions"] = [c for c in out["contradictions"] if not set(c.get("finding_ids") or ()) & gone]
+    return out
+
+
+@r259_gate("R259.f06_gene_caveat_only_beside_a_cited_result_of_its_gene")
+def _r259_f06_gene_caveats():
+    """PGX-21 (F-06): `g6pd_scope`, `dpyd_coverage` and `tpmt_coverage` are each accepted in a section only when the section
+    cites a gene result of its gene: added to s_pgx of a report without that gene, or to an existing-type section, the
+    caveat is an R6 error naming it, in a template, a model-made and an unlabeled report; the unedited reports validate.
+    The map is read from the PGX-21 text, equals the registry seam in tools/caveats.py, and the annotator attaches each
+    caveat to the results of its gene only."""
+    run = importlib.import_module("run")
+    genes = r259_gene_caveats_from_pgx21()
+    _require("PGX-21 names three gene-specific caveats: %r" % genes,
+             genes == {"g6pd_scope": "G6PD", "dpyd_coverage": "DPYD", "tpmt_coverage": "TPMT"})
+    base = r245_staged_pgx_doc()
+    wrong = []
+    for caveat_id, gene in sorted(genes.items()):
+        doc = _r259_without_gene(base, gene)
+        _require("%s: no %s result left" % (caveat_id, gene), not any(f.get("gene") == gene for f in doc["findings"]))
+        for how in ("template", "model", None):
+            ir = _r254_relabel(run.template_ir(doc, "0" * 64), how)
+            _require("%s %s: the report without %s validates" % (caveat_id, how, gene), _r245_validate(doc, ir) == [])
+            for sid in ("s_pgx", "s_carrier_status"):
+                edited = json.loads(json.dumps(ir))
+                section = _r254_section(edited, sid)
+                _require("%s: %s does not carry %s yet" % (how, sid, caveat_id), caveat_id not in section["caveat_ids"])
+                section["caveat_ids"].append(caveat_id)
+                errors = _r245_validate(doc, edited)
+                if not any(code == "R6" and caveat_id in msg and gene in msg for code, msg in errors):
+                    wrong.append((caveat_id, how, sid, errors))
+    _require("a gene caveat without a cited result of its gene is accepted: %r" % wrong, not wrong)
+    for how in ("template", "model", None):
+        ir = _r254_relabel(run.template_ir(base, "0" * 64), how)
+        _require("%s: the staged report with its TPMT and DPYD results validates" % how, _r245_validate(base, ir) == [])
+    caveats = importlib.import_module("caveats")
+    _require("the registry seam equals PGX-21: %r" % (getattr(caveats, "GENE_CAVEATS", None),),
+             getattr(caveats, "GENE_CAVEATS", None) == genes)
+    for f in base["findings"]:
+        if f.get("result_type") == "pgx_gene":
+            carried = {k for k, text in caveats.CAVEAT_REGISTRY.items() if text in f.get("caveats", ()) and k in genes}
+            _require("%s: the annotator attaches exactly the caveats of its gene: %r" % (f["gene"], carried),
+                     carried == {k for k, g in genes.items() if g == f["gene"]})
     return True
 
 
