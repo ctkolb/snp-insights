@@ -8511,9 +8511,11 @@ def _r246_selection_order():
         x = json.loads(json.dumps(f))
         x["chromosome"] = "X"
         # a haplotype gene on chromosome X: no term is printed (the validator's PGX-10 rule); pin move r247 F-2: the state
-        # has the closed reason of PGX-20 and the neutral allele statement (no inferred sex is given)
+        # has the closed reason of PGX-20 and the neutral allele statement (no inferred sex is given); pin move r252 F4: on
+        # chromosome X the closed reason is the chromosome X reason (PGX-20, amended: r252-F4), not the no-term one
         _require("a gene on chromosome X never prints a term (the validator's rule)",
-                 r246_render(x)["text"] == R247_NO_TERM_TEXT.replace(R247_AS1, ALLELE_STATEMENTS["AS-3"][1])
+                 r246_render(x)["text"] == R247_NO_TERM_TEXT.replace(R247_AS1, ALLELE_STATEMENTS["AS-3"][1]).replace(
+                     R247_REASON_NO_TERM, "this report does not interpret phenotype terms for chromosome X")
                  and not term(x) and not term(dict(x, pgx=dict(x["pgx"], **{"class": "single"}))))
         empty = r246_edit(f, alleles_detected=[], detected_markers=["rs9000801"])
         _require("an empty confirmed set is PGF-02m before PGF-01: %r" % r246_render(empty)["text"],

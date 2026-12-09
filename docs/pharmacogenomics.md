@@ -436,7 +436,10 @@ medicine is actionable in every reading, the claim is PGF-02m.
 usable call`; `the markers cannot be assigned to a chromosome from array data`; `this
 gene is reported marker by marker`;
 `the source table gives no phenotype term for this tested combination` (amended: r247-F2), for a complete,
-unambiguous haplotype result with a confirmed allele and no printable term (no staged gene can reach it). A gene-specific scope line is never part of a
+unambiguous haplotype result with a confirmed allele and no printable term (no staged gene can reach it);
+`this report does not interpret phenotype terms for chromosome X` (amended: r252-F4), for the same result on chromosome X,
+where PGX-10 prints no term whatever the source table holds; it is chosen before the reason above, and after the reasons
+for the gene class, completeness and phasing (no staged gene can reach it). A gene-specific scope line is never part of a
 claim; it is a registered caveat (`g6pd_scope`, PGX-21) (amended: r185-S2). A frame
 never lists a medicine in a state without a confirmed allele; PGF-01 and PGF-02 list
 drugs only if `<drugs>` (the drugs actionable for a confirmed allele) is non-empty, otherwise the drug sentence is omitted and the

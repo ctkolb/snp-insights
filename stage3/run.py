@@ -451,6 +451,7 @@ PGX_REASONS = {
     "partial": "some defining markers were not measured or returned no usable call",
     "phasing": "the markers cannot be assigned to a chromosome from array data",
     "no_term": "the source table gives no phenotype term for this tested combination",  # PGX-20 (amended: r247-F2)
+    "x": "this report does not interpret phenotype terms for chromosome X",  # PGX-20 (amended: r252-F4)
 }
 PGX_FIELDS = ("class", "defining_markers", "defining_total", "measured_count", "alleles_detected", "completeness",
               "phasing", "phenotype_term")
@@ -492,7 +493,8 @@ def _pgx_allele_statement(f, inferred_sex):
 
 
 def _pgx_reason(f):
-    """The closed `<reason>` of PGF-02, in the order of PGX-10: the gene class, completeness, phasing, then the absent term."""
+    """The closed `<reason>` of PGF-02, in the order of PGX-10: the gene class, completeness, phasing, chromosome X, then the
+    absent term."""
     pgx = f["pgx"]
     if pgx["class"] != "haplotype":
         return PGX_REASONS["single"]
@@ -500,6 +502,8 @@ def _pgx_reason(f):
         return PGX_REASONS["partial"]
     if pgx["phasing"] == "unphased_ambiguous":
         return PGX_REASONS["phasing"]
+    if f.get("chromosome") == "X":  # PGX-10 prints no term on chromosome X, whatever the source table holds (r252-F4)
+        return PGX_REASONS["x"]
     return PGX_REASONS["no_term"]  # a complete, unambiguous haplotype result with a confirmed allele and no printable term
 
 
