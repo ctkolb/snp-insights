@@ -12330,6 +12330,8 @@ def _r264_f12_keywords():
              problems(tree, {"a": [], "m": [{"k": 1, secret: 1}]}) == ["m[0]"] and problems(tree, {"a": [], "m": [], secret: 1}) == ["pgx"]
              and secret not in repr(problems(tree, {"a": [], "m": [], secret: 1})))
     _require("a value that is not an object is the root", problems(tree, []) == ["pgx"] and problems(tree, None) == ["pgx"])
+    _require("a place that two rules refuse is named once",
+             problems({"allOf": [{"type": "string", "pattern": "^a"}, {"pattern": "^b"}]}, "z") == ["pgx"])
     _require("a path is reported once, in schema order", problems(tree, {"a": ["y", "z"], "m": [{}, {}]})
              == ["a[0]", "a[1]", "m[0].k", "m[1].k"])
     # the two rules the repository adds on top of the schema
