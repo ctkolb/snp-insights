@@ -11745,10 +11745,13 @@ def _r262_f11_probes():
             for label, setter in probes:
                 damaged, g, strings = r262_damaged(doc, fid, setter)
                 where = "%s %s: %s" % (frame, fid, label)
+                field = "defining_markers" if label.startswith("marker") else label.split("=")[0]
                 try:
                     run.readable_claim(g, sex)
                 except run.ReportRefused as exc:
                     message = str(exc)
+                    if field not in message:
+                        wrong.append("%s: the template message does not name the field %s: %r" % (where, field, message[:90]))
                     if message.count(fid) != 1:
                         wrong.append("%s: the template message names the id %d times" % (where, message.count(fid)))
                     if "PGX-5" not in message:
@@ -11769,6 +11772,8 @@ def _r262_f11_probes():
                     wrong.append("%s: the validator said %r" % (where, problem))
                 elif any(s in problem for s in strings):
                     wrong.append("%s: the validator message prints the rejected value" % where)
+                elif field not in problem:
+                    wrong.append("%s: the validator message does not name the field %s" % (where, field))
     _require("%d probes accepted or refused for the wrong reason, first: %r" % (len(wrong), wrong[:5]), not wrong)
     return True
 
