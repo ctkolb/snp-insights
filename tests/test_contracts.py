@@ -10009,6 +10009,7 @@ R254_CORPUS = (
     ("Detected: one copy of the rs9000801 variant.", ("claim",), (("rsid", "rs9000801"),), False),
     ("Detected: one copy of the rs9000801 variant.", ("claim",), (), True),
     ("TESTG1: one copy was detected.", ("claim",), (("gene", "TESTG1"),), False),
+    ("MT-RNR1 was measured.", ("claim",), (("gene", "MT"), ("gene", "MT-RNR1")), False),  # the longer symbol first
     ("TESTG1: one copy was detected.", ("claim",), (("gene", "testg1"),), True),  # a malformed cited value stays
     ("TESTGΙ: one copy was detected.", ("claim",), (("gene", "TESTGΙ"),), True),  # Greek capital iota
     (R254_SCOPE, ("caveat",), (), False),
@@ -10128,6 +10129,8 @@ def _r254_step_order():
              v.r12_hits(NEW_TEXTS["tpmt_coverage"].replace("TPMT ", "", 1), "pgx_gene", "caveat", (("gene", "TPMT"),)) != [])
     _require("step 3: the longer cited star name first", v.r12_hits("one copy of *3A", "pgx_gene", "claim",
                                                                     (("star", "*3"), ("star", "*3A"))) == [])
+    _require("step 3: the longer hyphenated gene symbol first", v.r12_hits("MT-RNR1 was measured.", "pgx_gene", "claim",
+                                                                           (("gene", "MT"), ("gene", "MT-RNR1"))) == [])
     _require("step 3: a cited identifier inside a longer token stays",
              "DPF-N-18" in v.r12_hits("one copy of rs90008011", "pgx_gene", "claim", (("rsid", "rs9000801"),)))
     _require("step 3a after step 3: a cited non-grammar value is read as non-ASCII",
@@ -10455,6 +10458,22 @@ def _r254_model_report_rules():
                 edit(forged)
                 errors = _r245_validate(doc, forged)
                 _require("%s %s: %s accepted: %r" % (label, how, what, errors), any(code == "R12" for code, _ in errors))
+    # the scan reads the closed frame itself: a registry phrase that carries a DP-N pattern makes even the exact frame an
+    # R12 error, in a template, a model-labelled and an unlabeled report (the frame rule alone would accept it)
+    prompts = _prompts()
+    case, doc = sorted(_r254_staged_dp_doc().items())[0]
+    topic = next(f["prompt"]["topic_id"] for f in doc["findings"] if f.get("result_type") == "discussion_prompt")
+    saved = dict(prompts.TOPICS[topic])
+    try:
+        prompts.TOPICS[topic] = dict(saved, phrase="a supplement level test")
+        base = run.template_ir(doc, "0" * 64)
+        for how in ("template", "model", None):
+            errors = _r245_validate(doc, _r254_relabel(base, how))
+            _require("%s %s: a frame with a forbidden registry phrase passes: %r" % (case, how, errors),
+                     any(code == "R12" and "forbidden wording" in msg and "DPF-N-15" in msg for code, msg in errors)
+                     and not _r254_frame_errors(errors))
+    finally:
+        prompts.TOPICS[topic] = saved
     return True
 
 
