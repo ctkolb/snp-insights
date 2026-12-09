@@ -88,17 +88,20 @@ NEW_ROW_SHA256 = {
     "AL-027": "febfaee03490fa6dcdcf28a9771bf4805110a29b287af7a40cd51bac3305e20f",
 }
 
-AGENTS_STATE_HEADING = "## Current state (v0.4.0 shipped; v0.5.0 planned)"
+# pin move r255 item 7: the heading states the merged, unreleased v0.5.0 (was: v0.5.0 planned)
+AGENTS_STATE_HEADING = "## Current state (v0.4.0 shipped; v0.5.0 in progress, panel merged, not released)"
 AGENTS_STATE_PARAGRAPH = """v0.4.0 is released (merged in pull request #21, tagged v0.4.0). It adds the
-disease-association contract (docs/disease-associations.md) and its checkers.
-No disease association met the contract: all four candidates were excluded, with
-the reasons recorded in docs/panel-curation.md. It carries a curated nine-entry
-panel (seven health entries, two trait entries), unchanged from v0.3.0,
-panel_version 0.4.0, the template report (unchanged, with no disease section),
-the owner-checkpoint procedure (docs/owner-checkpoint.md) and the accepted-limits
-register (docs/accepted-limits.md). The package version is 0.4.0. The next
-release, v0.5.0 (doctor-discussion prompts and pharmacogenomics), is planned in
-docs/roadmap.md."""
+disease-association contract (docs/disease-associations.md) and its checkers. No
+disease association met the contract: all four candidates were excluded, with
+the reasons recorded in docs/panel-curation.md. v0.5.0 is in progress, panel
+merged, not released: the shipped panel is a curated twenty-four-entry panel
+(eight health entries, two trait entries), with two discussion-prompt entries
+and twelve pharmacogenomics entries (seven genes), the nine entries of v0.3.0
+and v0.4.0 unchanged. panel_version stays 0.4.0, the template report renders the
+new sections, the owner-checkpoint procedure (docs/owner-checkpoint.md) and the
+accepted-limits register (docs/accepted-limits.md) stand. The package version is
+0.4.0. The release, v0.5.0 (doctor-discussion prompts and pharmacogenomics), is
+not done: see docs/roadmap.md."""
 AGENTS_CURRENT_STATE = AGENTS_STATE_HEADING + "\n\n" + AGENTS_STATE_PARAGRAPH + """
 
 The real-data checkpoint is owner-only, in a separate local environment. Keep
@@ -116,8 +119,8 @@ AGENTS_ROADMAP_ITEM6 = (
 )
 AGENTS_ROADMAP_ITEMS = (
     AGENTS_ROADMAP_ITEM6,
-    "2. **Curate a usable panel — DONE for v0.3.0** (seven health entries, two "
-    "trait entries; see docs/panel-curation.md).",
+    "2. **Curate a usable panel — DONE for v0.3.0; merged panel in v0.5.0** "
+    "(eight health entries, two trait entries; see docs/panel-curation.md).",
     "9. **Docs polish — DONE for v0.1.0** (README release section, owner "
     "checkpoint, accepted limits).",
 )
@@ -186,20 +189,21 @@ CURATION_RESERVES_PARAGRAPH = (
 EXPECTED_VERSION = "0.4.0"
 
 README_STATUS = (
-    "Version 0.4.0 is released (tag v0.4.0): panel version 0.4.0 and package "
-    "version 0.4.0. v0.4.0 added the disease-association contract "
-    "(docs/disease-associations.md) and its checkers. No disease association "
-    "met the contract, so the release panel is the unchanged nine-entry panel "
-    "(seven health entries, two trait entries), and the report template is "
-    "unchanged and renders no disease section. The pipeline runs end to end on "
-    "synthetic fixtures: parse, annotate, a curated nine-entry release panel, "
-    "and a deterministic template report. Each release's real-file run is the "
-    "owner's local checkpoint (docs/owner-checkpoint.md). Model narration "
-    "(skeleton and full modes) and the online path exist but are not part of "
-    "the verified scope. Known gaps and accepted limits are listed in "
-    "docs/accepted-limits.md and DESIGN.md. The next release, v0.5.0 "
-    "(doctor-discussion prompts and pharmacogenomics), is planned in "
-    "docs/roadmap.md."
+    "Version 0.4.0 is released (tag v0.4.0): panel version 0.4.0 and "
+    "package version 0.4.0. v0.4.0 added the disease-association contract "
+    "(docs/disease- associations.md) and its checkers. No disease "
+    "association met the contract, so the report template is unchanged and "
+    "renders no disease section. v0.5.0 (doctor- discussion prompts and "
+    "pharmacogenomics) is in progress, panel merged, not released: the "
+    "shipped release panel now holds the nine entries of v0.4.0 and the "
+    "staged entries merged at S4, and still carries panel version 0.4.0. "
+    "The pipeline runs end to end on synthetic fixtures: parse, annotate, a "
+    "curated twenty-four-entry release panel, and a deterministic template "
+    "report. Each release's real- file run is the owner's local checkpoint "
+    "(docs/owner-checkpoint.md). Model narration (skeleton and full modes) "
+    "and the online path exist but are not part of the verified scope. "
+    "Known gaps and accepted limits are listed in docs/accepted-limits.md "
+    "and DESIGN.md."
 )
 
 REQUIREMENTS_PHRASE = ("Python 3.12 or 3.14 (the CI matrix); other 3.12+ "
@@ -210,8 +214,8 @@ LIMITATION_KEYS = (
     ("about 0.02% of the genome", CHECKPOINT, "about 0.02% of the genome"),
     ("array presence of each marker is not verified", CURATION,
      "array presence not verified"),
-    ("seven health entries and two trait entries", CHECKPOINT,
-     "seven health entries"),
+    ("eight health entries and two trait entries", CHECKPOINT,
+     "eight health entries"),
     ("the panel is small and public", None, None),
     ("only template-only narration is verified", LIMITS,
      "Only template-only narration is verified"),
@@ -319,7 +323,7 @@ def _readme_release_panel_workflow():
     _require("release section follows Quickstart", rel[0] > quick)
     _require("requirements phrase", REQUIREMENTS_PHRASE in flat)
     sec = _flat(_release_section())
-    for phrase in ("seven health-related entries", "two trait entries",
+    for phrase in ("eight health-related entries", "two trait entries",
                    "built reproducibly from public references",
                    "docs/panel-curation.md",
                    "data/targets.release-evidence.json",
@@ -512,7 +516,7 @@ def _agents_md_current_state():
              "Complete independent review of the initial CI/support stage"
              not in text)
     _require("Current state heading present",
-             re.search(r"^## Current state \(v0\.4\.0 shipped; v0\.5\.0 planned\)$", text, re.M))
+             re.search(r"^## Current state \(v0\.4\.0 shipped; v0\.5\.0 in progress, panel merged, not released\)$", text, re.M))
     _require("old Current state heading gone", "(v0.4.0 release run)" not in text)
     _require("current state block is exact", AGENTS_CURRENT_STATE in text)
     _require("current state block has no continuation",
@@ -2073,7 +2077,9 @@ LOOP_SPEC_BASE_SHA256 = "866725cc1423704b7a1debe046c324dc33d60f7ca225ead5c9f14c1
 # Owner decision D-1 (r103): the Limitations panel sentence carries no count.
 PANEL_LIMITATION = ("The release uses a small public panel; the Summary counts "
                     "its markers by kind.")
-COUNT_WORD = (r"\b(no|zero|one|two|three|four|five|six|seven|eight|nine|ten|"
+# pin move r255 item 7: a compound count word (twenty-four) is one word, not "four"
+COUNT_WORD = (r"\b(twenty-(?:one|two|three|four|five|six|seven|eight|nine)|"
+              r"no|zero|one|two|three|four|five|six|seven|eight|nine|ten|"
               r"eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|"
               r"eighteen|nineteen|twenty|\d+)")
 MULTI_ALLELIC_NOTE = ("; multi-allelic site (dbSNP alternates {alts}): criteria 1 "
@@ -2086,6 +2092,12 @@ def _release_panel_variants():
         return json.load(fh)["variants"]
 
 
+def _release_panel_genes():
+    import json
+    with open(RELEASE_PANEL, encoding="utf-8") as fh:
+        return json.load(fh).get("pgx_genes") or {}
+
+
 def _panel_counts():
     """Entries in the release panel, by kind, as the docs must state them."""
     kinds = [v["result_type"] for v in _release_panel_variants()]
@@ -2094,10 +2106,14 @@ def _panel_counts():
         "carrier": kinds.count("carrier_status"),
         "risk": kinds.count("risk_association"),
         "trait": kinds.count("trait"),
+        # pin move r255 item 7: the merged panel also holds prompt and pharmacogenomics entries
+        "prompt": kinds.count("discussion_prompt"),
+        "pgx": kinds.count("pgx_gene"),
+        "genes": len(_release_panel_genes()),
     }
     counts["health"] = counts["carrier"] + counts["risk"]
     _require("panel has an entry of an unknown kind",
-             counts["health"] + counts["trait"] == counts["total"])
+             counts["health"] + counts["trait"] + counts["prompt"] + counts["pgx"] == counts["total"])
     return counts
 
 
@@ -2114,7 +2130,10 @@ def _expected_count_phrases():
     h, t = w(c["health"]), w(c["trait"]) + " trait " + _entries(c["trait"])
     traits = ", ".join(v["rsid"] for v in _release_panel_variants()
                        if v["result_type"] == "trait")
+    merged = "%s discussion-prompt %s and %s pharmacogenomics %s (%s genes)" % (
+        w(c["prompt"]), _entries(c["prompt"]), w(c["pgx"]), _entries(c["pgx"]), w(c["genes"]))
     return (
+        (README, merged), (AGENTS, merged), (GETTING_STARTED, merged), (CHECKPOINT, merged),
         (CHECKPOINT, "This release has %s; no count cutoff is prescribed." % t),
         (CHECKPOINT, "%s health %s (%s carrier status, %s risk association) and %s."
          % (h, _entries(c["health"]), w(c["carrier"]), w(c["risk"]), t)),

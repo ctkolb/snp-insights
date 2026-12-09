@@ -120,18 +120,20 @@ tests/    test_pipeline.py + test_evidence.py, test_category.py, test_cli.py,
   validator) and the guard all pass; `data/panel.sample.json` reproduces exactly
   from the ETL.
 
-## Current state (v0.4.0 shipped; v0.5.0 planned)
+## Current state (v0.4.0 shipped; v0.5.0 in progress, panel merged, not released)
 
 v0.4.0 is released (merged in pull request #21, tagged v0.4.0). It adds the
-disease-association contract (docs/disease-associations.md) and its checkers.
-No disease association met the contract: all four candidates were excluded, with
-the reasons recorded in docs/panel-curation.md. It carries a curated nine-entry
-panel (seven health entries, two trait entries), unchanged from v0.3.0,
-panel_version 0.4.0, the template report (unchanged, with no disease section),
-the owner-checkpoint procedure (docs/owner-checkpoint.md) and the accepted-limits
-register (docs/accepted-limits.md). The package version is 0.4.0. The next
-release, v0.5.0 (doctor-discussion prompts and pharmacogenomics), is planned in
-docs/roadmap.md.
+disease-association contract (docs/disease-associations.md) and its checkers. No
+disease association met the contract: all four candidates were excluded, with
+the reasons recorded in docs/panel-curation.md. v0.5.0 is in progress, panel
+merged, not released: the shipped panel is a curated twenty-four-entry panel
+(eight health entries, two trait entries), with two discussion-prompt entries
+and twelve pharmacogenomics entries (seven genes), the nine entries of v0.3.0
+and v0.4.0 unchanged. panel_version stays 0.4.0, the template report renders the
+new sections, the owner-checkpoint procedure (docs/owner-checkpoint.md) and the
+accepted-limits register (docs/accepted-limits.md) stand. The package version is
+0.4.0. The release, v0.5.0 (doctor-discussion prompts and pharmacogenomics), is
+not done: see docs/roadmap.md.
 
 The real-data checkpoint is owner-only, in a separate local environment. Keep
 real DNA, findings, reports, private logs, and hashes outside all agent-accessible
@@ -152,7 +154,7 @@ Priority order (rough):
 1. **Real-data validation** (after reviewed CI/local integration and release
    planning). The owner performs the private checkpoint described above; coding
    sessions validate parser and call-state behavior with synthetic fixtures.
-2. **Curate a usable panel — DONE for v0.3.0** (seven health entries, two trait entries; see docs/panel-curation.md).
+2. **Curate a usable panel — DONE for v0.3.0; merged panel in v0.5.0** (eight health entries, two trait entries; see docs/panel-curation.md).
 3. **Single entrypoint CLI — DONE.** `python -m snp_insights` and a
    `snp-insights` console script wrap `fetch`, `build-panel`, `check-raw`,
    `annotate`, `narrate`, and `run` (annotate → narrate); `pyproject.toml` and

@@ -96,8 +96,21 @@ def _doc_from(rows, variants, build="37.1"):
         return annotate.build_findings(raw, _panel(*variants), {})
 
 
+def _nine_entry_release_panel():
+    """The shipped release panel without the rsIDs of the two staged files, the pgx block and the CPIC source (D-6, r255):
+    these gates read documents of the nine curated entries (no new-type finding)."""
+    panel = _load(RELEASE_PANEL)
+    drop = set()
+    for name in ("targets.release-pgx.json", "targets.release-fast-track.json"):
+        drop |= {v["rsid"] for v in _load(os.path.join(DATA, name))["variants"]}
+    panel["variants"] = [v for v in panel["variants"] if v["rsid"] not in drop]
+    panel.pop("pgx_genes", None)
+    panel["sources"] = [x for x in panel["sources"] if x.get("source") != "CPIC"]
+    return panel
+
+
 def _release_doc(name):
-    return annotate.build_findings(os.path.join(FIX, name), _load(RELEASE_PANEL),
+    return annotate.build_findings(os.path.join(FIX, name), _nine_entry_release_panel(),
                                    annotate.load_aliases(ALIASES))
 
 

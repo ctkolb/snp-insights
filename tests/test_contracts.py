@@ -2652,9 +2652,10 @@ def _rc_rc4_five_row_changes():
     # pin move r232 item C (ruling D1): the included PGx rows are staged, not shipped; the nine shipped entries are
     # the included rows of the other categories
     # pin move r233 item 2: the two included discussion prompts are staged as well
-    # pin move r241 item 1 (owner answer C1): the rows of the entries staged in the fast-track file are not shipped rows
+    # pin move r255 item 4 (owner answer C1 was temporary): the exemption is retired with the merge, so CFTR counts: ten
+    # health and trait entries are included in the shipped T1 (the nine curated entries and CFTR). Was: nine.
     included = [r for r in trp.shipped_t1_rows(tables["T1"]) if r["decision"] == "included"]
-    _require("nine entries are included in the shipped T1: %d" % len(included), len(included) == 9)
+    _require("ten entries are included in the shipped T1: %d" % len(included), len(included) == 10)
     # pin move (S2 BUILD #4): the base is the frozen float parser of v0.4.0; production is now the exact parser
     base = _replicate_all(trp, tables, aliases, pack, parser=legacy_parse_p)
     exact = _replicate_all(trp, tables, aliases, pack, parser=rc4_parse_p)
@@ -3020,8 +3021,9 @@ def _rc_interaction_matrix():
     # pin move r233 item 2: the RC-5 window maps the record; the pair rule needs a record the packs do not hold
     # pin move r241 item 2 (owner answer C1): supplement 3 holds the per-condition record, so the row is included and
     # staged in the fast-track file (it was excluded evidence-not-in-pack)
-    _require("rs113993960 is included and staged today", (t1["rs113993960"]["decision"], t1["rs113993960"]["reason code"])
-             == ("included", "-") and "rs113993960" in trp.staged_exempt_rsids())
+    # pin move r255 item 4: the merge makes CFTR a shipped entry (was: included and staged today)
+    _require("rs113993960 is included and shipped", (t1["rs113993960"]["decision"], t1["rs113993960"]["reason code"])
+             == ("included", "-") and any(e["rsid"] == "rs113993960" for e in trp._entries(trp.read_targets())))
     _require("an I or D marker is never palindromic", rc1_decide(_rc1(alleles=("I", "D")), th) == "not-palindromic")
     # LPA: the exact parser counts the underflowing rows
     for rs in ("rs10455872", "rs3798220"):
@@ -3216,13 +3218,13 @@ S2_T4_STATUS_UNCHANGED = {
     "rs1801133": "replicated", "rs2282679": "single-study", "rs601338": "no-counted-evidence",
     "rs6544713": "no-counted-evidence", "rs6795970": "no-counted-evidence"}
 S2_T4_OTHER_ROWS = 47
-S2_T1_INCLUDED = ("rs10741657", "rs11591147", "rs121908529", "rs1799807", "rs1799963", "rs1800562",
+S2_T1_INCLUDED = ("rs10741657", "rs113993960", "rs11591147", "rs121908529", "rs1799807", "rs1799963", "rs1800562",
                   "rs180177314", "rs185803104", "rs6025")
 # pin move r233 item 2: the T3 rows of rs28929474 and rs1799945 leave with their carrier routes (both are prompt rows now) and
 # the rows of rs334 and rs113993960 gain the token states:genereviews:<id>=AR; 16 rows
 S2_T3_ROWS_SHA256 = "0988dc4023f9f6984e98f1b20904dfb1d0eb8a7a0df3d00c08dca00a187f0840"
-S2_T3_HEALTH_ROWS = {  # the seven shipped health rows: rsID -> model
-    "rs1800562": "AR", "rs6025": "AD-IP", "rs1799963": "AD-IP", "rs1799807": "AR", "rs121908529": "AR",
+S2_T3_HEALTH_ROWS = {  # the eight shipped health rows (r255: CFTR joins the seven): rsID -> model
+    "rs113993960": "AR", "rs1800562": "AR", "rs6025": "AD-IP", "rs1799963": "AD-IP", "rs1799807": "AR", "rs121908529": "AR",
     "rs185803104": "AR", "rs180177314": "AR"}
 S2_T3_UNRESOLVED = ("rs33930165", "rs61752717", "rs28940579", "rs28940578", "rs104895097",
                     "rs28940580", "rs104895085")
@@ -3245,8 +3247,9 @@ def _s2_table_pins_per_rule():
              {rs: v[0] for rs, v in res.items() if rs not in ("rs10455872", "rs3798220")} == S2_T4_STATUS_UNCHANGED)
     t1 = {r["rsID"]: r for r in tables["T1"]}
     # pin move r232 item C (ruling D1): the included PGx rows are staged, not shipped
-    _require("the nine included entries are unchanged",
-             # pin move r241 item 1 (owner answer C1): the rows of the entries staged in the fast-track file are not shipped rows
+    # pin move r255 item 4: the ten included health and trait entries, CFTR now among them (was: the nine)
+    _require("the ten included entries are the nine curated entries and CFTR",
+             # the exemption of r241 item 1 (owner answer C1) is retired with the merge
              tuple(sorted(r["rsID"] for r in trp.shipped_t1_rows(tables["T1"]) if r["decision"] == "included"))
              == S2_T1_INCLUDED)
     # pin move r233 item 2: S3 decided the two Lp(a) rows (the LPA prompt route; rs3798220 single-study)
@@ -3266,10 +3269,10 @@ def _s2_t3_outcomes_pinned():
     t1, t3 = {r["rsID"]: r for r in tables["T1"]}, tables["T3"]
     rows = [[r["rsID"], r["model"], r["inheritance sources (typed ids)"], r["one-copy meaning"], r["two-copy meaning"]] for r in t3]
     _require("16 T3 rows, every cell as pinned", len(rows) == 16 and _s2_sha(rows) == S2_T3_ROWS_SHA256)
-    # pin move r241 item 1 (owner answer C1): the rows of the entries staged in the fast-track file are not shipped rows
-    staged = trp.staged_exempt_rsids()
-    health = {r["rsID"]: r["model"] for r in t3 if t1[r["rsID"]]["decision"] == "included" and r["rsID"] not in staged}
-    _require("the seven shipped health rows keep their model: %r" % health, health == S2_T3_HEALTH_ROWS)
+    # pin move r255 item 4: no row is exempt after the merge; the eight health rows (CFTR included) keep their model
+    shipped = {r["rsID"] for r in trp.shipped_t1_rows(tables["T1"])}
+    health = {r["rsID"]: r["model"] for r in t3 if t1[r["rsID"]]["decision"] == "included" and r["rsID"] in shipped}
+    _require("the eight shipped health rows keep their model: %r" % health, health == S2_T3_HEALTH_ROWS)
     unresolved = tuple(r["rsID"] for r in t3 if r["model"] == "UNRESOLVED")
     _require("the seven unresolved rows are the excluded rows: %r" % (unresolved,), unresolved == S2_T3_UNRESOLVED and all(
         t1[rs]["decision"] == "excluded" and t1[rs]["reason code"] == "inheritance-unresolved" for rs in unresolved))
@@ -8173,31 +8176,31 @@ def _r245_label_equal_to_the_gene_is_not_repeated():
     return True
 
 
-# r241 item 1 (owner answer C1, option 1): the S2 gates that count shipped rows read them through
-# `shipped_t1_rows`, which ignores the T1 rows of the entries staged in the fast-track file (keyed by that file's rsIDs).
-# Wiring check: when one of the nine shipped rsIDs is declared staged, each of these gates sees eight rows and refuses.
-@s3b10_gate("R241.s2_gates_read_the_shipped_rows_through_the_staged_exemption")
-def _r241_gates_consult_the_exemption():
+# r255 item 4 (replaces the r241 wiring check of the staged exemption): the S2 gates that count shipped rows read them
+# through `shipped_t1_rows` and the exemption is retired. Wiring check: when the reader drops the merged CFTR row, each of
+# these gates sees nine rows and refuses; a merged entry that a gate skipped would pass this check in the wrong way.
+@s3b10_gate("R255.s2_gates_read_the_merged_rows_through_shipped_t1_rows")
+def _r255_gates_count_the_merged_row():
     trp = _trp()
-    _require("test_release_panel has shipped_t1_rows (the one reader of the shipped rows)",
-             hasattr(trp, "shipped_t1_rows") and hasattr(trp, "staged_exempt_rsids"))
+    _require("test_release_panel has shipped_t1_rows (the one reader of the shipped rows) and no exemption",
+             hasattr(trp, "shipped_t1_rows") and not hasattr(trp, "staged_exempt_rsids"))
     gates = {"RC.rc4_five_row_changes_on_the_shipped_t4": _rc_rc4_five_row_changes,
              "RC.s2_table_pins_per_rule": _s2_table_pins_per_rule,
              "RC.s2_t3_outcomes_pinned": _s2_t3_outcomes_pinned}
     for name, fn in gates.items():
         _require("%s passes on the real documents" % name, fn() is True)
-    saved = trp.staged_exempt_rsids
+    saved = trp.shipped_t1_rows
     try:
-        trp.staged_exempt_rsids = lambda *a, **k: saved() | {"rs1800562"}
+        trp.shipped_t1_rows = lambda t1_rows: [r for r in saved(t1_rows) if r["rsID"] != "rs113993960"]
         for name, fn in gates.items():
             try:
                 fn()
             except GateError:
                 continue
-            raise GateError("%s ignored the declared staged row rs1800562: the gate does not read the shipped rows through "
+            raise GateError("%s ignored the merged CFTR row rs113993960: the gate does not read the shipped rows through "
                             "shipped_t1_rows" % name)
     finally:
-        trp.staged_exempt_rsids = saved
+        trp.shipped_t1_rows = saved
     return True
 
 

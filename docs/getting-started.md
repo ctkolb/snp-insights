@@ -27,8 +27,10 @@ has already computed.
 It does **not** diagnose anything, give a personal risk estimate, or replace a
 clinician or genetic counselor. A consumer DNA chip measures a tiny part of the
 genome (about 0.02%), and a rare result on a chip can be wrong. This is a research
-and curiosity tool, not medical advice. In panel version 0.4.0 the panel has seven health entries
-and two trait entries, so most of what you might wonder about is not covered.
+and curiosity tool, not medical advice. In panel version 0.4.0 the panel has eight health entries
+and two trait entries, plus two discussion-prompt entries and twelve pharmacogenomics
+entries (seven genes) merged for v0.5.0 (in progress, panel merged, not released), so
+most of what you might wonder about is not covered.
 
 ## Prerequisites
 
@@ -172,7 +174,7 @@ synthetic fixture (`...` marks skipped lines). Its genotypes are invented:
 
 ```report
 ## Summary
-- five carrier status markers were examined: four were measured, one was not measured, and zero returned no call or an uninterpretable result. [f_065a9790e8ec · state] [f_a96ae54fd3b4 · state] [f_45738a4169e2 · state] [f_267e6220ca25 · state] [f_9c828d9896e4 · state]
+- six carrier status markers were examined: four were measured, two were not measured, and zero returned no call or an uninterpretable result. [f_065a9790e8ec · state] [f_a96ae54fd3b4 · state] [f_45738a4169e2 · state] [f_267e6220ca25 · state] [f_9c828d9896e4 · state] [f_21ea0a072dd1 · state]
 ...
 - Prothrombin thrombophilia (F2): two copies of the effect allele A were detected. Evidence tier: replicated, from ClinVar's review level: ClinVar lists this record as Pathogenic with two review stars (criteria provided, multiple submitters, no conflicts); this is a review level, not a count of independent studies. This is an association with Prothrombin thrombophilia; this report does not diagnose the condition. [f_b7dae4647a6b · state] [f_b7dae4647a6b · call.zygosity] [f_b7dae4647a6b · result_type] [f_b7dae4647a6b · effect_allele] [f_b7dae4647a6b · condition] [f_b7dae4647a6b · evidence.association] [f_b7dae4647a6b · evidence.clinvar.significance] [f_b7dae4647a6b · evidence.clinvar.review_stars] [f_b7dae4647a6b · evidence.clinvar.review_status_text]
 ...

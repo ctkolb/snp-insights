@@ -73,7 +73,7 @@ nothing about you. A piece of the report:
 ...
 ## Summary
 ...
-- nine curated markers were examined: eight were measured, one was not measured, and zero returned no call or an uninterpretable result. [f_065a9790e8ec · state] [f_b7dae4647a6b · state] [f_bfc3a4f653bb · state] [f_a96ae54fd3b4 · state] [f_45738a4169e2 · state] [f_267e6220ca25 · state] [f_9c828d9896e4 · state] [f_1d985d06c208 · state] [f_07cb35f0d30c · state]
+- nineteen curated markers were examined: eight were measured, eleven were not measured, and zero returned no call or an uninterpretable result. [f_065a9790e8ec · state] [f_b7dae4647a6b · state] [f_bfc3a4f653bb · state] [f_a96ae54fd3b4 · state] [f_45738a4169e2 · state] [f_267e6220ca25 · state] [f_9c828d9896e4 · state] [f_1d985d06c208 · state] [f_07cb35f0d30c · state] [f_7b3ab91b401d · state] [f_e4ad2cdaca67 · state] [f_6ad21ba298b8 · state] [f_48ba45d3f7df · state] [f_083d5c0e68a3 · state] [f_bf7bbc4fb6bc · state] [f_167335bf489e · state] [f_457c59ec5bea · state] [f_7cd3d94e0b53 · state] [f_21ea0a072dd1 · state]
 ```
 
 `python -m snp_insights <command>` works when the repository is the current
@@ -98,8 +98,10 @@ glossary and troubleshooting are in [docs/getting-started.md](docs/getting-start
 
 ## Release panel and your own file
 
-The release panel (panel version 0.4.0) is a small public panel of seven
-health-related entries and two trait entries, built reproducibly from public
+The release panel (panel version 0.4.0) is a small public panel of eight
+health-related entries and two trait entries, with two discussion-prompt entries
+and twelve pharmacogenomics entries (seven genes) merged for v0.5.0 (in progress,
+panel merged, not released), built reproducibly from public
 references. The curation record is
 [docs/panel-curation.md](docs/panel-curation.md), the curated evidence file is
 `data/targets.release-evidence.json`, and the built panel is
@@ -320,7 +322,9 @@ downloads and the SNPedia path.
 - The array covers about 0.02% of the genome.
 - Array presence of each marker is not verified: no public array manifest is
   available, so a marker may not be on your array version.
-- The release panel has seven health entries and two trait entries.
+- The release panel has eight health entries and two trait entries. It also holds
+  two discussion-prompt entries and twelve pharmacogenomics entries (seven genes),
+  merged for v0.5.0, which is in progress, panel merged, not released.
 - The panel is small and public: it is a reproducible starting point, not a
   screening panel.
 - Only template-only narration is verified in this release; the skeleton and full
@@ -394,17 +398,18 @@ inventory, and [SECURITY.md](SECURITY.md) to report an issue.
 ## Status
 
 Version 0.4.0 is released (tag v0.4.0): panel version 0.4.0 and package version
-0.4.0. v0.4.0 added the disease-association contract (docs/disease-associations.md)
-and its checkers. No disease association met the contract, so the release panel is
-the unchanged nine-entry panel (seven health entries, two trait entries), and the
-report template is unchanged and renders no disease section. The pipeline runs end
-to end on synthetic fixtures: parse, annotate, a curated nine-entry release panel,
-and a deterministic template report. Each release's real-file run is the owner's
-local checkpoint (docs/owner-checkpoint.md). Model narration (skeleton and full
-modes) and the online path exist but are not part of the verified scope. Known gaps
-and accepted limits are listed in docs/accepted-limits.md and DESIGN.md. The next
-release, v0.5.0 (doctor-discussion prompts and pharmacogenomics), is planned in
-docs/roadmap.md.
+0.4.0. v0.4.0 added the disease-association contract (docs/disease-
+associations.md) and its checkers. No disease association met the contract, so
+the report template is unchanged and renders no disease section. v0.5.0 (doctor-
+discussion prompts and pharmacogenomics) is in progress, panel merged, not
+released: the shipped release panel now holds the nine entries of v0.4.0 and the
+staged entries merged at S4, and still carries panel version 0.4.0. The pipeline
+runs end to end on synthetic fixtures: parse, annotate, a curated
+twenty-four-entry release panel, and a deterministic template report. Each
+release's real- file run is the owner's local checkpoint
+(docs/owner-checkpoint.md). Model narration (skeleton and full modes) and the
+online path exist but are not part of the verified scope. Known gaps and
+accepted limits are listed in docs/accepted-limits.md and DESIGN.md.
 
 ## Contributing
 

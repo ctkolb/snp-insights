@@ -66,7 +66,10 @@ VALID_PAIRS = (("trait", "trait"), ("carrier", "carrier_status"), ("carrier", "r
 # The targets-entry checker (pair_ok / check_pairs) keeps VALID_PAIRS and rejects it until S3.
 DOC_VALID_PAIRS = VALID_PAIRS + (("disease", "disease_association"),)
 TARGETS_ALLOWED_KEYS = frozenset(("rsid", "gene", "condition", "category", "result_type",
-                                  "effect_allele", "assayability", "strand", "route", "non_gwas_groups"))
+                                  "effect_allele", "assayability", "strand", "route", "non_gwas_groups",
+                                  # pin move r255 item 2: a merged discussion_prompt entry carries its prompt object
+                                  # (checked by `check_prompt_entry` at build time)
+                                  "prompt"))
 DECISIONS = ("included", "excluded", "reserve", "deferred")  # r224 item 1: `deferred` (PGX-14, D-B)
 # r224 item 1 (D-B, survey S-2): the pharmacogenomics and discussion-prompt exclusion reasons.
 S3B8_REASON_CODES = (
@@ -475,53 +478,25 @@ def check_bijection(t1_rows, entries):
     return _result(errors, len(included) + len(targets))
 
 
-def _staged_fast_track_variants(rel=None):
-    """The entries of the staged fast-track file (r241 item 1); `rel` names another file (an absolute path) for tests."""
-    rel = rel or S3B10_FT_REL
-    if os.path.isabs(rel):
-        with open(rel, encoding="utf-8") as fh:
-            return json.load(fh)["variants"]
-    return _v030_read_json(rel)["variants"]
+def shipped_t1_rows(t1_rows):
+    """The T1 rows of the health and trait categories of the shipped panel, the rows the S2 gates count and compare. The
+    pgx and prompt categories have their own gates. r255 item 4: the staged exemption (owner answer C1, option 1) is
+    retired with the merge, so the rows of the entries of data/targets.release-fast-track.json (CFTR) are counted."""
+    return [r for r in t1_rows if r["category"] in CATEGORIES]
 
 
-def staged_exempt_rsids(shipped_entries=None, rel=None):
-    """r241 item 1 (owner answer C1, option 1): the rsIDs whose T1 rows the gates that count or compare shipped rows
-    ignore: the rsIDs of the entries staged in data/targets.release-fast-track.json, read from that file, minus any rsID
-    the shipped targets also carry (a staged entry that is also shipped is refused, not exempted)."""
-    if shipped_entries is None:
-        shipped_entries = _entries(_v030_read_json("data/targets.release.json"))
-    shipped = {e.get("rsid") for e in shipped_entries}
-    return frozenset(v["rsid"] for v in _staged_fast_track_variants(rel)) - shipped
-
-
-def shipped_t1_rows(t1_rows, exempt=None):
-    """The T1 rows of the shipped panel: without the pgx and prompt categories (staged by owner ruling D1) and without
-    the rows of the staged fast-track entries (`exempt`, r241 item 1)."""
-    exempt = staged_exempt_rsids() if exempt is None else exempt
-    return [r for r in t1_rows if r["category"] not in ("pgx", "prompt") and r["rsID"] not in exempt]
-
-
-def check_row_bijections(t1_rows, shipped_entries, staged_pgx_entries, staged_ft_entries):
-    """The included T1 rows are in bijection with the entries of the file that holds them: the shipped targets (other
-    than pgx, prompt and staged fast-track rows), the staged PGx file (pgx rows), the staged fast-track file (prompt rows
-    and the rows of its rsIDs). A staged fast-track rsID that the shipped targets also carry is refused."""
-    shared = sorted({e.get("rsid") for e in staged_ft_entries} & {e.get("rsid") for e in shipped_entries}, key=str)
-    errors = [f"staged-rsid-in-shipped: {rs}" for rs in shared]
-    exempt = frozenset({e.get("rsid") for e in staged_ft_entries} - {e.get("rsid") for e in shipped_entries})
-    errors += list(check_bijection(shipped_t1_rows(t1_rows, exempt), shipped_entries))
-    errors += list(check_bijection([r for r in t1_rows if r["category"] == "pgx"], staged_pgx_entries))
-    errors += list(check_bijection([r for r in t1_rows if r["category"] == "prompt" or r["rsID"] in exempt],
-                                   staged_ft_entries))
-    return _result(errors, len(t1_rows))
+def check_row_bijections(t1_rows, shipped_entries):
+    """The included T1 rows are in bijection with the entries of the shipped targets, every category (r255 item 4: the
+    merge makes the pgx, prompt and CFTR entries shipped entries; no row and no rsID is skipped)."""
+    return check_bijection(t1_rows, shipped_entries)
 
 
 def real_included_count_errors(t1_rows):
-    return check_1bb_included_count_within_goal(t1_rows, staged=staged_exempt_rsids())
+    return check_1bb_included_count_within_goal(t1_rows)
 
 
 def real_bijection_errors(t1_rows, targets):
-    return check_row_bijections(t1_rows, _entries(targets), _v030_read_json(STAGED_PGX_REL)["variants"],
-                                _staged_fast_track_variants())
+    return check_row_bijections(t1_rows, _entries(targets))
 
 
 def check_reserves_not_in_targets(t1_rows, entries):
@@ -3539,6 +3514,9 @@ POOL_RSIDS = (
 )
 NON_AUTOSOMAL_POOL = ("rs1050828", "rs6152")
 GOAL_BOUND = 7
+# r255 item 3 (owner decision D-1, 2026-12-08, "accept all"): the carrier group has its own bound of 8; GOAL_BOUND stays the
+# trait bound. A deliberate gate change on the record (docs/loop-spec.md), made with the merge of the eighth carrier (CFTR).
+CARRIER_BOUND = 8
 RESERVE_BOUND = 3
 # Moved by ticket S3-B (A-4): only the two intro sentences about data rows changed;
 # the 1B-A value was 5d975e62ab8e4888594651735196b3d06208d2e57671289f902b621abdb4e1df.
@@ -3637,14 +3615,15 @@ def check_1bb_non_autosomal_excluded(t1_rows):
     return errors
 
 
-def check_1bb_included_count_within_goal(t1_rows, staged=()):
-    """`staged` (r241 item 1, owner answer C1) is the set of rsIDs whose rows the bound ignores: the entries staged in
-    data/targets.release-fast-track.json. The bound applies again to the merged panel at S4."""
+def check_1bb_included_count_within_goal(t1_rows):
+    """The included rows per group stay within the bound of the group: CARRIER_BOUND for carriers (r255, D-1) and
+    GOAL_BOUND for traits. r255 item 4: no row is exempt (the staged exemption of r241 is retired with the merge)."""
     errors = []
     for group in CATEGORIES:
-        n = len([r for r in _live(t1_rows, "included") if r["category"] == group and r["rsID"] not in staged])
-        if n > GOAL_BOUND:
-            errors.append(f"{group} has {n} included rows, bound is {GOAL_BOUND}")
+        bound = CARRIER_BOUND if group == "carrier" else GOAL_BOUND
+        n = len([r for r in _live(t1_rows, "included") if r["category"] == group])
+        if n > bound:
+            errors.append(f"{group} has {n} included rows, bound is {bound}")
     return errors
 
 
@@ -3858,14 +3837,15 @@ def _run_1b_b_syn(attempt):
                             decision="reserve", **{"reason code": "-"}) for i in range(n)]
 
     def goal_accepts():
+        # pin move r255 item 3 (D-1): the synthetic rows are carriers, whose bound is CARRIER_BOUND (was GOAL_BOUND)
         _require("goal positive fixture",
-                 not check_1bb_included_count_within_goal(_included_rows(GOAL_BOUND)))
+                 not check_1bb_included_count_within_goal(_included_rows(CARRIER_BOUND)))
         return True
     run("included_count_accepts_bound", goal_accepts)
 
     def goal_rejects_over():
-        _has(check_1bb_included_count_within_goal(_included_rows(GOAL_BOUND + 1)),
-             f"bound is {GOAL_BOUND}", "goal")
+        _has(check_1bb_included_count_within_goal(_included_rows(CARRIER_BOUND + 1)),
+             f"bound is {CARRIER_BOUND}", "goal")
         return True
     run("included_count_rejects_over_bound", goal_rejects_over)
 
@@ -4081,7 +4061,8 @@ def check_evidence_file(evidence, targets, t1, t2, t5):
     errors = []
     if not isinstance(evidence, dict):
         return _result(["shape: evidence file is not an object"], 0)
-    for key in sorted(set(evidence) - {"_note", "panel_version", "entries"}):
+    # pin move r255 item 2: the merged evidence file carries the `pgx` tables block (checked by `check_pgx_tables`)
+    for key in sorted(set(evidence) - {"_note", "panel_version", "entries", "pgx"}):
         errors.append(f"top_level_unknown_key: {key}")
     if not isinstance(evidence.get("_note"), str):
         errors.append("shape: _note missing")
@@ -4527,10 +4508,9 @@ def _run_r61(attempt):
     result_type and effect_allele from data/targets.release.json into findings."""
 
     def release_path_findings_carry_target_fields():
-        targets_path = os.path.join(DATA, "targets.release.json")
-        evidence_path = os.path.join(DATA, "targets.release-evidence.json")
-        with open(targets_path, encoding="utf-8") as fh:
-            targets = json.load(fh)
+        # pin move r255 item 2: the nine-entry targets and evidence (D-6); the merged files hold pgx entries that this
+        # three-coordinate cache cannot place
+        targets = r255_nine_targets()
         want = {v["rsid"]: (v["result_type"], v["effect_allele"]) for v in targets["variants"]}
         coords = {
             "rs1800562": ("6", 26093141, "G", "A"),
@@ -4538,6 +4518,10 @@ def _run_r61(attempt):
             "rs6025": ("1", 169519049, "C", "T"),
         }
         d = tempfile.mkdtemp()
+        targets_path, evidence_path = os.path.join(d, "targets.json"), os.path.join(d, "evidence.json")
+        for path, obj in ((targets_path, targets), (evidence_path, r255_nine_evidence())):
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(obj, fh, indent=2)
         cache = os.path.join(d, "cache")
         os.makedirs(cache)
         with open(os.path.join(cache, "dbsnp.tsv"), "w", encoding="utf-8") as fh:
@@ -4680,6 +4664,11 @@ def read_panel():
             return json.load(fh)
         except ValueError as exc:
             raise AssertionError(f"{RELEASE_PANEL_REL} is not valid JSON: {exc}")
+
+
+def read_nine_panel():
+    """The nine-entry base of the shipped panel (r255, D-6): the panel without the rsIDs of the staged files."""
+    return r255_nine_entry_panel(read_panel())
 
 
 def _fixture_path(name):
@@ -4887,7 +4876,7 @@ def _run_r65(attempt):
     attempt("R2E.e2e_citations_resolve", e2e_citations_resolve)
 
     def e2e_no_real_data_markers():
-        panel = read_panel()
+        panel = read_nine_panel()
         release = {v["rsid"] for v in panel["variants"]}
         used = set()
         for name in R2E_FIXTURES:
@@ -4954,7 +4943,9 @@ def _run_r65(attempt):
 # compared against literal values from the reviewed N1 dbSNP capture, and the
 # curated ClinVar blocks and source labels are literals from the committed panel.
 # =============================================================================
-REVIEWED_PANEL_SHA256 = "40231a7b568ac35acd3290c1e2545bf5fad3f48e5e04e9cb3dc5dd8efad05366"
+# pin move r255 item 2: the merged panel file. Was 40231a7b568ac35acd3290c1e2545bf5fad3f48e5e04e9cb3dc5dd8efad05366, the
+# nine-entry panel of the owner-reviewed N1 artifact; the nine entries are byte-identical in the merged file (R255 tests).
+REVIEWED_PANEL_SHA256 = "678880be3631c7b72f4ea38f077b79f1405da2c41e2e2981b3cd84e98d00ec40"
 N1_DBSNP_ORACLE = {
     "rs1800562": {"chromosome": "6", "position": 26093141,
                   "reference_allele": "G", "alternate_alleles": ["A", "T"]},
@@ -5017,6 +5008,8 @@ R67_PANEL_SOURCES = {
     "ClinVar": {"release": "variant_summary-2026-11-14", "retrieved_at": "2026-11-23T19:22:03Z"},
     "gnomAD": {"release": "graphql-2026-11-11 (3 entries), 2026-11-14 (5 entries) and 2026-11-23 (1 entry)", "retrieved_at": "2026-11-23T19:22:03Z"},
     "GWAS Catalog": {"release": "opentargets-2026-11-11 (3 entries); opentargets-2026-11-14 (4 carriers); gwas-catalog-rest-2026-11-14 (rs11591147); gwas-catalog-rest-2026-11-23 (rs10741657)", "retrieved_at": "2026-11-23T19:22:03Z"},
+    # pin move r255 item 2: the merge adds the CPIC source of the staged pgx tables
+    "CPIC": {"release": "cpic-api-2026-12-07 (capture pack v0.5.0; drug names and allele locations from supplement 2)", "retrieved_at": "2026-11-23T19:22:03Z"},
 }
 
 
@@ -5031,7 +5024,7 @@ def _run_r67_identity(attempt):
     attempt("R67.panel_equals_reviewed_n1_artifact", panel_equals_reviewed_n1_artifact)
 
     def panel_fields_match_n1_oracle():
-        panel = read_panel()
+        panel = read_nine_panel()
         by = {v["rsid"]: v for v in panel.get("variants", [])}
         _require("panel entries differ from the reviewed N1 set: " + repr(sorted(by)),
                  set(by) == set(N1_DBSNP_ORACLE))
@@ -5082,12 +5075,11 @@ def _run_r211_f3(attempt):
     are not palindromic, build `forward` and keep every placement field of the committed release panel."""
     def shipped_release_targets_build_unchanged():
         import build_panel
-        targets = read_targets()
+        targets = r255_nine_targets()  # pin move r255 item 2: the nine curated targets (D-6)
         dbsnp = {rs: dict(o, alternate_allele=o["alternate_alleles"][0]) for rs, o in N1_DBSNP_ORACLE.items()}
-        with open(os.path.join(DATA, "targets.release-evidence.json"), encoding="utf-8") as fh:
-            curated = {e["rsid"]: e for e in json.load(fh).get("entries", [])}
+        curated = {e["rsid"]: e for e in r255_nine_evidence().get("entries", [])}
         built = {v["rsid"]: v for v in build_panel.build(targets, sources=[], dbsnp=dbsnp, curated=curated)["variants"]}
-        shipped = {v["rsid"]: v for v in read_panel()["variants"]}
+        shipped = {v["rsid"]: v for v in read_nine_panel()["variants"]}
         _require("the nine shipped targets build: %r" % sorted(built), sorted(built) == sorted(shipped)
                  and len(built) == 9)
         for rs, v in built.items():
@@ -5465,7 +5457,8 @@ def _run_v030_s2(attempt):
 
     def first_eight_entries_unchanged():
         targets = _v030_read_json("data/targets.release.json")["variants"]
-        evidence_entries = _v030_read_json("data/targets.release-evidence.json")["entries"]
+        # pin move r255 item 2: the evidence digest covers the seven curated entries (the merged CFTR entry follows them)
+        evidence_entries = r255_nine_evidence()["entries"]
         panel = _v030_read_json("data/targets.release-panel.json")["variants"]
         _require("targets: the first eight rsIDs changed or were reordered",
                  tuple(v["rsid"] for v in targets[:8]) == V030_S2_FIRST_EIGHT)
@@ -5475,7 +5468,7 @@ def _run_v030_s2(attempt):
         _require("evidence: a v0.2.0 entry changed", _v030_digest(evidence_entries) == V030_S2_DIGESTS["evidence"])
         _require("panel: a v0.2.0 entry changed", _v030_digest(panel[:8]) == V030_S2_DIGESTS["panel"])
         _require("the ninth entry is not rs10741657 in targets and panel",
-                 [v["rsid"] for v in targets[8:]] == [CYP2R1_RSID] and [v["rsid"] for v in panel[8:]] == [CYP2R1_RSID])
+                 [v["rsid"] for v in targets[8:9]] == [CYP2R1_RSID] and [v["rsid"] for v in panel[8:9]] == [CYP2R1_RSID])
         return True
     attempt("V030S2.first_eight_entries_unchanged", first_eight_entries_unchanged)
 
@@ -5739,7 +5732,7 @@ def _run_v030_s3(attempt):
     attempt("V030S3.committed_fixtures_hold_new_marker_states", committed_fixtures_hold_new_marker_states)
 
     def count_claims_sum_with_nine_entries():
-        panel = read_panel()
+        panel = read_nine_panel()
         entries = panel["variants"]
         _require("the panel does not have nine entries", len(entries) == 9)
         per_type = {"carrier_status": "carrier status", "risk_association": "association",
@@ -5820,7 +5813,7 @@ def _run_v030_s3(attempt):
     attempt("V030S3.wording_scan_self_test", wording_scan_self_test)
 
     def wording_scan_nine_entries():
-        panel = read_panel()
+        panel = read_nine_panel()
         entries = {v["rsid"]: v for v in panel["variants"]}
         _require("the panel does not have nine entries", len(entries) == 9)
         directory = tempfile.mkdtemp(prefix="s3-scan-")
@@ -5892,8 +5885,8 @@ def _run_v030_s3(attempt):
         reported = [i for sec in ir["sections"] for i in sec.get("contradiction_ids", [])]
         _require("differing tiers: the report does not carry the contradiction: %r" % reported,
                  reported == [c["contradiction_id"]])
-        # D-5: no entry in the real panel shares a label (no real pair is changed or added).
-        panel = read_panel()
+        # D-5: no entry in the real panel shares a label (no real pair is changed or added). r255: the nine curated entries
+        panel = read_nine_panel()
         real = annotate_mod.load_aliases(ALIASES_PATH)
         keys = [annotate_mod.normalize_condition(v["condition"], real) for v in panel["variants"]]
         _require("two release entries share a label: %r" % keys, len(set(keys)) == 9)
@@ -5994,7 +5987,7 @@ def _run_v030_s3_fix(attempt):
     attempt("V030S3F.coverage_sentence_reference_equality", coverage_sentence_reference_equality)
 
     def annotate_emits_flag_only_when_equal():
-        panel = read_panel()
+        panel = read_nine_panel()
         directory = tempfile.mkdtemp(prefix="s3f-flag-")
         for v in panel["variants"]:
             equal = v["effect_allele"] == v["reference_allele"]
@@ -6165,7 +6158,7 @@ def _run_v030_s3_fix2(attempt):
     import run as stage3_run
 
     def covered_reference_true_for_every_genotype():
-        panel = read_panel()
+        panel = read_nine_panel()
         directory = tempfile.mkdtemp(prefix="s3g-geno-")
         checked = alternates = 0
         for v in panel["variants"]:
@@ -6226,7 +6219,7 @@ def _run_v030_s3_fix2(attempt):
     attempt("V030S3G.unprovable_reference_gets_zero_copy_sentence", unprovable_reference_gets_zero_copy_sentence)
 
     def cyp2r1_gnomad_link_uses_frequency_allele():
-        panel = read_panel()
+        panel = read_nine_panel()
         directory = tempfile.mkdtemp(prefix="s3g-link-")
         for v in panel["variants"]:
             doc, ir, errors = _s3_e2e(_s3f_raw(directory, v, (v["effect_allele"],) * 2,
@@ -8059,7 +8052,6 @@ def run(check):
     _run_r240_records(attempt)
     _run_r240_strand(attempt)
     _run_r240_hbb(attempt)
-    _run_r241_exemption(attempt)
     _run_r241_cftr(attempt)
     _run_r255_char(attempt)
     _run_r255_bound(attempt)
@@ -8586,21 +8578,24 @@ def _run_s3b9_staged(attempt):
         return True
     attempt("S3B9D1.merge_staged_pgx_refusals", refusals)
 
-    def shipped_release_reads_no_pgx():
-        """D1: the shipped targets, evidence file and panel hold no PGx data; the staged file is not a build input."""
+    def shipped_release_holds_the_merged_pgx():
+        """r255 item 2 (was shipped_release_reads_no_pgx, owner ruling D1): the merge puts the twelve pgx_gene entries, the
+        pgx tables block and the CPIC source into the shipped targets, evidence file and panel; the build CLI still has no
+        flag for the staged file."""
         targets = _v030_read_json("data/targets.release.json")
         evidence_file = _v030_read_json("data/targets.release-evidence.json")
         panel = _v030_read_json("data/targets.release-panel.json")
-        _require("the shipped targets hold no pgx_gene entry",
-                 all(v.get("result_type") != "pgx_gene" for v in targets["variants"]))
-        _require("the shipped evidence file has no pgx block", "pgx" not in evidence_file)
-        _require("the shipped panel has no pgx_genes map and no CPIC source",
-                 "pgx_genes" not in panel and all(s["source"] != "CPIC" for s in panel["sources"]))
+        _require("the shipped targets hold the twelve pgx_gene entries",
+                 len([v for v in targets["variants"] if v.get("result_type") == "pgx_gene"]) == 12)
+        _require("the shipped evidence file has the pgx block of seven genes",
+                 len((evidence_file.get("pgx") or {}).get("genes") or {}) == 7)
+        _require("the shipped panel has the pgx_genes map and the CPIC source",
+                 len(panel.get("pgx_genes") or {}) == 7 and any(s["source"] == "CPIC" for s in panel["sources"]))
         with open(os.path.join(ROOT, "tools", "build_panel.py"), encoding="utf-8") as fh:
             code = fh.read()
         _require("the build CLI does not read the staged file", "targets.release-pgx" not in code)
         return True
-    attempt("S3B9D1.shipped_release_reads_no_pgx", shipped_release_reads_no_pgx)
+    attempt("S3B9D1.shipped_release_holds_the_merged_pgx", shipped_release_holds_the_merged_pgx)
 
 
 # r232 item C (r231 item 3, ruling D1): the staged PGx file is checked on every run. Its tables pass the build checks
@@ -8883,7 +8878,7 @@ def _run_s3b9_curation(attempt):
 
     def combined_build():
         staged = _v030_read_json(STAGED_PGX_REL)
-        shipped_panel = read_panel()
+        shipped_panel = read_nine_panel()
         combined = _staged_combined_build(staged)
         digest = hashlib.sha256(json.dumps(combined, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
         _require("the combined build digest is pinned (got %s)" % digest, digest == STAGED_COMBINED_DIGEST)
@@ -9002,9 +8997,10 @@ S3B10_FT_COUNTS = {"entries": 3, "evidence": 1}
 # pin move r241 item 2: the staged carrier entry, its evidence entry and its build input join the combined panel
 S3B10_FT_DIGEST = "8e95727b4c6868664c2c56543c3758af2115ebc2ea9ad6c1fcbefad065a9ef78"
 S3B10_SHIPPED_SHA256 = {
-    "data/targets.release.json": "25ea15ff1067f61d887801b099c415c319c0dca70dd6cf1d1f1381027a2f0cfa",
-    "data/targets.release-panel.json": "40231a7b568ac35acd3290c1e2545bf5fad3f48e5e04e9cb3dc5dd8efad05366",
-    "data/targets.release-evidence.json": "f9ef7d59e96f9347e460698beb9c1b9e858058fe2ba198a45a6ede86323f6c96",
+    # pin move r255 item 2: the three files after the merge and the rebuild (were 25ea15ff..., 40231a7b... and f9ef7d59...)
+    "data/targets.release.json": "74011d04292cd877403d4e1de67290ef69b17fb68613e00dca80d31017ecd061",
+    "data/targets.release-panel.json": "678880be3631c7b72f4ea38f077b79f1405da2c41e2e2981b3cd84e98d00ec40",
+    "data/targets.release-evidence.json": "b408c579c60ce9614a7f1a9fb210635b34dc3ff2e52a93acbfbea3331568a99f",
 }
 S3B10_FT_KEYS = ("note", "variants", "evidence", "build_inputs", "provenance")
 
@@ -9208,7 +9204,7 @@ def _run_s3b10_staged(attempt):
 
     def combined_build():
         staged_pgx, staged_ft = _v030_read_json(STAGED_PGX_REL), _v030_read_json(S3B10_FT_REL)
-        shipped_panel = read_panel()
+        shipped_panel = read_nine_panel()
         combined = _staged_combined_build(staged_pgx, staged_ft)
         digest = hashlib.sha256(json.dumps(combined, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
         _require("the combined build digest is pinned (got %s)" % digest, digest == S3B10_FT_DIGEST)
@@ -9262,8 +9258,8 @@ def _run_s3b10_staged(attempt):
             _require("%s is byte-identical to the shipped file (got %s)" % (rel, got), got == want)
         _require("panel_version stays 0.4.0", _v030_read_json("data/targets.release.json")["panel_version"] == "0.4.0")
         targets = _v030_read_json("data/targets.release.json")
-        _require("the shipped targets hold no discussion_prompt entry",
-                 all(v.get("result_type") != "discussion_prompt" for v in targets["variants"]))
+        _require("the shipped targets hold the two merged discussion_prompt entries (r255 item 2)",
+                 len([v for v in targets["variants"] if v.get("result_type") == "discussion_prompt"]) == 2)
         with open(os.path.join(ROOT, "tools", "build_panel.py"), encoding="utf-8") as fh:
             code = fh.read()
         _require("the build CLI does not read the staged fast-track file", "targets.release-fast-track" not in code)
@@ -10706,149 +10702,6 @@ def _r241_staged_file(directory, rsids):
     return path
 
 
-def _r241_param(fn, name):
-    import inspect
-    _require("%s takes %r (the rsIDs of the staged fast-track file)" % (fn.__name__, name),
-             name in inspect.signature(fn).parameters)
-
-
-def _run_r241_exemption(attempt):
-    def a_staged_carrier_row_does_not_count_toward_the_bound():
-        _r241_param(check_1bb_included_count_within_goal, "staged")
-        shipped = _r241_carriers(1, GOAL_BOUND)
-        staged = _r241_carriers(900, 1)
-        _clean(check_1bb_included_count_within_goal(shipped + staged, staged={staged[0]["rsID"]}),
-               "seven shipped carriers and one staged carrier")
-        _clean(check_1bb_included_count_within_goal(shipped, staged={staged[0]["rsID"]}), "the staged row is not even present")
-        # the control that passes today: without the staged set the eighth included carrier is refused
-        _has(check_1bb_included_count_within_goal(shipped + staged), "carrier has %d included rows" % (GOAL_BOUND + 1),
-             "the same rows without the staged set")
-        # the trait bound is separate and exempts the same way
-        traits = [_t1(rsid="rs95%05d" % i, dec="included") for i in range(GOAL_BOUND + 1)]
-        _has(check_1bb_included_count_within_goal(traits, staged=set()), "trait has %d" % (GOAL_BOUND + 1), "eight shipped traits")
-        _clean(check_1bb_included_count_within_goal(traits, staged={traits[0]["rsID"]}), "one of eight traits is staged")
-        return True
-    attempt("R241.a_staged_carrier_row_does_not_count_toward_the_bound", a_staged_carrier_row_does_not_count_toward_the_bound)
-
-    def an_included_carrier_row_not_in_the_staged_file_still_counts():
-        _r241_param(check_1bb_included_count_within_goal, "staged")
-        shipped = _r241_carriers(1, GOAL_BOUND)
-        staged = _r241_carriers(900, 1)
-        other = _r241_carriers(950, 1)
-        # an eighth SHIPPED carrier is refused even when a staged carrier is present
-        _has(check_1bb_included_count_within_goal(shipped + other + staged, staged={staged[0]["rsID"]}),
-             "carrier has %d included rows" % (GOAL_BOUND + 1), "seven shipped, one unstaged extra, one staged")
-        # a staged set that names another rsID exempts nothing here
-        _has(check_1bb_included_count_within_goal(shipped + other, staged={"rs9499999"}),
-             "carrier has %d included rows" % (GOAL_BOUND + 1), "the staged set names an rsID that has no row")
-        # an excluded or reserve row is still not counted, a staged row is not counted twice
-        _clean(check_1bb_included_count_within_goal(shipped + [dict(other[0], decision="excluded")], staged=set()),
-               "an excluded row is not counted")
-        return True
-    attempt("R241.an_included_carrier_row_not_in_the_staged_file_still_counts",
-            an_included_carrier_row_not_in_the_staged_file_still_counts)
-
-    def the_exempt_rsids_are_read_from_the_staged_file():
-        _require("staged_exempt_rsids exists", "staged_exempt_rsids" in globals())
-        directory = tempfile.mkdtemp(prefix="r241-exempt-")
-        try:
-            one = _r241_staged_file(directory, ["rs9400001", "rs9400002"])
-            _require("the rsIDs of the file given: %r" % sorted(staged_exempt_rsids([], one)),
-                     staged_exempt_rsids([], one) == {"rs9400001", "rs9400002"})
-            os.remove(one)
-            two = _r241_staged_file(directory, ["rs9400003"])
-            _require("another file gives another set (no second list in the code)",
-                     staged_exempt_rsids([], two) == {"rs9400003"})
-        finally:
-            shutil.rmtree(directory)
-        real = {e["rsid"] for e in _v030_read_json(S3B10_FT_REL)["variants"]}
-        shipped = {e["rsid"] for e in _entries(_v030_read_json("data/targets.release.json"))}
-        _require("the default is the real staged file minus the shipped targets: %r" % sorted(staged_exempt_rsids()),
-                 staged_exempt_rsids() == frozenset(real - shipped) and real)
-        return True
-    attempt("R241.the_exempt_rsids_are_read_from_the_staged_file", the_exempt_rsids_are_read_from_the_staged_file)
-
-    def a_staged_rsid_that_the_shipped_targets_carry_is_refused_as_before():
-        _require("check_row_bijections exists", "check_row_bijections" in globals())
-        shipped_entries = [_r241_entry("rs9400001", "trait", "trait")]
-        directory = tempfile.mkdtemp(prefix="r241-shared-")
-        try:
-            path = _r241_staged_file(directory, ["rs9400001", "rs9400002"])
-            _require("a staged rsID that the shipped targets carry is not exempt: %r" % sorted(staged_exempt_rsids(shipped_entries, path)),
-                     staged_exempt_rsids(shipped_entries, path) == {"rs9400002"})
-        finally:
-            shutil.rmtree(directory)
-        staged_entries = [_r241_entry("rs9400001"), _r241_entry("rs9400002")]
-        rows = [_t1(rsid="rs9400001", cat="carrier", rt="carrier_status", dec="included"),
-                _t1(rsid="rs9400002", cat="carrier", rt="carrier_status", dec="included")]
-        res = check_row_bijections(rows, shipped_entries, [], staged_entries)
-        _has(res, "staged-rsid-in-shipped: rs9400001", "the shared rsID")
-        # the row of the shared rsID counts as a shipped row, the row of the other is the staged row
-        _require("the other staged rsID raises nothing: %r" % list(res), not any("rs9400002" in e for e in res))
-        # a clean world: the shipped row has its shipped entry, the staged row its staged entry
-        _clean(check_row_bijections([rows[1], _t1(rsid="rs9400001", dec="included")], shipped_entries, [], [staged_entries[1]]),
-               "one shipped trait and one staged carrier")
-        return True
-    attempt("R241.a_staged_rsid_that_the_shipped_targets_carry_is_refused_as_before",
-            a_staged_rsid_that_the_shipped_targets_carry_is_refused_as_before)
-
-    def the_exemption_does_not_apply_to_a_row_that_is_not_in_the_staged_file():
-        _require("check_row_bijections exists", "check_row_bijections" in globals())
-        _require("shipped_t1_rows exists", "shipped_t1_rows" in globals())
-        staged_entries = [_r241_entry("rs9400002")]
-        staged_row = _t1(rsid="rs9400002", cat="carrier", rt="carrier_status", dec="included")
-        # a carrier row that looks like the staged one (same gene and label) but is not in the file: no entry anywhere
-        twin = _t1(rsid="rs9400003", gene="GENEQ", label="Example recessive condition", cat="carrier",
-                   rt="carrier_status", dec="included")
-        _has(check_row_bijections([staged_row, twin], [], [], staged_entries), "row-without-entry: rs9400003", "the twin of a staged row")
-        # a prompt-category row that is not in the staged file is refused (the category alone exempts nothing)
-        prompt = _t1(rsid="rs9400004", cat="prompt", rt="discussion_prompt", dec="included")
-        _has(check_row_bijections([staged_row, prompt], [], [], staged_entries), "row-without-entry: rs9400004", "an unstaged prompt row")
-        # a pgx-category row that is not in the staged PGx file is refused
-        pgx = _t1(rsid="rs9400005", cat="pgx", rt="pgx_gene", dec="included")
-        _has(check_row_bijections([staged_row, pgx], [], [], staged_entries), "row-without-entry: rs9400005", "an unstaged pgx row")
-        # a staged entry whose row is missing or not included is refused
-        _has(check_row_bijections([], [], [], staged_entries), "entry-without-row: rs9400002", "a staged entry with no row")
-        _has(check_row_bijections([dict(staged_row, decision="excluded")], [], [], staged_entries), "entry-without-row: rs9400002",
-             "a staged entry whose row is excluded")
-        # the shipped-row view keeps the twin and drops the staged row and the pgx and prompt categories
-        kept = shipped_t1_rows([staged_row, twin, prompt, pgx], exempt={"rs9400002"})
-        _require("shipped rows: %r" % [r["rsID"] for r in kept], [r["rsID"] for r in kept] == ["rs9400003"])
-        return True
-    attempt("R241.the_exemption_does_not_apply_to_a_row_that_is_not_in_the_staged_file",
-            the_exemption_does_not_apply_to_a_row_that_is_not_in_the_staged_file)
-
-    def the_real_gates_consult_the_exemption():
-        # wiring: with one shipped carrier declared staged (and the bound lowered to the six that remain) the real count
-        # gate is clean; with the bound lowered and nothing declared it fails; the real bijection gate sees the declaration
-        _require("the real gates have named entry points", "real_included_count_errors" in globals()
-                 and "real_bijection_errors" in globals())
-        text, t, targets = _real_world()
-        global GOAL_BOUND
-        saved_bound, saved_fn = GOAL_BOUND, globals().get("staged_exempt_rsids")
-        try:
-            GOAL_BOUND = 6
-            real = saved_fn()
-            globals()["staged_exempt_rsids"] = lambda *a, **k: real
-            _has(real_included_count_errors(t["T1"]), "carrier has 7 included rows", "no further declaration, bound 6")
-            globals()["staged_exempt_rsids"] = lambda *a, **k: real | {"rs1800562"}
-            _clean(real_included_count_errors(t["T1"]), "rs1800562 declared staged as well, bound 6")
-            # the real bijection reads the staged file: an included carrier row of a staged rsID matches its staged entry
-            row = _t1(rsid="rs9400009", cat="carrier", rt="carrier_status", dec="included")
-            _has(real_bijection_errors(t["T1"] + [row], targets), "row-without-entry: rs9400009", "an unstaged carrier row")
-            saved_read = globals()["_staged_fast_track_variants"]
-            globals()["_staged_fast_track_variants"] = lambda rel=None: saved_read(rel) + [_r241_entry("rs9400009")]
-            try:
-                _clean(real_bijection_errors(t["T1"] + [row], targets), "the same row once its entry is staged")
-            finally:
-                globals()["_staged_fast_track_variants"] = saved_read
-        finally:
-            GOAL_BOUND = saved_bound
-            globals()["staged_exempt_rsids"] = saved_fn
-        return True
-    attempt("R241.the_real_gates_consult_the_exemption", the_real_gates_consult_the_exemption)
-
-
 # =============================================================================
 # v0.5.0 S3 FIX r241 item 2: CFTR rs113993960 (F508del) is staged as a carrier_status entry in the fast-track file.
 # Supplement 3 holds the per-condition ClinVar record (RCV000007523, Pathogenic, practice guideline, four stars), the
@@ -10934,10 +10787,15 @@ def _run_r241_cftr(attempt):
         _require("the CFTR rationale no longer says the record is missing", "evidence-not-in-pack" not in c["rationale"]
                  and "cannot be re-run" not in c["rationale"] and "allele-not-mappable" not in c["rationale"]
                  and "missing:" not in c["rationale"])
-        # the limitation is stated where a reader of the curation sees it: no rare_ppv caveat is attached (D-67-2)
-        _require("the CFTR limitations disclose that no rare_ppv caveat is attached to a detected copy",
-                 "rare_ppv" in c["limitations"] and "D-67-2" in c["limitations"] and "clinical-grade test" in c["limitations"])
-        _require("the CFTR rationale states the same gap", "`rare_ppv`" in c["rationale"] and "D-67-2" in c["rationale"])
+        # pin move r255 item 5 (owner answer R2 of r245; adjacent A-1 of r245): the deletion is rare, so a detected copy
+        # carries the rare_ppv caveat. Was: "no rare_ppv caveat is attached (D-67-2)" in the limitations and the rationale.
+        _require("the CFTR limitations say a detected copy carries the rare_ppv caveat",
+                 "`rare_ppv`" in c["limitations"] and "attaches the `rare_ppv` caveat" in c["limitations"]
+                 and "D-67-2" not in c["limitations"] and "attaches no" not in c["limitations"]
+                 and "clinical-grade test" in c["limitations"])
+        _require("the CFTR rationale says the rarity is rare and a detected copy carries rare_ppv",
+                 "`rare_ppv`" in c["rationale"] and "rarity `rare`" in c["rationale"] and "owner answer R2" in c["rationale"]
+                 and "D-67-2" not in c["rationale"] and "does not carry" not in c["rationale"])
         x = t2["rs113993960"]
         got = (x["pair allele (fwd GRCh37)"], x["pair condition"], x["matched record ids"], x["matched significance"],
                x["matched review status"], x["stars"], x["considered records"], x["resolution"], x["pair outcome"])
@@ -10949,20 +10807,18 @@ def _run_r241_cftr(attempt):
         return True
     attempt("R241.cftr_curation_rows", cftr_curation_rows)
 
-    def cftr_is_exempt_from_the_shipped_row_gates_and_nothing_else_is():
+    def cftr_is_counted_by_the_shipped_row_gates():
+        # pin move r255 item 4 (was cftr_is_exempt_from_the_shipped_row_gates_and_nothing_else_is): after the merge CFTR is
+        # a shipped entry, so the count and the shipped-row gates apply to it
         t1 = doc_tables(read_doc())["T1"]
-        _require("CFTR is exempt: %r" % sorted(staged_exempt_rsids()), "rs113993960" in staged_exempt_rsids())
-        _has(check_1bb_included_count_within_goal(t1), "carrier has %d included rows" % (GOAL_BOUND + 1),
-             "the rows without the exemption (the bound is not raised)")
-        _clean(check_1bb_included_count_within_goal(t1, staged=staged_exempt_rsids()), "the rows with the exemption")
+        _clean(check_1bb_included_count_within_goal(t1), "the eight carrier rows within the carrier bound of 8")
         shipped = [r for r in shipped_t1_rows(t1) if r["decision"] == "included"]
-        _require("nine shipped included rows remain: %d" % len(shipped), len(shipped) == 9
-                 and all(r["rsID"] != "rs113993960" for r in shipped))
-        _require("the shipped targets are untouched by the staging",
-                 all(e["rsid"] != "rs113993960" for e in _entries(read_targets())))
+        _require("ten shipped included health and trait rows, CFTR among them: %d" % len(shipped), len(shipped) == 10
+                 and "rs113993960" in {r["rsID"] for r in shipped})
+        _require("the shipped targets carry the CFTR entry (merged at S4)",
+                 any(e["rsid"] == "rs113993960" for e in _entries(read_targets())))
         return True
-    attempt("R241.cftr_is_exempt_from_the_shipped_row_gates_and_nothing_else_is",
-            cftr_is_exempt_from_the_shipped_row_gates_and_nothing_else_is)
+    attempt("R241.cftr_is_counted_by_the_shipped_row_gates", cftr_is_counted_by_the_shipped_row_gates)
 
     def cftr_end_to_end_states():
         sys.path.insert(0, os.path.join(ROOT, "stage2"))
@@ -11075,11 +10931,12 @@ def r255_nine_evidence():
 
 
 def r255_nine_entry_panel(panel):
-    """The nine-entry base: the panel without the rsIDs of the staged files (D-6) and without the pgx gene block."""
+    """The nine-entry base: the panel without the rsIDs of the staged files (D-6), the pgx gene block and the CPIC source."""
     base = json.loads(json.dumps(panel))
     drop = r255_staged_rsids()
     base["variants"] = [v for v in base["variants"] if v["rsid"] not in drop]
     base.pop("pgx_genes", None)
+    base["sources"] = [x for x in base.get("sources", []) if x.get("source") != "CPIC"]
     return base
 
 

@@ -88,9 +88,11 @@ Do not share per-marker coverage.
 
 ## Current release facts
 
-The release panel (panel version 0.4.0) is a small public panel of seven health
-entries (five carrier status, two risk association) and two trait entries. No
-disease association met the v0.4.0 contract, so the panel has no disease entry and
+The release panel (panel version 0.4.0) is a small public panel of eight health
+entries (six carrier status, two risk association) and two trait entries. The
+shipped panel also holds two discussion-prompt entries and twelve pharmacogenomics
+entries (seven genes) for v0.5.0, which is in progress, panel merged, not released.
+No disease association met the v0.4.0 contract, so the panel has no disease entry and
 the report has no disease section. The array covers about 0.02% of the genome. A rare array call should be
 confirmed by a clinical-grade test. No reserves exist in the v0.4.0 panel, so a coverage-poor outcome is reported
 and decided by the owner; no reserve swap is possible in this release. If you

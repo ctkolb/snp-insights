@@ -93,6 +93,172 @@
       "effect_allele": "A",
       "assayability": "snp",
       "strand": "forward"
+    },
+    {
+      "rsid": "rs4244285",
+      "gene": "CYP2C19",
+      "condition": "CYP2C19 pharmacogenomics",
+      "category": "pgx",
+      "result_type": "pgx_gene",
+      "effect_allele": "A",
+      "assayability": "snp",
+      "strand": "forward"
+    },
+    {
+      "rsid": "rs4986893",
+      "gene": "CYP2C19",
+      "condition": "CYP2C19 pharmacogenomics",
+      "category": "pgx",
+      "result_type": "pgx_gene",
+      "effect_allele": "A",
+      "assayability": "snp",
+      "strand": "forward"
+    },
+    {
+      "rsid": "rs12248560",
+      "gene": "CYP2C19",
+      "condition": "CYP2C19 pharmacogenomics",
+      "category": "pgx",
+      "result_type": "pgx_gene",
+      "effect_allele": "T",
+      "assayability": "snp",
+      "strand": "forward"
+    },
+    {
+      "rsid": "rs1799853",
+      "gene": "CYP2C9",
+      "condition": "CYP2C9 pharmacogenomics",
+      "category": "pgx",
+      "result_type": "pgx_gene",
+      "effect_allele": "T",
+      "assayability": "snp",
+      "strand": "forward"
+    },
+    {
+      "rsid": "rs1057910",
+      "gene": "CYP2C9",
+      "condition": "CYP2C9 pharmacogenomics",
+      "category": "pgx",
+      "result_type": "pgx_gene",
+      "effect_allele": "C",
+      "assayability": "snp",
+      "strand": "forward"
+    },
+    {
+      "rsid": "rs1800460",
+      "gene": "TPMT",
+      "condition": "TPMT pharmacogenomics",
+      "category": "pgx",
+      "result_type": "pgx_gene",
+      "effect_allele": "T",
+      "assayability": "snp",
+      "strand": "forward"
+    },
+    {
+      "rsid": "rs1142345",
+      "gene": "TPMT",
+      "condition": "TPMT pharmacogenomics",
+      "category": "pgx",
+      "result_type": "pgx_gene",
+      "effect_allele": "C",
+      "assayability": "snp",
+      "strand": "forward"
+    },
+    {
+      "rsid": "rs3918290",
+      "gene": "DPYD",
+      "condition": "DPYD pharmacogenomics",
+      "category": "pgx",
+      "result_type": "pgx_gene",
+      "effect_allele": "T",
+      "assayability": "snp",
+      "strand": "forward"
+    },
+    {
+      "rsid": "rs55886062",
+      "gene": "DPYD",
+      "condition": "DPYD pharmacogenomics",
+      "category": "pgx",
+      "result_type": "pgx_gene",
+      "effect_allele": "C",
+      "assayability": "snp",
+      "strand": "forward"
+    },
+    {
+      "rsid": "rs4149056",
+      "gene": "SLCO1B1",
+      "condition": "SLCO1B1 pharmacogenomics",
+      "category": "pgx",
+      "result_type": "pgx_gene",
+      "effect_allele": "C",
+      "assayability": "snp",
+      "strand": "forward"
+    },
+    {
+      "rsid": "rs2231142",
+      "gene": "ABCG2",
+      "condition": "ABCG2 pharmacogenomics",
+      "category": "pgx",
+      "result_type": "pgx_gene",
+      "effect_allele": "T",
+      "assayability": "snp",
+      "strand": "forward"
+    },
+    {
+      "rsid": "rs116855232",
+      "gene": "NUDT15",
+      "condition": "NUDT15 pharmacogenomics",
+      "category": "pgx",
+      "result_type": "pgx_gene",
+      "effect_allele": "T",
+      "assayability": "snp",
+      "strand": "forward"
+    },
+    {
+      "rsid": "rs10455872",
+      "gene": "LPA",
+      "condition": "Lipoprotein(a) levels",
+      "category": "prompt",
+      "result_type": "discussion_prompt",
+      "effect_allele": "G",
+      "assayability": "snp",
+      "strand": "forward",
+      "prompt": {
+        "kind": "test",
+        "topic_id": "lpa-blood-test",
+        "basis": "guideline",
+        "source_ids": [
+          "guideline:lpa-acc-aha-2026"
+        ]
+      }
+    },
+    {
+      "rsid": "rs28929474",
+      "gene": "SERPINA1",
+      "condition": "Alpha-one antitrypsin PiZ marker",
+      "category": "prompt",
+      "result_type": "discussion_prompt",
+      "effect_allele": "T",
+      "assayability": "snp",
+      "strand": "forward",
+      "prompt": {
+        "kind": "deeper",
+        "topic_id": "serpina1-independent-test",
+        "basis": "guideline",
+        "source_ids": [
+          "guideline:serpina1-alpha1-foundation-2016"
+        ]
+      }
+    },
+    {
+      "rsid": "rs113993960",
+      "gene": "CFTR",
+      "condition": "Cystic fibrosis",
+      "category": "carrier",
+      "result_type": "carrier_status",
+      "effect_allele": "D",
+      "assayability": "indel",
+      "strand": "forward"
     }
   ]
 }
