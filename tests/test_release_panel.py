@@ -8058,6 +8058,7 @@ def run(check):
     _run_r255_merge(attempt)
     _run_r255_retired(attempt)
     _run_r255_superset(attempt)
+    _run_r255_adja(attempt)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -11175,6 +11176,64 @@ def _run_r255_superset(attempt):
         build_panel.check_pgx_tables(single["pgx"], single["variants"])
         return True
     attempt("R255.a_haplotype_table_without_the_superset_key_is_refused", a_haplotype_table_without_the_superset_key_is_refused)
+
+
+# =============================================================================
+# v0.5.0 S4 BUILD #14 (r255) item 8 (ADJ-A, owner-accepted): `stage3/run.py main` must not end in a traceback when the
+# template (or a frame builder) refuses a finding: one clear message that names the finding id, nothing written, exit 1,
+# in every mode that renders a template.
+# =============================================================================
+def _run_r255_adja(attempt):
+    def a_refused_finding_ends_in_one_message_and_exit_one():
+        sys.path.insert(0, os.path.join(ROOT, "stage2"))
+        annotate = importlib.import_module("annotate")
+        doc = annotate.build_findings(os.path.join(ROOT, "fixtures", "raw.release.synthetic.txt"), read_panel())
+        prompt_f = next(f for f in doc["findings"] if f["result_type"] == "discussion_prompt")
+        pgx_f = next(f for f in doc["findings"] if f["result_type"] == "pgx_gene")
+
+        def broken(kind):
+            import copy
+            d = copy.deepcopy(doc)
+            if kind == "no_prompt_object":
+                target = next(f for f in d["findings"] if f["finding_id"] == prompt_f["finding_id"])
+                del target["prompt"]
+            elif kind == "unregistered_topic":
+                target = next(f for f in d["findings"] if f["finding_id"] == prompt_f["finding_id"])
+                target["prompt"]["topic_id"] = "no-such-topic"
+            else:
+                target = next(f for f in d["findings"] if f["finding_id"] == pgx_f["finding_id"])
+                del target["pgx"]
+            return d, target["finding_id"]
+
+        directory = tempfile.mkdtemp(prefix="r255-adja-")
+        try:
+            for kind in ("no_prompt_object", "unregistered_topic", "no_pgx_field"):
+                d, fid = broken(kind)
+                code_only = dict(d, findings=[f for f in d["findings"] if f["result_type"] in ("discussion_prompt", "pgx_gene")])
+                for label, document, flags in (("template-only", d, ["--template-only"]),
+                                               ("skeleton", d, ["--mode", "skeleton"]),
+                                               ("skeleton payload", d, ["--mode", "skeleton", "--print-payload"]),
+                                               ("full, every finding code-owned", code_only, ["--mode", "full"])):
+                    fp = os.path.join(directory, "findings.json")
+                    with open(fp, "w", encoding="utf-8") as fh:
+                        json.dump(document, fh)
+                    out = os.path.join(directory, "out")
+                    os.makedirs(out, exist_ok=True)
+                    proc = subprocess.run([sys.executable, "-B", os.path.join(ROOT, "stage3", "run.py"), fp, "-o",
+                                           os.path.join(out, "report.md")] + flags, cwd=ROOT, capture_output=True, text=True)
+                    why = "%s, %s" % (kind, label)
+                    _require("%s: exit status 1, got %d (stderr %r)" % (why, proc.returncode, proc.stderr[-300:]),
+                             proc.returncode == 1)
+                    _require("%s: no traceback: %r" % (why, proc.stderr[-300:]), "Traceback" not in proc.stderr)
+                    lines = [ln for ln in proc.stderr.splitlines() if ln.strip()]
+                    _require("%s: one message, got %r" % (why, lines), len(lines) == 1)
+                    _require("%s: the message names the finding id %s: %r" % (why, fid, lines[0]), fid in lines[0])
+                    _require("%s: nothing is written to stdout or the output directory" % why,
+                             proc.stdout == "" and os.listdir(out) == [])
+        finally:
+            shutil.rmtree(directory)
+        return True
+    attempt("R255.a_refused_finding_ends_in_one_message_and_exit_one", a_refused_finding_ends_in_one_message_and_exit_one)
 
 
 def main():
