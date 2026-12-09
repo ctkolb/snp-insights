@@ -1691,7 +1691,7 @@ def _run_dp33(attempt):
             payload = _dp_payload_findings(res["calls"][0])
             # pin move r259 F-04: the provenance and coverage sources are compared after the raw-file header values are
             # dropped (converter_version removed; a non-vendor array version becomes "unknown" and the coverage source
-            # the annotator's unlabelled form); everything else stays byte-for-byte as in the document.
+            # the annotator's unlabeled form); everything else stays byte-for-byte as in the document.
             want = json.loads(json.dumps(dict(doc, findings=_dp_kept(doc))))
             want["provenance"].pop("converter_version", None)
             want["provenance"]["array_version"] = "unknown"

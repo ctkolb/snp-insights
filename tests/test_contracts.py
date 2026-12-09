@@ -6564,7 +6564,7 @@ S2R7F_BASE_PAYLOADS = {
     ("raw.release.synthetic.states.txt", "online"): "8956fa0b56e73b42a3508ceb1589cd22fda2f992a331af7bf43cd9c8b1bd51c6",
 }
 # r259 F-04: the same payloads as sent, without the raw-file header values (no converter_version; the non-vendor fixture
-# array version "unknown" and the coverage sources in their unlabelled form).
+# array version "unknown" and the coverage sources in their unlabeled form).
 S2R7F_R259_PAYLOADS = {
     ("raw.release.synthetic.txt", "local"): "7f57941b7297ed5350b3f6a24491d202e13c0e870e743882ac7b20f3f3bcfe61",
     ("raw.release.synthetic.txt", "online"): "24c56c0fa1c0a7859f0a0cdb9a71a55070eb94d0318a59368e21367b2cfe6b01",

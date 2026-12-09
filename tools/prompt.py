@@ -79,7 +79,7 @@ MODEL_PROVENANCE_FIELDS = ("input_hash", "array_version", "genome_build", "input
                            "annotation_snapshots")
 ARRAY_VERSION_LABEL = re.compile(r"V[0-9]{1,3}(?:\.[0-9]{1,3}){0,3}")
 # The coverage source the annotator writes when the raw file names no array version (stage2/annotate.py).
-UNLABELLED_SOURCE = "raw file manifest"
+UNLABELED_SOURCE = "raw file manifest"
 
 
 def array_version_label(value):
@@ -100,11 +100,11 @@ def header_free(view):
         if "array_version" in kept:
             kept["array_version"] = label = array_version_label(kept["array_version"])
         view["provenance"] = kept
-    allowed = {UNLABELLED_SOURCE} | ({f"AncestryDNA {label} file manifest"} if label != "unknown" else set())
+    allowed = {UNLABELED_SOURCE} | ({f"AncestryDNA {label} file manifest"} if label != "unknown" else set())
     for f in view.get("findings", []):
         coverage = f.get("coverage") if isinstance(f, dict) else None
         if isinstance(coverage, dict) and "source" in coverage and coverage["source"] not in allowed:
-            coverage["source"] = UNLABELLED_SOURCE
+            coverage["source"] = UNLABELED_SOURCE
     return view
 
 
