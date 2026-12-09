@@ -1450,6 +1450,10 @@ def _dp8_every_known_result_type_has_a_section():
             # pin move r245 item 2: a discussion prompt carries its prompt object (DP-5), and the closed frame reads
             # its registered topic and guideline (DP-16); the section routing asserted here is unchanged
             one["findings"][4]["prompt"] = {"kind": "test", "basis": "guideline", **R245_REGISTERED_PROMPTS["test"]}
+        if rt == "pgx_gene":
+            # pin move r260 (F-02): a pgx_gene finding carries its pgx object with every field the frames read (PGX-5);
+            # the section routing asserted here is unchanged
+            one["findings"][4]["pgx"] = r260_full_pgx()
         fid = one["findings"][4]["finding_id"]
         ir = stage3.template_ir(one, "0" * 64)
         _require("a %s finding is cited by its own section %s" % (rt, by_type[rt]),
@@ -4288,6 +4292,14 @@ def _s2_rc2_y_par_mt_stay_excluded():
     return True
 
 
+def r260_full_pgx(**over):
+    """An invented single-marker gene object with every field the frames read (PGX_FIELDS), no confirmed allele."""
+    pgx = {"class": "single", "defining_markers": [], "defining_total": 1, "measured_count": 1, "alleles_detected": [],
+           "completeness": "complete", "phasing": "not_needed", "phenotype_term": None}
+    pgx.update(over)
+    return pgx
+
+
 def _rc2_finding(zyg, a1, a2, result_type="discussion_prompt", chrom="X", state="detected"):
     f = {"finding_id": "f_rc2_" + (zyg or "none"), "rsid": "rs9000711", "gene": "TESTG1", "chromosome": chrom,
          "position": 100, "condition": RC2_LABEL, "result_type": result_type, "effect_allele": "G", "state": state,
@@ -4315,7 +4327,10 @@ def _s2_rc2_hemizygous_frame():
              ("hemizygous", "G", "G", "female", RC2_NEUTRAL), ("het", "A", "G", "male", RC2_NEUTRAL),
              ("hom_alt", "G", "G", "male", RC2_NEUTRAL), ("unknown", "G", "G", "male", RC2_NEUTRAL),
              ("unknown", "G", "G", "female", RC2_NEUTRAL)]
-    for rt in NEW_TYPES:
+    # pin move r260 (F-02): the provisional text of a pgx_gene finding with a partial pgx object is gone (PGX-5: the object
+    # carries every field its frame reads, and a detected gene result renders its PGF frame, whose X rules R246 and R252
+    # pin); this gate pins the RC-2 sentences for the discussion prompt, and the stub below is now refused
+    for rt in ("discussion_prompt",):
         for zyg, a1, a2, sex, want in cases:
             got = stage3.readable_claim(_rc2_finding(zyg, a1, a2, rt), inferred_sex=sex)["text"]
             tail = RC2_DP_TAIL if rt == "discussion_prompt" else ""  # pin move r245 item 2: the DPF tail
@@ -4324,7 +4339,14 @@ def _s2_rc2_hemizygous_frame():
             _require("no phenotype term in %r" % got, not RC2_PHENOTYPE_WORDS.search(got))
     _require("a hemizygous claim is never produced for an unknown sex",
              all("single X chromosome copy" not in stage3.readable_claim(_rc2_finding(z, "G", "G", rt), inferred_sex="unknown")["text"]
-                 for z in ("hemizygous", "het", "hom_alt", "unknown") for rt in NEW_TYPES))
+                 for z in ("hemizygous", "het", "hom_alt", "unknown") for rt in ("discussion_prompt",)))
+    partial = _rc2_finding("hemizygous", "G", "G", "pgx_gene")
+    try:
+        stage3.readable_claim(partial, inferred_sex="male")
+    except stage3.ReportRefused as exc:
+        _require("the partial pgx stub is refused with the finding id: %s" % exc, partial["finding_id"] in str(exc))
+    else:
+        raise GateError("a pgx_gene finding with a partial pgx object was rendered")
     for sex in ("male", "female", "unknown", None):
         auto = stage3.readable_claim(_rc2_finding("hom_alt", "G", "G", chrom="7"), inferred_sex=sex)["text"]
         _require("an autosomal claim is unchanged for sex %r: %r" % (sex, auto), auto == RC2_TWO + RC2_DP_TAIL)
@@ -4334,7 +4356,8 @@ def _s2_rc2_hemizygous_frame():
             RC2_LABEL + " (TESTG1): the effect allele was detected; this report does not interpret"))
     marker_only = _rc2_finding("hemizygous", "G", "G", "pgx_gene")
     # pin move r247 F-1: PGF-02m cites and prints both counts (PGX-20), so the stub carries them like every real finding
-    marker_only["pgx"] = {"alleles_detected": [], "detected_markers": ["rs9000711"], "defining_total": 1, "measured_count": 1}
+    # pin move r260 (F-02): the stub carries every field the frames read
+    marker_only["pgx"] = r260_full_pgx(detected_markers=["rs9000711"])
     _require("a marker-only pgx claim on X gives no copy statement",
              "single X chromosome copy" not in stage3.readable_claim(marker_only, inferred_sex="male")["text"])
     return True

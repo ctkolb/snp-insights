@@ -670,10 +670,11 @@ def _run_main(args):
     # DP-25, DP-33, PGX-23 (S4): every model payload is built from the filtered copy of the document (no discussion-prompt
     # or pharmacogenomic finding); the code-owned sections are restored after narration; nothing left, no model call.
     narratable = bool(prompt.narration_view(findings).get("findings"))
+    # F-05 (r259, ADJ-A), F-02 (r260): a finding the template refuses is refused first on every route (ReportRefused: exit
+    # 1, the finding named once, nothing printed or written, no model call), before the full routes filter the new-type
+    # findings out and before any request is sent.
+    template_ir(findings, findings_hash)
     if args.print_payload:
-        # F-05 (r259, ADJ-A): a finding the template refuses is refused first on every print route (ReportRefused: exit
-        # 1, the finding named once, nothing printed), before the full routes filter the new-type findings out.
-        template_ir(findings, findings_hash)
         if args.mode == "skeleton":
             ir, _ = build_skeleton(findings, findings_hash)
             msgs = skeleton_prompt(findings, ir, findings_hash)

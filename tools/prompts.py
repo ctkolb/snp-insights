@@ -657,6 +657,19 @@ def _pgx_reason(f):
     return PGX_REASONS["no_term"]  # a complete, unambiguous haplotype result with a confirmed allele and no printable term
 
 
+def require_pgx(f):
+    """PGX-5 (r260 F-02): a pgx_gene finding carries its `pgx` object with every field the frames read (PGX_FIELDS:
+    the gene class, the defining markers and their counts, the confirmed alleles, the completeness, the phasing and the
+    term). A missing, empty or partial object is refused with the finding id (a ValueError naming it once), never
+    rendered as a generic locus claim and never taken as the validator's oracle. Returns the object."""
+    pgx = f.get("pgx")
+    missing = [k for k in PGX_FIELDS if not isinstance(pgx, dict) or k not in pgx]
+    if missing:
+        raise ValueError(f"finding {f.get('finding_id')!r}: a pgx_gene finding must carry its pgx object with every "
+                         f"field its frame reads (missing: {', '.join(missing)})")
+    return pgx
+
+
 def pgx_gene_claim(f, inferred_sex=None):
     """The PGX-20 frame of a pgx_gene finding: PGF-01 and PGF-02 (AS-1 to AS-3) for a detected result with a confirmed
     allele, in the selection order 02u, 02m, 01, 02. The frames PGF-02m and PGF-02u are the existing texts."""
@@ -735,7 +748,7 @@ def new_type_claim(f, inferred_sex=None):
     """
     if f.get("result_type") == "discussion_prompt":
         return discussion_prompt_claim(f, inferred_sex)
-    pgx = f.get("pgx") or {}
+    pgx = require_pgx(f) if f.get("result_type") == "pgx_gene" else (f.get("pgx") or {})
     text = pgf_02u_text(f)
     if text is not None:
         return {"claim_id": "cl_" + f["finding_id"][2:],
@@ -754,10 +767,9 @@ def new_type_claim(f, inferred_sex=None):
                 "citations": [_citation(f["finding_id"], p) for p in
                               ("state", "result_type", "gene", "pgx.defining_total", "pgx.measured_count",
                                "pgx.detected_markers", "pgx.alleles_detected")]}
-    if f["state"] == "detected" and f.get("result_type") == "pgx_gene" and all(k in pgx for k in PGX_FIELDS):
+    if f["state"] == "detected" and f.get("result_type") == "pgx_gene":
         return pgx_gene_claim(f, inferred_sex)  # PGF-01, PGF-02 (r246 item 1)
-    if (f.get("result_type") == "pgx_gene" and f["state"] != "detected" and f["state"] != "covered_reference"
-            and all(k in pgx for k in PGX_FIELDS)):
+    if f.get("result_type") == "pgx_gene" and f["state"] not in ("detected", "covered_reference"):
         return pgx_missing_claim(f)  # PGF-04, PGF-05a, PGF-05b, PGF-06 (r246 item 1)
     if f["state"] == "detected":
         core = _x_detected_core(f, inferred_sex) if f.get("chromosome") == "X" else _detected_core(f)
@@ -768,7 +780,7 @@ def new_type_claim(f, inferred_sex=None):
             citations = [c for c in citations if c["field_path"] != "call.zygosity"] + \
                 [_citation(f["finding_id"], "pgx.alleles_detected")]
         return {"claim_id": "cl_" + f["finding_id"][2:], "text": core, "citations": citations}
-    if f["state"] == "covered_reference" and f.get("result_type") == "pgx_gene" and f.get("pgx"):
+    if f["state"] == "covered_reference" and f.get("result_type") == "pgx_gene":
         # PGX-12, PGF-03 (r217-F1): none of the tested alleles, never a reference genotype for the gene. A gene with
         # one defining marker uses the singular form (PGX-20, amended: r245-D5).
         total = f["pgx"]["defining_total"]
