@@ -50,9 +50,28 @@ present, and list any deliberately omitted finding in omitted_findings.
 """
 
 
-def model_view(findings, redact_alleles=False, omit_input_hash=False):
-    """Return a copy of findings suitable for sending to a model."""
+def new_type_ids(findings):
+    """The ids of the findings of the two new result types (DP-3), which no model ever receives (DP-25, PGX-23)."""
+    return {f.get("finding_id") for f in findings.get("findings", []) if f.get("result_type") in NEW_RESULT_TYPES}
+
+
+def narration_view(findings):
+    """DP-33: a deep copy of the findings document with every `discussion_prompt` and `pgx_gene` finding removed, with
+    its state, call, `prompt` and `pgx` objects, caveats and claims, and every contradiction that cites one of them (its
+    section is restored from the template, like the code-owned sections); nothing else is removed or changed."""
+    removed = new_type_ids(findings)
     view = copy.deepcopy(findings)
+    if removed:
+        view["findings"] = [f for f in view.get("findings", []) if f.get("finding_id") not in removed]
+        if "contradictions" in view:
+            view["contradictions"] = [c for c in view["contradictions"]
+                                      if not set(c.get("finding_ids") or ()) & removed]
+    return view
+
+
+def model_view(findings, redact_alleles=False, omit_input_hash=False):
+    """Return a copy of findings suitable for sending to a model: the DP-33 filtered copy, optionally redacted."""
+    view = narration_view(findings)
     if omit_input_hash:
         view.get("provenance", {}).pop("input_hash", None)
     if redact_alleles:
@@ -66,11 +85,13 @@ def model_view(findings, redact_alleles=False, omit_input_hash=False):
 
 
 def build_messages(findings, findings_hash, redact_alleles=False, omit_input_hash=False):
-    if any(f.get("result_type") in NEW_RESULT_TYPES for f in findings.get("findings", [])):
-        raise ValueError("refused: a document with a discussion-prompt or pharmacogenomic finding is never sent to a model")
+    """The full-mode request. DP-33: the payload is the filtered copy (`model_view`); when the document held a new-type
+    finding and nothing else is left to narrate, no request is built (ValueError), so no model client is called."""
+    view = model_view(findings, redact_alleles=redact_alleles, omit_input_hash=omit_input_hash)
+    if new_type_ids(findings) and not view.get("findings"):
+        raise ValueError("nothing to narrate: every finding is a code-owned discussion-prompt or pharmacogenomic result")
     with open(SCHEMA_PATH) as fh:
         schema = json.load(fh)
-    view = model_view(findings, redact_alleles=redact_alleles, omit_input_hash=omit_input_hash)
     compact = {"separators": (",", ":")}
     user = "\n".join([
         "Produce a report IR conforming to this JSON Schema:",

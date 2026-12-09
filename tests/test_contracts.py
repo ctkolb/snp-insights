@@ -6301,9 +6301,12 @@ def _s2r7f_f6_pgx_never_reaches_a_model():
              code == 0 and '"claims"' in printed and not any(x in printed for x in secret) and calls == 0)
     for name in ("full print-payload", "full print-payload online redacted", "full run", "full run online"):
         code, sent, calls, err = paths[name]
-        _require("%s: refused before any request (exit %r, %d calls)" % (name, code, calls),
-                 code == 2 and calls == 0 and "TESTG1" not in sent and f["finding_id"] not in sent
-                 and "pharmacogenomic" in err)
+        # pin move r254 item 2 (DP-33, owner decision S4 D-3): the filtered payload replaces the interim refusal; full
+        # narration and its printed payload now run on the copy without the gene result, which never reaches a request.
+        _require("%s: the filtered payload, nothing of the gene result (exit %r, %d calls): %r"
+                 % (name, code, calls, [x for x in secret if x in sent]),
+                 code == 0 and calls == (1 if "run" in name else 0) and not any(x in sent for x in secret)
+                 and "rs6025" in sent)
     plain = _s2r7f_payload_paths(s2r7_pgx_doc({}))
     _require("without a new type the full payload is printed as before",
              plain["full print-payload"][0] == 0 and "findings.json" in plain["full print-payload"][1])
@@ -6592,14 +6595,19 @@ def _s2r7f_b1_build_messages_refuses_new_types():
     dp_doc = importlib.import_module("annotate").build_findings(
         os.path.join(ROOT, "fixtures", S2R7_PGX_RAW), {"variants": [entry], "genome_build": "GRCh37"}, {})
     plain = s2r7_pgx_doc({})
-    for name, doc in (("pgx_gene", pgx_doc), ("discussion_prompt", dp_doc)):
-        for kw in ({}, {"redact_alleles": True, "omit_input_hash": True}):
-            _require("%s %r: build_messages refuses" % (name, kw), _raises(lambda: prompt.build_messages(doc, "0" * 64, **kw)))
+    # pin move r254 item 2 (DP-33, owner decision S4 D-3): build_messages builds the request from the filtered copy
+    # instead of refusing; a document whose findings are all of a new type leaves nothing to narrate and is still refused.
+    for kw in ({}, {"redact_alleles": True, "omit_input_hash": True}):
+        sent = json.dumps(prompt.build_messages(pgx_doc, "0" * 64, **kw))
+        _require("pgx_gene %r: the request carries no gene result" % kw, "TESTG1" not in sent and '"pgx"' not in sent
+                 and "rs6025" in sent)
+        _require("discussion_prompt %r: nothing left, build_messages refuses" % kw,
+                 _raises(lambda: prompt.build_messages(dp_doc, "0" * 64, **kw)))
     with tempfile.TemporaryDirectory() as d:
         config = os.path.join(d, "candidates.json")
         with open(config, "w", encoding="utf-8") as fh:
             json.dump({"candidates": [{"name": "mocked", "live": True, "endpoint": "ollama", "model": "m"}]}, fh)
-        for name, doc, want_calls in (("pgx_gene", pgx_doc, 0), ("discussion_prompt", dp_doc, 0), ("1.2.0", plain, 1)):
+        for name, doc, want_calls in (("pgx_gene", pgx_doc, 1), ("discussion_prompt", dp_doc, 0), ("1.2.0", plain, 1)):
             path = os.path.join(d, "%s.json" % name)
             with open(path, "w", encoding="utf-8") as fh:
                 json.dump(doc, fh)
@@ -7070,7 +7078,11 @@ def _s3b8_02u_claim_checks(run_mod, prompt, doc, f):
         prompts_mod.DRUGS.update(saved)
     _require("more than four drugs: the cap and the registry clause: %r" % text5, "starting zeta medicine, other medicine, "
              "third medicine, fourth medicine and other medicines in the same guideline." in text5 and "fifth" not in text5)
-    _require("the narrator exclusion covers the frame", _raises(lambda: prompt.build_messages(doc, "0" * 64)))
+    # pin move r254 item 2 (DP-33, owner decision S4 D-3): the exclusion is now the filter, not a refusal: the full
+    # payload carries neither the PGF-02u frame nor the gene result.
+    sent = json.dumps(prompt.build_messages(doc, "0" * 64))
+    _require("the narrator exclusion covers the frame", "TESTG1" not in sent and "zeta medicine" not in sent
+             and f["finding_id"] not in sent and '"pgx"' not in sent)
     other = _s2r7_gene(s2r7_pgx_doc(s2r7_scenario_genes("marker_only")), "TESTG1")
     _require("PGF-02m is unchanged for the other cases", run_mod.new_type_claim(other)["text"] ==
              r247_marker_only(other))
@@ -8840,7 +8852,12 @@ def _r246_no_caveat_in_payload():
         _require("the skeleton payload carries %s" % key,
                  key not in content and caveats.CAVEAT_REGISTRY[key] not in content)
     _require("the new-type ids are registry ids", set(caveats.NEW_TYPE_CAVEAT_IDS) <= set(caveats.CAVEAT_REGISTRY))
-    _require("the full payload refuses a document with a gene result", _raises(lambda: prompt.build_messages(doc, "0" * 64)))
+    # pin move r254 item 2 (DP-33, owner decision S4 D-3): the full payload of a document with gene results is now the
+    # filtered copy, which carries no gene result and no new-type caveat id or text.
+    filtered = "\n".join(m["content"] for m in prompt.build_messages(doc, "0" * 64))
+    _require("the full payload of a document with a gene result carries none of it",
+             not any(k in filtered or caveats.CAVEAT_REGISTRY[k] in filtered for k in caveats.NEW_TYPE_CAVEAT_IDS)
+             and '"pgx_gene"' not in filtered and '"pgx"' not in filtered)
     plain = char9_artifacts("raw.release.synthetic.txt")[0]
     full = "\n".join(m["content"] for m in prompt.build_messages(plain, "0" * 64))
     _require("the full payload of a document without a new type lists no new-type id",

@@ -493,15 +493,71 @@ def revert_invalid(ir, fallback, errors):
     return len(bad)
 
 
-def parse_and_check(text, findings_path, findings):
+def parse_and_check(text, findings_path, findings, restore=False):
     try:
         report = json.loads(text)
     except (json.JSONDecodeError, TypeError) as exc:
         return None, [("json", f"unparseable JSON: {exc}")]
     if isinstance(report, dict):
         report.pop("generated_by", None)  # only code labels a report as template-made
+        if restore:
+            restore_code_owned(report, findings)
     errors, _ = check_report(findings_path, report, findings)
     return report, errors
+
+
+def restore_code_owned(report, findings):
+    """DP-25, DP-33 (S4): after full narration of the filtered payload, put back what the model never saw. Every model
+    section with the id of a new-type section is dropped, every model claim that cites a new-type finding is removed
+    (the template text of that finding is in the restored section), and a new-type finding listed as omitted is
+    unlisted; then the template's code-owned sections (s_discussion_prompts, s_pgx and the section of a contradiction
+    that cites a new-type finding) are inserted verbatim, in template order, before the first model section that the
+    template places after them. A document without a new-type finding is left untouched. Returns the number of model
+    claims removed."""
+    removed = prompt.new_type_ids(findings)
+    if not removed or not isinstance(report.get("sections"), list):
+        return 0
+    template = template_ir(findings, report.get("findings_hash", ""))
+    owned_ids = set(validate_report.NEW_TYPE_SECTIONS.values())
+    owned_ids |= {"s_" + c["contradiction_id"] for c in findings.get("contradictions", [])
+                  if set(c.get("finding_ids") or ()) & removed}
+    owned = [s for s in template["sections"] if s["section_id"] in owned_ids]
+    dropped = 0
+    sections = []
+    for section in report["sections"]:
+        if not isinstance(section, dict) or section.get("section_id") in owned_ids:
+            continue
+        claims = section.get("claims")
+        if isinstance(claims, list):
+            kept = [cl for cl in claims if not (isinstance(cl, dict) and any(
+                isinstance(c, dict) and c.get("finding_id") in removed for c in cl.get("citations") or ()))]
+            dropped += len(claims) - len(kept)
+            section["claims"] = kept
+        sections.append(section)
+    order = [s["section_id"] for s in template["sections"]]
+    for section in owned:
+        later = set(order[order.index(section["section_id"]) + 1:])
+        at = next((i for i, s in enumerate(sections) if s.get("section_id") in later), len(sections))
+        sections.insert(at, copy.deepcopy(section))
+    report["sections"] = sections
+    if isinstance(report.get("omitted_findings"), list):
+        report["omitted_findings"] = [o for o in report["omitted_findings"]
+                                      if not (isinstance(o, dict) and o.get("finding_id") in removed)]
+    return dropped
+
+
+def narratable_violations(findings, errors):
+    """DP-25: a repair request goes back to the model, so a violation that names a new-type finding, its claim, its
+    gene or its section is reported without those names."""
+    names = set()
+    for f in findings.get("findings", []):
+        if f.get("finding_id") in prompt.new_type_ids(findings):
+            names |= {f["finding_id"], f["finding_id"][2:]}
+            names |= {v for v in (f.get("gene"), f.get("rsid")) if isinstance(v, str) and v}
+    names |= set(validate_report.NEW_TYPE_SECTIONS.values()) | set(validate_report.NEW_TYPE_SECTIONS)
+    return [(code, msg) if not any(n in str(msg) for n in names)
+            else (code, "a code-owned section failed validation; do not write discussion-prompt or "
+                        "pharmacogenomic text") for code, msg in errors]
 
 
 MAX_VIOLATIONS_SHOWN = 20
@@ -529,7 +585,8 @@ def run_skeleton(findings, findings_path, findings_hash, args, chat_kwargs):
     prose_used = fell_back = 0
     accepted = None
 
-    for _ in range(args.attempts):
+    # DP-25 (S4): with no claim left to narrate (every claim is code-owned) no model client is called.
+    for _ in range(args.attempts if fallback or not prompt.new_type_ids(findings) else 0):
         attempts_used += 1
         candidate = copy.deepcopy(base_ir)
         try:
@@ -586,18 +643,16 @@ def main(argv=None):
     redact_alleles = online and not args.send_alleles
     omit_input_hash = online and not args.keep_input_hash
 
-    if args.mode == "full" and (args.print_payload or not args.template_only) \
-            and any(f.get("result_type") in NEW_RESULT_TYPES for f in findings.get("findings", [])):
-        # PGX-23, DP-25, Q-4 (r217-F6): the full payload is the whole findings document, so a document with a
-        # discussion-prompt or pharmacogenomic finding is never narrated or printed for a model in full mode.
-        print("error: full narration cannot include code-owned discussion-prompt or pharmacogenomic findings; "
-              "use the default skeleton mode or --template-only", file=sys.stderr)
-        return 2
-
+    # DP-25, DP-33, PGX-23 (S4): every model payload is built from the filtered copy of the document (no discussion-prompt
+    # or pharmacogenomic finding); the code-owned sections are restored after narration; nothing left, no model call.
+    narratable = bool(prompt.narration_view(findings).get("findings"))
     if args.print_payload:
         if args.mode == "skeleton":
             ir, _ = build_skeleton(findings, findings_hash)
             msgs = skeleton_prompt(findings, ir, findings_hash)
+        elif not narratable and prompt.new_type_ids(findings):
+            print("nothing to narrate: every finding is code-owned, so no model payload is built", file=sys.stderr)
+            return 0
         else:
             msgs = prompt.build_messages(findings, findings_hash,
                                          redact_alleles=redact_alleles, omit_input_hash=omit_input_hash)
@@ -629,6 +684,15 @@ def main(argv=None):
         if args.mode == "skeleton":
             report, attempts_used, attempt_violations, used_fallback, prose_used, fell_back = \
                 run_skeleton(findings, args.findings, findings_hash, args, chat_kwargs)
+        elif not narratable and prompt.new_type_ids(findings):
+            # DP-25: only code-owned findings: the template report, and no model client is called.
+            report = template_ir(findings, findings_hash)
+            errors, _ = validate_report.check(args.findings, report, findings=findings)
+            if errors:
+                print("template IR failed validation (bug):", file=sys.stderr)
+                print_template_violations(errors)
+                return 1
+            attempts_used, attempt_violations, used_fallback = 0, [], True
         else:
             messages = prompt.build_messages(findings, findings_hash,
                                              redact_alleles=redact_alleles, omit_input_hash=omit_input_hash)
@@ -687,14 +751,14 @@ def run_full(findings, findings_path, findings_hash, args, messages, chat_kwargs
         except Exception as exc:  # noqa: BLE001
             attempt_violations.append([f"request: {exc}"])
             break
-        candidate, errors = parse_and_check(raw, findings_path, findings)
+        candidate, errors = parse_and_check(raw, findings_path, findings, restore=True)
         attempt_violations.append([c for c, _ in errors])
         if candidate is not None and not errors:
             report = candidate
             break
         messages = messages + [
             {"role": "assistant", "content": raw},
-            {"role": "user", "content": prompt.repair_message(errors)},
+            {"role": "user", "content": prompt.repair_message(narratable_violations(findings, errors))},
         ]
     if report is None:
         report = template_ir(findings, findings_hash)

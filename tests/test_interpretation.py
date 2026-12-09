@@ -1707,7 +1707,7 @@ def _run_dp33(attempt):
             res = _dp_route(doc, ["--mode", "full", "--attempts", "1"],
                             reply=lambda messages, doc=doc: _dp_model_ir(doc, _dp_hash(doc, messages)), files=True)
             _require("%s: the model report is used: %r" % (name, (res["code"], res.get("audit"), res["stderr"][-300:])),
-                     res["code"] == 0 and res["audit"]["used_fallback"] is False and res["ir"]["generated_by"] == "model")
+                     res["code"] == 0 and res["audit"]["used_fallback"] is False and res["ir"].get("generated_by") != "template")
             sections = {s["section_id"]: s for s in res["ir"]["sections"]}
             for sid, want in _dp_template_sections(doc).items():
                 _require("%s: %s restored verbatim" % (name, sid), sections.get(sid) == want)
@@ -1728,12 +1728,14 @@ def _run_dp33(attempt):
         """DP-25, DP-26 (online endpoint, full mode, also printed): no new-type finding, state, gene, claim or caveat;
         the alleles of every kept finding are withheld and the file hash is omitted, as before the filter."""
         for name, doc in _dp_docs().items():
-            for extra in (["--mode", "full", "--endpoint", "openrouter", "--accept-privacy-risk", "--attempts", "1"],
+            for extra in (["--mode", "full", "--endpoint", "openrouter", "--accept-privacy-risk", "--attempts", "2"],
                           ["--mode", "full", "--endpoint", "openrouter", "--print-payload"]):
                 res = _dp_route(doc, extra)
-                texts = [m[1]["content"] for m in res["calls"]] or [res["stdout"].rstrip("\n")]
-                _require("%s %s: exit 0, one payload: %r" % (name, extra[-1], (res["code"], len(texts))),
-                         res["code"] == 0 and len(texts) == 1)
+                texts = [m[1]["content"] for m in res["calls"][:1]] or [res["stdout"].rstrip("\n")]
+                # the second request carries the repair turn: it names no new-type finding, section or gene either
+                _require("%s %s: exit 0, the payload and the repair turn: %r" % (name, extra[-1], (res["code"], len(res["calls"]))),
+                         res["code"] == 0 and len(texts) == 1 and len(res["calls"]) == (2 if "--attempts" in extra else 0)
+                         and (not res["calls"] or len(res["calls"][1]) == 4))
                 sent = json.dumps(res["calls"]) + res["stdout"]
                 _require("%s %s: leaks %r" % (name, extra[-1], _dp_leaks(doc, sent)), not _dp_leaks(doc, sent))
                 payload = _dp_payload_findings([None, {"content": texts[0]}])
