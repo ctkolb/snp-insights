@@ -259,15 +259,18 @@ def notice_violations(findings, markdown):
     lines = markdown.split("\n")
     if "## Limitations" not in lines:
         return [("R12", "prompt_notice: the Limitations block is missing from a report with a new-type finding")]
+    # r259 F-08: every non-blank line of the block is read, from its heading to the next heading of level one or two
+    # (a deeper heading is a line of the block); the last one must be the rendered notice line `- <notice>`.
     items = []
     for line in lines[lines.index("## Limitations") + 1:]:
-        if line.startswith("## "):
+        if re.match(r"#{1,2}(?:\s|$)", line):
             break
-        if line.startswith("- "):
-            items.append(line[2:])
+        if line.strip():
+            items.append(line)
     out = []
-    if not items or items[-1] != notice:
+    if not items or items[-1] != "- " + notice:
         last = items[-1] if items else ""
+        last = last[2:] if last.startswith("- ") else last
         hits = sorted({hit for rt in types for hit in r12_hits(last, rt, "notice")})
         out.append(("R12", f"prompt_notice is not the last Limitations line (the last line reads {hits or 'no pattern'})"))
     if count != 1:
