@@ -206,29 +206,43 @@ def r12_cited_identifiers(findings):
     return tuple((kind, value) for kind, value in out if isinstance(value, str) and value)
 
 
-def closed_frame_text(finding, inferred_sex=None):
-    """DP-16, PGX-20: the closed frame a new-type finding calls for, built by the template's own code path
-    (tools/prompts.py `new_type_claim`). Raises ValueError when the finding has no frame (an unregistered topic, a
-    missing prompt object)."""
+def closed_frame(finding, inferred_sex=None):
+    """DP-16, PGX-20: the closed-frame claim a new-type finding calls for (its text and its citations), built by the
+    template's own code path (tools/prompts.py `new_type_claim`). Raises ValueError when the finding has no frame (an
+    unregistered topic, a missing prompt object)."""
     try:
-        return new_type_claim(finding, inferred_sex)["text"]
+        claim = new_type_claim(finding, inferred_sex)
+        return claim["text"], [c["field_path"] for c in claim["citations"]]
     except (KeyError, TypeError, AttributeError) as exc:
         raise ValueError(f"no closed frame can be built for this finding ({type(exc).__name__}: {exc})") from exc
 
 
-def closed_frame_problem(text, cited, section_type, inferred_sex=None):
+def closed_frame_text(finding, inferred_sex=None):
+    """DP-16, PGX-20: the text of the closed frame a new-type finding calls for (`closed_frame`)."""
+    return closed_frame(finding, inferred_sex)[0]
+
+
+def closed_frame_problem(text, cited, section_type, inferred_sex=None, citations=None):
     """DP-16 step 1 (C-43 step 1) for one claim of a new-type section: the claim cites exactly one finding, of the
-    section's result type, and its text is exactly that finding's closed frame. Returns the message, or None."""
+    section's result type, its text is exactly that finding's closed frame, and (r259 F-07, DP-24) it cites every field
+    path the frame builder cites for that frame; another resolving field of the same finding may be cited as well.
+    `citations` is the claim's citation list (None skips the citation rule). Returns the message, or None."""
     findings = list({f.get("finding_id"): f for f in cited}.values())
     if len(findings) != 1 or findings[0].get("result_type") != section_type:
         return (f"{R12_FRAME_MESSAGE}: it cites {len(findings)} finding(s) of types "
                 f"{sorted(str(f.get('result_type')) for f in findings)}, not one {section_type} finding")
+    fid = findings[0].get("finding_id")
     try:
-        expected = closed_frame_text(findings[0], inferred_sex)
+        expected, paths = closed_frame(findings[0], inferred_sex)
     except ValueError as exc:
-        return f"{R12_FRAME_MESSAGE} of finding {findings[0].get('finding_id')}: {exc}"
+        return f"{R12_FRAME_MESSAGE} of finding {fid}: {exc}"
     if text != expected:
-        return f"{R12_FRAME_MESSAGE} of finding {findings[0].get('finding_id')}"
+        return f"{R12_FRAME_MESSAGE} of finding {fid}"
+    if citations is not None:
+        have = {c.get("field_path") for c in citations if isinstance(c, dict) and c.get("finding_id") == fid}
+        missing = [p for p in paths if p not in have]
+        if missing:
+            return f"{R12_FRAME_MESSAGE} of finding {fid}: it does not cite {missing!r}, which its frame rests on"
     return None
 
 
@@ -616,7 +630,7 @@ def check(findings_path, report, findings=None):
                 err("R2", f"{sid}/{cid}: {problem}")
             if section_type is not None:
                 # DP-16 step 1 (S4): a claim of a new-type section is exactly the closed frame of its one cited finding.
-                problem = closed_frame_problem(text, cited_objs, section_type, inferred_sex)
+                problem = closed_frame_problem(text, cited_objs, section_type, inferred_sex, citations)
                 if problem:
                     err("R12", f"{sid}/{cid}: {problem}")
             elif sid != "s_summary" and any(f.get("result_type") in R12_RESULT_TYPES for f in cited_objs):
