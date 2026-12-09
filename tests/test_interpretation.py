@@ -1949,6 +1949,7 @@ def run(check):
     _run_r256_privacy(attempt)
     _run_r256_routes(attempt)
     _run_r259_l1(attempt)
+    _run_r259_f04(attempt)
 
 
 def main():
@@ -2071,6 +2072,71 @@ def _run_r259_l1(attempt):
         return True
 
     attempt("R259.l1_online_route_withholds_real_allele_values", online_route_withholds_allele_values)
+
+
+# F-04 (DP-25, DP-26): a value written in a raw-file header comment (the converter-version line or the array-version
+# line) is free text from the user's file: a path-like and a user-name-like string there reach no request and no printed
+# payload on any route, local or online; the local findings document keeps them unchanged.
+R259_USER_LIKE = "synthetic-person@invented-host"
+R259_ONE_WORD_NAME = "synthperson7"
+R259_HEADERS = {
+    "converter": ("#Data is formatted using AncestryDNA converter version: ", "converter_version"),
+    "array": ("#Data was collected using AncestryDNA array version: ", "array_version"),
+}
+
+
+def _r259_header_doc(directory, line, value):
+    """The findings document of the mixed release fixture whose `line` header comment holds `value`."""
+    import importlib
+    _dp_modules()
+    trp = importlib.import_module("test_release_panel")
+    annotate = importlib.import_module("annotate")
+    with open(os.path.join(ROOT, "fixtures", "raw.v050.release-named.synthetic.txt"), encoding="utf-8") as fh:
+        lines = fh.read().split("\n")
+    prefix = R259_HEADERS[line][0]
+    at = [i for i, text in enumerate(lines) if text.startswith(prefix)]
+    _require("the fixture has one %s header line" % line, len(at) == 1)
+    lines[at[0]] = prefix + value
+    raw_path = os.path.join(directory, "synthetic-raw.txt")
+    with open(raw_path, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))
+    doc = annotate.build_findings(raw_path, trp.read_panel(), annotate.load_aliases(trp.ALIASES_PATH))
+    _require("the %s header value is in the local document" % line, doc["provenance"][R259_HEADERS[line][1]] == value)
+    return doc
+
+
+def _r259_sent(res):
+    return "\n".join(m["content"] for messages in res["calls"] for m in messages) + "\n" + res["stdout"]
+
+
+def _run_r259_f04(attempt):
+    def header_values_reach_no_request():
+        with tempfile.TemporaryDirectory(prefix="r259-header-") as directory:
+            path_like = os.path.join(directory, "home-of-synthetic-person", "raw-input-name.txt")
+            cases = (("converter", path_like + " " + R259_USER_LIKE, (path_like, R259_USER_LIKE)),
+                     ("array", path_like, (path_like,)),
+                     ("array", R259_USER_LIKE, (R259_USER_LIKE,)),
+                     ("array", R259_ONE_WORD_NAME, (R259_ONE_WORD_NAME,)))
+            leaks = []
+            for line, value, canaries in cases:
+                doc = _r259_header_doc(directory, line, value)
+                before = json.dumps(doc, sort_keys=True)
+                for route, extra, kind in R256_ROUTES:
+                    for more in ([], ["--send-alleles", "--keep-input-hash"]) if "openrouter" in extra else ([],):
+                        res = _dp_route(doc, extra + more)
+                        label = "%s header %r, %s %s" % (line, value[-24:], route, " ".join(more))
+                        _require("%s: exit 0: %r" % (label, (res["code"], res["stderr"][-200:])), res["code"] == 0)
+                        if kind == "request":
+                            _require("%s: the model is asked" % label, res["calls"])
+                        sent = _r259_sent(res)
+                        if any(c in sent for c in canaries) or "home-of-synthetic-person" in sent:
+                            leaks.append(label)
+                _require("%s header: the local findings document is unchanged" % line,
+                         json.dumps(doc, sort_keys=True) == before)
+        _require("a header value reached a request or printed payload on %d route(s): %s" % (len(leaks), leaks), not leaks)
+        return True
+
+    attempt("R259.f04_raw_header_values_reach_no_request_on_any_route", header_values_reach_no_request)
 
 
 if __name__ == "__main__":
