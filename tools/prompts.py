@@ -296,6 +296,10 @@ def words(n):
     return words(thousands) + " thousand" + (f" {words(rest)}" if rest else "")
 
 
+# DP-17, PGX-20: the closed medicine sentence of the gene frames PGF-01 and PGF-02 (`<drugs>` is `drugs_phrase`).
+PGX_DRUG_SENTENCE = "Mention this result to your doctor or pharmacist before starting {drugs}."
+
+
 def drugs_phrase(drugs, who="a PGX-20 frame"):
     """The `<drugs>` phrase of a gene frame (DP-17, PGX-16): registry display names, at most four, joined by commas and
     a final "and"; when more qualify the claim ends with the fixed registry clause. `drugs` is already ordered by CPIC

@@ -38,9 +38,10 @@ import json
 import os
 import re
 import sys
+import unicodedata
 
 from caveats import CAVEAT_REGISTRY, STATE_CAVEAT
-from prompts import PHENOTYPE_TERMS, pgf_02u_text
+from prompts import DRUGS, PGX_DRUG_SENTENCE, PHENOTYPE_TERMS, confirmed_drugs, drugs_phrase, pgf_02u_text
 
 STRONG_WORDS = ["definitive", "definitively", "confirmed", "proven", "guaranteed", "causes", "known to cause"]
 PRESCRIPTIVE = [
@@ -248,6 +249,49 @@ def sha256_file(path):
     return h.hexdigest()
 
 
+# DP-17, PGX-3, PGX-16, PGX-20 (r252-F1): the opening of the closed medicine sentence, found whatever its case, spacing or
+# Unicode form, so that an altered sentence is never mistaken for no sentence at all.
+MEDICINE_SENTENCE_RE = re.compile(r"mention\s+this\s+result\s+to\s+your\s+doctor\s+or\s+pharmacist\s+before\s+starting",
+                                  re.IGNORECASE)
+
+
+def medicine_sentence_problem(text, gene_findings):
+    """DP-17, PGX-3, PGX-16, PGX-20 (r252-F1): a claim of the s_pgx section names a medicine only in the closed sentence
+    "Mention this result to your doctor or pharmacist before starting <drugs>.", and only when it cites exactly one gene
+    result that is detected with a confirmed allele and a medicine is actionable for those alleles (`confirmed_drugs`);
+    `<drugs>` is then exactly `drugs_phrase` of that list. Any other sentence, altered sentence or registered medicine name
+    is a problem; a result with no confirmed allele names no medicine here (the exact PGF-02u claim is judged apart).
+    Returns the message, or None."""
+    allowed = None
+    if len(gene_findings) == 1:
+        finding = gene_findings[0]
+        pgx = finding.get("pgx") or {}
+        gene = finding.get("gene")
+        if finding.get("state") == "detected" and pgx.get("alleles_detected") and isinstance(gene, str):
+            drugs = confirmed_drugs(gene, pgx["alleles_detected"])
+            if drugs:
+                allowed = PGX_DRUG_SENTENCE.format(drugs=drugs_phrase(drugs))
+    rest = text.replace(allowed, "", 1) if allowed else text
+    folded = unicodedata.normalize("NFKC", rest)
+    if MEDICINE_SENTENCE_RE.search(folded):
+        return "medicine sentence does not match this gene result's confirmed alleles (DP-17, PGX-16)"
+    low = folded.casefold()
+    for key, entry in DRUGS.items():
+        for name in {key, entry.get("display_name", key)}:
+            if re.search(r"(?<!\w)%s(?!\w)" % re.escape(name.casefold()), low):
+                return f"medicine sentence does not match this gene result's confirmed alleles: {name!r} is named outside it"
+    return None
+
+
+
+def pgf_02u_exact(text, finding):
+    """True when `text` is exactly the fixed PGF-02u claim of this eligible finding (the one claim that names medicines
+    without a confirmed allele)."""
+    try:
+        return text == pgf_02u_text(finding)
+    except ValueError:
+        return False
+
 def check(findings_path, report, findings=None):
     """Return (errors, warnings) for a report IR against findings.json.
 
@@ -362,7 +406,12 @@ def check(findings_path, report, findings=None):
                     err("R4", f"{sid}/{cid}: prescriptive language {p!r}")
             for problem in semantic_violations(text, cited_objs):
                 err("R2", f"{sid}/{cid}: {problem}")
-            pgx_cited = [f for f in cited_objs if f.get("result_type") == "pgx_gene"]
+            # each cited finding once, however many fields of it the claim cites (r252-F1)
+            pgx_cited = list({f["finding_id"]: f for f in cited_objs if f.get("result_type") == "pgx_gene"}.values())
+            if sid == "s_pgx" and not any(pgf_02u_exact(text, f) for f in pgx_cited):
+                problem = medicine_sentence_problem(text, pgx_cited)
+                if problem:
+                    err("R2", f"{sid}/{cid}: {problem}")
             if pgx_cited:
                 if sid == "s_pgx":
                     for finding in pgx_cited:

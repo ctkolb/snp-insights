@@ -38,8 +38,8 @@ import prompt  # noqa: E402
 import validate_report  # noqa: E402
 from caveats import CAVEAT_REGISTRY, STATE_CAVEAT  # noqa: E402
 from render_report import render  # noqa: E402
-from prompts import (GUIDELINE_TOPICS, GUIDELINES, PHENOTYPE_TERMS, PROMPT_KINDS, TOPICS, confirmed_drugs,  # noqa: E402
-                     drugs_phrase, pgf_02u_text, words)
+from prompts import (GUIDELINE_TOPICS, GUIDELINES, PGX_DRUG_SENTENCE, PHENOTYPE_TERMS, PROMPT_KINDS, TOPICS,  # noqa: E402
+                     confirmed_drugs, drugs_phrase, pgf_02u_text, words)
 
 SECTION_ORDER = [
     ("detected", "Detected variants"),
@@ -441,7 +441,6 @@ def discussion_prompt_claim(f, inferred_sex=None):
 
 
 # PGX-20 (r246 item 1): the fixed parts of the gene frames PGF-01 and PGF-02 with the allele statements AS-1 to AS-3.
-PGX_DRUG_SENTENCE = "Mention this result to your doctor or pharmacist before starting {drugs}."
 PGX_SCOPE = "This statement covers the tested markers only; other alleles and copy-number changes were not assessed."
 PGX_MARKER_ONLY = "Tested marker alleles were detected, but no named allele can be established from these calls."
 PGX_MARKER_ONLY_ONE = "Tested marker alleles were detected, but no named allele can be established from this call."
