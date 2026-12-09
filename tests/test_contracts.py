@@ -11303,10 +11303,13 @@ def _r260_f02_refusal():
             except run.ReportRefused as exc:
                 if str(exc).count(fid) != 1:
                     wrong.append("%s %s %s: the template message names the id %d times" % (source, fid, what, str(exc).count(fid)))
+                if "must carry its pgx object" not in str(exc):  # the refusal says why, not a stray attribute error
+                    wrong.append("%s %s %s: the template message does not say the pgx object is required: %s" % (source, fid, what, exc))
             else:
                 wrong.append("%s %s %s (%s): the template rendered it" % (source, fid, g["state"], what))
             problem = validate_report.closed_frame_problem("x", [g], "pgx_gene", sex)
-            if not problem or validate_report.R12_FRAME_MESSAGE not in problem or fid not in problem:
+            if (not problem or validate_report.R12_FRAME_MESSAGE not in problem or fid not in problem
+                    or "must carry its pgx object" not in problem):
                 wrong.append("%s %s %s: the validator said %r" % (source, fid, what, problem))
     _require("%d refusals missing, first: %r" % (len(wrong), wrong[:4]), not wrong)
     return True
