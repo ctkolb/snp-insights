@@ -8287,7 +8287,7 @@ def r246_text(fid, gene, measured="", total="", alleles="", term="", drugs="", s
         tmpl = tmpl.replace(R246_DRUG_SENTENCE, "")
     text = _fill(tmpl, {"<allele statement>": statement, "<gene>": gene, "<measured>": measured, "<total>": total,
                         "<alleles>": alleles, "<term>": term, "<drugs>": drugs, "<reason>": reason})
-    return r247_singular(fid, text, measured) if total == "one" else text
+    return r247_singular(fid, text, measured) if total == "one" else r266_pv(fid, text, measured)
 
 
 # r247 F-3 (PGX-20, amended: r247-F3): a gene with one defining marker uses the singular forms in the frames that print
@@ -8313,6 +8313,28 @@ R247_SINGULAR = {
 
 def r247_singular(fid, text, measured):
     for plural, singular in R247_SINGULAR.get(fid, ()):
+        text = text.replace(plural, singular)
+    return text
+
+
+# r266 (PGX-20, amended: r266-PV): with two or more defining markers and exactly one measured, the frames that print
+# "<measured> of <total> defining markers" read the singular verb; every other count keeps the plural. The pairs are (plural
+# wording filled with the counts, singular wording); the one-marker-gene forms above are applied first and are unchanged.
+R266_PV = {
+    "PGF-01": [("defining markers were measured.", "defining markers was measured.")],
+    "PGF-02": [("defining markers were measured.", "defining markers was measured.")],
+    "PGF-02m": [("defining markers yielded usable calls.", "defining markers yielded a usable call.")],
+    "PGF-04": [("defining markers were measured and none of those", "defining markers was measured and none of those")],
+    "PGF-05b": [("defining markers were measured and none showed", "defining markers was measured and none showed")],
+}
+
+
+def r266_pv(fid, text, measured):
+    """The oracle of the plural-verb amendment, built from the document's frame text: a count of one reads "was measured"
+    (PGF-02m: "yielded a usable call"); zero, two and more keep the plural."""
+    if measured != "one":
+        return text
+    for plural, singular in R266_PV.get(fid, ()):
         text = text.replace(plural, singular)
     return text
 
@@ -8704,7 +8726,8 @@ def _r246_pgf04():
             _require("%s: setup state %s" % (name, f["state"]), f["state"] == state)
             want = r246_text("PGF-04", "TESTG1", "one", "two")
             _require("%s: %r, want %r" % (name, claim["text"], want), claim["text"] == want)
-            _require("%s: the frame is the table row" % name, want == R246_PGF04 % ("TESTG1", "one", "two"))
+            _require("%s: the frame is the table row" % name,
+                     want == r266_pv("PGF-04", R246_PGF04 % ("TESTG1", "one", "two"), "one"))
             _require("%s: no A7 sentence" % name, "this position" not in claim["text"])
             r246_clean(f, claim["text"])
             cited = {c["field_path"] for c in claim["citations"]}
@@ -9178,7 +9201,7 @@ def _r247_pgf_02m_row():
         for measured in (1, 2):
             g = r246_edit(empty, measured_count=measured)
             claim = run_mod.new_type_claim(g)
-            want = R247_PGF02M % ("TESTG1", _WORDS[measured], "two")
+            want = r266_pv("PGF-02m", R247_PGF02M % ("TESTG1", _WORDS[measured], "two"), _WORDS[measured])
             _require("the claim is the table row (%d measured): %r" % (measured, claim["text"]), claim["text"] == want)
             _require("the row equals the oracle row", want == r246_text("PGF-02m", "TESTG1", _WORDS[measured], "two"))
             cited = {c["field_path"] for c in claim["citations"]}
@@ -9191,13 +9214,98 @@ def _r247_pgf_02m_row():
         for phasing in ("not_needed", "resolved"):
             h = r246_edit(empty, phasing=phasing, ambiguous_drugs=["zetadrug"])
             _require("PGF-02m for a non-ambiguous phasing: %r" % run_mod.new_type_claim(h)["text"],
-                     run_mod.new_type_claim(h)["text"] == R247_PGF02M % ("TESTG1", _WORDS[empty["pgx"]["measured_count"]], "two"))
+                     run_mod.new_type_claim(h)["text"] == r266_pv(
+                         "PGF-02m", R247_PGF02M % ("TESTG1", _WORDS[empty["pgx"]["measured_count"]], "two"),
+                         _WORDS[empty["pgx"]["measured_count"]]))
         # a registry medicine never enters PGF-02m, even when the finding lists prompt drugs
         p = dict(empty, prompt=dict(empty["prompt"], drugs=["zetadrug"]))
-        _require("PGF-02m names no medicine with prompt drugs", run_mod.new_type_claim(p)["text"] == R247_PGF02M % ("TESTG1", _WORDS[empty["pgx"]["measured_count"]], "two"))
+        _require("PGF-02m names no medicine with prompt drugs", run_mod.new_type_claim(p)["text"] == r266_pv(
+            "PGF-02m", R247_PGF02M % ("TESTG1", _WORDS[empty["pgx"]["measured_count"]], "two"),
+            _WORDS[empty["pgx"]["measured_count"]]))
         ir = run_mod.template_ir(dict(doc, findings=[empty if x is f else x for x in doc["findings"]]), "0" * 64)
         errors = _r245_validate(dict(doc, findings=[empty if x is f else x for x in doc["findings"]]), ir)
         _require("the report with a PGF-02m claim validates: %r" % errors, errors == [])
+    return True
+
+
+# ---- r266 (owner answer, release verification item 5): the plural verb of "one of two defining markers" (PGX-20,
+# amended: r266-PV). The expected texts below are literal, not derived from production.
+R266_PV_WORDING = (  # the exact wording of the amendment
+    "one of <total> defining markers was measured.",  # PGF-01, PGF-02
+    "one of <total> defining markers yielded a usable call.",  # PGF-02m
+    "one of <total> defining markers was measured and none of those showed a tested allele;",  # PGF-04
+    "one of <total> defining markers was measured and none showed a tested allele;",  # PGF-05b
+)
+
+
+@r247_gate("R266.pv_one_of_two_or_more_reads_the_singular_verb")
+def _r266_pv():
+    """A count of one of two or more defining markers reads "was measured" (PGF-02m: "yielded a usable call") in PGF-01,
+    PGF-02, PGF-02m, PGF-04 and PGF-05b; zero, two and more keep the plural; PGF-03, PGF-05a, PGF-06, PGF-02u and the
+    one-marker-gene forms are unchanged; the document carries the amendment."""
+    run_mod = importlib.import_module("run")
+    body = open(os.path.join(ROOT, "docs", "pharmacogenomics.md"), encoding="utf-8").read()
+    _require("PGX-20 carries the amendment marker r266-PV", body.count("(amended: r266-PV)") == 1)
+    paragraph = body.split("(amended: r266-PV)")[0][-3000:] + body.split("(amended: r266-PV)")[1][:3000]
+    for wording in R266_PV_WORDING:
+        _require("the amendment states %r" % wording, wording in paragraph)
+    with r246_registry(R246_ACT):
+        doc = r246_doc(r246_genes("rs9000801", "rs9000803", drugs="otherdrug,zetadrug"))
+        g2 = [x for x in doc["findings"] if x.get("gene") == "TESTG1"][0]
+        render = lambda g: run_mod.new_type_claim(g)["text"]  # noqa: E731
+        drug = " Mention this result to your doctor or pharmacist before starting zeta medicine or other medicine."
+        marker_only = {"alleles_detected": [], "detected_markers": ["rs9000801"]}
+        none_detected = {"alleles_detected": [], "detected_markers": []}
+        want = {
+            ("PGF-02", "one"): ("TESTG1: one of two defining markers was measured. Detected: one copy of *2. No source "
+                                "phenotype term is given because some defining markers were not measured or returned no "
+                                "usable call." + drug + " " + R247_TAIL),
+            ("PGF-02m", "one"): ("TESTG1: one of two defining markers yielded a usable call. Tested marker alleles were "
+                                 "detected, but no named allele can be established from these calls. " + R247_TAIL),
+            ("PGF-02m", "zero"): ("TESTG1: zero of two defining markers yielded usable calls. Tested marker alleles were "
+                                  "detected, but no named allele can be established from these calls. " + R247_TAIL),
+            ("PGF-02m", "two"): ("TESTG1: two of two defining markers yielded usable calls. Tested marker alleles were "
+                                 "detected, but no named allele can be established from these calls. " + R247_TAIL),
+            ("PGF-04", "one"): ("TESTG1: one of two defining markers was measured and none of those showed a tested "
+                                "allele; the others were not measured or returned no usable call. " + R247_PGF04_TAIL),
+            ("PGF-04", "zero"): ("TESTG1: zero of two defining markers were measured and none of those showed a tested "
+                                 "allele; the others were not measured or returned no usable call. " + R247_PGF04_TAIL),
+            ("PGF-05b", "one"): ("TESTG1: one of two defining markers was measured and none showed a tested allele; at "
+                                 "least one other defining marker was not measured. " + R247_PGF05B_TAIL),
+            ("PGF-05b", "zero"): ("TESTG1: zero of two defining markers were measured and none showed a tested allele; at "
+                                  "least one other defining marker was not measured. " + R247_PGF05B_TAIL),
+        }
+        got = {
+            ("PGF-02", "one"): r246_edit(g2, measured_count=1, completeness="partial"),
+            ("PGF-02m", "one"): r246_edit(g2, measured_count=1, completeness="partial", **marker_only),
+            ("PGF-02m", "zero"): r246_edit(g2, measured_count=0, completeness="none", **marker_only),
+            ("PGF-02m", "two"): r246_edit(g2, **marker_only),
+            ("PGF-04", "one"): dict(r246_edit(g2, measured_count=1, completeness="partial", **none_detected),
+                                    state="covered_nocall"),
+            ("PGF-04", "zero"): dict(r246_edit(g2, measured_count=0, completeness="none", **none_detected),
+                                     state="covered_nocall"),
+            ("PGF-05b", "one"): dict(r246_edit(g2, measured_count=1, completeness="partial", **none_detected),
+                                     state="not_covered"),
+            ("PGF-05b", "zero"): dict(r246_edit(g2, measured_count=0, completeness="partial", **none_detected),
+                                      state="not_covered"),
+        }
+        for key, finding in got.items():
+            text = render(finding)
+            _require("%s with %s measured: %r, want %r" % (key[0], key[1], text, want[key]), text == want[key])
+            _require("%s %s: no 'one of two ... were'" % key, "one of two defining markers were" not in text)
+        # PGF-01 (the term is printed): one measured of two reads "was measured", two of two keeps "were measured"
+        pgf01 = r246_edit(g2, measured_count=1, **{"class": "haplotype", "phenotype_term": S2R7_VOCAB[1]})
+        text = render(pgf01)
+        _require("PGF-01 with one measured: %r" % text, text.startswith("TESTG1: one of two defining markers was measured. "
+                                                                          "Detected: one copy of *2. The source term"))
+        text = render(r246_edit(g2, **{"class": "haplotype", "phenotype_term": S2R7_VOCAB[1]}))
+        _require("PGF-01 with two measured keeps the plural: %r" % text,
+                 text.startswith("TESTG1: two of two defining markers were measured. "))
+        # PGF-05a, PGF-06 and PGF-03 are unchanged
+        none = dict(r246_edit(g2, measured_count=0, completeness="none", **none_detected), state="not_covered")
+        _require("PGF-05a is unchanged", render(none) == "TESTG1: none of the defining markers yielded a usable call; at "
+                 "least one defining marker was not measured by this array. That gives no information about whether the "
+                 "tested alleles are present.")
     return True
 
 

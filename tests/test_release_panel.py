@@ -11334,6 +11334,9 @@ def r256_new_claims(ir):
 # ("A or B"); every document digest and every other report digest is unchanged. Pin move r260 (F-10): all fifteen report
 # digests moved with the Summary count nouns ("findings", "discussion prompts", "gene results"); a report with the old nouns
 # put back hashes to the earlier pin, so nothing else in a report changed; no document digest moved.
+# Pin move r266 (PV, owner answer of the release verification, item 5): the report digest of raw.v050.release-missing moved
+# with the plural verb ("one of two defining markers was measured"; three claims, below); no other digest moved and no
+# document digest moved. The R266C gates pin every digest with that wording normalized.
 R256_RELEASE_PINS = {
     "raw.fast-track.cftr.synthetic.txt": ("be8daa8e861fe6722a373bbe2c1b935259bb1f9f381319c88e748cdf8dbac242",
                                          "fe2f42f0aa7db9afd9b7265cee52dc479670a99b80e4ba40a231789baacf0a0b"),
@@ -11362,7 +11365,7 @@ R256_RELEASE_PINS = {
     "raw.v050.release-hom.synthetic.txt": ("d28c14da665ddbc148a6ef625ef616a2952aef30b34a0acbe644358101a17fb6",
                                           "7ab448ba0305f10a26760107bf3dbdde42d0be61b11965aa8985cd2515690e5d"),
     "raw.v050.release-missing.synthetic.txt": ("a31b9e773df0df22a8ba516422d5d1bc6b133f153fee2d203d47deac9b402b79",
-                                              "e5697a1c643bc8f11021aac7608be847281506698a5f3b50a0fdbc897f1c3c3f"),
+                                              "9e0766fb79b3b8d1e4753b800d4601e408468c09eb3b46700ae0babb7b327ec8"),
     "raw.v050.release-named.synthetic.txt": ("f3cc612bd441b2fe795449e2fa8c5fa4213ea77ae9031448eea22a9f51aec1de",
                                             "bf11b77bb61c07d046fbfe8c165ecf1dfce8866af02d4e77e3d976bad03a266d"),
 }
@@ -11395,10 +11398,10 @@ R256_RELEASE_CLAIMS = {
         'Alpha-one antitrypsin PiZ marker (SERPINA1): this position was measured, but the call could not be interpreted, so no genotype is given. This result does not show whether a more detailed test that checks this gene result by an independent method matters for you.',
         'CYP2C19: three of three defining markers yielded usable calls. Tested marker alleles were detected, but no named allele can be established from these calls. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.',
         "SLCO1B1: the one defining marker was not measured or returned no usable call, so no tested allele was shown. No statement about the gene's overall function is made.",
-        "CYP2C9: one of two defining markers were measured and none of those showed a tested allele; the others were not measured or returned no usable call. No statement about the gene's overall function is made.",
+        "CYP2C9: one of two defining markers was measured and none of those showed a tested allele; the others were not measured or returned no usable call. No statement about the gene's overall function is made.",
         "NUDT15: the one defining marker was not measured or returned no usable call, so no tested allele was shown. No statement about the gene's overall function is made.",
-        'TPMT: one of three defining markers were measured and none showed a tested allele; at least one other defining marker was not measured. That gives no information about whether the tested alleles are present at the markers that were not measured.',
-        'DPYD: one of two defining markers were measured and none showed a tested allele; at least one other defining marker was not measured. That gives no information about whether the tested alleles are present at the markers that were not measured.',
+        'TPMT: one of three defining markers was measured and none showed a tested allele; at least one other defining marker was not measured. That gives no information about whether the tested alleles are present at the markers that were not measured.',
+        'DPYD: one of two defining markers was measured and none showed a tested allele; at least one other defining marker was not measured. That gives no information about whether the tested alleles are present at the markers that were not measured.',
         'ABCG2: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
     ),
 }
