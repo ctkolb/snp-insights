@@ -43,7 +43,10 @@ PENDING_ACTIVATION = set()
 # measured 33.1 MB at the v0.5.0 S2 base and grows with the tracked tree the guard test copies.
 # Moved again from 42 * 1000 * 1000 by the pre-approval of owner answer Q4 of the S4 r246 intake (2026-12-08, S4 FIX r247 F-4):
 # the peak measured 42.27 MB at the tip, above 42 MB.
-PEAK_LIVE_BYTES = 48 * 1000 * 1000
+# Moved again from 48 * 1000 * 1000 by the pre-approval of owner answer Q3 of the S4 BUILD #14 adjacent findings and the
+# owner answer "Approve all." of the release verification (2026-12-09, S4 r266 item 5): one fresh-clone run of the same
+# tree measured 48.16 MB, above 48 MB.
+PEAK_LIVE_BYTES = 54 * 1000 * 1000
 MAX_FULL_COPIES = 14
 
 # Shared by this process and the child programs below: a byte-level picture of
