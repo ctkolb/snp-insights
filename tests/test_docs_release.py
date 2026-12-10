@@ -4987,6 +4987,36 @@ def _r266_loop_spec_section():
     return True
 
 
+# r268: the current v0.5.0 status is a release candidate until the owner tags it, in every current-status document
+R268_STATUS_DOCS = (("README.md", README), ("AGENTS.md", AGENTS), ("docs/getting-started.md", GETTING_STARTED),
+                    ("docs/owner-checkpoint.md", CHECKPOINT), ("docs/roadmap.md", os.path.join(DOCS, "roadmap.md")))
+R268_OLD_WORDINGS = ("in progress, panel merged, not released", "panel merged, not released")
+R268_README_LIMITATION = "merged for v0.5.0, which is a release candidate until the owner tags it."
+R268_RELEASED_CLAIM = re.compile(
+    r"\b(?:version |v)?0\.5\.0\b[^.\n]{0,40}\b(?:is|was|has been|have been|are|were)\s+(?:now\s+)?(?:released|shipped|published|tagged)\b"
+    r"|\b(?:version |v)?0\.5\.0\s+(?:shipped|released)\b", re.I)
+
+
+def _r268_current_status_wording():
+    """r268 (R267-F1): no current-status sentence of README.md, AGENTS.md, docs/getting-started.md, docs/owner-checkpoint.md
+    or docs/roadmap.md uses the older wording ("in progress, panel merged, not released"), each of them states the v0.5.0
+    status as a release candidate until the owner tags it, and none of them says v0.5.0 is released, shipped, published or
+    tagged. The README limitations bullet carries the approved sentence."""
+    for name, path in R268_STATUS_DOCS:
+        text = _read(path)
+        flat = _flat(text).lower()
+        for old in R268_OLD_WORDINGS:
+            _require("%s states the v0.5.0 status in the older wording %r" % (name, old), old not in flat)
+        paragraphs = [_flat(p).lower() for p in re.split(r"\n\s*\n", text)]
+        _require("%s names no paragraph that is both about 0.5.0 and a release candidate" % name,
+                 any("release candidate" in p and "0.5.0" in p for p in paragraphs))
+        claim = R268_RELEASED_CLAIM.search(_flat(text))
+        _require("%s says v0.5.0 is released or shipped: %r" % (name, claim and claim.group(0)), claim is None)
+    limitations = _flat(_section(_read(README), "Known limitations (v0.5.0)"))
+    _require("the README limitations bullet carries the approved status sentence", R268_README_LIMITATION in limitations)
+    return True
+
+
 def _r260_loop_spec_section():
     """r260: the S4 FIX r260 record is the last section of docs/loop-spec.md: the scope, the owner answers, the F-03, F-02,
     F-01 and F-10 rules with the exact Summary lines, the pin moves and the exact-tail and section-order pin moves; no
@@ -5192,6 +5222,7 @@ R239_GATES = [
     ("R264.loop_spec_fix_record", _r264_loop_spec_section),
     ("R266.loop_spec_release_record", _r266_loop_spec_section),
     ("R239.F8_al064_states_the_partner_comparison", _r239_f8_al064),
+    ("R268.current_status_is_a_release_candidate", _r268_current_status_wording),
 ]
 
 
