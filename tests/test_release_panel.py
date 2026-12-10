@@ -11727,5 +11727,145 @@ def _r256_no_advice_rendered_scan():
     return True
 
 
+# =============================================================================
+# v0.5.0 S4 release verification (r266) item 1: CHARACTERIZATION. The release verification changes only the version
+# stamps (package, pipeline, panel_version of the three release data files), the dbSNP and gnomAD source labels of the
+# shipped panel, and the plural verb of the PGX-20 frames for a count of one of two or more defining markers. These gates
+# pin everything else byte for byte: every other data file by its bytes; the three release data files, the shipped panel's
+# sources, every release-layer findings document, rendered report and report claim with exactly those fields normalized.
+# They pass on the base and must pass unmodified after the change.
+# =============================================================================
+R266C_UNCHANGED_DATA = {
+    'data/condition_aliases.json': 'bc233a8d5642530ae829cfbfb1833f0136186340ad51df81c70a6964726d04ce',
+    'data/panel.sample.json': '4dfa749fb7df944e661981207a429ade39e8b1337c0cc5fcca5784e0021519cc',
+    'data/targets.carrier.json': 'e9e7453a440ce51609b350b62a2f321c12374286355178edd3a52b47698c4f10',
+    'data/targets.release-fast-track.json': '16d4cc2fb3ccc61b28b46472726588c789c2d798c479f7e4f59367cc9dcfc961',
+    'data/targets.release-pgx.json': 'ea1e26315b64a0325aceaf3d376dc4e52f0147c36465fa3ae20aa8e1e6286bc0',
+    'data/targets.sample.json': '0f1ae6151508f8bafeb3c64986d5f59c4cd0704f4ee6a859d795fe97047a93ad',
+    'data/targets.traits.json': 'aabf84bfc412144214fc8f4f09eac8983a4ebaec0095c9cd2c9b16f6735fa6ce',
+}
+R266C_NORMALIZED_DATA = {
+    'data/targets.release-evidence.json': '400e9f1a35e2e49d7bc0e8ba40b0977f20b80e97c091ae986ddacf67aadf9aa1',
+    'data/targets.release-panel.json': '42296111b1af688cbf75450e79c99f7ca5ba603ea76188d1920cb390b8f6d44b',
+    'data/targets.release.json': 'c9805abe733958f4f3f4abdf6d29c61921ad177c69195a05165ef252bfa75926',
+}
+R266C_FIXTURES = {
+    'raw.fast-track.cftr.synthetic.txt': ('4c8abf012d8d1d2c6aea3a0b07358a416c241e6a8fc37088375451c5a13fad68',
+      'cc33bacb332dc7686b7b89cab550760526d374d012d53904d5a281815e635d82',
+      '09c34543632e92c76025f2f0856c9b3019659fd3b48a21091587263c059d7334'),
+    'raw.fast-track.states.synthetic.txt': ('080b01706bf2b2cdafcf0cf873dcc0963ac3c6f979ac6e6b13dad923818776a8',
+      'b752788aeda883a84ea412b55224a58118757c31307f9bf7b1a4bd24574db798',
+      '75dde14664f62a8e1c2ff3e8bb32d984500441646b50fe0230abaaf750532dcc'),
+    'raw.fast-track.synthetic.txt': ('ee955467b9f2b8d0547205b639ed5428a537ee97549e06147763f4a4f8ed284e',
+      'd65e20c64f6d543576d5c901c51dc166ea640b3f701c4748b30a39f0e24daffe',
+      'f5fd7895e315817ab990d1b359e47ef36c937781885af915137608cfdc42de32'),
+    'raw.pgx-staged.synthetic.txt': ('82a5a9832029cb7560699dff8155bd9f81c42b62b4fb030b62fde2d14f9d8255',
+      'efea2113daabe346f2cf04491dfcb0b3d7a6191e8fb3a9dde49404cf778e12d7',
+      'c2ed67f46aea275c13e8bb7a3042d2ce177d82fbf2ea2d9e7d5aa8506b6f09db'),
+    'raw.pgx.synthetic.txt': ('3f9d218272c1043c79c5f5546ae2742f617feef92d8b2e854ff7700df4ef093c',
+      'c71f0332b0ea0fa2572af1d3831d0f9d52d8f479b302b349bee931595a7b6b79',
+      'd81cb7f386ae266f0f140ad535074d3d2d34a97013387238af66b2588e175054'),
+    'raw.release.synthetic.states.txt': ('c93de9002ef274bbcc00dc1bb2354cfc7875432b767551daaefcd6552241efc3',
+      '438f08a99060c36eae976f9da4db796399b3949bb73b0d742d2efd8ffeb12280',
+      '1240ac1639e2deb992e16bfd2c098183f6fb66f3fb72167b34c8411045faf6f5'),
+    'raw.release.synthetic.txt': ('cccb0871b81fd6568877bd55d0a0bd2c985cd8a6f3ab92122e2d51352bf8c7af',
+      '4738c0e1ac468ed20042f8369c4443d7ef6a23963a8cf6b827bb6a5cf58018c7',
+      'aceaec3e67ec6b8aa94d0ee7cf566547e6d8920b680d450deddcbfee37168716'),
+    'raw.sample.txt': ('50bc14219a6d0bcd5dd3adcb113aa8964a78126cebc48c6f56d179764d17b776',
+      '60b1e78eecdd2ae68f9ab7893f6173e125931ef7147351089c7b113693f218c4',
+      'ffc6e1682df8a68a03bbb4cf165ee09b07821bdb0e110dd090ff00b364b12b0d'),
+    'raw.sex.txt': ('f4f5eac60c63f1ef246dd04b5fb7d3b6915ef35936bcce17900b7130d00a38c5',
+      'c1d9d8aaac8a74a7c7c710ca2469407fa8f352f64f6717bf367935fb44ad2ff4',
+      '389598c448d1de2ba32ba4ea123ed849642fb77332f8ef5481e9c5cb0450c59a'),
+    'raw.v050.frames-female.synthetic.txt': ('3dbb02f4359c73dd3f496e4a0428aac612f795d450f5c97eb10d89fae9d4c81d',
+      '8c10f8451c8e8a080eba57b8c793a10ead86911bcffe9c39f260b946571be1b5',
+      'd81cb7f386ae266f0f140ad535074d3d2d34a97013387238af66b2588e175054'),
+    'raw.v050.frames-male.synthetic.txt': ('f051072946790e5d310cc83b37deab9328e7bb759c6775b7f8de550d97e07f64',
+      'a6f6888c6ce9ebcd1782944b7a3105c32a17aa615c278528731573365ba5731f',
+      'd81cb7f386ae266f0f140ad535074d3d2d34a97013387238af66b2588e175054'),
+    'raw.v050.frames.synthetic.txt': ('5a24dd33c4ffb7e1c5bf2ef7be4093b47a619373365b1a1887ee9dc159cb71d2',
+      '5d507548e62be40c1a0e12e21741fb5a9f6e6905733ccd5453749ab9f3920a46',
+      'd81cb7f386ae266f0f140ad535074d3d2d34a97013387238af66b2588e175054'),
+    'raw.v050.release-hom.synthetic.txt': ('67d61c31cc798e11cdc2b8cc6810f8f5b05383bf7686be0a588a5e9f4edaceaf',
+      'cc759459b46af40746a0cc24e4c99b9ac7bffd4382b7ebe315f5a15f1e91173f',
+      'bc8db2f495a192c24d56e4b0864d52bc57bea1c6cf6e232eff864b02dd64721a'),
+    'raw.v050.release-missing.synthetic.txt': ('fca44ba439dc94ca8f49d78e495db341a8fb7ad62961d2dc15ed31a739014b45',
+      '5966e3d3f6e36d0a8be9af2c88e5d7fa35bc9e843fd439247d3ae48cd4280ba4',
+      '8a32c921160f0d72caa7a6dab9f7049872322fb51b756dd89e565006c38e4822'),
+    'raw.v050.release-named.synthetic.txt': ('6886c66e701b9928e83306565c8d070b4e52704d13bc863e78d73c248ddf2fad',
+      'a6be896327fd540876ee1573c535bbaee589d5a63a53e3e729f88a8c37db2815',
+      'e42d0f04a8626337ff3944a5fa4f2c2465657cf32200b5cd1fabefbe103a0abe'),
+}
+
+
+def r266c_sha(data):
+    return hashlib.sha256(data if isinstance(data, bytes) else data.encode("utf-8")).hexdigest()
+
+
+def r266c_normal_text(text):
+    """The sentence forms that the plural-verb amendment changes, mapped to one token; every other word is kept."""
+    text = re.sub(r"\bone of (\w+) defining markers (?:were|was) measured", r"one of \1 defining markers VERB measured", text)
+    return re.sub(r"\bone of (\w+) defining markers (?:yielded usable calls|yielded a usable call)",
+                  r"one of \1 defining markers VERB-YIELD", text)
+
+
+def r266c_normal_markdown(md):
+    md = re.sub(r"^- Pipeline: \S+, generated", "- Pipeline: <version>, generated", md, flags=re.M)
+    md = re.sub(r"^(  - (?:dbSNP|gnomAD)) .*? (\((?:public domain \(NCBI\)|free \(Broad\))\), retrieved)",
+                r"\1 <label> \2", md, flags=re.M)
+    return r266c_normal_text(md)
+
+
+def r266c_normal_document(doc):
+    doc = json.loads(json.dumps(doc))
+    doc["provenance"]["pipeline_version"] = "<version>"
+    for snap in doc["provenance"]["annotation_snapshots"]:
+        if snap["source"] in ("dbSNP", "gnomAD"):
+            snap["release"] = "<label>"
+    return doc
+
+
+def r266c_normal_claims(ir):
+    return [[s["section_id"], c["claim_id"], r266c_normal_text(c["text"]), c["citations"]]
+            for s in ir["sections"] for c in s["claims"]]
+
+
+def r266c_normal_data(rel):
+    obj = _v030_read_json(rel)
+    obj.pop("panel_version", None)
+    for src in obj.get("sources", []):
+        if src.get("source") in ("dbSNP", "gnomAD"):
+            src["release"] = "<label>"
+    return _r255_dump(obj)
+
+
+@r256r_gate("R266C.every_other_data_file_is_pinned_by_its_bytes")
+def _r266c_data_bytes():
+    tracked = sorted(os.path.join("data", n) for n in os.listdir(os.path.join(ROOT, "data")) if n.endswith(".json"))
+    _require("every data file is pinned: %r" % tracked,
+             tracked == sorted(set(R266C_UNCHANGED_DATA) | set(R266C_NORMALIZED_DATA)))
+    for rel, want in R266C_UNCHANGED_DATA.items():
+        _require("%s: bytes differ" % rel, r266c_sha(_r255_file_bytes(rel)) == want)
+    for rel, want in R266C_NORMALIZED_DATA.items():
+        _require("%s: bytes differ outside panel_version and the dbSNP and gnomAD labels" % rel,
+                 r266c_sha(r266c_normal_data(rel)) == want)
+        raw = _r255_file_bytes(rel)
+        _require("%s: the file is its own two-space JSON dump" % rel, _r255_dump(json.loads(raw)) == raw)
+    return True
+
+
+@r256r_gate("R266C.release_layer_documents_reports_and_claims_differ_only_in_the_named_fields")
+def _r266c_release_layer():
+    docs = _r256_release_cache()
+    _require("every raw fixture is pinned: %r" % sorted(set(docs) ^ set(R266C_FIXTURES)), set(docs) == set(R266C_FIXTURES))
+    for fixture, (doc, ir, md, _e, _n) in docs.items():
+        got = (r266c_sha(json.dumps(r266c_normal_document(doc), sort_keys=True)),
+               r266c_sha(r266c_normal_markdown(md)),
+               r266c_sha(json.dumps(r266c_normal_claims(ir), sort_keys=True)))
+        _require("%s: document, report or claims differ beyond the named fields: %r" % (fixture, got),
+                 got == R266C_FIXTURES[fixture])
+    return True
+
+
 if __name__ == "__main__":
     sys.exit(main())
