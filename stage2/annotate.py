@@ -25,7 +25,7 @@ import haplotype  # noqa: E402
 import prompts  # noqa: E402
 from prompts import GENE_REGISTRY  # noqa: E402
 
-PIPELINE_VERSION = "0.4.0"
+PIPELINE_VERSION = "0.5.0"
 NO_CALL = "0"
 
 # Letters an assayability class can report; anything else cannot be interpreted.

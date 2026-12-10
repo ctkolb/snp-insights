@@ -60,6 +60,8 @@ Estimate **9–13 builder and reviewer tickets**, including contract review and 
 
 ## v0.5.0 — Doctor-discussion prompts and pharmacogenomics
 
+**Status: release candidate until the owner tags it.** The twenty-four-entry panel is merged, the panel version and the package version are 0.5.0, and the owner's real-data checkpoint (docs/owner-checkpoint.md) is pending.
+
 Approved direction. Add result kinds that help a user decide what to ask a doctor or pharmacist,
 backed by a reviewed contract: prompts to ask about a specific test, prompts to mention a result
 before starting a named drug (pharmacogenomics), and prompts to ask about more detailed testing.

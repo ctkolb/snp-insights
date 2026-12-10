@@ -1,6 +1,6 @@
 # Owner checkpoint: a real-file run you keep to yourself
 
-This is the procedure for the owner's private checkpoint of the v0.4.0 release:
+This is the procedure for the owner's private checkpoint of the v0.5.0 release:
 one local run of the pipeline against the owner's own raw AncestryDNA file, with
 the output read locally and nothing shared. Every path below is a placeholder;
 use your own private values and never paste real ones into a tracked file.
@@ -88,12 +88,22 @@ Do not share per-marker coverage.
 
 ## Current release facts
 
-The release panel (panel version 0.4.0) is a small public panel of eight health
+The release panel (panel version 0.5.0) is a small public panel of eight health
 entries (six carrier status, two risk association) and two trait entries. The
 shipped panel also holds two discussion-prompt entries and twelve pharmacogenomics
-entries (seven genes) for v0.5.0, which is in progress, panel merged, not released.
-No disease association met the v0.4.0 contract, so the panel has no disease entry and
-the report has no disease section. The array covers about 0.02% of the genome. A rare array call should be
-confirmed by a clinical-grade test. No reserves exist in the v0.4.0 panel, so a coverage-poor outcome is reported
-and decided by the owner; no reserve swap is possible in this release. If you
-report `coverage-poor`, that is the recorded outcome, not a failure of the run.
+entries (seven genes), 24 entries in all, and the owner has not yet tagged v0.5.0.
+A report built from it holds nineteen findings: ten health and trait findings, two
+discussion prompts, and seven pharmacogenomic gene results (one per gene; the twelve
+markers of the seven genes are combined). Each new section can read "not measured"
+for a prompt or a gene: that is no information, not absence. A discussion prompt is a
+question to bring to a doctor, not advice. A pharmacogenomic line is about the
+tested markers only; other alleles and copy-number changes were not assessed. One
+TPMT marker (rs1800462) is never read, so every TPMT result carries a coverage
+caveat and covers the tested markers only. No disease association met the
+v0.4.0 contract, so the panel has no disease entry and the report has no
+disease section. The array covers about 0.02% of the genome. A rare array call should be
+confirmed by a clinical-grade test. No reserves exist in the v0.5.0 panel, so a coverage-poor outcome is reported
+and decided by the owner; no reserve swap is possible in this release. Pharmacogenomic and
+discussion-prompt entries are not counted as health entries in the adequacy judgment above.
+Read the new sections for wording you would not want in a report; if any sentence reads as advice, report
+`defect-suspected`. If you report `coverage-poor`, that is the recorded outcome, not a failure of the run.
