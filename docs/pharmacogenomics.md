@@ -396,6 +396,15 @@ A gene with one defining marker (`<total>` is one) also uses singular forms in t
 - PGF-04 opens `<gene>: the one defining marker was measured and showed no tested allele.` when the marker was measured, and `<gene>: the one defining marker was not measured or returned no usable call, so no tested allele was shown.` when `<measured>` is zero; the sentence "No statement about the gene's overall function is made." follows.
 - PGF-05b opens `<gene>: the one defining marker was measured and showed no tested allele.` when the marker was measured, and `<gene>: the one defining marker was not measured, so no tested allele was shown.` when `<measured>` is zero; the sentence "That gives no information about whether the tested alleles are present at the markers that were not measured." follows. The clause "at least one other defining marker was not measured" is dropped, because a gene with one defining marker has no other marker (amended: r247-F3).
 
+A gene with two or more defining markers of which exactly one was measured also uses the singular verb in the frames that print `<measured> of <total> defining markers` with `<measured>` one, so no claim reads "one of two defining markers were measured" (amended: r266-PV). Every other word of each frame is kept:
+
+- PGF-01 and PGF-02 read `<gene>: one of <total> defining markers was measured.`
+- PGF-02m reads `<gene>: one of <total> defining markers yielded a usable call.`; its second sentence is kept.
+- PGF-04 reads `<gene>: one of <total> defining markers was measured and none of those showed a tested allele;` and continues as the row above.
+- PGF-05b reads `<gene>: one of <total> defining markers was measured and none showed a tested allele;` and continues as the row above.
+
+A count of zero, and every count of two or more, keeps the plural ("zero of two defining markers were measured", "two of three defining markers were measured"). The singular forms for a gene with one defining marker above are unchanged, and so are PGF-03, PGF-05a, PGF-06 and PGF-02u.
+
 Allele statement of PGF-02 (exact text, bound to the call of the detected defining
 marker) (amended: r190-F03):
 

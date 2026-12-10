@@ -884,6 +884,11 @@ def require_pgx(f):
     return pgx
 
 
+def _was_were(count):
+    """PGX-20 (amended: r266-PV): a count of one reads "was measured", every other count (zero included) "were measured"."""
+    return "was" if count == 1 else "were"
+
+
 def pgx_gene_claim(f, inferred_sex=None):
     """The PGX-20 frame of a pgx_gene finding: PGF-01 and PGF-02 (AS-1 to AS-3) for a detected result with a confirmed
     allele, in the selection order 02u, 02m, 01, 02. The frames PGF-02m and PGF-02u are the existing texts."""
@@ -892,7 +897,8 @@ def pgx_gene_claim(f, inferred_sex=None):
     cite = lambda paths: [_citation(f["finding_id"], p) for p in paths]  # noqa: E731
     one = pgx["defining_total"] == 1  # PGX-20 (amended: r247-F3): a gene with one defining marker reads in the singular
     counts = ("the one defining marker was measured." if one else
-              f"{words(pgx['measured_count'])} of {words(pgx['defining_total'])} defining markers were measured.")
+              f"{words(pgx['measured_count'])} of {words(pgx['defining_total'])} defining markers "
+              f"{_was_were(pgx['measured_count'])} measured.")
     rule = ("pgx.class", "pgx.completeness", "pgx.phasing")
     base = ("state", "gene", "pgx.defining_total", "pgx.measured_count", "pgx.alleles_detected") + rule
     drugs = confirmed_drugs(gene, pgx["alleles_detected"])
@@ -926,7 +932,8 @@ def pgx_missing_claim(f):
                                                            "call, so no tested allele was shown")
             text = f"{gene}: {head}. No statement about the gene's overall function is made."
         else:
-            text = (f"{gene}: {counts[0]} of {counts[1]} defining markers were measured and none of those showed a tested "
+            text = (f"{gene}: {counts[0]} of {counts[1]} defining markers {_was_were(pgx['measured_count'])} measured and none "
+                    f"of those showed a tested "
                     f"allele; the others were not measured or returned no usable call. No statement about the gene's "
                     f"overall function is made.")
         paths = ("state", "gene", "pgx.defining_total", "pgx.measured_count")
@@ -935,8 +942,9 @@ def pgx_missing_claim(f):
                 f"measured by this array. That gives no information about whether the tested alleles are present.")
         paths = ("state", "gene", "pgx.completeness")
     elif state == "not_covered":
-        opening = (head_one if one else f"{counts[0]} of {counts[1]} defining markers were measured and none showed a "
-                                        f"tested allele; at least one other defining marker was not measured")
+        opening = (head_one if one else f"{counts[0]} of {counts[1]} defining markers {_was_were(pgx['measured_count'])} "
+                                        f"measured and none showed a tested allele; at least one other defining marker "
+                                        f"was not measured")
         text = (f"{gene}: {opening}. That gives no information about whether the "
                 f"tested alleles are present at the markers that were not measured.")
         paths = ("state", "gene", "pgx.defining_total", "pgx.measured_count", "pgx.completeness")
@@ -976,7 +984,8 @@ def new_type_claim(f, inferred_sex=None):
         return {"claim_id": "cl_" + f["finding_id"][2:],
                 "text": " ".join([f"{f['gene']}: " + (
                     "the one defining marker yielded a usable call." if pgx["defining_total"] == 1 else
-                    f"{words(pgx['measured_count'])} of {words(pgx['defining_total'])} defining markers yielded usable calls."),
+                    f"{words(pgx['measured_count'])} of {words(pgx['defining_total'])} defining markers yielded "
+                    + ("a usable call." if pgx["measured_count"] == 1 else "usable calls.")),
                     PGX_MARKER_ONLY_ONE if pgx["defining_total"] == 1 else PGX_MARKER_ONLY, PGX_SCOPE]),
                 "citations": [_citation(f["finding_id"], p) for p in
                               ("state", "result_type", "gene", "pgx.defining_total", "pgx.measured_count",
