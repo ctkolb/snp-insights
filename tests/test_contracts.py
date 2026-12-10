@@ -1326,15 +1326,17 @@ CHAR9_FIXED_AT = "2026-01-01T00:00:00Z"
 CHAR9_PAIRS = {("carrier", "carrier_status"), ("carrier", "risk_association"), ("trait", "trait")}
 CHAR9_SECTIONS = [["s_summary", "Summary"], ["s_carrier_status", "Health-related: carrier status"],
                   ["s_associations", "Health-related: associations"], ["s_traits", "Traits"]]
+# pin move r266 item 2 (version policy 0.5.0): every digest below that covers a findings document, a report or a payload moved with
+# provenance.pipeline_version (0.4.0 to 0.5.0); with PIPELINE_VERSION set back to 0.4.0 the old digests are reproduced, so nothing else moved.
 CHAR9_DIGESTS = {
     "raw.release.synthetic.txt": {
-        "doc": "1b85c2a26fdebbb3c63d72b34af8e1650dbc7afdd6cf782eb38ae19c77237c23",
+        "doc": "d506639527e11500fb71067b593a6e6599cc86d4729a5fde649ba2f63003818c",
         "ir": "606b344cc4e9e82c67b1172546b3594e377d44f8eb61255d7049158cf525f399",
-        "md": "7cacb681c35738b5daa2d14b62f37a05ae0c6efaab0abb8f2e14df95bceece13"},
+        "md": "5a54006adcd443351066007f0df0c4b7952366cb361f4337c450d6d15351d024"},
     "raw.release.synthetic.states.txt": {
-        "doc": "d75d1ab27c89e267de00976d54abf7becdec7e7d99d7e9b2ecb79a190231502c",
+        "doc": "9187ffd90ece6c6a46d7e6aa23748e1f3658b548098aee745dbd72f438823d30",
         "ir": "32e81bf2148005ec3d4aa3b76cdadd9caf84b41fb96aa34d76de9a98b556fab2",
-        "md": "d35c0b60db1bd804f68094ffaccf4b964d096f0e7c389e8bf62fe2ba42513c9a"},
+        "md": "52f8db3560e5754c5ac6df9f81ce9f80dbb0b28451a89c496954c270a02f61ed"},
 }
 
 
@@ -3737,9 +3739,11 @@ S2C5_ENTRIES_STRAND = [{"rsid": "rs9000511", "strand": "resolved"}, {"rsid": "rs
 S2C5_CHECKERS_SHA256 = "148100d6b7e5dae4b7877f77ee68e02fe9f7710e675fec39f6bdf7d6e05a09b6"
 # raw.sex.txt (RC-2.6): findings document (generated_at fixed), template IR (findings_hash fixed) and rendered
 # Markdown, for the sex-chromosome panel of tests/test_pipeline.py and for the nine-entry release panel.
+# pin move r266 item 2 (version policy 0.5.0): every digest below that covers a findings document, a report or a payload moved with
+# provenance.pipeline_version (0.4.0 to 0.5.0); with PIPELINE_VERSION set back to 0.4.0 the old digests are reproduced, so nothing else moved.
 S2C5_RAW_SEX_DIGESTS = {
-    "sex_panel": {"doc": "55b56c8d15fc35808243d85272417e2cbc27a15a955863ce9b2f8911aec22892", "ir": "b85733144a75d8ee67c9035ef7f2c2a5ea86db7f60da037264de2f974266a08d", "md": "988ef35205f43a51ab20a7308ddbf78ac7ff935fe040d01c377713477d5343b4"},
-    "release_panel": {"doc": "be8e25d1ed52c593c20bfcd0102c94767d15c1c86edc5a8fff4fafa0f0140c41", "ir": "570b28cfeebb770e73da99060b27cf00ad18a017f2a4eada215c395ba85fada2", "md": "d38e2939f7d7c8e218de0aace27834a56c09e600ce9acd1ebf40a995e3df83f5"}}
+    "sex_panel": {"doc": "1cf1d1cc0134a9396f534dd1ed36f26065c0d277657a8a32bb33ed84407635dc", "ir": "b85733144a75d8ee67c9035ef7f2c2a5ea86db7f60da037264de2f974266a08d", "md": "ff5254388e7749158b96824151f5c39aca05cc521b6a720fb0b7c96af6d0d679"},
+    "release_panel": {"doc": "9c721b9ecd599b333e0f73f7d0c001e42f0f3350df512a70fe5cdd87dcd004cd", "ir": "570b28cfeebb770e73da99060b27cf00ad18a017f2a4eada215c395ba85fada2", "md": "6547d9aa58ffffe77071a18884ccda5164475a448a04a3fd3f3aff6f6e1a74a8"}}
 
 
 def _s2c5_row_sha(trp, row):
@@ -5523,15 +5527,17 @@ def _r212_f9_wrong_reference_cannot_match_the_same_trimmed_event():
 # generation time fixed. Committed before the rule code and unchanged after it.
 S2R7_CHAR_FIXED_AT = "2026-01-01T00:00:00Z"
 S2R7_CHAR_RAWS = ("raw.release.synthetic.txt", "raw.release.synthetic.states.txt", "raw.sample.txt", "raw.sex.txt")
+# pin move r266 item 2 (version policy 0.5.0): every digest below that covers a findings document, a report or a payload moved with
+# provenance.pipeline_version (0.4.0 to 0.5.0); with PIPELINE_VERSION set back to 0.4.0 the old digests are reproduced, so nothing else moved.
 S2R7_CHAR_DIGESTS = {
-    ("panel.sample.json", "raw.release.synthetic.txt"): ("1.1.0", 10, "8b21373584deb40376cf7f831a4093d839d872152f1ca6a6c98fb61555973ac0"),
-    ("panel.sample.json", "raw.release.synthetic.states.txt"): ("1.1.0", 10, "e0f1857733edddb41f6dd3466abc9300c31ccc52f451d92c988f60417256cb76"),
-    ("panel.sample.json", "raw.sample.txt"): ("1.1.0", 10, "7307e235804637594da3fe1cb5ab8a1b895f60e0cd682461165d4626fb50f20f"),
-    ("panel.sample.json", "raw.sex.txt"): ("1.1.0", 10, "ecf86a61393dbee0a8a7e771942427739e5e4db053541f29752ffeea3e7f7a32"),
-    ("targets.release-panel.json", "raw.release.synthetic.txt"): ("1.2.0", 9, "1b85c2a26fdebbb3c63d72b34af8e1650dbc7afdd6cf782eb38ae19c77237c23"),
-    ("targets.release-panel.json", "raw.release.synthetic.states.txt"): ("1.2.0", 9, "d75d1ab27c89e267de00976d54abf7becdec7e7d99d7e9b2ecb79a190231502c"),
-    ("targets.release-panel.json", "raw.sample.txt"): ("1.2.0", 9, "63b209f92b4cb82dc0e737de724f3531e936110eb34c4367c08225b300b29bac"),
-    ("targets.release-panel.json", "raw.sex.txt"): ("1.2.0", 9, "be8e25d1ed52c593c20bfcd0102c94767d15c1c86edc5a8fff4fafa0f0140c41"),
+    ("panel.sample.json", "raw.release.synthetic.txt"): ("1.1.0", 10, "62ecdb8cb4e8d134a7df528d96c7bcad82156636fd6ecbab1c8a3bf0f2ca80b5"),
+    ("panel.sample.json", "raw.release.synthetic.states.txt"): ("1.1.0", 10, "ba4f3b75cdba1abebc1524694ad99f89e029dccb052d1698d75541ba9fccae4c"),
+    ("panel.sample.json", "raw.sample.txt"): ("1.1.0", 10, "443d49d55bab9cc08e2c731eb4e510d4a02cf0e5b24c1bd4853911b868305ac8"),
+    ("panel.sample.json", "raw.sex.txt"): ("1.1.0", 10, "3c2d7f273a4769b7f3ea19ac1439a7d8225c2fa2907a58b73d93ecaa964cba94"),
+    ("targets.release-panel.json", "raw.release.synthetic.txt"): ("1.2.0", 9, "d506639527e11500fb71067b593a6e6599cc86d4729a5fde649ba2f63003818c"),
+    ("targets.release-panel.json", "raw.release.synthetic.states.txt"): ("1.2.0", 9, "9187ffd90ece6c6a46d7e6aa23748e1f3658b548098aee745dbd72f438823d30"),
+    ("targets.release-panel.json", "raw.sample.txt"): ("1.2.0", 9, "927dc45bd6a4eaf0b505a629e623cc6ab112e4d7a50eb41248ec9158f5e1ef41"),
+    ("targets.release-panel.json", "raw.sex.txt"): ("1.2.0", 9, "9c721b9ecd599b333e0f73f7d0c001e42f0f3350df512a70fe5cdd87dcd004cd"),
 }
 
 
@@ -6593,19 +6599,23 @@ def _s2r7f_f5_identifiers_in_one_exact_form():
 # B-2 (owner ruling 2026-12-04): the full payload of an existing 1.2.0 document, computed at base 5a50d12 (before
 # BUILD #7) from a clone of that commit: sha256 of json.dumps(build_messages(doc, "0" * 64[, redacted]), sort_keys=True)
 # for the release panel and two raw fixtures, generation time fixed.
+# pin move r266 item 2 (version policy 0.5.0): every digest below that covers a findings document, a report or a payload moved with
+# provenance.pipeline_version (0.4.0 to 0.5.0); with PIPELINE_VERSION set back to 0.4.0 the old digests are reproduced, so nothing else moved.
 S2R7F_BASE_PAYLOADS = {
-    ("raw.release.synthetic.txt", "local"): "de955c8edced833ff81bc3b3f731b059e942d066dacc0f2afcadb64065a5de2b",
-    ("raw.release.synthetic.txt", "online"): "036417efdd5df4da10501fe36a16b339318702bf14e8817aba1a53c2f108e6a2",
-    ("raw.release.synthetic.states.txt", "local"): "c3f6eda4803cc6ad13bdbf165538d36144253ccef041ccff8ba4a1fc8ffc765e",
-    ("raw.release.synthetic.states.txt", "online"): "8956fa0b56e73b42a3508ceb1589cd22fda2f992a331af7bf43cd9c8b1bd51c6",
+    ("raw.release.synthetic.txt", "local"): "8d79b50c2d1923132abfd3f532570d1b5cb1afe381d6abc3eca8dab8d040f1b9",
+    ("raw.release.synthetic.txt", "online"): "4cfba3bb583418dd582b4602bf8826869254c1b12541ab60e986f3b7485cb0d0",
+    ("raw.release.synthetic.states.txt", "local"): "40ac83849c296419e7a6a77252bc6c7ec1febdf1f59f19b386eb00120cfd631a",
+    ("raw.release.synthetic.states.txt", "online"): "0a5fd7809c148e1655710e54c6abbb1457bc38b26b56eed74eb454dc893ee8de",
 }
 # r259 F-04: the same payloads as sent, without the raw-file header values (no converter_version; the non-vendor fixture
 # array version "unknown" and the coverage sources in their unlabeled form).
+# pin move r266 item 2 (version policy 0.5.0): every digest below that covers a findings document, a report or a payload moved with
+# provenance.pipeline_version (0.4.0 to 0.5.0); with PIPELINE_VERSION set back to 0.4.0 the old digests are reproduced, so nothing else moved.
 S2R7F_R259_PAYLOADS = {
-    ("raw.release.synthetic.txt", "local"): "7f57941b7297ed5350b3f6a24491d202e13c0e870e743882ac7b20f3f3bcfe61",
-    ("raw.release.synthetic.txt", "online"): "24c56c0fa1c0a7859f0a0cdb9a71a55070eb94d0318a59368e21367b2cfe6b01",
-    ("raw.release.synthetic.states.txt", "local"): "37bf4864514e87d4dbebf231995858e99260b62a88537febfe56bef48ca45d0f",
-    ("raw.release.synthetic.states.txt", "online"): "8da898e08f5761e76b7b3d5c905bd302667c7f065e3ebe53cbb807ac19655e50",
+    ("raw.release.synthetic.txt", "local"): "113430e698932e0bb1780cf228425c9d867536cb8a270aa9eb1ea240aba505b6",
+    ("raw.release.synthetic.txt", "online"): "fa856c5c07ba1e134bba176cce16c9e6ff953797c1c3df06a03212be6b184ec7",
+    ("raw.release.synthetic.states.txt", "local"): "336ff03d98585e868acac38860af586cf8cf838aa9bab4502e114dd1b569cefa",
+    ("raw.release.synthetic.states.txt", "online"): "0515ef3e17c9cc67991047b8f4d2767275b6cb604bc0afb837c7897115eb84f1",
 }
 S2R7F_BASE_CAVEAT_IDS = ("array_limits", "no_call", "not_assayable", "not_covered", "rare_ppv", "strand_ambiguous",
                          "strand_resolved", "uninterpretable")

@@ -89,19 +89,21 @@ NEW_ROW_SHA256 = {
 }
 
 # pin move r255 item 7: the heading states the merged, unreleased v0.5.0 (was: v0.5.0 planned)
-AGENTS_STATE_HEADING = "## Current state (v0.4.0 shipped; v0.5.0 in progress, panel merged, not released)"
-AGENTS_STATE_PARAGRAPH = """v0.4.0 is released (merged in pull request #21, tagged v0.4.0). It adds the
+# pin move r266 item 7: the heading and the paragraph state the release candidate with panel_version and the package at 0.5.0
+AGENTS_STATE_HEADING = "## Current state (v0.4.0 shipped; v0.5.0 awaiting the owner's tag)"
+AGENTS_STATE_PARAGRAPH = """v0.4.0 shipped (merged in pull request #21, tagged v0.4.0). It adds the
 disease-association contract (docs/disease-associations.md) and its checkers. No
 disease association met the contract: all four candidates were excluded, with
-the reasons recorded in docs/panel-curation.md. v0.5.0 is in progress, panel
-merged, not released: the shipped panel is a curated twenty-four-entry panel
+the reasons recorded in docs/panel-curation.md. v0.5.0 is a release candidate
+until the owner tags it: the shipped panel is a curated twenty-four-entry panel
 (eight health entries, two trait entries), with two discussion-prompt entries
 and twelve pharmacogenomics entries (seven genes), the nine entries of v0.3.0
-and v0.4.0 unchanged. panel_version stays 0.4.0, the template report renders the
+and v0.4.0 unchanged. panel_version is 0.5.0, the template report renders the
 new sections, the owner-checkpoint procedure (docs/owner-checkpoint.md) and the
 accepted-limits register (docs/accepted-limits.md) stand. The package version is
-0.4.0. The release, v0.5.0 (doctor-discussion prompts and pharmacogenomics), is
-not done: see docs/roadmap.md."""
+0.5.0. The real-data checkpoint, the merge, the tag and the publication of v0.5.0
+(doctor-discussion prompts and pharmacogenomics) are the owner's: see
+docs/roadmap.md."""
 AGENTS_CURRENT_STATE = AGENTS_STATE_HEADING + "\n\n" + AGENTS_STATE_PARAGRAPH + """
 
 The real-data checkpoint is owner-only, in a separate local environment. Keep
@@ -119,7 +121,7 @@ AGENTS_ROADMAP_ITEM6 = (
 )
 AGENTS_ROADMAP_ITEMS = (
     AGENTS_ROADMAP_ITEM6,
-    "2. **Curate a usable panel — DONE for v0.3.0; merged panel in v0.5.0** "
+    "2. **Curate a usable panel — DONE for v0.3.0; merged panel in v0.5.0, which the owner has not yet tagged** "
     "(eight health entries, two trait entries; see docs/panel-curation.md).",
     "9. **Docs polish — DONE for v0.1.0** (README release section, owner "
     "checkpoint, accepted limits).",
@@ -186,24 +188,22 @@ CURATION_RESERVES_PARAGRAPH = (
 )
 
 # The package, console script and pipeline version of this release (ticket B).
-EXPECTED_VERSION = "0.4.0"
+EXPECTED_VERSION = "0.5.0"
 
 README_STATUS = (
-    "Version 0.4.0 is released (tag v0.4.0): panel version 0.4.0 and "
-    "package version 0.4.0. v0.4.0 added the disease-association contract "
-    "(docs/disease- associations.md) and its checkers. No disease "
-    "association met the contract, so the report template is unchanged and "
-    "renders no disease section. v0.5.0 (doctor- discussion prompts and "
-    "pharmacogenomics) is in progress, panel merged, not released: the "
-    "shipped release panel now holds the nine entries of v0.4.0 and the "
-    "staged entries merged at S4, and still carries panel version 0.4.0. "
-    "The pipeline runs end to end on synthetic fixtures: parse, annotate, a "
-    "curated twenty-four-entry release panel, and a deterministic template "
-    "report. Each release's real- file run is the owner's local checkpoint "
-    "(docs/owner-checkpoint.md). Model narration (skeleton and full modes) "
-    "and the online path exist but are not part of the verified scope. "
-    "Known gaps and accepted limits are listed in docs/accepted-limits.md "
-    "and DESIGN.md."
+    "Version 0.5.0 is a release candidate until the owner tags it: panel version "
+    "0.5.0 and package version 0.5.0. v0.4.0 shipped earlier (tag v0.4.0) and added "
+    "the disease-association contract (docs/disease-associations.md) and its "
+    "checkers; no disease association met the contract, so the report template "
+    "renders no disease section. v0.5.0 (doctor-discussion prompts and "
+    "pharmacogenomics) adds two discussion-prompt entries and twelve "
+    "pharmacogenomics entries (seven genes) to the nine entries of v0.4.0. The "
+    "pipeline runs end to end on synthetic fixtures: parse, annotate, a curated "
+    "twenty-four-entry release panel, and a deterministic template report. Each "
+    "release's real-file run is the owner's local checkpoint "
+    "(docs/owner-checkpoint.md). Model narration (skeleton and full modes) and the "
+    "online path exist but are not part of the verified scope. Known gaps and "
+    "accepted limits are listed in docs/accepted-limits.md and DESIGN.md."
 )
 
 REQUIREMENTS_PHRASE = ("Python 3.12 or 3.14 (the CI matrix); other 3.12+ "
@@ -332,7 +332,7 @@ def _readme_release_panel_workflow():
                    "check-raw", "--no-hash", "--template-only", "--out-dir"):
         _require("release section lacks " + phrase, phrase in sec)
     low = sec.lower()
-    for phrase in ("what was examined", "how many markers were measured",
+    for phrase in ("what was examined", "how many findings were examined and measured",
                    "what each call state means",
                    "not measured means no information, not absence",
                    "evidence tiers", "limitations",
@@ -399,13 +399,13 @@ def _readme_template_only_command():
 
 
 def _readme_limitations_list():
-    sec = _flat(_section(_read(README), "Known limitations (v0.4.0)")).lower()
+    sec = _flat(_section(_read(README), "Known limitations (v0.5.0)")).lower()
     for phrase, doc, doc_phrase in LIMITATION_KEYS:
         _require("README limitation lacks " + phrase, phrase in sec)
         if doc is not None:
             _require("%s lacks %r" % (os.path.basename(doc), doc_phrase),
                      doc_phrase in _flat(_read(doc)))
-    items = [l for l in _section(_read(README), "Known limitations (v0.4.0)")
+    items = [l for l in _section(_read(README), "Known limitations (v0.5.0)")
              .split("\n") if l.startswith("- ")]
     _require("one list item per limitation", len(items) >= len(LIMITATION_KEYS))
     return True
@@ -469,7 +469,7 @@ def _version_consistent():
     _require("getting-started version output",
              "snp-insights %s" % EXPECTED_VERSION in _flat(_read(GETTING_STARTED)))
     _require("README package-version status",
-             "panel version 0.4.0 and package version %s" % EXPECTED_VERSION
+             "panel version 0.5.0 and package version %s" % EXPECTED_VERSION
              in flat)
     _require("README no longer calls itself a release candidate",
              "Release candidate" not in flat)
@@ -516,7 +516,7 @@ def _agents_md_current_state():
              "Complete independent review of the initial CI/support stage"
              not in text)
     _require("Current state heading present",
-             re.search(r"^## Current state \(v0\.4\.0 shipped; v0\.5\.0 in progress, panel merged, not released\)$", text, re.M))
+             re.search(r"^## Current state \(v0\.4\.0 shipped; v0\.5\.0 awaiting the owner's tag\)$", text, re.M))
     _require("old Current state heading gone", "(v0.4.0 release run)" not in text)
     _require("current state block is exact", AGENTS_CURRENT_STATE in text)
     _require("current state block has no continuation",
@@ -674,7 +674,7 @@ RD_HEADINGS = (
     "SNPedia (manual)",
 )
 README_KEEP_HEADINGS = (
-    "How it works", "Why", "Requirements", "Known limitations (v0.4.0)",
+    "How it works", "Why", "Requirements", "Known limitations (v0.5.0)",
     "Privacy & safety", "Status", "Contributing", "License", "Testing",
 )
 DOC_MAP_TARGETS = (
@@ -2572,14 +2572,15 @@ def _v030s3_release_wording():
     status = _flat(_section(_read(README), "Status"))
     state = _flat(_section(_read(AGENTS), "Current state (v0.4.0 shipped"))
     facts = _flat(_section(_read(CHECKPOINT), "Current release facts"))
-    _require("README release section names panel version 0.4.0",
-             "panel version 0.4.0" in _flat(_release_section()))
-    _require("getting-started names panel version 0.4.0", "panel version 0.4.0" in getting)
-    _require("owner checkpoint names panel version 0.4.0", "panel version 0.4.0" in facts)
-    _require("README states package version 0.4.0",
-             "panel version 0.4.0 and package version 0.4.0" in _flat(_section(_read(README), "Status")))
-    _require("AGENTS states package version 0.4.0",
-             "The package version is 0.4.0." in _flat(_section(_read(AGENTS), "Current state (v0.4.0 shipped")))
+    # pin move r266 item 2: the current version is 0.5.0
+    _require("README release section names panel version 0.5.0",
+             "panel version 0.5.0" in _flat(_release_section()))
+    _require("getting-started names panel version 0.5.0", "panel version 0.5.0" in getting)
+    _require("owner checkpoint names panel version 0.5.0", "panel version 0.5.0" in facts)
+    _require("README states package version 0.5.0",
+             "panel version 0.5.0 and package version 0.5.0" in _flat(_section(_read(README), "Status")))
+    _require("AGENTS states package version 0.5.0",
+             "The package version is 0.5.0." in _flat(_section(_read(AGENTS), "Current state (v0.4.0 shipped")))
     _require("the old v0.2.0 panel statement is gone from the owner checkpoint",
              "The v0.2.0 release panel" not in checkpoint)
     _require("the old v0.2.0 panel statement is gone from getting-started",
@@ -2623,6 +2624,10 @@ ROADMAP_V040_STATUS = (
     'unchanged and renders no disease section.'
 )
 ROADMAP_V050_HEADING = '## v0.5.0 — Doctor-discussion prompts and pharmacogenomics'
+# pin move r266 item 7: the section opens with the status of the release candidate
+ROADMAP_V050_STATUS = (
+    "**Status: release candidate until the owner tags it.** The twenty-four-entry panel is merged, the panel "
+    "version and the package version are 0.5.0, and the owner's real-data checkpoint (docs/owner-checkpoint.md) is pending.")
 ROADMAP_V050_P1 = (
     'Approved direction. Add result kinds that help a user decide what to '
     'ask a doctor or pharmacist, backed by a reviewed contract: prompts to '
@@ -2670,30 +2675,30 @@ ROADMAP_HEADINGS = (
 )
 ROADMAP_PREFIX_BYTES = 5199
 ROADMAP_PREFIX_SHA256 = '6876a7807e1f2833467217da7910228066feb53f5cd077279ae799a4b0e9335f'
-V040_VERSION = "0.4.0"
+V040_VERSION = "0.5.0"  # pin move r266 item 2: the version literals of the release are now 0.5.0
 V040_DATA_FILES = ("data/targets.release.json", "data/targets.release-evidence.json",
                    "data/targets.release-panel.json")
 
 
 
 def _v040_s4_version_literals_agree():
-    """O-8: every version literal of the release is 0.4.0 (S4 release-close, r173)."""
+    """O-8: every version literal of the release is the current version (0.4.0 at r173; 0.5.0 after the r266 pin move)."""
     import json
     import snp_insights
     import snp_insights.cli as cli
     with open(os.path.join(ROOT, "pyproject.toml"), "rb") as fh:
-        _require("pyproject version is not 0.4.0", tomllib.load(fh)["project"]["version"] == V040_VERSION)
-    _require("__version__ is not 0.4.0", snp_insights.__version__ == V040_VERSION)
-    _require("PIPELINE_VERSION is not 0.4.0 (it tracks the package version)",
+        _require("pyproject version is not 0.5.0", tomllib.load(fh)["project"]["version"] == V040_VERSION)
+    _require("__version__ is not 0.5.0", snp_insights.__version__ == V040_VERSION)
+    _require("PIPELINE_VERSION is not 0.5.0 (it tracks the package version)",
              cli._tool_module("annotate").PIPELINE_VERSION == V040_VERSION)
     for rel in V040_DATA_FILES:
         got = json.loads(_read(os.path.join(ROOT, *rel.split("/")))).get("panel_version")
-        _require("%s panel_version is %r, not 0.4.0" % (rel, got), got == V040_VERSION)
+        _require("%s panel_version is %r, not 0.5.0" % (rel, got), got == V040_VERSION)
     code, out, _ = _cli(["--version"])
-    _require("--version does not print snp-insights 0.4.0: %r" % out,
+    _require("--version does not print snp-insights 0.5.0: %r" % out,
              code == 0 and out.strip() == "snp-insights " + V040_VERSION)
-    _require("README Status must name panel and package version 0.4.0",
-             "panel version 0.4.0 and package version 0.4.0" in _flat(_section(_read(README), "Status")))
+    _require("README Status must name panel and package version 0.5.0",
+             "panel version 0.5.0 and package version 0.5.0" in _flat(_section(_read(README), "Status")))
     _require("a data file kept a different panel_version than the others",
              len({json.loads(_read(os.path.join(ROOT, *rel.split("/")))).get("panel_version")
                   for rel in V040_DATA_FILES}) == 1)
@@ -2759,7 +2764,7 @@ def _v050p_shipped_status_texts_exact():
     _require("AGENTS control: an appended sentence is not refused",
              not agents_ok(agents.replace(AGENTS_STATE_PARAGRAPH, AGENTS_STATE_PARAGRAPH + " Not yet released.")))
     _require("AGENTS control: a prepared-state paragraph is not refused",
-             not agents_ok(agents.replace("v0.4.0 is released", "v0.4.0 is prepared for the owner's release decision")))
+             not agents_ok(agents.replace("v0.4.0 shipped", "v0.4.0 is prepared for the owner's release decision")))
     return True
 
 
@@ -2781,8 +2786,9 @@ def _v050p_roadmap_v050_section():
     """The v0.5.0 section is pinned whole: four paragraphs and the six-row table, in order, nothing else."""
     sec = _section(_read(ROADMAP), "v0.5.0")
     blocks = sec.strip("\n").split("\n\n")
-    _require("v0.5.0 section holds %d blocks, expected 5" % len(blocks), len(blocks) == 5)
-    p1, p2, table, p3, p4 = blocks
+    _require("v0.5.0 section holds %d blocks, expected 6" % len(blocks), len(blocks) == 6)
+    status, p1, p2, table, p3, p4 = blocks
+    _require("v0.5.0 status paragraph is not the pinned text: %r" % _flat(status), _flat(status) == ROADMAP_V050_STATUS)
     for label, got, want in (("approved direction", _flat(p1), ROADMAP_V050_P1),
                              ("re-evaluation lead-in", _flat(p2), ROADMAP_V050_P2),
                              ("pharmacogenomics starting set", _flat(p3), ROADMAP_V050_P3),

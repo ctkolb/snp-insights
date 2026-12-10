@@ -729,7 +729,7 @@ def check_targets_shape(obj):
         return _result(["shape: top level is not an object"], 0)
     if not isinstance(obj.get("_note"), str):
         errors.append("shape: _note missing")
-    if obj.get("panel_version") != "0.4.0":
+    if obj.get("panel_version") != "0.5.0":
         errors.append(f"shape: panel_version {obj.get('panel_version')!r}")
     variants = obj.get("variants")
     if not isinstance(variants, list):
@@ -2037,17 +2037,17 @@ def _run_invariants(attempt):
         ("allele_differs", _set_row("rs9000003", allele="I"), "row-field-differs"),
     ])
     _syn(attempt, "targets_shape", lambda w: check_targets_shape(
-        {"_note": "x", "panel_version": "0.4.0", "genome_build": "GRCh37", "strand": "forward",
+        {"_note": "x", "panel_version": "0.5.0", "genome_build": "GRCh37", "strand": "forward",
          "variants": w["entries"]}), [
         ("entry_missing_field", lambda w: w["entries"][0].pop("effect_allele"), "shape"),
         ("entry_bad_rsid", _set_entry("rs9000001", rsid="9000001"), "shape"),
     ])
 
     def targets_shape_top_level():
-        base = {"_note": "x", "panel_version": "0.4.0", "variants": []}
+        base = {"_note": "x", "panel_version": "0.5.0", "variants": []}
         _clean(check_targets_shape(base), "shape/empty")
         for defect, obj in (("not an object", []), ("wrong version", dict(base, panel_version="0.1.0")),
-                            ("variants not a list", dict(base, variants={})), ("no note", {"panel_version": "0.4.0", "variants": []})):
+                            ("variants not a list", dict(base, variants={})), ("no note", {"panel_version": "0.5.0", "variants": []})):
             _has(check_targets_shape(obj), "shape", f"shape/{defect}")
         return True
     attempt("R1B.syn_targets_shape_top_level", targets_shape_top_level)
@@ -3422,7 +3422,7 @@ def _target_entry(**kw):
 
 
 def _targets_obj(*entries):
-    return {"_note": "invented", "panel_version": "0.4.0", "genome_build": "GRCh37",
+    return {"_note": "invented", "panel_version": "0.5.0", "genome_build": "GRCh37",
             "strand": "forward", "variants": list(entries)}
 
 
@@ -4066,7 +4066,7 @@ def check_evidence_file(evidence, targets, t1, t2, t5):
         errors.append(f"top_level_unknown_key: {key}")
     if not isinstance(evidence.get("_note"), str):
         errors.append("shape: _note missing")
-    if evidence.get("panel_version") != "0.4.0":
+    if evidence.get("panel_version") != "0.5.0":
         errors.append(f"shape: panel_version {evidence.get('panel_version')!r}")
     entries = evidence.get("entries")
     if not isinstance(entries, list):
@@ -4131,7 +4131,7 @@ def _evidence_world():
     target = {"rsid": "rs9000002", "gene": "GENEB", "condition": "Example condition one",
               "category": "carrier", "result_type": "carrier_status",
               "effect_allele": "G", "assayability": "snp", "strand": "forward"}
-    targets = {"_note": "invented", "panel_version": "0.4.0", "genome_build": "GRCh37",
+    targets = {"_note": "invented", "panel_version": "0.5.0", "genome_build": "GRCh37",
                "strand": "forward", "variants": [target]}
     t1 = {"rs9000002": {"rsID": "rs9000002", "label used in report": "Example condition one",
                         "sources (typed ids)":
@@ -4140,7 +4140,7 @@ def _evidence_world():
                         "matched review status": "criteria provided, multiple submitters, no conflicts"}}
     t5 = {"rs9000002": {"pack file index id":
                         "dbsnp:rs9000002;clinvar:vcv:9001001;clinvar:rcv:RCV900000001"}}
-    evidence = {"_note": "invented", "panel_version": "0.4.0", "entries": [
+    evidence = {"_note": "invented", "panel_version": "0.5.0", "entries": [
         {"rsid": "rs9000002", "condition": "Example condition one",
          "clinvar_record": "clinvar:rcv:RCV900000001", "significance": "Pathogenic",
          "review_status": "criteria provided, multiple submitters, no conflicts", "review_stars": 2}]}
@@ -4946,7 +4946,7 @@ def _run_r65(attempt):
 # pin move r255 item 2: the merged panel file. Was 40231a7b568ac35acd3290c1e2545bf5fad3f48e5e04e9cb3dc5dd8efad05366, the
 # nine-entry panel of the owner-reviewed N1 artifact; the nine entries are byte-identical in the merged file (R255 tests).
 # pin move r266 item 4: the dbSNP and gnomAD source labels of the shipped panel state what each source served (was 678880be3631c7b72f4ea38f077b79f1405da2c41e2e2981b3cd84e98d00ec40)
-REVIEWED_PANEL_SHA256 = "358fbaf0b6ad1c134894003f92c7547d0f7fcb2d846a2b9c7f8d3fc20a7be522"
+REVIEWED_PANEL_SHA256 = "cdf4d15056399b0014fb778b1699ae8e94d180a0596cb6889b6b4350bbc463e3"
 N1_DBSNP_ORACLE = {
     "rs1800562": {"chromosome": "6", "position": 26093141,
                   "reference_allele": "G", "alternate_alleles": ["A", "T"]},
@@ -5477,14 +5477,14 @@ def _run_v030_s2(attempt):
     def version_literals():
         for rel in V030_S2_DATA_FILES:
             got = _v030_read_json(rel).get("panel_version")
-            _require(f"{rel}: panel_version {got!r}, expected '0.4.0'", got == "0.4.0")
+            _require(f"{rel}: panel_version {got!r}, expected '0.5.0'", got == "0.5.0")
         # v0.4.0 (owner decision O-8): the package version moves with the panel version.
         with open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8") as fh:
             pyproject = re.search(r'^version\s*=\s*"([^"]+)"', fh.read(), re.M).group(1)
         with open(os.path.join(ROOT, "snp_insights", "__init__.py"), encoding="utf-8") as fh:
             package = re.search(r'^__version__\s*=\s*"([^"]+)"', fh.read(), re.M).group(1)
-        _require(f"package versions {pyproject!r} and {package!r} are not both '0.4.0'",
-                 pyproject == package == "0.4.0")
+        _require(f"package versions {pyproject!r} and {package!r} are not both '0.5.0'",
+                 pyproject == package == "0.5.0")
         return True
     attempt("V030S2.version_literals", version_literals)
 
@@ -8635,7 +8635,7 @@ STAGED_PGX_NOT_INCLUDED = {
 # pin move r239 item 1 (F12): each staged table records its superset map, which the panel's pgx_genes map carries
 # pin move r239 item 7 (owner ruling D1): rs1800462 has no entry and TPMT lists it as unresolved
 # pin move r266 item 4: the source labels of the pgx-only build count its twelve entries (was b7fd8f83...)
-STAGED_COMBINED_DIGEST = "8d2368f6a186d7fd1a624360d6e996c78cadc25b2a4a58885ebdba6b1e187dc4"
+STAGED_COMBINED_DIGEST = "d7e0f3eca25ec0710705c4e1a6eba73b941cc2750ed0bbbdb7ba5974bdaabdb3"
 _T7_KEYS = {"rsID": "rsid", "allele name": "allele_name", "effect allele (fwd, GRCh37)": "effect_allele",
             "strand reconciliation": "strand_reconciliation", "function term": "function_term",
             "phenotype contribution": "phenotype_contribution", "actionable drugs": "actionable_drugs",
@@ -9026,13 +9026,13 @@ S3B10_FT_COUNTS = {"entries": 3, "evidence": 1}
 # pin move r239 item 7 (owner ruling D1): the staged PGx part of the combined panel changes as above
 # pin move r241 item 2: the staged carrier entry, its evidence entry and its build input join the combined panel
 # pin move r266 item 4: the source labels (was 8e95727b...)
-S3B10_FT_DIGEST = "449ec8e9a3ae46475792c72c51eab3ed5f76f5505fc90b693471a4b7d120fd30"
+S3B10_FT_DIGEST = "58f01cc6728ff21f236366cd31f0d59c8bfc1410d00cc589f042292278af1019"
 S3B10_SHIPPED_SHA256 = {
     # pin move r255 item 2: the three files after the merge and the rebuild (were 25ea15ff..., 40231a7b... and f9ef7d59...)
-    "data/targets.release.json": "74011d04292cd877403d4e1de67290ef69b17fb68613e00dca80d31017ecd061",
+    "data/targets.release.json": "f111193852f37397f25420bebd4656ea50e3dcdc052d9de69da0b961f265b734",
     # pin move r266 item 4: the dbSNP and gnomAD source labels (was 678880be3631c7b72f4ea38f077b79f1405da2c41e2e2981b3cd84e98d00ec40)
-    "data/targets.release-panel.json": "358fbaf0b6ad1c134894003f92c7547d0f7fcb2d846a2b9c7f8d3fc20a7be522",
-    "data/targets.release-evidence.json": "b408c579c60ce9614a7f1a9fb210635b34dc3ff2e52a93acbfbea3331568a99f",
+    "data/targets.release-panel.json": "cdf4d15056399b0014fb778b1699ae8e94d180a0596cb6889b6b4350bbc463e3",
+    "data/targets.release-evidence.json": "6c9f7332dfc7c8c91d13c9dc764e6ef25f1daf7ac676178dd6f23b147ba8f3ab",
 }
 S3B10_FT_KEYS = ("note", "variants", "evidence", "build_inputs", "provenance")
 
@@ -9288,7 +9288,7 @@ def _run_s3b10_staged(attempt):
             with open(os.path.join(ROOT, rel), "rb") as fh:
                 got = hashlib.sha256(fh.read()).hexdigest()
             _require("%s is byte-identical to the shipped file (got %s)" % (rel, got), got == want)
-        _require("panel_version stays 0.4.0", _v030_read_json("data/targets.release.json")["panel_version"] == "0.4.0")
+        _require("panel_version is 0.5.0 (release verification, r266 item 2)", _v030_read_json("data/targets.release.json")["panel_version"] == "0.5.0")
         targets = _v030_read_json("data/targets.release.json")
         _require("the shipped targets hold the two merged discussion_prompt entries (r255 item 2)",
                  len([v for v in targets["variants"] if v.get("result_type") == "discussion_prompt"]) == 2)
@@ -11101,8 +11101,8 @@ def _run_r255_merge(attempt):
         _require("the shipped evidence file holds the pgx tables block and the CFTR entry",
                  evidence.get("pgx") == pgx["pgx"] and evidence["entries"][-1] == ft["evidence"][0])
         for name, doc in (("targets", targets), ("evidence", evidence), ("panel", panel)):
-            _require("%s: panel_version stays 0.4.0 until the release-verification ticket" % name,
-                     doc["panel_version"] == "0.4.0")
+            _require("%s: panel_version is 0.5.0 (release verification, r266 item 2)" % name,
+                     doc["panel_version"] == "0.5.0")
         return True
     attempt("R255.the_merged_panel_holds_twenty_four_entries_in_merge_order",
             the_merged_panel_holds_twenty_four_entries_in_merge_order)
@@ -11374,36 +11374,36 @@ def r256_new_claims(ir):
 # labels (the document's annotation_snapshots and the report's provenance lines); the R266C gates pin each digest with the
 # labels and the version stamps normalized, and they pass unchanged.
 R256_RELEASE_PINS = {
-    "raw.fast-track.cftr.synthetic.txt": ("00eabb4ccb6ab862a342894fe5e9a9c6e9d6d447f0ca1c47ed64755238666b7a",
-                                         "a5ff39d456d1eb11acdb32bfb41ef45dea6115ce13ad37ec27dd63b2a4e7b9f7"),
-    "raw.fast-track.states.synthetic.txt": ("c45ac2c8cb6028c9d5974b326fc627c8d0985e22ed84ebb9e6a02f1364c9f79f",
-                                           "94f0c76b67849f0e9b7472ec61e95db43b93b0010c9a18a3a769b709240b44d0"),
-    "raw.fast-track.synthetic.txt": ("44fe3290ddc5813784758db4a49e6a2c12ca5ca315e60fba5fc3a5f8f5b6a94c",
-                                    "3e205bede52b64092a92087035f7fbe377b140c7a62435f2c4f227d8ab64212a"),
-    "raw.pgx-staged.synthetic.txt": ("474568621177d97c973454bb457e001eacd8b8b45fcb491218deba77d0ef2fbf",
-                                    "4928d3451dac95259191c74827c56d24d394bd4df8db6f37608a5b43ea663c50"),
-    "raw.pgx.synthetic.txt": ("0a6d97d088f02a71c2292eeb4755ef868096ef9257af024d81d3a582a2aa8887",
-                             "21fef9afd4d79c19ee53396e733e2286acba53412353e2539b3a334d946630f1"),
-    "raw.release.synthetic.states.txt": ("957271ab20ec602b7f0f65a999b80276e9043aded2b9de24b6cf88fcf5e152d0",
-                                        "37f8a8df69d82c42f66adcc9e0e63d4804ffdcd86e58228ab39ab9bdf37d5ee3"),
-    "raw.release.synthetic.txt": ("18621965fd1071dc734dce29e55493c3fe3d755a30c4e3fca5c09efe20c5eab8",
-                                 "027a10e2b844c323dceac7b42d2722ac87f26289c9329020a9e1c8fe05ca0463"),
-    "raw.sample.txt": ("97d2db66cf410d6aee3a63b63f23870251f5020c5c102f0968c9a68c96f586cd",
-                      "d73d699a4712a74f6a35bbbdfd7096c114de521fdb6b749b69341638f53d1210"),
-    "raw.sex.txt": ("3c51b2425df799c78aa9dad4aee7ff59f0a922941b4cdc2adcbf61f6a1d0653d",
-                   "edb08831b2a2732c1dbcc9a318530e4693b182cbd08b2e7eba2e31b5026db8d5"),
-    "raw.v050.frames-female.synthetic.txt": ("d0ebb6ff1ebbce59658a6de56e1c0f167714ea7c836c5a913377064271c71fbe",
-                                            "e97b0c601ec77fd07af896c69032e33108d82be4fedf9ffdc1101d987ea4cc4e"),
-    "raw.v050.frames-male.synthetic.txt": ("ce6dc8d56ebff7ca3326016f4e9415f7bb211ff5be8656acf21436a3b698b218",
-                                          "a10921eacd5fb75e8e1a582040cd1d788c2d8ce44efbc08b9e0319b6313e3bc3"),
-    "raw.v050.frames.synthetic.txt": ("59591856b84d60e9819bf15e491761910e1d613dc2d830a197e36352b374b95c",
-                                     "1561be01bc04b03b24b7823676ce64f0b23380d708dce152b0251e3e57438456"),
-    "raw.v050.release-hom.synthetic.txt": ("70e4f78c3783f5730ad9c748dd4bd67a386b119f7a3c66b394a60f20107e0fe7",
-                                          "38e80c751f077e3095739ea305df7b5a2946e3fcbdeb1884d74efe5796d17d71"),
-    "raw.v050.release-missing.synthetic.txt": ("ae5c71608b45d88270cf7a23dcea4b78b30b5fc610a72a402eced1d08dbdcab2",
-                                              "57e7106228e326f32832320c95f2601d2b8a58e7319c3dcf287dc569fca19e26"),
-    "raw.v050.release-named.synthetic.txt": ("8baa5166488ccf9ff47e01a7ee7b069d47ec75055f31fcca34931436b532b859",
-                                            "22ae8bed5775784603faf1a02609790def9abb2e7b190b4bbef186934fdabaee"),
+    "raw.fast-track.cftr.synthetic.txt": ("dca41c2f41d9b467f4ff050bbb586603357fab1d6755db74b462f79d74077ed8",
+                                         "3416c0cf1188d6e3dc5d2880e68b8265073b2f3ef71f17fd96e009e774438e1b"),
+    "raw.fast-track.states.synthetic.txt": ("c41bb11b5f285bbd8755c8a72fff9355ea09216a36b493a99613ff81619a9d8c",
+                                           "8581c28589d83646ba6ec52314833fd0dac446e1293271dbd8c9c2a85b5c2175"),
+    "raw.fast-track.synthetic.txt": ("0e0f370a56dfc67eba61fe29812376d24347e8e5b7541236c97cb64746412997",
+                                    "a566e4d81f380e22f5c103f177cb7b78e8a34b4a0b4e6f7871a14e1ce4106a37"),
+    "raw.pgx-staged.synthetic.txt": ("3211700d6bca1d3d6d76fe11bf8d4b61892656c7b1fba869d28660edcd853f14",
+                                    "016d1adbe5fb26fa4994631677aa0bbef22a5f5413e354c9e5f771ca3022e211"),
+    "raw.pgx.synthetic.txt": ("0f688e94e494c8b0cdd094d29444f00ee4166cde24a5addfc2f5c45976ec4f0e",
+                             "a32fc331ebcd8cf7cd38db4c00c7efd56b40c430ffe746a84a5493f4045c42a5"),
+    "raw.release.synthetic.states.txt": ("bc5a431ae042945de5b54a9f419dfe3dbfc27fd8859b389aaf937392b2fea950",
+                                        "509147546ca8a52ddb31d44c8b991f97716a8b269eb7e4d3d82ca43a301622d2"),
+    "raw.release.synthetic.txt": ("f8eb2c96a970dd34f3ca0c66862bf72d428fce38a96c197a27739846f9496aa8",
+                                 "e527fe8c50b06265684b37352ee2d6765daf060e818b548dcce9fac16e0b64e8"),
+    "raw.sample.txt": ("68358cf9e5556e488a44317ff4add77f3c34592588a6975096ace31e6b3e3efe",
+                      "085e5e3ab3cb12fd6a3bc1c3b3c10c7e324fd3de613883d4e07b975f3b46e6b0"),
+    "raw.sex.txt": ("cc90523f767a7066831d92673ff25f0c6b5e8a21ca802e74448340d9feb0602c",
+                   "62df72905106e9f8cb0a268ff5d9518fe37dcbe3c63d1eaa40f05f22255ce8aa"),
+    "raw.v050.frames-female.synthetic.txt": ("d8d28d2e66552a68728f3116d2b56c99ba4050f2b7d8bf819b4dc4d4aad75fdb",
+                                            "17b942f3f9119e0959abb3473ae2ec18f06f60a75b3b24fe7f4a85dd3f10d46b"),
+    "raw.v050.frames-male.synthetic.txt": ("5a347c58a7a06d99dff5b4f9745e1654eb980e6b21ba555e6cfef95b00abac7c",
+                                          "a8cf282e22a35e38ac3679046376a9ee6f9b543719bf2cbc8cf495a7e46399ed"),
+    "raw.v050.frames.synthetic.txt": ("3efe6ede313457844964b18e8b00c197b4ffb2cfabe4ce066a003489d34e995a",
+                                     "252d9c4a4ee203b40db3b0fdc97fb8b7460e40ce9b71440e11bb162126d2d3b4"),
+    "raw.v050.release-hom.synthetic.txt": ("4ffd1045e7088cba68987c8c342fe485cc5e85b40b173798e10641dbccdc6455",
+                                          "f58debdec99abee5bc2cc1bfa76e4f5022df08b9174f09aa30b1875393e5c232"),
+    "raw.v050.release-missing.synthetic.txt": ("900473788b1512762a5fd3ac73b250e4a8701bb5d130a1dedcb248298acf9245",
+                                              "35b5acf8d6c568faaab7e8686ea479e54fac03688b422faa0c43e3adbab1f65f"),
+    "raw.v050.release-named.synthetic.txt": ("4dba7d98270a5cfe7e86c80487795b9cd0ae1a09352619f3a2454d092be7d39c",
+                                            "1b4936704681a05c61cc0a83f80f02f72e1883ca2fbe8ccde67fc59cb57e2fa5"),
 }
 # The three v0.5.0 release fixtures: the exact new-type claims (the states section 1.5 of the sheet lists as missing).
 R256_RELEASE_CLAIMS = {
