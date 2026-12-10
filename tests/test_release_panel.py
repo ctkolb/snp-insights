@@ -4945,7 +4945,8 @@ def _run_r65(attempt):
 # =============================================================================
 # pin move r255 item 2: the merged panel file. Was 40231a7b568ac35acd3290c1e2545bf5fad3f48e5e04e9cb3dc5dd8efad05366, the
 # nine-entry panel of the owner-reviewed N1 artifact; the nine entries are byte-identical in the merged file (R255 tests).
-REVIEWED_PANEL_SHA256 = "678880be3631c7b72f4ea38f077b79f1405da2c41e2e2981b3cd84e98d00ec40"
+# pin move r266 item 4: the dbSNP and gnomAD source labels of the shipped panel state what each source served (was 678880be3631c7b72f4ea38f077b79f1405da2c41e2e2981b3cd84e98d00ec40)
+REVIEWED_PANEL_SHA256 = "358fbaf0b6ad1c134894003f92c7547d0f7fcb2d846a2b9c7f8d3fc20a7be522"
 N1_DBSNP_ORACLE = {
     "rs1800562": {"chromosome": "6", "position": 26093141,
                   "reference_allele": "G", "alternate_alleles": ["A", "T"]},
@@ -5004,9 +5005,10 @@ R67_PANEL_CURATED = {
                     "source_version": "curated clinvar:rcv:RCV000186442"}},
 }
 R67_PANEL_SOURCES = {
-    "dbSNP": {"release": "variation-api-2026-11-11 (3 entries), 2026-11-14 (5 entries) and 2026-11-23 (1 entry)", "retrieved_at": "2026-11-23T19:22:03Z"},
+    # pin move r266 item 4: the labels state the merged panel (nine curated captures, then the frozen pack of 2026-12-07 with fifteen entries)
+    "dbSNP": {"release": "variation-api-2026-11-11 (3 entries), 2026-11-14 (5 entries), 2026-11-23 (1 entry) and 2026-12-07 (15 entries)", "retrieved_at": "2026-11-23T19:22:03Z"},
     "ClinVar": {"release": "variant_summary-2026-11-14", "retrieved_at": "2026-11-23T19:22:03Z"},
-    "gnomAD": {"release": "graphql-2026-11-11 (3 entries), 2026-11-14 (5 entries) and 2026-11-23 (1 entry)", "retrieved_at": "2026-11-23T19:22:03Z"},
+    "gnomAD": {"release": "graphql-2026-11-11 (3 entries), 2026-11-14 (5 entries), 2026-11-23 (1 entry) and 2026-12-07 (15 entries)", "retrieved_at": "2026-11-23T19:22:03Z"},
     "GWAS Catalog": {"release": "opentargets-2026-11-11 (3 entries); opentargets-2026-11-14 (4 carriers); gwas-catalog-rest-2026-11-14 (rs11591147); gwas-catalog-rest-2026-11-23 (rs10741657)", "retrieved_at": "2026-11-23T19:22:03Z"},
     # pin move r255 item 2: the merge adds the CPIC source of the staged pgx tables
     "CPIC": {"release": "cpic-api-2026-12-07 (capture pack v0.5.0; drug names and allele locations from supplement 2)", "retrieved_at": "2026-11-23T19:22:03Z"},
@@ -8632,7 +8634,8 @@ STAGED_PGX_NOT_INCLUDED = {
 }
 # pin move r239 item 1 (F12): each staged table records its superset map, which the panel's pgx_genes map carries
 # pin move r239 item 7 (owner ruling D1): rs1800462 has no entry and TPMT lists it as unresolved
-STAGED_COMBINED_DIGEST = "b7fd8f83ffbe694aab2c8ea7bcc0b09971470ce0b2e7ea105657305f2069bd4e"
+# pin move r266 item 4: the source labels of the pgx-only build count its twelve entries (was b7fd8f83...)
+STAGED_COMBINED_DIGEST = "8d2368f6a186d7fd1a624360d6e996c78cadc25b2a4a58885ebdba6b1e187dc4"
 _T7_KEYS = {"rsID": "rsid", "allele name": "allele_name", "effect allele (fwd, GRCh37)": "effect_allele",
             "strand reconciliation": "strand_reconciliation", "function term": "function_term",
             "phenotype contribution": "phenotype_contribution", "actionable drugs": "actionable_drugs",
@@ -8729,6 +8732,25 @@ def _s3b10_merge():
     return fn
 
 
+# r266 item 4 (owner answer Q2 of the S4 BUILD #14 adjacent findings): the dbSNP and gnomAD source labels of the merged panel
+# state what each source served. The build tool takes the label of a source verbatim from its --dbsnp-release and
+# --gnomad-release flags, so the rebuild derives the flags here: the label of the nine curated captures (frozen below, because
+# the nine-entry base of the shipped panel carries the merged label), then one more capture, dated by the retrieval date of the
+# staged provenance, with the count of the staged build inputs (the entries of the staged files that the frozen pack served).
+R266_NINE_RELEASE_LABELS = {
+    "dbSNP": "variation-api-2026-11-11 (3 entries), 2026-11-14 (5 entries) and 2026-11-23 (1 entry)",
+    "gnomAD": "graphql-2026-11-11 (3 entries), 2026-11-14 (5 entries) and 2026-11-23 (1 entry)",
+}
+
+
+def r266_merged_label(source, *staged_files):
+    head, tail = R266_NINE_RELEASE_LABELS[source].rsplit(" and ", 1)
+    dates = {f["provenance"]["retrieved"] for f in staged_files}
+    _require("the staged files carry one retrieval date: %r" % sorted(dates), len(dates) == 1)
+    served = {rs for f in staged_files for rs in f["build_inputs"]}
+    return "%s, %s and %s (%d %s)" % (head, tail, dates.pop(), len(served), "entry" if len(served) == 1 else "entries")
+
+
 def _staged_combined_build(staged, fast_track=None, raw=False):
     """The nine shipped entries plus the staged ones, built offline into a temporary panel from the in-repository cache
     of the shipped panel and the staged build inputs (GRCh37 placement and the gnomAD frequency of the effect allele,
@@ -8743,6 +8765,7 @@ def _staged_combined_build(staged, fast_track=None, raw=False):
                                        r255_nine_evidence(), staged)
         build_inputs = dict(staged["build_inputs"])
         staged_entries = list(staged["variants"])
+        staged_files = [staged] + ([fast_track] if fast_track is not None else [])
         if fast_track is not None:
             targets, evidence_file = _s3b10_merge()(targets, evidence_file, fast_track)
             build_inputs.update(fast_track["build_inputs"])
@@ -8771,8 +8794,10 @@ def _staged_combined_build(staged, fast_track=None, raw=False):
         cmd = [sys.executable, "-B", os.path.join(ROOT, "tools", "build_panel.py"), "--targets", paths["targets.json"],
                "--curated-evidence", paths["evidence.json"], "--cache", directory,
                "--retrieved-at", shipped_panel["sources"][0]["retrieved_at"],
-               "--dbsnp-release", labels["dbSNP"]["release"], "--clinvar-release", labels["ClinVar"]["release"],
-               "--gnomad-release", labels["gnomAD"]["release"], "--gwas-release", labels["GWAS Catalog"]["release"],
+               "--dbsnp-release", r266_merged_label("dbSNP", *staged_files),
+               "--clinvar-release", labels["ClinVar"]["release"],
+               "--gnomad-release", r266_merged_label("gnomAD", *staged_files),
+               "--gwas-release", labels["GWAS Catalog"]["release"],
                "-o", out]
         proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
         _require("the combined build failed: " + proc.stderr.strip()[-400:], proc.returncode == 0)
@@ -9000,11 +9025,13 @@ S3B10_FT_COUNTS = {"entries": 3, "evidence": 1}
 # pin move r239 item 1 (F12): the staged PGx tables in the combined panel record their superset maps
 # pin move r239 item 7 (owner ruling D1): the staged PGx part of the combined panel changes as above
 # pin move r241 item 2: the staged carrier entry, its evidence entry and its build input join the combined panel
-S3B10_FT_DIGEST = "8e95727b4c6868664c2c56543c3758af2115ebc2ea9ad6c1fcbefad065a9ef78"
+# pin move r266 item 4: the source labels (was 8e95727b...)
+S3B10_FT_DIGEST = "449ec8e9a3ae46475792c72c51eab3ed5f76f5505fc90b693471a4b7d120fd30"
 S3B10_SHIPPED_SHA256 = {
     # pin move r255 item 2: the three files after the merge and the rebuild (were 25ea15ff..., 40231a7b... and f9ef7d59...)
     "data/targets.release.json": "74011d04292cd877403d4e1de67290ef69b17fb68613e00dca80d31017ecd061",
-    "data/targets.release-panel.json": "678880be3631c7b72f4ea38f077b79f1405da2c41e2e2981b3cd84e98d00ec40",
+    # pin move r266 item 4: the dbSNP and gnomAD source labels (was 678880be3631c7b72f4ea38f077b79f1405da2c41e2e2981b3cd84e98d00ec40)
+    "data/targets.release-panel.json": "358fbaf0b6ad1c134894003f92c7547d0f7fcb2d846a2b9c7f8d3fc20a7be522",
     "data/targets.release-evidence.json": "b408c579c60ce9614a7f1a9fb210635b34dc3ff2e52a93acbfbea3331568a99f",
 }
 S3B10_FT_KEYS = ("note", "variants", "evidence", "build_inputs", "provenance")
@@ -10936,12 +10963,18 @@ def r255_nine_evidence():
 
 
 def r255_nine_entry_panel(panel):
-    """The nine-entry base: the panel without the rsIDs of the staged files (D-6), the pgx gene block and the CPIC source."""
+    """The nine-entry base: the panel without the rsIDs of the staged files (D-6), the pgx gene block and the CPIC source, with
+    the source labels of the nine curated captures (r266 item 4)."""
     base = json.loads(json.dumps(panel))
     drop = r255_staged_rsids()
     base["variants"] = [v for v in base["variants"] if v["rsid"] not in drop]
     base.pop("pgx_genes", None)
     base["sources"] = [x for x in base.get("sources", []) if x.get("source") != "CPIC"]
+    # r266 item 4: the source labels of the merged panel count the staged pack too; the nine-entry base carries the labels of
+    # the nine curated captures, so the nine-entry documents keep their bytes
+    for x in base["sources"]:
+        if x.get("source") in R266_NINE_RELEASE_LABELS:
+            x["release"] = R266_NINE_RELEASE_LABELS[x["source"]]
     return base
 
 
@@ -11337,37 +11370,40 @@ def r256_new_claims(ir):
 # Pin move r266 (PV, owner answer of the release verification, item 5): the report digest of raw.v050.release-missing moved
 # with the plural verb ("one of two defining markers was measured"; three claims, below); no other digest moved and no
 # document digest moved. The R266C gates pin every digest with that wording normalized.
+# Pin move r266 (item 4): all fifteen document digests and all fifteen report digests moved with the dbSNP and gnomAD source
+# labels (the document's annotation_snapshots and the report's provenance lines); the R266C gates pin each digest with the
+# labels and the version stamps normalized, and they pass unchanged.
 R256_RELEASE_PINS = {
-    "raw.fast-track.cftr.synthetic.txt": ("be8daa8e861fe6722a373bbe2c1b935259bb1f9f381319c88e748cdf8dbac242",
-                                         "fe2f42f0aa7db9afd9b7265cee52dc479670a99b80e4ba40a231789baacf0a0b"),
-    "raw.fast-track.states.synthetic.txt": ("c17159e940800d16bcfa5b85c0bc6e2b195d2c50f0223bdd6bb328466dd1a719",
-                                           "40ff4e049a19dc6c2fe78b7d7c053fed7da699d1ab467f78f882a760b2b4f3cc"),
-    "raw.fast-track.synthetic.txt": ("9bc9215047c407c5595546cecc6596310202b93ec112c873ac64d9abef6a12bf",
-                                    "d6dd9271044b1751a970f536860c7f2b65d1236768e68cf9c3219da273cb6b8e"),
-    "raw.pgx-staged.synthetic.txt": ("6efeb7f62001ade3821bb0e69df2838cf163f4bfe24c53b4ac70085bc9dfae42",
-                                    "985596ee91ebd2caecf2f061cf3336784b83d99a3acb417477eff46e26d532db"),
-    "raw.pgx.synthetic.txt": ("8c6e9a21ab7cfbc4d85d663b0288276ae4fa36efc9fef49caf141927f9e0aac1",
-                             "a89ea723fc453ad02e370efcf05f9b1286dca0e91a0765e5fc4849f29d66a278"),
-    "raw.release.synthetic.states.txt": ("ea53f7f8e59aeb72a96520b57424a4c066d5487a9596ebbfebe716c67d221381",
-                                        "7c187f706e357d8ab8aa81f22a4bf6b9507e4485003200a8ae9ec3849a0c8a68"),
-    "raw.release.synthetic.txt": ("2443f404ce9fb4d342a1096d0d690216d609643d6fa271c614eccaf6f0b68a60",
-                                 "e7fa1a1e32eb0d4605bef3c3b82d3dfd0ac9ee26d449a5ce50388b44d807cac2"),
-    "raw.sample.txt": ("c109ee591639a0a98d12135121a57711409f5f10e4884c8eb9cb07586586c2f5",
-                      "7e4dfa48e1d656fb3cd1fab0bf78e5640000b4a394f2076696564eb24f141546"),
-    "raw.sex.txt": ("446dec56c915b7003e5f22cd48cad476497c4fc59fdd6be8a64d421138d4d8a2",
-                   "0ecd460d3eca6a0d4ed56aced0989375877a2ac641db720aada21251b613bfee"),
-    "raw.v050.frames-female.synthetic.txt": ("dd037fa1c8ead935a07680563b71194bc38825bb48dc44d6b29961fc69b5d873",
-                                            "3156024ff4bcc4cc7d67548efb1a181b7b4684e03bed6e32bae96a1520837ce0"),
-    "raw.v050.frames-male.synthetic.txt": ("2bf5f6fa99418fe15119c88653f21716532325b0cf8611d3810e81346d627ea2",
-                                          "433a9526f5e2d68516036d6fc736ab7afdefa79af760b49a0d8a57e731fb1620"),
-    "raw.v050.frames.synthetic.txt": ("a9dffe5e30ba806e0848a9897d395bb82f9b38bba2cc6bec9161eb4c76b85378",
-                                     "c8293b73c722245c00dedaf3a63f05b966719591ee01cdbcfa667b43526d4c9e"),
-    "raw.v050.release-hom.synthetic.txt": ("d28c14da665ddbc148a6ef625ef616a2952aef30b34a0acbe644358101a17fb6",
-                                          "7ab448ba0305f10a26760107bf3dbdde42d0be61b11965aa8985cd2515690e5d"),
-    "raw.v050.release-missing.synthetic.txt": ("a31b9e773df0df22a8ba516422d5d1bc6b133f153fee2d203d47deac9b402b79",
-                                              "9e0766fb79b3b8d1e4753b800d4601e408468c09eb3b46700ae0babb7b327ec8"),
-    "raw.v050.release-named.synthetic.txt": ("f3cc612bd441b2fe795449e2fa8c5fa4213ea77ae9031448eea22a9f51aec1de",
-                                            "bf11b77bb61c07d046fbfe8c165ecf1dfce8866af02d4e77e3d976bad03a266d"),
+    "raw.fast-track.cftr.synthetic.txt": ("00eabb4ccb6ab862a342894fe5e9a9c6e9d6d447f0ca1c47ed64755238666b7a",
+                                         "a5ff39d456d1eb11acdb32bfb41ef45dea6115ce13ad37ec27dd63b2a4e7b9f7"),
+    "raw.fast-track.states.synthetic.txt": ("c45ac2c8cb6028c9d5974b326fc627c8d0985e22ed84ebb9e6a02f1364c9f79f",
+                                           "94f0c76b67849f0e9b7472ec61e95db43b93b0010c9a18a3a769b709240b44d0"),
+    "raw.fast-track.synthetic.txt": ("44fe3290ddc5813784758db4a49e6a2c12ca5ca315e60fba5fc3a5f8f5b6a94c",
+                                    "3e205bede52b64092a92087035f7fbe377b140c7a62435f2c4f227d8ab64212a"),
+    "raw.pgx-staged.synthetic.txt": ("474568621177d97c973454bb457e001eacd8b8b45fcb491218deba77d0ef2fbf",
+                                    "4928d3451dac95259191c74827c56d24d394bd4df8db6f37608a5b43ea663c50"),
+    "raw.pgx.synthetic.txt": ("0a6d97d088f02a71c2292eeb4755ef868096ef9257af024d81d3a582a2aa8887",
+                             "21fef9afd4d79c19ee53396e733e2286acba53412353e2539b3a334d946630f1"),
+    "raw.release.synthetic.states.txt": ("957271ab20ec602b7f0f65a999b80276e9043aded2b9de24b6cf88fcf5e152d0",
+                                        "37f8a8df69d82c42f66adcc9e0e63d4804ffdcd86e58228ab39ab9bdf37d5ee3"),
+    "raw.release.synthetic.txt": ("18621965fd1071dc734dce29e55493c3fe3d755a30c4e3fca5c09efe20c5eab8",
+                                 "027a10e2b844c323dceac7b42d2722ac87f26289c9329020a9e1c8fe05ca0463"),
+    "raw.sample.txt": ("97d2db66cf410d6aee3a63b63f23870251f5020c5c102f0968c9a68c96f586cd",
+                      "d73d699a4712a74f6a35bbbdfd7096c114de521fdb6b749b69341638f53d1210"),
+    "raw.sex.txt": ("3c51b2425df799c78aa9dad4aee7ff59f0a922941b4cdc2adcbf61f6a1d0653d",
+                   "edb08831b2a2732c1dbcc9a318530e4693b182cbd08b2e7eba2e31b5026db8d5"),
+    "raw.v050.frames-female.synthetic.txt": ("d0ebb6ff1ebbce59658a6de56e1c0f167714ea7c836c5a913377064271c71fbe",
+                                            "e97b0c601ec77fd07af896c69032e33108d82be4fedf9ffdc1101d987ea4cc4e"),
+    "raw.v050.frames-male.synthetic.txt": ("ce6dc8d56ebff7ca3326016f4e9415f7bb211ff5be8656acf21436a3b698b218",
+                                          "a10921eacd5fb75e8e1a582040cd1d788c2d8ce44efbc08b9e0319b6313e3bc3"),
+    "raw.v050.frames.synthetic.txt": ("59591856b84d60e9819bf15e491761910e1d613dc2d830a197e36352b374b95c",
+                                     "1561be01bc04b03b24b7823676ce64f0b23380d708dce152b0251e3e57438456"),
+    "raw.v050.release-hom.synthetic.txt": ("70e4f78c3783f5730ad9c748dd4bd67a386b119f7a3c66b394a60f20107e0fe7",
+                                          "38e80c751f077e3095739ea305df7b5a2946e3fcbdeb1884d74efe5796d17d71"),
+    "raw.v050.release-missing.synthetic.txt": ("ae5c71608b45d88270cf7a23dcea4b78b30b5fc610a72a402eced1d08dbdcab2",
+                                              "57e7106228e326f32832320c95f2601d2b8a58e7319c3dcf287dc569fca19e26"),
+    "raw.v050.release-named.synthetic.txt": ("8baa5166488ccf9ff47e01a7ee7b069d47ec75055f31fcca34931436b532b859",
+                                            "22ae8bed5775784603faf1a02609790def9abb2e7b190b4bbef186934fdabaee"),
 }
 # The three v0.5.0 release fixtures: the exact new-type claims (the states section 1.5 of the sheet lists as missing).
 R256_RELEASE_CLAIMS = {
@@ -11519,6 +11555,11 @@ def r256_drop(panel, groups):
     if "pgx" in groups:
         out.pop("pgx_genes", None)
         out["sources"] = [x for x in out.get("sources", []) if x.get("source") != "CPIC"]
+    if r255_staged_rsids() <= {v["rsid"] for v in panel["variants"]} - {v["rsid"] for v in out["variants"]}:
+        # r266 item 4: with every entry of the staged pack gone, the dbSNP and gnomAD labels are those of the nine captures
+        for x in out["sources"]:
+            if x.get("source") in R266_NINE_RELEASE_LABELS:
+                x["release"] = R266_NINE_RELEASE_LABELS[x["source"]]
     return out
 
 
@@ -11867,6 +11908,31 @@ def _r266c_release_layer():
                r266c_sha(json.dumps(r266c_normal_claims(ir), sort_keys=True)))
         _require("%s: document, report or claims differ beyond the named fields: %r" % (fixture, got),
                  got == R266C_FIXTURES[fixture])
+    return True
+
+
+@r256r_gate("R266.source_labels_count_the_entries_each_source_served")
+def _r266_source_labels():
+    """Item 4: the dbSNP and gnomAD labels of the shipped panel are the labels the rebuild derives (the nine curated captures,
+    then the frozen pack of the staged files), and the entry counts in each label add up to the entries of the panel that the
+    source placed (dbSNP: a placement) or gave a frequency (gnomAD)."""
+    panel = read_panel()
+    by_source = {x["source"]: x["release"] for x in panel["sources"]}
+    pgx, ft = _v030_read_json(STAGED_PGX_REL), _v030_read_json(S3B10_FT_REL)
+    for source in ("dbSNP", "gnomAD"):
+        want = r266_merged_label(source, pgx, ft)
+        _require("%s label %r, want %r" % (source, by_source[source], want), by_source[source] == want)
+        counts = [int(n) for n in re.findall(r"\((\d+) entr(?:y|ies)\)", by_source[source])]
+        _require("%s label counts %r" % (source, counts), counts == [3, 5, 1, 15])
+        served = [v for v in panel["variants"] if (v.get("chromosome") and v.get("position")
+                                                   if source == "dbSNP" else v.get("gnomad_af") is not None)]
+        _require("%s: the label counts %d entries, the panel has %d served of %d" % (
+            source, sum(counts), len(served), len(panel["variants"])),
+                 sum(counts) == len(served) == len(panel["variants"]) == 24)
+        _require("%s: the last count is the staged entries (%d)" % (source, len(pgx["variants"]) + len(ft["variants"])),
+                 counts[-1] == len(pgx["variants"]) + len(ft["variants"]) == len(pgx["build_inputs"]) + len(ft["build_inputs"]))
+    _require("the other labels are unchanged",
+             all(by_source[n] == R67_PANEL_SOURCES[n]["release"] for n in ("ClinVar", "GWAS Catalog", "CPIC")))
     return True
 
 
