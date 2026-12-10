@@ -325,7 +325,7 @@ downloads and the SNPedia path.
   available, so a marker may not be on your array version.
 - The release panel has eight health entries and two trait entries. It also holds
   two discussion-prompt entries and twelve pharmacogenomics entries (seven genes),
-  merged for v0.5.0, which is in progress, panel merged, not released.
+  merged for v0.5.0, which is a release candidate until the owner tags it.
 - The panel is small and public: it is a reproducible starting point, not a
   screening panel.
 - Only template-only narration is verified in this release; the skeleton and full

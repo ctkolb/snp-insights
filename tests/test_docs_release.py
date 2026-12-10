@@ -2581,6 +2581,10 @@ def _strip_shipped(flat_text):
     still applies to every other sentence."""
     for paragraph in (README_STATUS, AGENTS_STATE_PARAGRAPH):
         flat_text = flat_text.replace(_flat(paragraph), " ")
+    # pin move r268: the three approved release-candidate sentences (the README limitations bullet, getting-started and the
+    # owner checkpoint release facts) are stripped too; each is pinned whole by R268.current_status_is_a_release_candidate
+    for sentence in R268_APPROVED_SENTENCES:
+        flat_text = flat_text.replace(sentence, " ")
     return flat_text
 
 
@@ -4992,6 +4996,11 @@ R268_STATUS_DOCS = (("README.md", README), ("AGENTS.md", AGENTS), ("docs/getting
                     ("docs/owner-checkpoint.md", CHECKPOINT), ("docs/roadmap.md", os.path.join(DOCS, "roadmap.md")))
 R268_OLD_WORDINGS = ("in progress, panel merged, not released", "panel merged, not released")
 R268_README_LIMITATION = "merged for v0.5.0, which is a release candidate until the owner tags it."
+R268_APPROVED_SENTENCES = (
+    R268_README_LIMITATION,
+    "(a release candidate until the owner tags it)",
+    "and v0.5.0 is a release candidate until the owner tags it.",
+)
 R268_RELEASED_CLAIM = re.compile(
     r"\b(?:version |v)?0\.5\.0\b[^.\n]{0,40}\b(?:is|was|has been|have been|are|were)\s+(?:now\s+)?(?:released|shipped|published|tagged)\b"
     r"|\b(?:version |v)?0\.5\.0\s+(?:shipped|released)\b", re.I)
@@ -5014,6 +5023,8 @@ def _r268_current_status_wording():
         _require("%s says v0.5.0 is released or shipped: %r" % (name, claim and claim.group(0)), claim is None)
     limitations = _flat(_section(_read(README), "Known limitations (v0.5.0)"))
     _require("the README limitations bullet carries the approved status sentence", R268_README_LIMITATION in limitations)
+    for (name, path), sentence in zip((R268_STATUS_DOCS[0], R268_STATUS_DOCS[2], R268_STATUS_DOCS[3]), R268_APPROVED_SENTENCES):
+        _require("%s carries the approved status sentence %r" % (name, sentence), sentence in _flat(_read(path)))
     return True
 
 
