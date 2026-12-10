@@ -1,6 +1,6 @@
 {
   "_note": "Curated ClinVar evidence for the release carrier targets; each entry mirrors the attributing per-condition RCV cited in docs/panel-curation.md, read from the frozen evidence pack, not a clinical panel",
-  "panel_version": "0.4.0",
+  "panel_version": "0.5.0",
   "entries": [
     {
       "rsid": "rs1800562",
@@ -57,6 +57,758 @@
       "significance": "Pathogenic/Likely pathogenic",
       "review_status": "criteria provided, multiple submitters, no conflicts",
       "review_stars": 2
+    },
+    {
+      "rsid": "rs113993960",
+      "condition": "Cystic fibrosis",
+      "clinvar_record": "clinvar:rcv:RCV000007523",
+      "significance": "Pathogenic",
+      "review_status": "practice guideline",
+      "review_stars": 4
     }
-  ]
+  ],
+  "pgx": {
+    "release": "cpic-api-2026-12-07 (capture pack v0.5.0; drug names and allele locations from supplement 2)",
+    "genes": {
+      "CYP2C19": {
+        "topic_id": "cpic-cyp2c19-medicines",
+        "copy_number": false,
+        "pairs": [
+          {
+            "drug": "citalopram",
+            "level": "A",
+            "source_id": "cpic:cyp2c19-citalopram"
+          },
+          {
+            "drug": "clopidogrel",
+            "level": "A",
+            "source_id": "cpic:cyp2c19-clopidogrel"
+          },
+          {
+            "drug": "dexlansoprazole",
+            "level": "B",
+            "source_id": "cpic:cyp2c19-dexlansoprazole"
+          },
+          {
+            "drug": "escitalopram",
+            "level": "A",
+            "source_id": "cpic:cyp2c19-escitalopram"
+          },
+          {
+            "drug": "lansoprazole",
+            "level": "A",
+            "source_id": "cpic:cyp2c19-lansoprazole"
+          },
+          {
+            "drug": "omeprazole",
+            "level": "A",
+            "source_id": "cpic:cyp2c19-omeprazole"
+          },
+          {
+            "drug": "pantoprazole",
+            "level": "A",
+            "source_id": "cpic:cyp2c19-pantoprazole"
+          },
+          {
+            "drug": "sertraline",
+            "level": "A",
+            "source_id": "cpic:cyp2c19-sertraline"
+          },
+          {
+            "drug": "voriconazole",
+            "level": "A",
+            "source_id": "cpic:cyp2c19-voriconazole"
+          }
+        ],
+        "t7": [
+          {
+            "gene": "CYP2C19",
+            "rsid": "rs4244285",
+            "allele_name": "*2",
+            "effect_allele": "A",
+            "strand_reconciliation": "orientation:same;dbsnp:rs4244285;guideline:cpic-cyp2c19-alleles",
+            "function_term": "No function",
+            "phenotype_contribution": "Intermediate Metabolizer",
+            "actionable_drugs": "citalopram,clopidogrel,dexlansoprazole,escitalopram,lansoprazole,omeprazole,pantoprazole,sertraline",
+            "source_id": "guideline:cpic-cyp2c19-alleles",
+            "license_confirmed": "yes",
+            "retrieved": "2026-12-07",
+            "source_allele_name": "-",
+            "source_alleles": "-"
+          },
+          {
+            "gene": "CYP2C19",
+            "rsid": "rs4986893",
+            "allele_name": "*3",
+            "effect_allele": "A",
+            "strand_reconciliation": "orientation:same;dbsnp:rs4986893;guideline:cpic-cyp2c19-alleles",
+            "function_term": "No function",
+            "phenotype_contribution": "Intermediate Metabolizer",
+            "actionable_drugs": "citalopram,clopidogrel,dexlansoprazole,escitalopram,lansoprazole,omeprazole,pantoprazole,sertraline",
+            "source_id": "guideline:cpic-cyp2c19-alleles",
+            "license_confirmed": "yes",
+            "retrieved": "2026-12-07",
+            "source_allele_name": "-",
+            "source_alleles": "-"
+          },
+          {
+            "gene": "CYP2C19",
+            "rsid": "rs12248560",
+            "allele_name": "*17",
+            "effect_allele": "T",
+            "strand_reconciliation": "orientation:same;dbsnp:rs12248560;guideline:cpic-cyp2c19-alleles",
+            "function_term": "Increased function",
+            "phenotype_contribution": "Rapid Metabolizer",
+            "actionable_drugs": "citalopram,escitalopram,sertraline,voriconazole",
+            "source_id": "guideline:cpic-cyp2c19-alleles",
+            "license_confirmed": "yes",
+            "retrieved": "2026-12-07",
+            "source_allele_name": "-",
+            "source_alleles": "-"
+          }
+        ],
+        "t8": [
+          {
+            "gene": "CYP2C19",
+            "alleles": [
+              "*2"
+            ],
+            "term": "intermediate metabolizer",
+            "source_id": "guideline:cpic-cyp2c19-alleles"
+          },
+          {
+            "gene": "CYP2C19",
+            "alleles": [
+              "*3"
+            ],
+            "term": "intermediate metabolizer",
+            "source_id": "guideline:cpic-cyp2c19-alleles"
+          },
+          {
+            "gene": "CYP2C19",
+            "alleles": [
+              "*17"
+            ],
+            "term": "rapid metabolizer",
+            "source_id": "guideline:cpic-cyp2c19-alleles"
+          },
+          {
+            "gene": "CYP2C19",
+            "alleles": [
+              "*2",
+              "*2"
+            ],
+            "term": "poor metabolizer",
+            "source_id": "guideline:cpic-cyp2c19-alleles"
+          },
+          {
+            "gene": "CYP2C19",
+            "alleles": [
+              "*2",
+              "*3"
+            ],
+            "term": "poor metabolizer",
+            "source_id": "guideline:cpic-cyp2c19-alleles"
+          },
+          {
+            "gene": "CYP2C19",
+            "alleles": [
+              "*2",
+              "*17"
+            ],
+            "term": "intermediate metabolizer",
+            "source_id": "guideline:cpic-cyp2c19-alleles"
+          },
+          {
+            "gene": "CYP2C19",
+            "alleles": [
+              "*3",
+              "*3"
+            ],
+            "term": "poor metabolizer",
+            "source_id": "guideline:cpic-cyp2c19-alleles"
+          },
+          {
+            "gene": "CYP2C19",
+            "alleles": [
+              "*3",
+              "*17"
+            ],
+            "term": "intermediate metabolizer",
+            "source_id": "guideline:cpic-cyp2c19-alleles"
+          },
+          {
+            "gene": "CYP2C19",
+            "alleles": [
+              "*17",
+              "*17"
+            ],
+            "term": "ultrarapid metabolizer",
+            "source_id": "guideline:cpic-cyp2c19-alleles"
+          }
+        ],
+        "allele_functions": {},
+        "superset_alleles": {
+          "*4": "*17",
+          "*44": "*17",
+          "*45": "*17"
+        },
+        "unresolved_markers": []
+      },
+      "CYP2C9": {
+        "topic_id": "cpic-cyp2c9-medicines",
+        "copy_number": false,
+        "pairs": [
+          {
+            "drug": "celecoxib",
+            "level": "A",
+            "source_id": "cpic:cyp2c9-celecoxib"
+          },
+          {
+            "drug": "flurbiprofen",
+            "level": "A",
+            "source_id": "cpic:cyp2c9-flurbiprofen"
+          },
+          {
+            "drug": "fluvastatin",
+            "level": "A",
+            "source_id": "cpic:cyp2c9-fluvastatin"
+          },
+          {
+            "drug": "ibuprofen",
+            "level": "A",
+            "source_id": "cpic:cyp2c9-ibuprofen"
+          },
+          {
+            "drug": "lornoxicam",
+            "level": "A",
+            "source_id": "cpic:cyp2c9-lornoxicam"
+          },
+          {
+            "drug": "meloxicam",
+            "level": "A",
+            "source_id": "cpic:cyp2c9-meloxicam"
+          },
+          {
+            "drug": "piroxicam",
+            "level": "A",
+            "source_id": "cpic:cyp2c9-piroxicam"
+          },
+          {
+            "drug": "tenoxicam",
+            "level": "A",
+            "source_id": "cpic:cyp2c9-tenoxicam"
+          }
+        ],
+        "t7": [
+          {
+            "gene": "CYP2C9",
+            "rsid": "rs1799853",
+            "allele_name": "*2",
+            "effect_allele": "T",
+            "strand_reconciliation": "orientation:same;dbsnp:rs1799853;guideline:cpic-cyp2c9-alleles",
+            "function_term": "Decreased function",
+            "phenotype_contribution": "activity value 0.5",
+            "actionable_drugs": "fluvastatin,meloxicam",
+            "source_id": "guideline:cpic-cyp2c9-alleles",
+            "license_confirmed": "yes",
+            "retrieved": "2026-12-07",
+            "source_allele_name": "-",
+            "source_alleles": "-"
+          },
+          {
+            "gene": "CYP2C9",
+            "rsid": "rs1057910",
+            "allele_name": "*3",
+            "effect_allele": "C",
+            "strand_reconciliation": "orientation:same;dbsnp:rs1057910;guideline:cpic-cyp2c9-alleles",
+            "function_term": "No function",
+            "phenotype_contribution": "activity value 0.0",
+            "actionable_drugs": "celecoxib,flurbiprofen,fluvastatin,ibuprofen,lornoxicam,meloxicam,piroxicam,tenoxicam",
+            "source_id": "guideline:cpic-cyp2c9-alleles",
+            "license_confirmed": "yes",
+            "retrieved": "2026-12-07",
+            "source_allele_name": "-",
+            "source_alleles": "-"
+          }
+        ],
+        "t8": [
+          {
+            "gene": "CYP2C9",
+            "alleles": [
+              "*2"
+            ],
+            "term": "intermediate metabolizer",
+            "source_id": "guideline:cpic-cyp2c9-alleles"
+          },
+          {
+            "gene": "CYP2C9",
+            "alleles": [
+              "*3"
+            ],
+            "term": "intermediate metabolizer",
+            "source_id": "guideline:cpic-cyp2c9-alleles"
+          },
+          {
+            "gene": "CYP2C9",
+            "alleles": [
+              "*2",
+              "*2"
+            ],
+            "term": "intermediate metabolizer",
+            "source_id": "guideline:cpic-cyp2c9-alleles"
+          },
+          {
+            "gene": "CYP2C9",
+            "alleles": [
+              "*2",
+              "*3"
+            ],
+            "term": "poor metabolizer",
+            "source_id": "guideline:cpic-cyp2c9-alleles"
+          },
+          {
+            "gene": "CYP2C9",
+            "alleles": [
+              "*3",
+              "*3"
+            ],
+            "term": "poor metabolizer",
+            "source_id": "guideline:cpic-cyp2c9-alleles"
+          }
+        ],
+        "allele_functions": {},
+        "superset_alleles": {
+          "*18": "*3",
+          "*35": "*2",
+          "*61": "*2",
+          "*68": "*3",
+          "*92": "*2"
+        },
+        "unresolved_markers": []
+      },
+      "TPMT": {
+        "topic_id": "cpic-tpmt-medicines",
+        "copy_number": false,
+        "pairs": [
+          {
+            "drug": "azathioprine",
+            "level": "A",
+            "source_id": "cpic:tpmt-azathioprine"
+          },
+          {
+            "drug": "mercaptopurine",
+            "level": "A",
+            "source_id": "cpic:tpmt-mercaptopurine"
+          },
+          {
+            "drug": "thioguanine",
+            "level": "A",
+            "source_id": "cpic:tpmt-thioguanine"
+          }
+        ],
+        "t7": [
+          {
+            "gene": "TPMT",
+            "rsid": "rs1800462",
+            "allele_name": "*2",
+            "effect_allele": "G",
+            "strand_reconciliation": "orientation:same;dbsnp:rs1800462;guideline:cpic-tpmt-alleles",
+            "function_term": "No function",
+            "phenotype_contribution": "Intermediate Metabolizer",
+            "actionable_drugs": "azathioprine,mercaptopurine,thioguanine",
+            "source_id": "guideline:cpic-tpmt-alleles",
+            "license_confirmed": "yes",
+            "retrieved": "2026-12-07",
+            "source_allele_name": "-",
+            "source_alleles": "-"
+          },
+          {
+            "gene": "TPMT",
+            "rsid": "rs1800460",
+            "allele_name": "*3A",
+            "effect_allele": "T",
+            "strand_reconciliation": "orientation:same;dbsnp:rs1800460;guideline:cpic-tpmt-alleles",
+            "function_term": "No function",
+            "phenotype_contribution": "Intermediate Metabolizer",
+            "actionable_drugs": "azathioprine,mercaptopurine,thioguanine",
+            "source_id": "guideline:cpic-tpmt-alleles",
+            "license_confirmed": "yes",
+            "retrieved": "2026-12-07",
+            "source_allele_name": "-",
+            "source_alleles": "-"
+          },
+          {
+            "gene": "TPMT",
+            "rsid": "rs1142345",
+            "allele_name": "*3A",
+            "effect_allele": "C",
+            "strand_reconciliation": "orientation:same;dbsnp:rs1142345;guideline:cpic-tpmt-alleles",
+            "function_term": "No function",
+            "phenotype_contribution": "Intermediate Metabolizer",
+            "actionable_drugs": "azathioprine,mercaptopurine,thioguanine",
+            "source_id": "guideline:cpic-tpmt-alleles",
+            "license_confirmed": "yes",
+            "retrieved": "2026-12-07",
+            "source_allele_name": "-",
+            "source_alleles": "-"
+          },
+          {
+            "gene": "TPMT",
+            "rsid": "rs1800460",
+            "allele_name": "*3B",
+            "effect_allele": "T",
+            "strand_reconciliation": "orientation:same;dbsnp:rs1800460;guideline:cpic-tpmt-alleles",
+            "function_term": "No function",
+            "phenotype_contribution": "Intermediate Metabolizer",
+            "actionable_drugs": "azathioprine,mercaptopurine,thioguanine",
+            "source_id": "guideline:cpic-tpmt-alleles",
+            "license_confirmed": "yes",
+            "retrieved": "2026-12-07",
+            "source_allele_name": "-",
+            "source_alleles": "-"
+          },
+          {
+            "gene": "TPMT",
+            "rsid": "rs1142345",
+            "allele_name": "*3C",
+            "effect_allele": "C",
+            "strand_reconciliation": "orientation:same;dbsnp:rs1142345;guideline:cpic-tpmt-alleles",
+            "function_term": "No function",
+            "phenotype_contribution": "Intermediate Metabolizer",
+            "actionable_drugs": "azathioprine,mercaptopurine,thioguanine",
+            "source_id": "guideline:cpic-tpmt-alleles",
+            "license_confirmed": "yes",
+            "retrieved": "2026-12-07",
+            "source_allele_name": "-",
+            "source_alleles": "-"
+          }
+        ],
+        "t8": [
+          {
+            "gene": "TPMT",
+            "alleles": [
+              "*2"
+            ],
+            "term": "intermediate metabolizer",
+            "source_id": "guideline:cpic-tpmt-alleles"
+          },
+          {
+            "gene": "TPMT",
+            "alleles": [
+              "*3A"
+            ],
+            "term": "intermediate metabolizer",
+            "source_id": "guideline:cpic-tpmt-alleles"
+          },
+          {
+            "gene": "TPMT",
+            "alleles": [
+              "*3B"
+            ],
+            "term": "intermediate metabolizer",
+            "source_id": "guideline:cpic-tpmt-alleles"
+          },
+          {
+            "gene": "TPMT",
+            "alleles": [
+              "*3C"
+            ],
+            "term": "intermediate metabolizer",
+            "source_id": "guideline:cpic-tpmt-alleles"
+          },
+          {
+            "gene": "TPMT",
+            "alleles": [
+              "*2",
+              "*2"
+            ],
+            "term": "poor metabolizer",
+            "source_id": "guideline:cpic-tpmt-alleles"
+          },
+          {
+            "gene": "TPMT",
+            "alleles": [
+              "*2",
+              "*3A"
+            ],
+            "term": "poor metabolizer",
+            "source_id": "guideline:cpic-tpmt-alleles"
+          },
+          {
+            "gene": "TPMT",
+            "alleles": [
+              "*2",
+              "*3B"
+            ],
+            "term": "poor metabolizer",
+            "source_id": "guideline:cpic-tpmt-alleles"
+          },
+          {
+            "gene": "TPMT",
+            "alleles": [
+              "*2",
+              "*3C"
+            ],
+            "term": "poor metabolizer",
+            "source_id": "guideline:cpic-tpmt-alleles"
+          },
+          {
+            "gene": "TPMT",
+            "alleles": [
+              "*3A",
+              "*3A"
+            ],
+            "term": "poor metabolizer",
+            "source_id": "guideline:cpic-tpmt-alleles"
+          },
+          {
+            "gene": "TPMT",
+            "alleles": [
+              "*3A",
+              "*3B"
+            ],
+            "term": "poor metabolizer",
+            "source_id": "guideline:cpic-tpmt-alleles"
+          },
+          {
+            "gene": "TPMT",
+            "alleles": [
+              "*3A",
+              "*3C"
+            ],
+            "term": "poor metabolizer",
+            "source_id": "guideline:cpic-tpmt-alleles"
+          },
+          {
+            "gene": "TPMT",
+            "alleles": [
+              "*3B",
+              "*3B"
+            ],
+            "term": "poor metabolizer",
+            "source_id": "guideline:cpic-tpmt-alleles"
+          },
+          {
+            "gene": "TPMT",
+            "alleles": [
+              "*3B",
+              "*3C"
+            ],
+            "term": "poor metabolizer",
+            "source_id": "guideline:cpic-tpmt-alleles"
+          },
+          {
+            "gene": "TPMT",
+            "alleles": [
+              "*3C",
+              "*3C"
+            ],
+            "term": "poor metabolizer",
+            "source_id": "guideline:cpic-tpmt-alleles"
+          }
+        ],
+        "allele_functions": {},
+        "superset_alleles": {},
+        "unresolved_markers": [
+          "rs1800462"
+        ]
+      },
+      "DPYD": {
+        "topic_id": "cpic-dpyd-medicines",
+        "copy_number": false,
+        "pairs": [
+          {
+            "drug": "capecitabine",
+            "level": "A",
+            "source_id": "cpic:dpyd-capecitabine"
+          },
+          {
+            "drug": "fluorouracil",
+            "level": "A",
+            "source_id": "cpic:dpyd-fluorouracil"
+          }
+        ],
+        "t7": [
+          {
+            "gene": "DPYD",
+            "rsid": "rs3918290",
+            "allele_name": "*2A",
+            "effect_allele": "T",
+            "strand_reconciliation": "orientation:same;dbsnp:rs3918290;guideline:cpic-dpyd-alleles",
+            "function_term": "No function",
+            "phenotype_contribution": "activity value 0.0",
+            "actionable_drugs": "capecitabine,fluorouracil",
+            "source_id": "guideline:cpic-dpyd-alleles",
+            "license_confirmed": "yes",
+            "retrieved": "2026-12-07",
+            "source_allele_name": "c.1905+1G>A (*2A)",
+            "source_alleles": "-"
+          },
+          {
+            "gene": "DPYD",
+            "rsid": "rs55886062",
+            "allele_name": "*13",
+            "effect_allele": "C",
+            "strand_reconciliation": "orientation:same;dbsnp:rs55886062;guideline:cpic-dpyd-alleles",
+            "function_term": "No function",
+            "phenotype_contribution": "activity value 0.0",
+            "actionable_drugs": "capecitabine,fluorouracil",
+            "source_id": "guideline:cpic-dpyd-alleles",
+            "license_confirmed": "yes",
+            "retrieved": "2026-12-07",
+            "source_allele_name": "c.1679T>G (*13)",
+            "source_alleles": "-"
+          }
+        ],
+        "t8": [],
+        "allele_functions": {},
+        "superset_alleles": {},
+        "unresolved_markers": []
+      },
+      "SLCO1B1": {
+        "topic_id": "cpic-slco1b1-medicines",
+        "copy_number": false,
+        "pairs": [
+          {
+            "drug": "atorvastatin",
+            "level": "A",
+            "source_id": "cpic:slco1b1-atorvastatin"
+          },
+          {
+            "drug": "fluvastatin",
+            "level": "A",
+            "source_id": "cpic:slco1b1-fluvastatin"
+          },
+          {
+            "drug": "lovastatin",
+            "level": "A",
+            "source_id": "cpic:slco1b1-lovastatin"
+          },
+          {
+            "drug": "pitavastatin",
+            "level": "A",
+            "source_id": "cpic:slco1b1-pitavastatin"
+          },
+          {
+            "drug": "pravastatin",
+            "level": "A",
+            "source_id": "cpic:slco1b1-pravastatin"
+          },
+          {
+            "drug": "rosuvastatin",
+            "level": "A",
+            "source_id": "cpic:slco1b1-rosuvastatin"
+          },
+          {
+            "drug": "simvastatin",
+            "level": "A",
+            "source_id": "cpic:slco1b1-simvastatin"
+          }
+        ],
+        "t7": [
+          {
+            "gene": "SLCO1B1",
+            "rsid": "rs4149056",
+            "allele_name": "the rs4149056 variant",
+            "effect_allele": "C",
+            "strand_reconciliation": "orientation:same;dbsnp:rs4149056;guideline:cpic-slco1b1-alleles",
+            "function_term": "No function or Uncertain function",
+            "phenotype_contribution": "Decreased Function or Indeterminate",
+            "actionable_drugs": "atorvastatin,fluvastatin,lovastatin,pitavastatin,pravastatin,rosuvastatin,simvastatin",
+            "source_id": "guideline:cpic-slco1b1-alleles",
+            "license_confirmed": "yes",
+            "retrieved": "2026-12-07",
+            "source_allele_name": "-",
+            "source_alleles": "*5;*15;*40;*47"
+          }
+        ],
+        "t8": [],
+        "allele_functions": {
+          "*5": "No function",
+          "*15": "No function",
+          "*40": "Uncertain function",
+          "*47": "No function"
+        },
+        "superset_alleles": {},
+        "unresolved_markers": []
+      },
+      "ABCG2": {
+        "topic_id": "cpic-abcg2-medicines",
+        "copy_number": false,
+        "pairs": [
+          {
+            "drug": "rosuvastatin",
+            "level": "A",
+            "source_id": "cpic:abcg2-rosuvastatin"
+          }
+        ],
+        "t7": [
+          {
+            "gene": "ABCG2",
+            "rsid": "rs2231142",
+            "allele_name": "the rs2231142 variant",
+            "effect_allele": "T",
+            "strand_reconciliation": "orientation:same;dbsnp:rs2231142;guideline:cpic-abcg2-alleles",
+            "function_term": "Decreased function",
+            "phenotype_contribution": "Decreased Function",
+            "actionable_drugs": "rosuvastatin",
+            "source_id": "guideline:cpic-abcg2-alleles",
+            "license_confirmed": "yes",
+            "retrieved": "2026-12-07",
+            "source_allele_name": "rs2231142 variant (T)",
+            "source_alleles": "-"
+          }
+        ],
+        "t8": [],
+        "allele_functions": {
+          "rs2231142 variant (T)": "Decreased function"
+        },
+        "superset_alleles": {},
+        "unresolved_markers": []
+      },
+      "NUDT15": {
+        "topic_id": "cpic-nudt15-medicines",
+        "copy_number": false,
+        "pairs": [
+          {
+            "drug": "azathioprine",
+            "level": "A",
+            "source_id": "cpic:nudt15-azathioprine"
+          },
+          {
+            "drug": "mercaptopurine",
+            "level": "A",
+            "source_id": "cpic:nudt15-mercaptopurine"
+          },
+          {
+            "drug": "thioguanine",
+            "level": "A",
+            "source_id": "cpic:nudt15-thioguanine"
+          }
+        ],
+        "t7": [
+          {
+            "gene": "NUDT15",
+            "rsid": "rs116855232",
+            "allele_name": "*3",
+            "effect_allele": "T",
+            "strand_reconciliation": "orientation:same;dbsnp:rs116855232;guideline:cpic-nudt15-alleles",
+            "function_term": "No function",
+            "phenotype_contribution": "Intermediate Metabolizer",
+            "actionable_drugs": "azathioprine,mercaptopurine,thioguanine",
+            "source_id": "guideline:cpic-nudt15-alleles",
+            "license_confirmed": "yes",
+            "retrieved": "2026-12-07",
+            "source_allele_name": "-",
+            "source_alleles": "-"
+          }
+        ],
+        "t8": [],
+        "allele_functions": {},
+        "superset_alleles": {},
+        "unresolved_markers": []
+      }
+    }
+  }
 }

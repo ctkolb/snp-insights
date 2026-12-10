@@ -20,7 +20,9 @@ Three families of ids:
   R1B.char_*  characterization of files this work must not touch.
 """
 import datetime
+from decimal import Decimal
 import hashlib
+import importlib
 import itertools
 import json
 import os
@@ -29,6 +31,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -56,13 +59,24 @@ AUTOSOMES = tuple(str(n) for n in range(1, 23))
 NON_AUTOSOMAL_NAMES = ("X", "Y", "PAR", "MT")
 CATEGORIES = ("carrier", "trait")
 RESULT_TYPES = ("trait", "carrier_status", "risk_association")
-VALID_PAIRS = (("trait", "trait"), ("carrier", "carrier_status"), ("carrier", "risk_association"))
+VALID_PAIRS = (("trait", "trait"), ("carrier", "carrier_status"), ("carrier", "risk_association"),
+               # v0.5.0 S2 (DP-3): the two new pairs, for T1 and the targets file.
+               ("prompt", "discussion_prompt"), ("pgx", "pgx_gene"))
 # Doc side (table T1): the v0.4.0 contract (docs/disease-associations.md C-3) adds one pair.
 # The targets-entry checker (pair_ok / check_pairs) keeps VALID_PAIRS and rejects it until S3.
 DOC_VALID_PAIRS = VALID_PAIRS + (("disease", "disease_association"),)
 TARGETS_ALLOWED_KEYS = frozenset(("rsid", "gene", "condition", "category", "result_type",
-                                  "effect_allele", "assayability", "strand"))
-DECISIONS = ("included", "excluded", "reserve")
+                                  "effect_allele", "assayability", "strand", "route", "non_gwas_groups",
+                                  # pin move r255 item 2: a merged discussion_prompt entry carries its prompt object
+                                  # (checked by `check_prompt_entry` at build time)
+                                  "prompt"))
+DECISIONS = ("included", "excluded", "reserve", "deferred")  # r224 item 1: `deferred` (PGX-14, D-B)
+# r224 item 1 (D-B, survey S-2): the pharmacogenomics and discussion-prompt exclusion reasons.
+S3B8_REASON_CODES = (
+    "no-guideline", "drug-not-named", "proxy-marker", "guideline-not-population",
+    "guideline-withdrawn-or-superseded", "definition-needs-multiple-markers", "unresolved-strand",
+    "unphased-not-supported", "allele-name-unsupported",
+)
 REASON_CODES = (
     "conflicting-evidence", "single-study", "palindromic", "unclear-allele", "not-assayable",
     "label-mismatch", "ancestry-informative", "owner-declined", "non-autosomal-out-of-scope",
@@ -71,7 +85,7 @@ REASON_CODES = (
     "no-independent-confirmation", "evidence-not-in-pack",
     # v0.4.0 S1 (owner decision O-12; R158-F7): disease-association exclusions.
     "proxy-only", "ancestry-unrecorded",
-)
+) + S3B8_REASON_CODES
 RETIRED_REASON_CODES = ("x-linked-out-of-scope",)
 ASSAY_STATUSES = ("verified-from-public-manifest", "unknown-provisional")
 MODELS = ("AR", "AD-IP", "SUSC", "AD", "UNRESOLVED", "n/a")
@@ -86,10 +100,12 @@ INHERITANCE_OK = {("AR", "carrier_status", "P"), ("AD-IP", "risk_association", "
 DOC_MODEL_RESULT_TYPES = {"AR": ("carrier_status",), "AD-IP": ("risk_association",),
                           "SUSC": ("risk_association", "disease_association"), "n/a": ("trait",)}
 HEALTH_SOURCE_TYPES = ("genereviews", "medgen", "clingen", "pmid")
+SOURCE_RANK = ("genereviews", "clingen", "pmid", "medgen")  # RC-3.2: highest rank first; MedGen is derived, so last
 GROUPS = ("P", "B", "U", "RF", "AP", "CF")
 DISPOSITIONS = ("match", "other-allele", "other-condition", "unmapped")
 UNRESOLVED_MARKERS = ("to verify", "TBD", "TODO", "FIXME", "unverified-source")
-P_THRESHOLD = 5e-8
+P_THRESHOLD = Decimal("5e-8")  # RC-4.2: the rc4-grammar block of docs/rule-changes.md, compared exactly
+P_EXPONENT_DIGITS_MAX = 7  # RC-4.2: X-MAX of the same block
 MIN_GROUPS = 2
 FN_GROUP_CAP = 1
 
@@ -309,19 +325,49 @@ def chrom_class(token):
     return "malformed"
 
 
+# RC-2.2 (v0.5.0 S2 BUILD #5): AUTO-1 gains one exception, chromosome X only and only for these result types.
+X_RESULT_TYPES = ("discussion_prompt", "pgx_gene")
+
+
+def x_exception(chrom, result_type):
+    return chrom == "X" and result_type in X_RESULT_TYPES
+
+
+# r232 owner ruling R1: a gene-level PGx row (the rsID cell is a gene symbol equal to its gene cell, category `pgx`,
+# decision `excluded` or `deferred`) may carry `-` in the chromosome cell (when the pack holds no gene record), the
+# build/strand cell and the effect-allele cell. Marker rows keep every requirement.
+_GENE_SYMBOL = re.compile(r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*")
+# r239 item 5 (review finding F7): the CPIC gene records the frozen pack evidence/v0.5.0 holds, with their chromosome
+# (capture/cpic/gene-<symbol>.json; the supplement packs hold none). A gene-level row of one of these genes uses the
+# record's chromosome and never takes the dash; CYP2D6 and HLA-B have no record (ruling R1).
+R1_GENE_RECORDS = {"ABCG2": "4", "CYP2B6": "19", "CYP2C19": "10", "CYP2C9": "10", "CYP3A5": "7", "DPYD": "1", "G6PD": "X",
+                   "NUDT15": "13", "SLCO1B1": "12", "TPMT": "6", "UGT1A1": "2", "VKORC1": "16"}
+
+
+def gene_level_pgx_row(r):
+    rs = r.get("rsID")
+    return (isinstance(rs, str) and _GENE_SYMBOL.fullmatch(rs) is not None and rs == r.get("gene")
+            and r.get("category") == "pgx" and r.get("decision") in ("excluded", "deferred"))
+
+
 def check_chromosomes(t1_rows, entries):
     errors = []
     for r in t1_rows:
         rs, cls, dec = r.get("rsID"), chrom_class(r.get("chrom (GRCh37)")), r.get("decision")
+        if r.get("chrom (GRCh37)") == "-" and gene_level_pgx_row(r) and r.get("gene") not in R1_GENE_RECORDS:
+            continue
         if cls == "malformed":
             errors.append(f"chrom-malformed: {rs} chromosome cell {r.get('chrom (GRCh37)')!r}")
+        elif cls == "non_autosomal" and x_exception(r.get("chrom (GRCh37)"), r.get("result type")):
+            continue
         elif cls == "non_autosomal":
             if dec in ("included", "reserve"):
                 errors.append(f"non-autosomal-kept: {rs} is {dec} on {r.get('chrom (GRCh37)')}")
             elif dec == "excluded" and r.get("reason code") != "non-autosomal-out-of-scope":
                 errors.append(f"non-autosomal-code: {rs} excluded with code {r.get('reason code')!r}")
     for e in entries:
-        if "chromosome" in e and chrom_class(e["chromosome"]) != "autosomal":
+        if "chromosome" in e and chrom_class(e["chromosome"]) != "autosomal" \
+                and not x_exception(e["chromosome"], e.get("result_type")):
             errors.append(f"entry-chrom-not-autosomal: {e.get('rsid')} chromosome {e['chromosome']!r}")
     return _result(errors, len(t1_rows) + len(entries))
 
@@ -352,6 +398,10 @@ _TYPED_RES = {
     "dbsnp": r"rs\d+", "clinvar": r"(?:vcv:\d+|rcv:RCV\d+)", "gwas": r"GCST\d+", "pmid": r"\d+",
     "genereviews": r"NBK\d+", "medgen": r"[A-Za-z0-9]+", "clingen": r"[A-Za-z0-9_.-]+",
     "manifest": r"[A-Za-z0-9._-]+",
+    # v0.5.0 S2 BUILD #5 (RC-1.2): a public vendor document, the data-side source of a strand resolution.
+    "doc": r"[a-z0-9][a-z0-9-]{1,60}",
+    # v0.5.0 S3 FIX r240 item 1 (DP-12): a guideline record id, cited in the T1 sources cell of a staged prompt row.
+    "guideline": r"[a-z][a-z0-9-]{2,60}",
     # v0.4.0 S1 (owner decision O-9; contract C-50).
     "gnomad": r"[0-9XY]+-\d+-[ACGT]+-[ACGT]+",
 }
@@ -428,6 +478,27 @@ def check_bijection(t1_rows, entries):
     return _result(errors, len(included) + len(targets))
 
 
+def shipped_t1_rows(t1_rows):
+    """The T1 rows of the health and trait categories of the shipped panel, the rows the S2 gates count and compare. The
+    pgx and prompt categories have their own gates. r255 item 4: the staged exemption (owner answer C1, option 1) is
+    retired with the merge, so the rows of the entries of data/targets.release-fast-track.json (CFTR) are counted."""
+    return [r for r in t1_rows if r["category"] in CATEGORIES]
+
+
+def check_row_bijections(t1_rows, shipped_entries):
+    """The included T1 rows are in bijection with the entries of the shipped targets, every category (r255 item 4: the
+    merge makes the pgx, prompt and CFTR entries shipped entries; no row and no rsID is skipped)."""
+    return check_bijection(t1_rows, shipped_entries)
+
+
+def real_included_count_errors(t1_rows):
+    return check_1bb_included_count_within_goal(t1_rows)
+
+
+def real_bijection_errors(t1_rows, targets):
+    return check_row_bijections(t1_rows, _entries(targets))
+
+
 def check_reserves_not_in_targets(t1_rows, entries):
     targets = {e.get("rsid") for e in entries}
     reserves = _live(t1_rows, "reserve")
@@ -453,7 +524,7 @@ def check_effect_alleles(t1_rows, entries):
             errors.append(f"allele-invalid: {e.get('rsid')} {e.get('effect_allele')!r} for {e['assayability']}")
     for r in t1_rows:
         rs, a, dec = r["rsID"], r["effect allele (fwd, GRCh37)"], r["decision"]
-        if dec == "excluded" and a == "-":
+        if a == "-" and (dec == "excluded" or gene_level_pgx_row(r)):
             continue
         entry = by_id.get(rs)
         kind = entry.get("assayability") if (entry and dec == "included") else None
@@ -464,8 +535,132 @@ def check_effect_alleles(t1_rows, entries):
     return _result(errors, len(t1_rows) + len(entries))
 
 
-def check_build(header, t1_rows):
+# --- RC-1 strand resolution (v0.5.0 S2 BUILD #5) --------------------------------------------------------------
+# A palindromic (A/T, C/G) marker may be included or kept as a reserve with the T1 cell
+# `GRCh37/forward;strand-resolved` only when its row in the strand resolution table shows (A) the evidence side
+# and (B) the data side (docs/rule-changes.md RC-1.2). The thresholds are read from the contract's machine-read
+# `rc1-thresholds` block and compared as exact decimals. With `resolutions=None` (no table supplied) the two
+# checkers behave exactly as before RC-1 and reject `strand-resolved`.
+# S2 FIX r211 F2: the frequency route records the continental group of each frequency (RC-1.2 A, "in the matching
+# continental group"); the one gnomAD record of the evidence sources binds the marker's chromosome and its pair.
+STRAND_RES_HEADER = ["rsID", "allele pair", "route", "dbSNP alleles", "ClinVar alleles", "risk-allele frequency",
+                     "gnomAD frequency", "complement frequency", "evidence sources (typed ids)", "data-side source",
+                     "gwas continental group", "gnomAD continental group"]
+RC_DOC_PATH = os.path.join(ROOT, "docs", "rule-changes.md")
+RC1_THRESHOLD_NAMES = ("T-BAND", "T-AGREE", "T-COMPLEMENT")
+RC1_GROUPS = ("AFR", "AMR", "EAS", "EUR", "SAS")
+RC1_GROUP_CELLS = ("gwas continental group", "gnomAD continental group")
+# One source grammar (S2 FIX r211 F2): the data side is a `manifest:` or `doc:` id in exactly the typed-id grammar.
+RC1_DATA_SIDE = re.compile("|".join(f"{t}:(?:{_TYPED_RES[t]})" for t in ("manifest", "doc")))
+_RC1_GNOMAD_SNV = re.compile(r"gnomad:([0-9XY]+)-(\d+)-([ACGT])-([ACGT])")
+_RC1_PAIR = re.compile(r"([ACGT])/([ACGT])")
+_RC1_ALLELES = re.compile(r"([ACGT])>([ACGT])")
+_RC1_FREQ = re.compile(r"(?:0\.[0-9]{1,9}|1\.0{1,9}|0|1)")
+_RC1_PALINDROMIC = (frozenset("AT"), frozenset("CG"))
+_RC1_ROUTE_SOURCES = {"alleles": ("dbsnp", "clinvar"), "frequency": ("gwas", "gnomad")}
+
+
+def rc1_thresholds_from_contract(text=None):
+    if text is None:
+        with open(RC_DOC_PATH, encoding="utf-8") as fh:
+            text = fh.read()
+    m = re.search(r"<!-- rc1-thresholds:begin -->\n(.*?)<!-- rc1-thresholds:end -->", text, re.S)
+    _require("the rc1-thresholds block is in the contract", m is not None)
+    out = {}
+    for line in m.group(1).splitlines():
+        hit = re.fullmatch(r"(T-BAND|T-AGREE|T-COMPLEMENT) (0\.[0-9]+)", line)
+        if hit:
+            out[hit.group(1)] = Decimal(hit.group(2))
+    _require("the rc1-thresholds block holds the three thresholds", sorted(out) == sorted(RC1_THRESHOLD_NAMES))
+    return out
+
+
+def strand_resolution_rows(text):
+    """The rows of the strand resolution table; a missing, duplicated or malformed table raises TableError."""
+    return find_table(parse_tables(text), STRAND_RES_HEADER)["rows"]
+
+
+def _rc1_freq(cell):
+    return Decimal(cell) if _RC1_FREQ.fullmatch(cell or "") else None
+
+
+def _rc1_evidence_holds(rec, effect, pair, th):
+    """(A) on one resolution row: the dbSNP and ClinVar alleles agree, or the frequency rule holds."""
+    route = rec.get("route")
+    if route == "alleles":
+        if any(rec.get(c) != "-" for c in ("risk-allele frequency", "gnomAD frequency", "complement frequency")):
+            return False
+        d, c = _RC1_ALLELES.fullmatch(rec.get("dbSNP alleles") or ""), _RC1_ALLELES.fullmatch(rec.get("ClinVar alleles") or "")
+        return bool(d and c and d.groups() == c.groups() and frozenset(d.groups()) == pair and effect in d.groups())
+    if route == "frequency":
+        if rec.get("dbSNP alleles") != "-" or rec.get("ClinVar alleles") != "-":
+            return False
+        risk, gnomad, comp = (_rc1_freq(rec.get(c)) for c in ("risk-allele frequency", "gnomAD frequency",
+                                                                "complement frequency"))
+        if risk is None or gnomad is None or comp is None:
+            return False
+        half = Decimal("0.5")
+        return (abs(risk - half) > th["T-BAND"] and abs(gnomad - half) > th["T-BAND"]
+                and abs(risk - gnomad) <= th["T-AGREE"] and abs(risk - comp) > th["T-COMPLEMENT"])
+    return False
+
+
+def strand_resolution_errors(row, resolutions, th):
+    """Errors for one T1 row whose cell carries `strand-resolved` (RC-1.2, RC-1.3)."""
+    rs, errors = row["rsID"], []
+    if row.get("decision") not in ("included", "reserve"):
+        errors.append(f"resolved-excluded: {rs} is {row.get('decision')} and strand-resolved")
+    if row.get("chrom (GRCh37)") not in AUTOSOMES:
+        errors.append(f"resolved-chromosome: {rs} on {row.get('chrom (GRCh37)')!r} is never resolved")
+    if row.get("result type") == "disease_association":
+        errors.append(f"resolved-disease: {rs} is a disease association (C-33)")
+    recs = [r for r in resolutions if r.get("rsID") == rs]
+    if len(recs) != 1:
+        errors.append(f"resolved-record-count: {rs} has {len(recs)} strand resolution rows, expected 1")
+        return errors
+    rec, effect = recs[0], row.get("effect allele (fwd, GRCh37)")
+    m = _RC1_PAIR.fullmatch(rec.get("allele pair") or "")
+    pair = frozenset(m.groups()) if m else None
+    if pair not in _RC1_PALINDROMIC:
+        errors.append(f"resolved-not-palindromic: {rs} allele pair {rec.get('allele pair')!r}")
+    elif effect not in pair:
+        errors.append(f"resolved-effect-not-in-pair: {rs} effect {effect!r} pair {rec.get('allele pair')!r}")
+    data_side = rec.get("data-side source")
+    if not (RC1_DATA_SIDE.fullmatch(data_side or "") and typed_id_ok(data_side)):
+        errors.append(f"resolved-no-data-side: {rs} data-side source {data_side!r} is not one manifest: or doc: id")
+    ids = split_ids(rec.get("evidence sources (typed ids)"))
+    if not ids or not all(typed_id_ok(i) for i in ids):
+        errors.append(f"resolved-source-invalid: {rs} evidence sources {rec.get('evidence sources (typed ids)')!r}")
+    need = _RC1_ROUTE_SOURCES.get(rec.get("route"))
+    if need is None:
+        errors.append(f"resolved-route-invalid: {rs} route {rec.get('route')!r}")
+    elif not all(any(i.startswith(t + ":") for i in ids) for t in need):
+        errors.append(f"resolved-source-missing: {rs} route {rec['route']} needs {' and '.join(need)} typed ids")
+    groups = [rec.get(c) for c in RC1_GROUP_CELLS]
+    if rec.get("route") == "frequency":
+        # (A) the same letter at the same marker in the matching continental group
+        if groups[0] not in RC1_GROUPS or groups[0] != groups[1]:
+            errors.append(f"resolved-group: {rs} GWAS group {groups[0]!r} and gnomAD group {groups[1]!r} are not "
+                          f"one continental group of {', '.join(RC1_GROUPS)}")
+        records = [i for i in ids if i.startswith("gnomad:")]
+        m = _RC1_GNOMAD_SNV.fullmatch(records[0]) if len(records) == 1 else None
+        if not (m and m.group(1) == row.get("chrom (GRCh37)") and frozenset(m.group(3, 4)) == pair):
+            errors.append(f"resolved-gnomad-record: {rs} needs one gnomAD record on chromosome "
+                          f"{row.get('chrom (GRCh37)')} with the pair {rec.get('allele pair')}, got {records!r}")
+    elif any(g != "-" for g in groups):
+        errors.append(f"resolved-group: {rs} route {rec.get('route')!r} has continental group cells")
+    if pair in _RC1_PALINDROMIC and not _rc1_evidence_holds(rec, effect, pair, th):
+        errors.append(f"resolved-evidence-fails: {rs} the evidence side (A) does not hold")
+    return errors
+
+
+def _rc1_resolved_ok(row, resolutions, th):
+    return resolutions is not None and not strand_resolution_errors(row, resolutions, th)
+
+
+def check_build(header, t1_rows, resolutions=None, thresholds=None):
     errors = []
+    th = None if resolutions is None else (thresholds or rc1_thresholds_from_contract())
     if header.get("genome_build") != "GRCh37":
         errors.append(f"build-header: genome_build {header.get('genome_build')!r}")
     if header.get("strand") != "forward":
@@ -473,24 +668,58 @@ def check_build(header, t1_rows):
     for r in t1_rows:
         cell = r["build/strand"]
         base, _, flag = cell.partition(";")
-        if r["decision"] == "excluded" and cell == "-":
+        if cell == "-" and (r["decision"] == "excluded" or gene_level_pgx_row(r)):
+            continue
+        if base == "GRCh37/forward" and flag == "strand-resolved" and _rc1_resolved_ok(r, resolutions, th):
             continue
         if base != "GRCh37/forward" or flag not in ("", "strand-ambiguous"):
             errors.append(f"build-cell: {r['rsID']} {cell!r}")
     return _result(errors, len(t1_rows))
 
 
-def check_strand(t1_rows, entries):
+def _staged_unresolved_markers():
+    """r240 item 6: gene -> the defining markers its staged PGx table lists as unresolved (the included genes)."""
+    genes = _v030_read_json(STAGED_PGX_REL)["pgx"]["genes"]
+    return {gene: set(table.get("unresolved_markers") or []) for gene, table in genes.items()}
+
+
+def check_strand(t1_rows, entries, resolutions=None, thresholds=None, unresolved=None):
+    """`unresolved` (r240 item 6, owner answer C-1) maps each included PGx gene (a staged table) to the set of its
+    defining markers that table lists in `unresolved_markers`; it is the only thing that lets a strand-ambiguous
+    exclusion carry the reason `unresolved-strand` instead of `palindromic`: a pgx row of a gene in the map whose
+    marker is listed for that gene."""
     errors = []
+    unresolved = unresolved or {}
+    th = None if resolutions is None else (thresholds or rc1_thresholds_from_contract())
     for r in t1_rows:
         flagged = r["build/strand"].partition(";")[2] == "strand-ambiguous"
         if flagged and r["decision"] in ("included", "reserve"):
             errors.append(f"ambiguous-kept: {r['rsID']} is {r['decision']} and strand-ambiguous")
-        elif flagged and r["decision"] == "excluded" and r["reason code"] != "palindromic":
+        elif flagged and r["decision"] == "excluded" and r["reason code"] != "palindromic" and not (
+                r["reason code"] == "unresolved-strand" and r["category"] == "pgx"
+                and r["rsID"] in unresolved.get(r["gene"], ())):
             errors.append(f"ambiguous-code: {r['rsID']} excluded with {r['reason code']!r}, not palindromic")
+    resolved = {}
+    if resolutions is not None:
+        for r in t1_rows:
+            if r["build/strand"].partition(";")[2] == "strand-resolved":
+                errs = strand_resolution_errors(r, resolutions, th)
+                errors.extend(errs)
+                resolved[r["rsID"]] = not errs
+        for rec in resolutions:
+            if rec.get("rsID") not in resolved:
+                errors.append(f"resolution-orphan: {rec.get('rsID')} has a strand resolution row but no "
+                              f"strand-resolved T1 row")
     for e in entries:
-        if "strand" in e and e["strand"] != "forward":
-            errors.append(f"entry-strand: {e.get('rsid')} strand {e['strand']!r}")
+        if "strand" not in e:
+            continue
+        rs, strand = e.get("rsid"), e["strand"]
+        if resolutions is not None and strand == "resolved" and resolved.get(rs) is True:
+            continue
+        if resolutions is not None and strand == "forward" and rs in resolved:
+            errors.append(f"entry-strand: {rs} strand 'forward' on a strand-resolved row")
+        elif strand != "forward":
+            errors.append(f"entry-strand: {rs} strand {strand!r}")
     return _result(errors, len(t1_rows) + len(entries))
 
 
@@ -500,7 +729,7 @@ def check_targets_shape(obj):
         return _result(["shape: top level is not an object"], 0)
     if not isinstance(obj.get("_note"), str):
         errors.append("shape: _note missing")
-    if obj.get("panel_version") != "0.4.0":
+    if obj.get("panel_version") != "0.5.0":
         errors.append(f"shape: panel_version {obj.get('panel_version')!r}")
     variants = obj.get("variants")
     if not isinstance(variants, list):
@@ -516,6 +745,8 @@ def check_targets_shape(obj):
             errors.append(f"shape: variants[{i}] lacks {missing}")
         if not re.fullmatch(r"rs\d+", str(v.get("rsid"))):
             errors.append(f"shape: variants[{i}] rsid {v.get('rsid')!r}")
+        if "route" in v and v["route"] not in ("gwas", "non_gwas"):
+            errors.append(f"shape: variants[{i}] route {v['route']!r}")
     return _result(errors, len(variants))
 
 
@@ -730,6 +961,89 @@ def inheritance_ok(model, result_type, group):
     return (model, result_type, group) in INHERITANCE_OK
 
 
+# RC-3.2 (S2 BUILD #4, ruling Q-4): the sources cell may also carry `states:<typed-id>=<MODEL>` tokens (the model a
+# source states for the row's condition; MIXED = the source says the forms differ by variant, so it never decides)
+# and at most one `precedence:<winner>><loser>=<reason>` token that records which source type decided.
+_T3_STATE = re.compile(r"states:([a-z]+:[^=;]+)=(AR|AD-IP|SUSC|AD|n/a|MIXED)")
+_T3_PREC = re.compile(r"precedence:([a-z]+)>([a-z]+)=([a-z0-9][a-z0-9-]*)")
+
+
+def t3_typed_ids(cell):
+    """The typed source ids of a T3 sources cell, without the states and precedence tokens."""
+    return [p for p in split_ids(cell) if not p.startswith(("states:", "precedence:"))]
+
+
+def _t3_tokens(cell, errors, rs):
+    ids, statements, tokens = [], {}, []
+    for part in split_ids(cell):
+        if part.startswith("states:"):
+            m = _T3_STATE.fullmatch(part)
+            if m is None:
+                errors.append(f"statement-malformed: {rs} {part!r}")
+            elif m.group(1) in statements:
+                errors.append(f"statement-duplicate: {rs} {m.group(1)}")
+            else:
+                statements[m.group(1)] = m.group(2)
+        elif part.startswith("precedence:"):
+            m = _T3_PREC.fullmatch(part)
+            if m is None:
+                errors.append(f"precedence-malformed: {rs} {part!r}")
+            else:
+                tokens.append(m.groups())
+        else:
+            ids.append(part)
+    return ids, statements, tokens
+
+
+def _t3_statement_errors(rs, ids, statements):
+    """(errors, unranked): a statement must come from one of the row's own sources, and only the four ranked source
+    types can state a deciding model (r204-F8: a dbSNP or ClinVar id is a diagnosed error, never a lookup failure)."""
+    unranked = {sid for sid in statements if sid.split(":")[0] not in SOURCE_RANK}
+    errors = [f"statement-source-not-in-pack: {rs} {sid}" for sid in statements if sid not in ids]
+    errors.extend(f"statement-source-unranked: {rs} {sid}" for sid in sorted(unranked))
+    return errors, unranked
+
+
+def _t3_precedence_errors(rs, model, ids, statements, tokens):
+    """A resolved row whose sources disagree must record the decision; a decision that RC-3.2 and RC-3.3 would
+    leave UNRESOLVED (silent or MIXED winner, same-rank tie, source not in the pack) is an error here."""
+    rank = SOURCE_RANK.index
+    types = {i.split(":")[0] for i in ids if typed_id_ok(i)}
+    errors, unranked = _t3_statement_errors(rs, ids, statements)
+    deciding = {sid: m for sid, m in statements.items() if m != "MIXED" and sid in ids and sid not in unranked}
+    # r204-F1 (RC-3.3): MIXED never decides, and a lower source cannot resolve a row past a MIXED higher source
+    mixed = [rank(sid.split(":")[0]) for sid, m in statements.items() if m == "MIXED" and sid in ids and sid not in unranked]
+    top_deciding = min((rank(sid.split(":")[0]) for sid in deciding), default=None)
+    if mixed and (top_deciding is None or min(mixed) < top_deciding):
+        errors.append(f"precedence-mixed-higher: {rs} a {SOURCE_RANK[min(mixed)]} source says the forms differ by variant, "
+                      f"so a lower source or no source cannot resolve the row")
+    if len(tokens) > 1:
+        errors.append(f"precedence-multiple: {rs}")
+    if not tokens:
+        if any(m != model for m in deciding.values()):
+            errors.append(f"precedence-missing: {rs} a source states a model other than {model} and no precedence token records the decision")
+        return errors
+    winner, loser, _ = tokens[0]
+    if winner not in SOURCE_RANK or loser not in SOURCE_RANK:
+        return errors + [f"precedence-type-unknown: {rs} {winner}>{loser}"]
+    if rank(winner) >= rank(loser):
+        errors.append(f"precedence-order: {rs} {winner} does not outrank {loser}")
+    errors.extend(f"precedence-source-not-in-pack: {rs} {name}" for name in (winner, loser) if name not in types)
+    won = {sid: m for sid, m in deciding.items() if sid.split(":")[0] == winner}
+    if not won:
+        return errors + [f"precedence-silent-winner: {rs} {winner} states no model for the condition"]
+    if len(set(won.values())) > 1:
+        errors.append(f"precedence-same-rank: {rs} {winner} sources disagree")
+    elif model not in won.values():
+        errors.append(f"precedence-model-differs: {rs} row model {model} but {winner} states {sorted(set(won.values()))}")
+    top = min(rank(sid.split(":")[0]) for sid in deciding)
+    if rank(winner) != top:
+        errors.append(f"precedence-not-highest: {rs} {SOURCE_RANK[top]} states a model and outranks {winner}")
+    if not any(m != model for sid, m in deciding.items() if sid.split(":")[0] == loser):
+        errors.append(f"precedence-no-disagreement: {rs} {loser} does not state a model other than {model}")
+    return errors
+
+
 def check_inheritance_table(t1_rows, t3_rows):
     errors, t1 = [], {r["rsID"]: r for r in t1_rows}
     for row in t3_rows:
@@ -748,12 +1062,21 @@ def check_inheritance_table(t1_rows, t3_rows):
                 errors.append(f"model-not-keepable: {rs} {model} is {base['decision']}")
             elif base["reason code"] != want:
                 errors.append(f"model-reason: {rs} {model} needs code {want}, has {base['reason code']!r}")
+            # r204-F6: the tokens of an excluded row are as well formed and consistent as those of a kept row
+            ids, statements, tokens = _t3_tokens(row["inheritance sources (typed ids)"], errors, rs)
+            if model == "AD":
+                errors.extend(_t3_precedence_errors(rs, model, ids, statements, tokens))
+            else:
+                errors.extend(_t3_statement_errors(rs, ids, statements)[0])
+                if tokens:
+                    errors.append(f"precedence-on-unresolved: {rs} an unresolved row cannot record a decision")
             continue
         if kept and base["result type"] not in DOC_MODEL_RESULT_TYPES[model]:
             errors.append(f"model-result-type: {rs} {model} cannot carry {base['result type']!r}")
-        ids = split_ids(row["inheritance sources (typed ids)"])
+        ids, statements, tokens = _t3_tokens(row["inheritance sources (typed ids)"], errors, rs)
         bad = [i for i in ids if not typed_id_ok(i)]
         errors.extend(f"source-untyped: {rs} {i!r}" for i in bad)
+        errors.extend(_t3_precedence_errors(rs, model, ids, statements, tokens))
         if kept and model != "n/a":
             if not any(i.split(":")[0] in HEALTH_SOURCE_TYPES for i in ids if typed_id_ok(i)):
                 errors.append(f"source-not-independent: {rs} has no genereviews, medgen, clingen or pmid source")
@@ -815,14 +1138,30 @@ def placement_kind(p):
     return "complex"
 
 
-def map_placement(rec, dbsnp):
-    """(letter, reason): the forward GRCh37 letter of a ClinVar record against the dbSNP placement."""
+_NO_WINDOW = object()
+
+
+def map_placement(rec, dbsnp, window=_NO_WINDOW):
+    """(letter, reason): the forward GRCh37 letter of a ClinVar record against the dbSNP placement.
+
+    Called with two arguments it is the base rule: no normalization is performed (docs/panel-curation.md, Allele
+    mapping). Called with `window=` (RC-5), the pack's typed reference window record
+    {"id": "refseq:<accession>:<start>-<end>", "sequence": ...} or None when the pack holds none, two indel placements
+    are normalized (trim, then left-align) before they are compared; the placements then carry the RefSeq `accession`
+    of the window, and a missing, unusable or non-covering window gives `no-reference-window` and a canonical
+    difference gives `normalization-mismatch`. A SNV is mapped exactly as in the base rule, with or without a window.
+    Nothing is fetched."""
     if isinstance(rec, dict) and "chrom" not in rec and rec.get("notation"):
         return "?", "notation-only"
     if not rec or not dbsnp:
         return "?", "no-grch37-placement"
     if not (_placement_valid(rec) and _placement_valid(dbsnp)):
         return "?", "malformed"
+    if window is not _NO_WINDOW and not (len(rec["ref"]) == len(rec["alt"]) == 1 or len(dbsnp["ref"]) == len(dbsnp["alt"]) == 1):
+        import evidence
+        if rec["chrom"] != dbsnp["chrom"]:
+            return "?", "position-or-ref-mismatch"
+        return evidence.map_indel(evidence.parse_window(window), rec, dbsnp)
     kind = placement_kind(rec)
     if kind == "complex":
         return "?", "complex"
@@ -844,6 +1183,23 @@ def trait_matches(reported, label, aliases):
 
 
 def _parse_p(cell):
+    """RC-4.2: exact decimal arithmetic, no binary float. A mantissa of ASCII digits, an optional exponent of at
+    most P_EXPONENT_DIGITS_MAX ASCII digits with an optional sign, the whole cell; 0 < p <= 1."""
+    if cell == "-":
+        return None, "p-missing"
+    if not re.fullmatch(r"(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]{1,%d})?" % P_EXPONENT_DIGITS_MAX, cell):
+        return None, "p-malformed"
+    value = Decimal(cell)
+    return (value, None) if 0 < value <= 1 else (None, "p-malformed")
+
+
+# r204-F4 (RC-0.6, disease C-16): the reserved disease evaluator keeps the float behavior of v0.4.0 (an underflowing
+# value is p-malformed; the threshold is compared as a float); the exact parser above serves the existing pairs and
+# the two new pairs only.
+DISEASE_P_THRESHOLD = 5e-8
+
+
+def _parse_disease_p(cell):
     if cell == "-":
         return None, "p-missing"
     if not re.fullmatch(r"(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", cell):
@@ -860,8 +1216,10 @@ def row_kind(row):
     return None
 
 
-def evaluate_replication(rows, effect_allele, label, aliases, pack_ids):
+def evaluate_replication(rows, effect_allele, label, aliases, pack_ids, *, parse_p=None, threshold=None):
     """Returns (status, groups, per_row_drop_code). One implementation for fixtures and the real file."""
+    parse_p = _parse_p if parse_p is None else parse_p
+    threshold = P_THRESHOLD if threshold is None else threshold
     drops, info = {}, {}
     for r in rows:
         rid, kind, p, code = r["row id"], row_kind(r), None, None
@@ -878,7 +1236,7 @@ def evaluate_replication(rows, effect_allele, label, aliases, pack_ids):
         elif r["direction"] not in ("up", "down"):
             code = "direction-missing"
         elif kind == "gwas":
-            p, code = _parse_p(r["p-value"])
+            p, code = parse_p(r["p-value"])
         elif r["p-value"] != "-":
             code = "p-malformed"
         direction_eligible = code is None
@@ -920,7 +1278,7 @@ def evaluate_replication(rows, effect_allele, label, aliases, pack_ids):
         status = "no-counted-evidence"
     elif len(groups) < MIN_GROUPS:
         status = "single-study"
-    elif not any(info[r]["kind"] == "gwas" and info[r]["p"] is not None and info[r]["p"] <= P_THRESHOLD
+    elif not any(info[r]["kind"] == "gwas" and info[r]["p"] is not None and info[r]["p"] <= threshold
                  for r in eligible):
         status = "not-significant"
     else:
@@ -962,8 +1320,38 @@ def check_t4_cells(rows):
     return errors
 
 
-def check_trait_table(t1_rows, t4_rows, aliases, pack_ids):
+def t5_pack_index(t5_rows):
+    """rsID -> the typed ids of its T5 pack file index cell (every id, whatever its kind)."""
+    return {r["rsID"]: set(split_ids(r["pack file index id"])) for r in t5_rows}
+
+
+def _t6_subject_pack(markers, subject, pack_ids, pack_index):
+    """The pack ids a T6 row of `subject` may cite. Without an index, the global set (v0.4.0 callers); with one, only
+    the T5 pack file index cells of the subject's own markers (DP-13: every typed id is in the cell of its rsID or gene)."""
+    if pack_index is None:
+        return pack_ids
+    pack = set(pack_index.get(subject, ()))
+    for m in markers:
+        pack |= pack_index.get(m["rsID"], set())
+    return pack
+
+
+def _t6_passes(base, rows, aliases, pack_ids, pack_index=None):
+    """True when the T6 rows of a T1 trait row meet the non-GWAS trait bar (RC-6.2)."""
+    if not rows:
+        return False
+    pack_ids = _t6_subject_pack([base], base["rsID"], pack_ids, pack_index)
+    return evaluate_t6("trait", rows, base["label used in report"], base["effect allele (fwd, GRCh37)"], aliases, pack_ids,
+                       orientation_ok="strand-ambiguous" not in base["build/strand"])[0] == "passed"
+
+
+def check_trait_table(t1_rows, t4_rows, aliases, pack_ids, t6_rows=None, pack_index=None):
+    """The trait bar: GWAS replication (T4) or, as a second way and never a mix of the two, the non-GWAS bar over the
+    optional T6 rows (RC-6). Without T6 rows the result is the one of v0.4.0."""
     errors, t1 = [], {r["rsID"]: r for r in t1_rows}
+    t6_by = {}
+    for r in t6_rows or []:
+        t6_by.setdefault(r["rsID or gene"], []).append(r)
     errors += check_t4_cells(t4_rows)
     by_rs = {}
     for r in t4_rows:
@@ -982,12 +1370,233 @@ def check_trait_table(t1_rows, t4_rows, aliases, pack_ids):
             want = "yes" if drops[r["row id"]] is None else f"no:{drops[r['row id']]}"
             if r["counted"] != want:
                 errors.append(f"t4-counted-claim: {r['row id']} claims {r['counted']!r}, computed {want!r}")
-        if base in live and status != "replicated":
+        if base in live and status != "replicated" and not _t6_passes(base, t6_by.get(base["rsID"]), aliases, pack_ids, pack_index):
             errors.append(f"trait-not-replicated: {base['rsID']} is {status}")
     for base in live:
         if not by_rs.get(base["rsID"]):
-            errors.append(f"trait-without-t4: {base['rsID']} has no evidence rows")
-    return _result(errors, len(t4_rows) + len(live))
+            if not t6_by.get(base["rsID"]):
+                errors.append(f"trait-without-t4: {base['rsID']} has no evidence rows")
+            elif not _t6_passes(base, t6_by[base["rsID"]], aliases, pack_ids, pack_index):
+                errors.append(f"trait-not-replicated: {base['rsID']} does not meet the non-GWAS bar")
+    return _result(errors, len(t4_rows) + len(t6_rows or []) + len(live))
+
+
+# --- T6: typed evidence rows and the non-GWAS route (RC-6; docs/rule-changes.md; DP-13) ---------------------------
+T6_HEADER = ["row id", "rsID or gene", "category", "kind", "source id", "source kind", "level", "design", "statement",
+             "population scope", "retrieved", "phenotype (reported)", "effect allele (fwd, GRCh37)", "orientation",
+             "orientation source", "direction", "cohort id", "overlap with"]
+T6_CATEGORIES = ("prompt", "pgx", "trait")
+T6_KINDS = {"prompt": ("test", "deeper"), "pgx": ("drug",), "trait": ("-",)}
+T6_SOURCE_KINDS = ("clinvar", "pharmgkb", "cpic", "guideline", "functional")
+_T6_ID_RES = {"clinvar": r"clinvar:(?:vcv:\d+|rcv:RCV\d+)", "pharmgkb": r"pharmgkb:[A-Za-z0-9]+",
+              "cpic": r"cpic:[a-z0-9]+-[a-z][a-z-]*", "guideline": r"guideline:[a-z][a-z0-9-]{2,60}",
+              "functional": r"pmid:\d+"}
+T6_LEVELS = {"cpic": ("A", "B", "C", "D"), "pharmgkb": ("1A", "1B", "2A", "2B", "3", "4")}  # every other kind: `-`
+T6_CPIC_BAR = ("A", "B")  # DP-9, PGX-3: the exact level strings A and B
+T6_PHARMGKB_BAR = ("1A", "1B")  # RC-6.2: a PharmGKB clinical annotation of level 1A or 1B
+T6_DESIGNS = ("clinical-study", "functional-readout", "candidate-gene", "ld-proxy", "eqtl", "expression-only", "-")
+T6_COUNTING_DESIGNS = ("clinical-study", "functional-readout")  # RC-6.3: nothing else counts
+# RC-6.3: no p-value on a non-GWAS row; matched on the NFKC form of the statement (fullwidth letters and signs)
+# and with the Unicode comparison signs that NFKC keeps (r212 F5)
+_T6_P_VALUE_RE = re.compile(r"(?i)p-value|\bp\s*value|\bp\s*[<>=\u2264\u2265\u2260\u2266\u2267\u226e\u226f]")
+
+
+def t6_rows(text):
+    return find_table(parse_tables(text), T6_HEADER)["rows"]
+
+
+def _t6_typed_ok(value):
+    return typed_id_ok(value) or any(re.fullmatch(rx, value or "") for rx in _T6_ID_RES.values())
+
+
+def check_t6_cells(rows, pack_ids=None):
+    errors, ids = [], [r["row id"] for r in rows]
+    for rid in sorted({i for i in ids if ids.count(i) > 1}):
+        errors.append(f"row-id-duplicate: {rid}")
+    for r in rows:
+        rid, skind, category = r["row id"], r["source kind"], r["category"]
+        if category not in T6_CATEGORIES:
+            errors.append(f"t6-category: {rid} {category!r}")
+        elif r["kind"] not in T6_KINDS[category]:
+            errors.append(f"t6-kind: {rid} {r['kind']!r} for {category}")
+        if skind not in T6_SOURCE_KINDS:
+            errors.append(f"t6-source-kind: {rid} {skind!r}")
+        elif not re.fullmatch(_T6_ID_RES[skind], r["source id"]):
+            errors.append(f"t6-source-id: {rid} {r['source id']!r} is not a {skind} id")
+        want = T6_LEVELS.get(skind)
+        if (r["level"] not in want) if want else (r["level"] != "-"):
+            errors.append(f"t6-level: {rid} {r['level']!r} for {skind}")
+        if r["design"] not in T6_DESIGNS:
+            errors.append(f"t6-design: {rid} {r['design']!r}")
+        if not r["statement"].strip() or r["statement"] == "-":
+            errors.append(f"t6-statement: {rid} is empty")
+        elif _T6_P_VALUE_RE.search(unicodedata.normalize("NFKC", r["statement"])):
+            errors.append(f"t6-p-value: {rid} carries a p-value; a non-GWAS row has none")
+        if not r["population scope"].strip() or r["population scope"] == "-":
+            errors.append(f"t6-population: {rid} names no population")
+        if not date_ok(r["retrieved"]):
+            errors.append(f"t6-retrieved: {rid} {r['retrieved']!r}")
+        if r["orientation"] not in ("verified", "unverified", "-"):
+            errors.append(f"t6-orientation: {rid} {r['orientation']!r}")
+        if r["orientation source"] != "-" and not _t6_typed_ok(r["orientation source"]):
+            errors.append(f"t6-source: {rid} orientation source {r['orientation source']!r}")
+        if r["direction"] not in ("up", "down", "-"):
+            errors.append(f"t6-direction: {rid} {r['direction']!r}")
+        if not (r["cohort id"] in ("-", "unknown") or re.fullmatch(r"[a-z0-9-]+", r["cohort id"])):
+            errors.append(f"t6-cohort: {rid} {r['cohort id']!r}")
+        if not re.fullmatch(r"rs\d+|[A-Z][A-Z0-9-]{0,19}", r["rsID or gene"]):
+            errors.append(f"t6-subject: {rid} {r['rsID or gene']!r}")
+        for o in split_ids(r["overlap with"]):
+            if o not in ids:
+                errors.append(f"t6-overlap: {rid} names unknown row {o!r}")
+        if pack_ids is not None:
+            for col in ("source id", "orientation source"):
+                if r[col] != "-" and r[col] not in pack_ids:
+                    errors.append(f"t6-not-in-pack: {rid} {col} {r[col]!r}")
+    return errors
+
+
+def evaluate_t6(category, rows, label, effect_allele, aliases, pack_ids, *, orientation_ok=True):
+    """Returns (status, groups, per_row_drop_code) for the T6 rows of one entry (RC-6.2).
+
+    `prompt`: a `guideline` row of kind `test` or `deeper` counts (DP-9); `pgx`: a `cpic` row of kind `drug` and level
+    A or B counts (PGX-3, Q-9; the gene-drug pair is bound to the entry's gene in `check_t6_table`). Nothing else counts
+    for either (a guideline never passes a pgx entry, CPIC alone never passes a prompt; `pharmgkb`, `clinvar` and
+    `functional` rows are context), and a row with a proxy, eQTL or other non-counting design never counts. Status is
+    `passed`, `no-guideline` or `cpic-level-below-bar`. `trait`: a `functional`
+    row (a published study of the exact phenotype) or a `pharmgkb` row of level 1A or 1B counts, with a counting design,
+    the entry's effect allele, verified orientation (and `orientation_ok`, false for an unresolved palindromic marker),
+    its sources in the pack, a direction and a known cohort; independent groups come from the cluster rule of T4 (same
+    source id, same cohort id or a declared overlap). Status is `passed` (two or more groups, at least one a published
+    study), `single-study`, `no-published-study`, `conflicting-evidence` or `no-counted-evidence`. A GWAS row is never
+    a T6 row, so the two routes are never added together."""
+    drops = {}
+    for r in rows:
+        rid, skind, code = r["row id"], r["source kind"], None
+        if r["category"] != category or skind not in T6_SOURCE_KINDS \
+                or not re.fullmatch(_T6_ID_RES[skind], r["source id"]):
+            code = "malformed-row"
+        elif category in ("prompt", "pgx"):
+            if r["design"] not in ("-",) + T6_COUNTING_DESIGNS:
+                code = "design-not-counted"  # RC-6.3: a proxy or an eQTL design never counts
+            elif category == "pgx" and r["kind"] == "drug" and skind == "cpic":
+                code = None if r["level"] in T6_CPIC_BAR else "cpic-level-below-bar"  # PGX-3, Q-9: CPIC A or B alone
+            elif category == "prompt" and r["kind"] in ("test", "deeper") and skind == "guideline":
+                code = None  # DP-9: a test or deeper prompt rests on a named guideline
+            else:
+                code = "context-only"
+            if code is None and r["source id"] not in pack_ids:
+                code = "evidence-not-in-pack"
+        elif skind not in ("functional", "pharmgkb"):
+            code = "context-only"
+        elif r["design"] not in T6_COUNTING_DESIGNS:
+            code = "design-not-counted"
+        elif skind == "pharmgkb" and r["level"] not in T6_PHARMGKB_BAR:
+            code = "level-below-bar"
+        elif not trait_matches(r["phenotype (reported)"], label, aliases):
+            code = "trait-mismatch"
+        elif r["effect allele (fwd, GRCh37)"] != effect_allele:
+            code = "allele-mismatch"
+        elif r["orientation"] != "verified" or not orientation_ok:
+            code = "orientation-unverified"
+        elif r["source id"] not in pack_ids or r["orientation source"] not in pack_ids:
+            code = "evidence-not-in-pack"
+        elif r["direction"] not in ("up", "down"):
+            code = "direction-missing"
+        elif not re.fullmatch(r"[a-z0-9-]+", r["cohort id"]) or r["cohort id"] == "unknown":
+            code = "cohort-unknown"
+        drops[rid] = code
+    eligible = [r for r in rows if drops[r["row id"]] is None]
+    if category in ("prompt", "pgx"):
+        if eligible:
+            return "passed", sorted(r["row id"] for r in eligible), drops
+        below = "cpic-level-below-bar" in drops.values()
+        return ("cpic-level-below-bar" if below else "no-guideline"), [], drops
+    parent = {r["row id"]: r["row id"] for r in eligible}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for a, b in itertools.combinations(eligible, 2):
+        linked = a["source id"] == b["source id"] or a["cohort id"] == b["cohort id"] \
+            or b["row id"] in split_ids(a["overlap with"]) or a["row id"] in split_ids(b["overlap with"])
+        if linked:
+            parent[find(a["row id"])] = find(b["row id"])
+    clusters = {}
+    for r in eligible:
+        clusters.setdefault(find(r["row id"]), []).append(r["row id"])
+    groups = sorted(sorted(c) for c in clusters.values())
+    kinds = {r["row id"]: r["source kind"] for r in eligible}
+    if {r["direction"] for r in eligible} >= {"up", "down"}:
+        status = "conflicting-evidence"
+    elif not groups:
+        status = "no-counted-evidence"
+    elif len(groups) < MIN_GROUPS:
+        status = "single-study"
+    elif not any(kinds[i] == "functional" for g in groups for i in g):
+        status = "no-published-study"
+    else:
+        status = "passed"
+    return status, groups, drops
+
+
+def check_t6_table(t1_rows, t6_rows, entries, aliases, pack_ids, pack_index=None):
+    """The T6 table against T1 and the release entries: cells, the bar of each live entry, and the route fields
+    (`route`, `non_gwas_groups`) of a trait entry agreeing with the checker's own group count. A live `prompt` or `pgx`
+    entry needs T6 evidence of its own (DP-13); a trait entry needs it only when it names the non-GWAS route, since a
+    trait also qualifies through T4 (`check_trait_table`). With `pack_index` (rsID -> T5 pack file index ids) every
+    typed id must be in the cell of the subject's own marker; without it the global set `pack_ids` is used."""
+    errors = check_t6_cells(t6_rows, pack_ids if pack_index is None else None)
+    by_subject = {}
+    for r in t6_rows:
+        by_subject.setdefault(r["rsID or gene"], []).append(r)
+    t1 = {}
+    for r in t1_rows:
+        t1.setdefault(r["rsID"], r)
+        t1.setdefault(r["gene"], r)
+    entry_of = {e.get("rsid") or e.get("gene"): e for e in entries}
+    for subject, rows in sorted(by_subject.items()):
+        base = t1.get(subject)
+        if base is None:
+            errors.append(f"t6-without-t1: {subject}")
+            continue
+        category = base["category"]
+        if category not in T6_CATEGORIES or {r["category"] for r in rows} != {category}:
+            errors.append(f"t6-category-mismatch: {subject} T1 category {category!r}")
+            continue
+        subject_pack = _t6_subject_pack([m for m in t1_rows if subject in (m["rsID"], m["gene"])], subject, pack_ids,
+                                        pack_index)
+        if pack_index is not None:
+            for r in rows:
+                for col in ("source id", "orientation source"):
+                    if r[col] != "-" and r[col] not in subject_pack:
+                        errors.append(f"t6-not-in-pack: {r['row id']} {col} {r[col]!r} is not in the pack index of {subject}")
+        if category == "pgx":  # PGX-3: the CPIC pair names the entry's own gene; a pair of another gene never counts
+            own = []
+            for r in rows:
+                if r["source kind"] == "cpic" and r["source id"].partition(":")[2].partition("-")[0] != base["gene"].lower():
+                    errors.append(f"t6-pair-gene: {r['row id']} {r['source id']!r} is not a pair of the gene {base['gene']}")
+                else:
+                    own.append(r)
+            rows = own
+        status, groups, _ = evaluate_t6(category, rows, base["label used in report"], base["effect allele (fwd, GRCh37)"],
+                                        aliases, subject_pack, orientation_ok="strand-ambiguous" not in base["build/strand"])
+        entry = entry_of.get(subject)
+        requires_t6 = category != "trait" or (entry is not None and entry.get("route") == "non_gwas")
+        if base["decision"] in ("included", "reserve") and requires_t6 and status != "passed":
+            errors.append(f"{category}-not-passed: {subject} is {status}")
+        if category == "trait" and entry is not None and status == "passed":
+            if entry.get("route") is None:
+                errors.append(f"route-missing: {subject} has passing T6 rows but its entry names no route")
+            elif entry["route"] == "non_gwas" and entry.get("non_gwas_groups") != len(groups):
+                errors.append(f"groups-mismatch: {subject} entry {entry.get('non_gwas_groups')!r}, checker {len(groups)}")
+    for base in _live(t1_rows, "included", "reserve"):
+        if base["category"] in ("prompt", "pgx") and not (by_subject.get(base["rsID"]) or by_subject.get(base["gene"])):
+            errors.append(f"t6-missing: {base['rsID']} ({base['category']}) has no T6 evidence row of its own")
+    return errors
 
 
 # --- document-level checks ------------------------------------------------------------------
@@ -1428,17 +2037,17 @@ def _run_invariants(attempt):
         ("allele_differs", _set_row("rs9000003", allele="I"), "row-field-differs"),
     ])
     _syn(attempt, "targets_shape", lambda w: check_targets_shape(
-        {"_note": "x", "panel_version": "0.4.0", "genome_build": "GRCh37", "strand": "forward",
+        {"_note": "x", "panel_version": "0.5.0", "genome_build": "GRCh37", "strand": "forward",
          "variants": w["entries"]}), [
         ("entry_missing_field", lambda w: w["entries"][0].pop("effect_allele"), "shape"),
         ("entry_bad_rsid", _set_entry("rs9000001", rsid="9000001"), "shape"),
     ])
 
     def targets_shape_top_level():
-        base = {"_note": "x", "panel_version": "0.4.0", "variants": []}
+        base = {"_note": "x", "panel_version": "0.5.0", "variants": []}
         _clean(check_targets_shape(base), "shape/empty")
         for defect, obj in (("not an object", []), ("wrong version", dict(base, panel_version="0.1.0")),
-                            ("variants not a list", dict(base, variants={})), ("no note", {"panel_version": "0.4.0", "variants": []})):
+                            ("variants not a list", dict(base, variants={})), ("no note", {"panel_version": "0.5.0", "variants": []})):
             _has(check_targets_shape(obj), "shape", f"shape/{defect}")
         return True
     attempt("R1B.syn_targets_shape_top_level", targets_shape_top_level)
@@ -2464,17 +3073,33 @@ def _run_real(attempt):
     def prov_block(text, t, targets):
         return _result(check_provenance_block(text, len(t["T1"])), len(t["T1"]))
 
+    def t6_real(text, t, targets):
+        rows = t6_rows(text)
+        index = t5_pack_index(t["T5"])
+        every = set().union(*index.values()) if index else set()
+        return _result(check_t6_table(t["T1"], rows, _entries(targets), aliases(), every, pack_index=index),
+                       len(t["T1"]) + len(rows))
+
     real = [
+        ("R1B.real_t6_evidence_valid", t6_real),
         ("R1B.release_targets_shape_valid", lambda x, t, g: check_targets_shape(g)),
         ("R1B.targets_pairs_valid", lambda x, t, g: check_pairs(_entries(g))),
         ("R1B.category_and_result_type_valid", lambda x, t, g: check_pairs(_entries(g))),
         ("R1B.no_duplicate_rsid", lambda x, t, g: check_unique_rsids(t["T1"], _entries(g))),
-        ("R1B.targets_bijection_with_included_rows", lambda x, t, g: check_bijection(t["T1"], _entries(g))),
+        # pin move r232 item C (ruling D1): the included PGx rows are in bijection with the staged entries, the other
+        # included rows with the shipped targets
+        ("R1B.targets_bijection_with_included_rows",
+         # pin move r233 item 2 (ruling D1): the included prompt rows are in bijection with the staged fast-track entries
+         # pin move r241 item 1 (owner answer C1): so are the rows of every rsID staged in that file (a staged carrier)
+         lambda x, t, g: real_bijection_errors(t["T1"], g)),
         ("R1B.doc_row_matches_targets_fields", lambda x, t, g: check_row_matches_entries(t["T1"], _entries(g))),
         ("R1B.reserves_not_in_targets", lambda x, t, g: check_reserves_not_in_targets(t["T1"], _entries(g))),
-        ("R1B.genome_build_grch37", lambda x, t, g: check_build(g if isinstance(g, dict) else {}, t["T1"])),
+        ("R1B.genome_build_grch37", lambda x, t, g: check_build(g if isinstance(g, dict) else {}, t["T1"],
+                                                                 resolutions=strand_resolution_rows(x))),
         ("R1B.effect_allele_valid", lambda x, t, g: check_effect_alleles(t["T1"], _entries(g))),
-        ("R1B.strand_ambiguous_flagged_or_absent", lambda x, t, g: check_strand(t["T1"], _entries(g))),
+        ("R1B.strand_ambiguous_flagged_or_absent",
+         lambda x, t, g: check_strand(t["T1"], _entries(g), resolutions=strand_resolution_rows(x),
+                                      unresolved=_staged_unresolved_markers())),
         ("R1B.every_exclusion_has_reason", lambda x, t, g: check_decisions(t["T1"])),
         ("R1B.included_have_typed_ids_and_date", lambda x, t, g: check_provenance(t["T1"])),
         ("R1B.included_health_rows_have_eligible_pair", lambda x, t, g: check_health_rows(t["T1"], t["T2"], t["T3"])),
@@ -2482,7 +3107,8 @@ def _run_real(attempt):
         ("R1B.real_chromosomes_autosomal", lambda x, t, g: check_chromosomes(t["T1"], _entries(g))),
         ("R1B.no_unresolved_marker_in_targets", lambda x, t, g: check_no_unresolved_markers(t["T1"], _entries(g))),
         ("R1B.included_trait_rows_have_replication",
-         lambda x, t, g: check_trait_table(t["T1"], t["T4"], aliases(), pack_ids_from_inventory(t["T5"]))),
+         lambda x, t, g: check_trait_table(t["T1"], t["T4"], aliases(), pack_ids_from_inventory(t["T5"]),
+                                           t6_rows=t6_rows(x), pack_index=t5_pack_index(t["T5"]))),
         ("R1B.real_clinvar_table_valid", lambda x, t, g: check_clinvar_table(t["T1"], t["T2"], t["T5"])),
         ("R1B.real_inheritance_table_valid", lambda x, t, g: check_inheritance_table(t["T1"], t["T3"])),
         ("R1B.real_assayability_valid", assay),
@@ -2614,13 +3240,15 @@ def _run_fix_round(attempt):
 
     def p_value_bounds():
         # r41 3.2: p-value is a decimal in (0,1] or '-'; <= 0, > 1 and non-numeric are p-malformed.
-        for cell, want in (("1", 1.0), ("1.0", 1.0), ("0.5", 0.5), ("5e-8", 5e-8), ("1e-300", 1e-300),
-                           ("1.000000000000000000000000000000e-300", 1e-300), ("0." + "0" * 40 + "1", 1e-41),
-                           (".5", 0.5)):
+        # RC-4 (S2 BUILD #4, Q-2): values are exact Decimals; 1e-400 underflows a float but parses exactly.
+        for cell, want in (("1", Decimal(1)), ("1.0", Decimal(1)), ("0.5", Decimal("0.5")), ("5e-8", Decimal("5e-8")),
+                           ("1e-300", Decimal("1e-300")),
+                           ("1.000000000000000000000000000000e-300", Decimal("1e-300")),
+                           ("0." + "0" * 40 + "1", Decimal("1e-41")), (".5", Decimal("0.5")),
+                           ("1e-400", Decimal("1e-400"))):
             got = _parse_p(cell)
             _require(f"p {cell!r}: expected {(want, None)}, got {got}", got == (want, None))
-        for cell in ("0", "0.0", "1.0000001", "2", "1e1", "-0.5", "-1e-5", "NA", "<1e-8", "", "1e-5x", "e-5",
-                     "1e-400"):
+        for cell in ("0", "0.0", "1.0000001", "2", "1e1", "-0.5", "-1e-5", "NA", "<1e-8", "", "1e-5x", "e-5"):
             got = _parse_p(cell)
             _require(f"p {cell!r}: expected p-malformed, got {got}", got == (None, "p-malformed"))
         _require("a dash is p-missing", _parse_p("-") == (None, "p-missing"))
@@ -2657,7 +3285,10 @@ def _run_fix_round(attempt):
             for cat, rt in VALID_PAIRS:
                 row = _t1(rsid="rs9000041", cat=cat, rt=rt, dec=dec, code=code)
                 _clean(check_t1_pairs([row]), f"{dec} {cat}/{rt}")
-            for cat, rt in (("trait", "carrier_status"), ("carrier", "trait")):
+            for cat, rt in (("trait", "carrier_status"), ("carrier", "trait"),
+                            # v0.5.0 S2 (DP-3): crossed and wrong pairs of the new types.
+                            ("prompt", "pgx_gene"), ("pgx", "discussion_prompt"), ("prompt", "trait"),
+                            ("carrier", "discussion_prompt"), ("trait", "pgx_gene")):
                 row = _t1(rsid="rs9000042", cat=cat, rt=rt, dec=dec, code=code)
                 _has(check_t1_pairs([row]), "pair-invalid: rs9000042", f"{dec} {cat}/{rt}")
         return True
@@ -2791,7 +3422,7 @@ def _target_entry(**kw):
 
 
 def _targets_obj(*entries):
-    return {"_note": "invented", "panel_version": "0.4.0", "genome_build": "GRCh37",
+    return {"_note": "invented", "panel_version": "0.5.0", "genome_build": "GRCh37",
             "strand": "forward", "variants": list(entries)}
 
 
@@ -2869,9 +3500,23 @@ POOL_RSIDS = (
     "rs10455872", "rs3798220", "rs6544713", "rs2282679", "rs10741657",
     "rs601338", "rs6795970", "rs174537", "rs1801133", "rs11887534",
     "rs10757278", "rs2200733", "rs11209026", "rs4245791",
+    # pin move r232 item C: the v0.5.0 PGx rows (thirteen defining markers of the seven included genes, two marker rows
+    # and five gene-level rows of the excluded, deferred and declined genes)
+    "rs4244285", "rs4986893", "rs12248560", "rs1799853", "rs1057910", "rs1800462", "rs1800460", "rs1142345",
+    "rs3918290", "rs55886062", "rs4149056", "rs2231142", "rs116855232",
+    "rs9923231", "rs776746", "G6PD", "UGT1A1", "CYP2B6", "CYP2D6", "HLA-B",
+    # pin move r233 item 2: the v0.5.0 fast-track rows (the PiS prompt candidate rs17580, the 25-row S0 carrier batch with
+    # the BRCA2 palindromic row; the other fast-track candidates are existing pool rows whose decisions moved)
+    "rs17580", "rs363811", "rs1799970", "rs1801152", "rs4987049", "rs28730670", "rs28940289", "rs28942080",
+    "rs60449251", "rs61622935", "rs61748478", "rs61748485", "rs62653012", "rs63749991", "rs63750894", "rs63751012",
+    "rs63751415", "rs74602141", "rs77229108", "rs75354240", "rs80338737", "rs80356655", "rs80356891", "rs80356907",
+    "rs80358461", "rs104893894",
 )
 NON_AUTOSOMAL_POOL = ("rs1050828", "rs6152")
 GOAL_BOUND = 7
+# r255 item 3 (owner decision D-1, 2026-12-08, "accept all"): the carrier group has its own bound of 8; GOAL_BOUND stays the
+# trait bound. A deliberate gate change on the record (docs/loop-spec.md), made with the merge of the eighth carrier (CFTR).
+CARRIER_BOUND = 8
 RESERVE_BOUND = 3
 # Moved by ticket S3-B (A-4): only the two intro sentences about data rows changed;
 # the 1B-A value was 5d975e62ab8e4888594651735196b3d06208d2e57671289f902b621abdb4e1df.
@@ -2881,7 +3526,33 @@ RESERVE_BOUND = 3
 # Re-pinned by v0.4.0 S1 FIX (r162): the "Disease associations" section gains the own-record
 # binding, the counted-only conflict rule, per-row or: tokens, the inclusive frequency flag and
 # the evidence-state reason rule; was 4a4b7d3825a67a60ea069a99e9d2f3ed010b8a1c12805f0f679f7cf535d58910.
-METHOD_HASH_1BA = "e503d8f03099fcd4023c930fb07e5ab39d7e103cbe74f0493b12e5761dcd853e"
+# Re-pinned by v0.5.0 S2 BUILD #4 (RC-4, RC-0.4): the Replication section states the exact decimal p-value parse;
+# was e503d8f03099fcd4023c930fb07e5ab39d7e103cbe74f0493b12e5761dcd853e.
+# Re-pinned by v0.5.0 S2 BUILD #4 (RC-3, RC-0.4): the Inheritance gate section states the source precedence, the
+# states and precedence tokens and the unresolved cases; was 163f2bbe1c2fb22c4f6b901db7cf7bff697fe5a5bef445eab056981e3aa04e7d.
+# Re-pinned by v0.5.0 S2 BUILD #5 (RC-1, RC-0.4): criterion 4 of the Criteria section states the palindromic resolution
+# and the Typed ids section adds `doc:`; was 72c09ee421e6144e4e47e76b9384e3ece2ce56ff9b6878c73b160b68c1a4afff.
+# Re-pinned by v0.5.0 S2 BUILD #5 (RC-2, RC-0.4): the Exclusion rule AUTO-1 section states the X exception for the two
+# new result types; was c924e2fe538e0582b94ca9fa88b7c47b9587616ea304d8c751872583eaa165b5.
+# Re-pinned by v0.5.0 S2 BUILD #6 (RC-5, RC-0.4): the Allele mapping section states the normalization against a typed
+# reference window, the two new reasons and E-MAX; was 5910cdf6ce5bc57af69f2a199eb42e24b175bc82f5db73ed7d10ac83c20a435b.
+# Re-pinned again by v0.5.0 S2 BUILD #6 (RC-6, RC-0.4): the Replication section states the non-GWAS route;
+# was 2d437b9fbd15488cea1ebcd6a05952629a19f17ad81406987dea817b53e5af46.
+# Re-pinned by v0.5.0 S2 FIX r211 (F2, RC-1, RC-0.4): Criteria item 4 binds the frequency rule to one gnomAD record of
+# the marker, the same continental group on both sides and the typed-id grammar of the data side;
+# was 0eb0e4093510b191db4399054abbfbaaebb37e117bf4f62efba45812e03ebacf.
+# Re-pinned by v0.5.0 S3 BUILD r224 item 1 (RC-0.4): the Reason codes section lists the nine codes of D-B
+# (the T1 decision-values paragraph sits after the Tables heading and is outside the hash);
+# was 70092d928afb9464d69dab5d81ea5ce16bb1d5898b1506ca79cc1bb9e53d3e17.
+# Re-pinned by v0.5.0 S3 BUILD r224 item 2 (RC-0.4): the Typed ids section documents guideline:, cpic:, pharmgkb: and
+# refseq: with their grammars; was cda384e1d5648d192148b60757e1b4dd1ca5e568967c9b96f02913add1333a2d.
+# Re-pinned by v0.5.0 S3 BUILD r224 item 3 (RC-0.4): the Typed ids section states the record rule and the review step
+# of a `doc:` source; was 740b4e841ed2ce5d896fcdba40bee7bdcac818a032a11e9dbfd9dc9a3f7fe45a.
+# Re-pinned by v0.5.0 S3 FIX r228 (I, RC-0.4): the Typed ids section names which prefixes each table accepts;
+# was 58e6e6e2b41774570d0a69b0c1e7ba816e98444730e5f832e7cecde23a56eac1.
+# Re-pinned by v0.5.0 S3 FIX r240 (item 1, RC-0.4): the Typed ids section amends the r228-I text so a T1 sources cell may
+# cite the guideline ids of a staged prompt; was afc7651d0ac075c3d0bd4f987ab280de132afdcbb4e80e1a80fd4d63f204477a.
+METHOD_HASH_1BA = "57e1884729e4b6b5beb0eac27da6eba911ab2cd15b369d2d2d155b0632d81f07"
 PACK_IDS = ("N0a", "N0b", "N0c", "N0d")
 
 
@@ -2945,11 +3616,14 @@ def check_1bb_non_autosomal_excluded(t1_rows):
 
 
 def check_1bb_included_count_within_goal(t1_rows):
+    """The included rows per group stay within the bound of the group: CARRIER_BOUND for carriers (r255, D-1) and
+    GOAL_BOUND for traits. r255 item 4: no row is exempt (the staged exemption of r241 is retired with the merge)."""
     errors = []
     for group in CATEGORIES:
+        bound = CARRIER_BOUND if group == "carrier" else GOAL_BOUND
         n = len([r for r in _live(t1_rows, "included") if r["category"] == group])
-        if n > GOAL_BOUND:
-            errors.append(f"{group} has {n} included rows, bound is {GOAL_BOUND}")
+        if n > bound:
+            errors.append(f"{group} has {n} included rows, bound is {bound}")
     return errors
 
 
@@ -2976,10 +3650,11 @@ def check_1bb_provenance_block(text):
     return errors
 
 
-def check_1bb_included_has_evidence_rows(t1_rows, t2_rows, t3_rows, t4_rows):
+def check_1bb_included_has_evidence_rows(t1_rows, t2_rows, t3_rows, t4_rows, t6_rows=()):
     t2_rs = {r["rsID"] for r in t2_rows}
     t3_rs = {r["rsID"] for r in t3_rows}
     t4_rs = {r["rsID"] for r in t4_rows}
+    t6_rs = {r["rsID or gene"] for r in t6_rows}
     errors = []
     for r in _live(t1_rows, "included", "reserve"):
         rs, cat = r["rsID"], r["category"]
@@ -2989,12 +3664,12 @@ def check_1bb_included_has_evidence_rows(t1_rows, t2_rows, t3_rows, t4_rows):
             if rs not in t3_rs:
                 errors.append(f"{rs} health {r['decision']} has no T3 row")
         elif cat == "trait":
-            if rs not in t4_rs:
-                errors.append(f"{rs} trait {r['decision']} has no T4 row")
+            if rs not in t4_rs and rs not in t6_rs:
+                errors.append(f"{rs} trait {r['decision']} has no T4 row and no T6 row")
     return errors
 
 
-def check_1bb_evidence_index_ids(t1_rows, t2_rows, t3_rows, t4_rows, t5_rows):
+def check_1bb_evidence_index_ids(t1_rows, t2_rows, t3_rows, t4_rows, t5_rows, resolutions=()):
     pack_index = {r["rsID"]: set(split_ids(r["pack file index id"])) for r in t5_rows}
     bad = []
 
@@ -3011,9 +3686,11 @@ def check_1bb_evidence_index_ids(t1_rows, t2_rows, t3_rows, t4_rows, t5_rows):
         if r["resolution"] != "-":
             check(r["rsID"], [r["resolution"]])
     for r in t3_rows:
-        check(r["rsID"], split_ids(r["inheritance sources (typed ids)"]))
+        check(r["rsID"], t3_typed_ids(r["inheritance sources (typed ids)"]))
     for r in t4_rows:
         check(r["rsID"], [r["orientation source"], r["cohort source"]])
+    for r in resolutions:  # RC-1.2: the strand resolution sources are typed sources in the pack
+        check(r["rsID"], split_ids(r["evidence sources (typed ids)"]) + split_ids(r["data-side source"]))
     return bad
 
 
@@ -3047,13 +3724,15 @@ def _run_1b_b(attempt):
     gate("R1B.pool_rows_complete", lambda x, t: check_1bb_pool_rows_complete(t["T1"]))
     gate("R1B.draft_non_autosomal_candidates_excluded",
          lambda x, t: check_1bb_non_autosomal_excluded(t["T1"]))
-    gate("R1B.included_count_within_goal", lambda x, t: check_1bb_included_count_within_goal(t["T1"]))
+    # pin move r241 item 1 (owner answer C1): the T1 rows of the entries staged in the fast-track file are not counted
+    gate("R1B.included_count_within_goal", lambda x, t: real_included_count_errors(t["T1"]))
     gate("R1B.reserves_per_group_bound", lambda x, t: check_1bb_reserves_per_group_bound(t["T1"]))
     gate("R1B.provenance_block_complete", lambda x, t: check_1bb_provenance_block(x))
     gate("R1B.every_included_has_t2_t3_or_t4_row",
-         lambda x, t: check_1bb_included_has_evidence_rows(t["T1"], t["T2"], t["T3"], t["T4"]))
+         lambda x, t: check_1bb_included_has_evidence_rows(t["T1"], t["T2"], t["T3"], t["T4"], t6_rows(x)))
     gate("R1B.evidence_index_ids_resolvable",
-         lambda x, t: check_1bb_evidence_index_ids(t["T1"], t["T2"], t["T3"], t["T4"], t["T5"]))
+         lambda x, t: check_1bb_evidence_index_ids(t["T1"], t["T2"], t["T3"], t["T4"], t["T5"],
+                                                   strand_resolution_rows(x)))
 
 
 # --- invented fixtures for the 1B-B gates (ticket r52, O-6). Each family proves
@@ -3158,14 +3837,15 @@ def _run_1b_b_syn(attempt):
                             decision="reserve", **{"reason code": "-"}) for i in range(n)]
 
     def goal_accepts():
+        # pin move r255 item 3 (D-1): the synthetic rows are carriers, whose bound is CARRIER_BOUND (was GOAL_BOUND)
         _require("goal positive fixture",
-                 not check_1bb_included_count_within_goal(_included_rows(GOAL_BOUND)))
+                 not check_1bb_included_count_within_goal(_included_rows(CARRIER_BOUND)))
         return True
     run("included_count_accepts_bound", goal_accepts)
 
     def goal_rejects_over():
-        _has(check_1bb_included_count_within_goal(_included_rows(GOAL_BOUND + 1)),
-             f"bound is {GOAL_BOUND}", "goal")
+        _has(check_1bb_included_count_within_goal(_included_rows(CARRIER_BOUND + 1)),
+             f"bound is {CARRIER_BOUND}", "goal")
         return True
     run("included_count_rejects_over_bound", goal_rejects_over)
 
@@ -3381,11 +4061,12 @@ def check_evidence_file(evidence, targets, t1, t2, t5):
     errors = []
     if not isinstance(evidence, dict):
         return _result(["shape: evidence file is not an object"], 0)
-    for key in sorted(set(evidence) - {"_note", "panel_version", "entries"}):
+    # pin move r255 item 2: the merged evidence file carries the `pgx` tables block (checked by `check_pgx_tables`)
+    for key in sorted(set(evidence) - {"_note", "panel_version", "entries", "pgx"}):
         errors.append(f"top_level_unknown_key: {key}")
     if not isinstance(evidence.get("_note"), str):
         errors.append("shape: _note missing")
-    if evidence.get("panel_version") != "0.4.0":
+    if evidence.get("panel_version") != "0.5.0":
         errors.append(f"shape: panel_version {evidence.get('panel_version')!r}")
     entries = evidence.get("entries")
     if not isinstance(entries, list):
@@ -3450,7 +4131,7 @@ def _evidence_world():
     target = {"rsid": "rs9000002", "gene": "GENEB", "condition": "Example condition one",
               "category": "carrier", "result_type": "carrier_status",
               "effect_allele": "G", "assayability": "snp", "strand": "forward"}
-    targets = {"_note": "invented", "panel_version": "0.4.0", "genome_build": "GRCh37",
+    targets = {"_note": "invented", "panel_version": "0.5.0", "genome_build": "GRCh37",
                "strand": "forward", "variants": [target]}
     t1 = {"rs9000002": {"rsID": "rs9000002", "label used in report": "Example condition one",
                         "sources (typed ids)":
@@ -3459,7 +4140,7 @@ def _evidence_world():
                         "matched review status": "criteria provided, multiple submitters, no conflicts"}}
     t5 = {"rs9000002": {"pack file index id":
                         "dbsnp:rs9000002;clinvar:vcv:9001001;clinvar:rcv:RCV900000001"}}
-    evidence = {"_note": "invented", "panel_version": "0.4.0", "entries": [
+    evidence = {"_note": "invented", "panel_version": "0.5.0", "entries": [
         {"rsid": "rs9000002", "condition": "Example condition one",
          "clinvar_record": "clinvar:rcv:RCV900000001", "significance": "Pathogenic",
          "review_status": "criteria provided, multiple submitters, no conflicts", "review_stars": 2}]}
@@ -3827,10 +4508,9 @@ def _run_r61(attempt):
     result_type and effect_allele from data/targets.release.json into findings."""
 
     def release_path_findings_carry_target_fields():
-        targets_path = os.path.join(DATA, "targets.release.json")
-        evidence_path = os.path.join(DATA, "targets.release-evidence.json")
-        with open(targets_path, encoding="utf-8") as fh:
-            targets = json.load(fh)
+        # pin move r255 item 2: the nine-entry targets and evidence (D-6); the merged files hold pgx entries that this
+        # three-coordinate cache cannot place
+        targets = r255_nine_targets()
         want = {v["rsid"]: (v["result_type"], v["effect_allele"]) for v in targets["variants"]}
         coords = {
             "rs1800562": ("6", 26093141, "G", "A"),
@@ -3838,6 +4518,10 @@ def _run_r61(attempt):
             "rs6025": ("1", 169519049, "C", "T"),
         }
         d = tempfile.mkdtemp()
+        targets_path, evidence_path = os.path.join(d, "targets.json"), os.path.join(d, "evidence.json")
+        for path, obj in ((targets_path, targets), (evidence_path, r255_nine_evidence())):
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(obj, fh, indent=2)
         cache = os.path.join(d, "cache")
         os.makedirs(cache)
         with open(os.path.join(cache, "dbsnp.tsv"), "w", encoding="utf-8") as fh:
@@ -3980,6 +4664,11 @@ def read_panel():
             return json.load(fh)
         except ValueError as exc:
             raise AssertionError(f"{RELEASE_PANEL_REL} is not valid JSON: {exc}")
+
+
+def read_nine_panel():
+    """The nine-entry base of the shipped panel (r255, D-6): the panel without the rsIDs of the staged files."""
+    return r255_nine_entry_panel(read_panel())
 
 
 def _fixture_path(name):
@@ -4187,7 +4876,7 @@ def _run_r65(attempt):
     attempt("R2E.e2e_citations_resolve", e2e_citations_resolve)
 
     def e2e_no_real_data_markers():
-        panel = read_panel()
+        panel = read_nine_panel()
         release = {v["rsid"] for v in panel["variants"]}
         used = set()
         for name in R2E_FIXTURES:
@@ -4254,7 +4943,10 @@ def _run_r65(attempt):
 # compared against literal values from the reviewed N1 dbSNP capture, and the
 # curated ClinVar blocks and source labels are literals from the committed panel.
 # =============================================================================
-REVIEWED_PANEL_SHA256 = "40231a7b568ac35acd3290c1e2545bf5fad3f48e5e04e9cb3dc5dd8efad05366"
+# pin move r255 item 2: the merged panel file. Was 40231a7b568ac35acd3290c1e2545bf5fad3f48e5e04e9cb3dc5dd8efad05366, the
+# nine-entry panel of the owner-reviewed N1 artifact; the nine entries are byte-identical in the merged file (R255 tests).
+# pin move r266 item 4: the dbSNP and gnomAD source labels of the shipped panel state what each source served (was 678880be3631c7b72f4ea38f077b79f1405da2c41e2e2981b3cd84e98d00ec40)
+REVIEWED_PANEL_SHA256 = "cdf4d15056399b0014fb778b1699ae8e94d180a0596cb6889b6b4350bbc463e3"
 N1_DBSNP_ORACLE = {
     "rs1800562": {"chromosome": "6", "position": 26093141,
                   "reference_allele": "G", "alternate_alleles": ["A", "T"]},
@@ -4313,10 +5005,13 @@ R67_PANEL_CURATED = {
                     "source_version": "curated clinvar:rcv:RCV000186442"}},
 }
 R67_PANEL_SOURCES = {
-    "dbSNP": {"release": "variation-api-2026-11-11 (3 entries), 2026-11-14 (5 entries) and 2026-11-23 (1 entry)", "retrieved_at": "2026-11-23T19:22:03Z"},
+    # pin move r266 item 4: the labels state the merged panel (nine curated captures, then the frozen pack of 2026-12-07 with fifteen entries)
+    "dbSNP": {"release": "variation-api-2026-11-11 (3 entries), 2026-11-14 (5 entries), 2026-11-23 (1 entry) and 2026-12-07 (15 entries)", "retrieved_at": "2026-11-23T19:22:03Z"},
     "ClinVar": {"release": "variant_summary-2026-11-14", "retrieved_at": "2026-11-23T19:22:03Z"},
-    "gnomAD": {"release": "graphql-2026-11-11 (3 entries), 2026-11-14 (5 entries) and 2026-11-23 (1 entry)", "retrieved_at": "2026-11-23T19:22:03Z"},
+    "gnomAD": {"release": "graphql-2026-11-11 (3 entries), 2026-11-14 (5 entries), 2026-11-23 (1 entry) and 2026-12-07 (15 entries)", "retrieved_at": "2026-11-23T19:22:03Z"},
     "GWAS Catalog": {"release": "opentargets-2026-11-11 (3 entries); opentargets-2026-11-14 (4 carriers); gwas-catalog-rest-2026-11-14 (rs11591147); gwas-catalog-rest-2026-11-23 (rs10741657)", "retrieved_at": "2026-11-23T19:22:03Z"},
+    # pin move r255 item 2: the merge adds the CPIC source of the staged pgx tables
+    "CPIC": {"release": "cpic-api-2026-12-07 (capture pack v0.5.0; drug names and allele locations from supplement 2)", "retrieved_at": "2026-11-23T19:22:03Z"},
 }
 
 
@@ -4331,7 +5026,7 @@ def _run_r67_identity(attempt):
     attempt("R67.panel_equals_reviewed_n1_artifact", panel_equals_reviewed_n1_artifact)
 
     def panel_fields_match_n1_oracle():
-        panel = read_panel()
+        panel = read_nine_panel()
         by = {v["rsid"]: v for v in panel.get("variants", [])}
         _require("panel entries differ from the reviewed N1 set: " + repr(sorted(by)),
                  set(by) == set(N1_DBSNP_ORACLE))
@@ -4376,6 +5071,31 @@ def _run_r67_identity(attempt):
     attempt("R67.panel_source_labels_match", panel_source_labels_match)
 
 
+def _run_r211_f3(attempt):
+    """S2 FIX r211 F3 (RC-1.2, RC-1.3, Q-8): the release builder refuses a palindromic dbSNP placement unless the entry
+    is `resolved`. CHARACTERIZATION first: the nine shipped release targets, built on their reviewed N1 placements,
+    are not palindromic, build `forward` and keep every placement field of the committed release panel."""
+    def shipped_release_targets_build_unchanged():
+        import build_panel
+        targets = r255_nine_targets()  # pin move r255 item 2: the nine curated targets (D-6)
+        dbsnp = {rs: dict(o, alternate_allele=o["alternate_alleles"][0]) for rs, o in N1_DBSNP_ORACLE.items()}
+        curated = {e["rsid"]: e for e in r255_nine_evidence().get("entries", [])}
+        built = {v["rsid"]: v for v in build_panel.build(targets, sources=[], dbsnp=dbsnp, curated=curated)["variants"]}
+        shipped = {v["rsid"]: v for v in read_nine_panel()["variants"]}
+        _require("the nine shipped targets build: %r" % sorted(built), sorted(built) == sorted(shipped)
+                 and len(built) == 9)
+        for rs, v in built.items():
+            pair = frozenset((v["reference_allele"], v["alternate_allele"]))
+            _require(f"{rs} is not palindromic: {sorted(pair)}", pair not in (frozenset("AT"), frozenset("CG")))
+            _require(f"{rs} builds forward", v["strand"] == "forward" and shipped[rs].get("strand", "forward") == "forward")
+            for key in ("chromosome", "position", "reference_allele", "alternate_allele", "alternate_alleles",
+                        "effect_allele", "result_type", "category"):
+                _require(f"{rs} {key} {v.get(key)!r} != shipped {shipped[rs].get(key)!r}",
+                         str(v.get(key)) == str(shipped[rs].get(key)))
+        return True
+    attempt("R211.shipped_release_targets_build_unchanged", shipped_release_targets_build_unchanged)
+
+
 def _run_r67_report_safety(attempt):
     """D-67-3: the generated template report never calls a risk_association
     claim a carrier result (contract r31 2.2 / docs/panel-curation.md)."""
@@ -4410,10 +5130,12 @@ V030_S1_FLAG_AT = 0.20
 V030_S1_ROWS = {
     # rsID: (gene, chrom, label, effect allele, decision, reason code, D-3 spread,
     #        T4 rows, computed status, exclusion code, groups, significant rows)
-    "rs10455872": ("LPA", "6", "Lipoprotein(a) levels", "G", "excluded", "single-study", "0.070", 4,
-                   "single-study", "single-study", [["a19037"]], ["a19037"]),
-    "rs3798220": ("LPA", "6", "Lipoprotein(a) levels", "C", "excluded", "no-independent-confirmation",
-                  "0.275", 1, "no-counted-evidence", "no-independent-confirmation", [], []),
+    # pin move r233 item 2 (RC-4.3: "S3 deletes" RC4_S3_PENDING): the S3 decisions are the rows' claims, and the
+    # computed outcome of the exact parser is the pinned one; rs10455872 is the LPA prompt row, rs3798220 stays a trait
+    "rs10455872": ("LPA", "6", "Lipoprotein(a) levels", "G", "included", "-", "0.070", 4,
+                   "replicated", None, [["a19037"], ["a64204762"]], ["a19037", "a64204762"]),
+    "rs3798220": ("LPA", "6", "Lipoprotein(a) levels", "C", "excluded", "single-study",
+                  "0.275", 1, "single-study", "single-study", [["a87278698"]], ["a87278698"]),
     "rs6544713": ("ABCG8", "2", "LDL cholesterol levels", "T", "excluded", "evidence-not-in-pack", "0.314", 4,
                   "no-counted-evidence", "evidence-not-in-pack", [], []),
     "rs2282679": ("GC", "4", "25-hydroxyvitamin D levels", "T", "excluded", "single-study", "0.202", 9,
@@ -4460,6 +5182,11 @@ V030_S1_PROVENANCE = (
 )
 
 
+# pin move r233 item 2: the LPA row is a discussion prompt of the 2026-12-07 capture (DP-4 one route)
+V030_S1_PROMPT_CELLS = {"rs10455872": {"result type": "discussion_prompt", "category": "prompt",
+                                       "retrieved (UTC date)": "2026-12-07"}}
+
+
 def _v030_rows(tables):
     errors, out = [], {}
     for rs in V030_S1_ROWS:
@@ -4482,6 +5209,7 @@ def check_v030_s1_rows(tables):
                 "result type": "trait", "category": "trait", "effect allele (fwd, GRCh37)": allele,
                 "decision": dec, "reason code": code, "assayability_status": "unknown-provisional",
                 "assayability_source": "-", "retrieved (UTC date)": V030_S1_RETRIEVED}
+        want.update(V030_S1_PROMPT_CELLS.get(rs, {}))
         for cell, value in want.items():
             if r[cell] != value:
                 errors.append(f"{rs}: {cell} {r[cell]!r} != {value!r}")
@@ -4496,8 +5224,17 @@ def check_v030_s1_rows(tables):
     return errors
 
 
+# RC-4 (S2 BUILD #4, owner ruling Q-1): the exact parser counts the two Lp(a) rows the float parser dropped (RC-4.3).
+# The map RC4_S3_PENDING held their T1 claims at the recorded ones until the S3 curation decided them; S3 BUILD #10
+# (r233) decides them (rs10455872 is the LPA prompt, rs3798220 stays excluded single-study) and deletes the map, as
+# RC-4.3 says. The two outcomes are now the recorded claims of V030_S1_ROWS.
+RC4_S3_PENDING = {}
+
+
 def check_v030_s1_replication(tables, aliases):
     errors, rows = _v030_rows(tables)
+    if RC4_S3_PENDING:
+        errors.append(f"RC4_S3_PENDING is deleted by S3 (RC-4.3): {sorted(RC4_S3_PENDING)}")
     pack = pack_ids_from_inventory(tables["T5"])
     for rs, (*_head, n_t4, status, code, groups, significant) in V030_S1_ROWS.items():
         base = rows.get(rs)
@@ -4722,7 +5459,8 @@ def _run_v030_s2(attempt):
 
     def first_eight_entries_unchanged():
         targets = _v030_read_json("data/targets.release.json")["variants"]
-        evidence_entries = _v030_read_json("data/targets.release-evidence.json")["entries"]
+        # pin move r255 item 2: the evidence digest covers the seven curated entries (the merged CFTR entry follows them)
+        evidence_entries = r255_nine_evidence()["entries"]
         panel = _v030_read_json("data/targets.release-panel.json")["variants"]
         _require("targets: the first eight rsIDs changed or were reordered",
                  tuple(v["rsid"] for v in targets[:8]) == V030_S2_FIRST_EIGHT)
@@ -4732,21 +5470,21 @@ def _run_v030_s2(attempt):
         _require("evidence: a v0.2.0 entry changed", _v030_digest(evidence_entries) == V030_S2_DIGESTS["evidence"])
         _require("panel: a v0.2.0 entry changed", _v030_digest(panel[:8]) == V030_S2_DIGESTS["panel"])
         _require("the ninth entry is not rs10741657 in targets and panel",
-                 [v["rsid"] for v in targets[8:]] == [CYP2R1_RSID] and [v["rsid"] for v in panel[8:]] == [CYP2R1_RSID])
+                 [v["rsid"] for v in targets[8:9]] == [CYP2R1_RSID] and [v["rsid"] for v in panel[8:9]] == [CYP2R1_RSID])
         return True
     attempt("V030S2.first_eight_entries_unchanged", first_eight_entries_unchanged)
 
     def version_literals():
         for rel in V030_S2_DATA_FILES:
             got = _v030_read_json(rel).get("panel_version")
-            _require(f"{rel}: panel_version {got!r}, expected '0.4.0'", got == "0.4.0")
+            _require(f"{rel}: panel_version {got!r}, expected '0.5.0'", got == "0.5.0")
         # v0.4.0 (owner decision O-8): the package version moves with the panel version.
         with open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8") as fh:
             pyproject = re.search(r'^version\s*=\s*"([^"]+)"', fh.read(), re.M).group(1)
         with open(os.path.join(ROOT, "snp_insights", "__init__.py"), encoding="utf-8") as fh:
             package = re.search(r'^__version__\s*=\s*"([^"]+)"', fh.read(), re.M).group(1)
-        _require(f"package versions {pyproject!r} and {package!r} are not both '0.4.0'",
-                 pyproject == package == "0.4.0")
+        _require(f"package versions {pyproject!r} and {package!r} are not both '0.5.0'",
+                 pyproject == package == "0.5.0")
         return True
     attempt("V030S2.version_literals", version_literals)
 
@@ -4996,7 +5734,7 @@ def _run_v030_s3(attempt):
     attempt("V030S3.committed_fixtures_hold_new_marker_states", committed_fixtures_hold_new_marker_states)
 
     def count_claims_sum_with_nine_entries():
-        panel = read_panel()
+        panel = read_nine_panel()
         entries = panel["variants"]
         _require("the panel does not have nine entries", len(entries) == 9)
         per_type = {"carrier_status": "carrier status", "risk_association": "association",
@@ -5077,7 +5815,7 @@ def _run_v030_s3(attempt):
     attempt("V030S3.wording_scan_self_test", wording_scan_self_test)
 
     def wording_scan_nine_entries():
-        panel = read_panel()
+        panel = read_nine_panel()
         entries = {v["rsid"]: v for v in panel["variants"]}
         _require("the panel does not have nine entries", len(entries) == 9)
         directory = tempfile.mkdtemp(prefix="s3-scan-")
@@ -5149,8 +5887,8 @@ def _run_v030_s3(attempt):
         reported = [i for sec in ir["sections"] for i in sec.get("contradiction_ids", [])]
         _require("differing tiers: the report does not carry the contradiction: %r" % reported,
                  reported == [c["contradiction_id"]])
-        # D-5: no entry in the real panel shares a label (no real pair is changed or added).
-        panel = read_panel()
+        # D-5: no entry in the real panel shares a label (no real pair is changed or added). r255: the nine curated entries
+        panel = read_nine_panel()
         real = annotate_mod.load_aliases(ALIASES_PATH)
         keys = [annotate_mod.normalize_condition(v["condition"], real) for v in panel["variants"]]
         _require("two release entries share a label: %r" % keys, len(set(keys)) == 9)
@@ -5251,7 +5989,7 @@ def _run_v030_s3_fix(attempt):
     attempt("V030S3F.coverage_sentence_reference_equality", coverage_sentence_reference_equality)
 
     def annotate_emits_flag_only_when_equal():
-        panel = read_panel()
+        panel = read_nine_panel()
         directory = tempfile.mkdtemp(prefix="s3f-flag-")
         for v in panel["variants"]:
             equal = v["effect_allele"] == v["reference_allele"]
@@ -5298,6 +6036,21 @@ def _run_v030_s3_fix(attempt):
         _require("the flag is required", "effect_allele_is_reference" not in finding_def["required"])
         _require("the finding allows additional properties", finding_def.get("additionalProperties") is False)
         del finding_def["properties"]["effect_allele_is_reference"]
+        # Owner ruling B-1 (2026-11-30, option A): strip exactly the enumerated S2 additions of
+        # schema 1.3.0 (pinned on their own by DP.schema_1_3_0_structure_and_grammars in
+        # tests/test_contracts.py); the 1.2.0 content stays pinned by the unchanged digest.
+        schema["properties"]["schema_version"]["enum"].remove("1.3.0")
+        schema["allOf"][0]["if"]["properties"]["schema_version"]["enum"].remove("1.3.0")
+        _require("exactly two document conditionals were added", len(schema["allOf"]) == 3)
+        del schema["allOf"][1:]
+        for key in ("carries_new_type", "gene_symbol", "rsid", "star_allele", "typed_source_id", "prompt", "pgx"):
+            del schema["$defs"][key]
+        for key in ("prompt", "pgx"):
+            del finding_def["properties"][key]
+        del schema["$defs"]["evidence"]["properties"]["route"]  # RC-6 (S2 BUILD #6): the optional evidence route
+        for key in ("discussion_prompt", "pgx_gene"):
+            finding_def["properties"]["result_type"]["enum"].remove(key)
+        del finding_def["allOf"]
         digest = hashlib.sha256(json.dumps(schema, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         _require("the findings schema changed beyond the flag: %s" % digest, digest == S3F_FINDINGS_SCHEMA_DIGEST)
         got = _sha256_file(os.path.join(ROOT, "schema", "report_ir.schema.json"))
@@ -5407,7 +6160,7 @@ def _run_v030_s3_fix2(attempt):
     import run as stage3_run
 
     def covered_reference_true_for_every_genotype():
-        panel = read_panel()
+        panel = read_nine_panel()
         directory = tempfile.mkdtemp(prefix="s3g-geno-")
         checked = alternates = 0
         for v in panel["variants"]:
@@ -5468,7 +6221,7 @@ def _run_v030_s3_fix2(attempt):
     attempt("V030S3G.unprovable_reference_gets_zero_copy_sentence", unprovable_reference_gets_zero_copy_sentence)
 
     def cyp2r1_gnomad_link_uses_frequency_allele():
-        panel = read_panel()
+        panel = read_nine_panel()
         directory = tempfile.mkdtemp(prefix="s3g-link-")
         for v in panel["variants"]:
             doc, ir, errors = _s3_e2e(_s3f_raw(directory, v, (v["effect_allele"],) * 2,
@@ -5780,7 +6533,8 @@ def evaluate_disease(rows, effect_allele, label, aliases, pack_ids, separated=fr
             matched.append(dict(r, **{"trait (reported)": label}))
         else:
             drops[r["row id"]] = "trait-mismatch"
-    base_status, _, base = evaluate_replication(matched, effect_allele, label, aliases, pack_ids) \
+    base_status, _, base = evaluate_replication(matched, effect_allele, label, aliases, pack_ids,
+                                               parse_p=_parse_disease_p, threshold=DISEASE_P_THRESHOLD) \
         if matched else ("no-counted-evidence", [], {})
     info = {}
     for r in matched:
@@ -5819,8 +6573,8 @@ def evaluate_disease(rows, effect_allele, label, aliases, pack_ids, separated=fr
         clusters.setdefault(find(rid), []).append(rid)
     groups = sorted(sorted(c) for c in clusters.values())
     significant = [g for g in groups
-                   if any(_parse_p(info[r]["p-value"])[0] is not None
-                          and _parse_p(info[r]["p-value"])[0] <= P_THRESHOLD for r in g)]
+                   if any(value is not None and value <= DISEASE_P_THRESHOLD
+                          for value, _ in (_parse_disease_p(info[r]["p-value"]) for r in g))]
     counted_dirs = {info[rid]["direction"] for rid in eligible}  # R161-06: counted rows only
     if {"up", "down"} <= counted_dirs:
         status = "conflicting-evidence"
@@ -5906,8 +6660,8 @@ def _check_disease_tokens(base, rows, groups, drops, word, aliases, pack_ids, af
             errors.append(f"disease-alias-review-missing: {rs} {rid} uses {r['trait (reported)']!r}")
     derived = set()
     for rid, r in by_id.items():
-        p = _parse_p(r["p-value"])[0]
-        if drops.get(rid) is None and p is not None and p <= P_THRESHOLD:
+        p = _parse_disease_p(r["p-value"])[0]
+        if drops.get(rid) is None and p is not None and p <= DISEASE_P_THRESHOLD:
             derived.update(disease_stage(r)[1] or ())
     want = "ancestry-scope:" + ",".join(c for c in ANCESTRY_CODES if c in derived)
     scopes = [i for i in _items(limits) if i.startswith("ancestry-scope:")]
@@ -6089,6 +6843,33 @@ def _dpack(w):
     return ids
 
 
+def disease_c16_legacy_p_value_semantics():
+    """r204-F4 (RC-0.6, disease C-16): the reserved disease evaluator keeps the float behavior of v0.4.0 (an underflowing
+    value is p-malformed and the status stays single-study; a value one unit above 5e-8 in the 17th digit rounds onto the
+    boundary). It passes on the pre-RC-4 base; the exact parser serves the existing pairs and the two new pairs only."""
+    for cell, expected in (("1e-400", ("single-study", "p-malformed")),
+                           ("6e-22136", ("single-study", "p-malformed")),
+                           ("5.00000000000000001e-8", ("replicated", None)),
+                           ("4e-8", ("replicated", None)), ("6e-8", ("not-significant", None))):
+        w = disease_world()
+        w["t4"][1]["p-value"] = cell
+        status, _, drops = evaluate_disease(w["t4"], "A", _D_LABEL, {}, _dpack(w))
+        _require(f"C-16 {cell}: {status}, {drops['d2']}", (status, drops["d2"]) == expected)
+    _require("the exact parser still serves the existing pairs: 1e-400 parses",
+             _parse_p("1e-400") == (Decimal("1e-400"), None))
+    return True
+
+
+def disease_c16_legacy_ancestry_scope_semantics():
+    """r204-F4 (disease C-16): the ancestry scope derived for a disease row uses the same float significance as the
+    replication status, so a row at the 17-digit boundary still counts for its ancestry (v0.4.0 behavior)."""
+    w = disease_world()
+    w["t4"][1]["p-value"] = "5.00000000000000001e-8"
+    errors = _dcheck(w)
+    _require(f"the float boundary row is significant for status and for the ancestry scope: {list(errors)}", not errors)
+    return True
+
+
 def _dcheck(w, pack=None):
     pack = _dpack(w) if pack is None else pack
     return check_disease_table(w["t1"], w["t2"], w["t3"], w["t4"], w["aliases"], pack)
@@ -6239,6 +7020,8 @@ def _run_disease(attempt):
         _require(f"functional {drops} {status}", drops["f1"] == "functional-not-counted" and status == "single-study")
         return True
     attempt("DA.syn_disease_functional_never_counts", functional_never_counts)
+    attempt("DA.c16_legacy_p_value_semantics", disease_c16_legacy_p_value_semantics)
+    attempt("DA.c16_legacy_ancestry_scope_semantics", disease_c16_legacy_ancestry_scope_semantics)
 
     # C-15 item 3 (R158-F3): unlisted meta-analyses cluster by default.
     def two_metas(w):
@@ -7085,6 +7868,130 @@ def _run_disease_s2(attempt):
     attempt("DA.s2_real_owner_decision_justifications", owner_decision_justifications)
 
 
+# =============================================================================
+# v0.5.0 S2 foundation (build r198): DP-3, the two new pairs and no other (IV-2).
+# =============================================================================
+DP3_PAIRS = (("trait", "trait"), ("carrier", "carrier_status"), ("carrier", "risk_association"),
+             ("prompt", "discussion_prompt"), ("pgx", "pgx_gene"))
+DP3_NEW_PAIRS = DP3_PAIRS[3:]
+DP3_CATEGORIES = ("carrier", "trait", "prompt", "pgx", "disease", None, "", "Prompt", "PGX", "pgx_gene", "other")
+DP3_TYPES = ("trait", "carrier_status", "risk_association", "discussion_prompt", "pgx_gene",
+             "disease_association", None, "", "Discussion_prompt", "pgx", "prompt", "other")
+
+
+def _run_s2_pairs(attempt):
+    import build_panel
+
+    def pair_table_is_dp3():
+        _require("VALID_PAIRS is the DP-3 table: %r" % (VALID_PAIRS,), VALID_PAIRS == DP3_PAIRS)
+        _require("DOC_VALID_PAIRS adds only the reserved disease pair",
+                 DOC_VALID_PAIRS == DP3_PAIRS + (("disease", "disease_association"),))
+        _require("build_panel.VALID_RESULT_PAIRS equals the checker table: %r" % (build_panel.VALID_RESULT_PAIRS,),
+                 tuple(build_panel.VALID_RESULT_PAIRS) == DP3_PAIRS)
+        _require("build_panel.RESULT_TYPES are the pair table's types",
+                 tuple(build_panel.RESULT_TYPES) == ("trait", "carrier_status", "risk_association",
+                                                     "discussion_prompt", "pgx_gene"))
+        return True
+    attempt("S2F.pair_table_is_dp3", pair_table_is_dp3)
+
+    def new_pairs_accepted():
+        for i, (cat, rt) in enumerate(DP3_NEW_PAIRS):
+            _clean(check_pairs([{"rsid": "rs92000%02d" % i, "category": cat, "result_type": rt}]), f"entry {cat}/{rt}")
+            for dec in DECISIONS:
+                code = "-" if dec != "excluded" else "single-study"
+                _clean(check_t1_pairs([_t1(rsid="rs92000%02d" % i, cat=cat, rt=rt, dec=dec, code=code)]),
+                       f"T1 {dec} {cat}/{rt}")
+        return True
+    attempt("S2F.new_pairs_accepted_by_both_checkers", new_pairs_accepted)
+
+    def every_other_pair_rejected():
+        wrong = [(c, r) for c in DP3_CATEGORIES for r in DP3_TYPES if (c, r) not in DP3_PAIRS]
+        entries = [{"rsid": "rs93%05d" % i, "category": c, "result_type": r} for i, (c, r) in enumerate(wrong)]
+        res = check_pairs(entries)
+        for e in entries:
+            _has(res, "pair-invalid: %s " % e["rsid"], f"entry {e['category']!r}/{e['result_type']!r}")
+        _require("one error per invented wrong row", len(res) == len(entries))
+        for e in entries:
+            row = _t1(rsid=e["rsid"], cat=e["category"], rt=e["result_type"])
+            res = check_t1_pairs([row])
+            if (e["category"], e["result_type"]) == ("disease", "disease_association"):
+                _clean(res, "T1 reserved disease pair")
+            else:
+                _has(res, "pair-invalid: %s " % e["rsid"], f"T1 {e['category']!r}/{e['result_type']!r}")
+        refused = []
+        for e in entries:
+            target = {"variants": [dict(e, gene="CYP2C19", condition="Example condition", effect_allele="A")]}
+            try:
+                build_panel.build(target, sources=[])
+            except ValueError:
+                refused.append(e["rsid"])
+        _require("build_panel refuses every wrong pair: accepted %r" %
+                 [(e["category"], e["result_type"]) for e in entries if e["rsid"] not in refused],
+                 len(refused) == len(entries))
+        return True
+    attempt("S2F.every_other_pair_rejected_one_invented_row_each", every_other_pair_rejected)
+
+    def pgx_pair_builds_without_a_tier():
+        target = {"variants": [{"gene": "CYP2C19", "category": "pgx", "result_type": "pgx_gene"}]}
+        v = build_panel.build(target, sources=[])["variants"][0]
+        _require("a pgx_gene entry builds with association none (DP-5 item 4): %r" % v.get("association"),
+                 v["association"] == "none" and v["result_type"] == "pgx_gene")
+        for tier in ("established", "moderate", "unknown"):
+            target["variants"][0]["association"] = tier
+            try:
+                build_panel.build(target, sources=[])
+            except ValueError as exc:
+                _require("the refusal names the tier rule: %s" % exc, "association tier" in str(exc))
+            else:
+                raise AssertionError("a pgx_gene entry with association %r built" % tier)
+        return True
+    attempt("S2F.new_type_entry_has_no_association_tier", pgx_pair_builds_without_a_tier)
+
+    # r203-F3 (S2-R202-F3, DP-3/AL-056). Characterization first: the legacy missing-key path
+    # of the three historical categories (and of no category) is unchanged.
+    def legacy_missing_result_type_unchanged():
+        rows = [{"rsid": "rs9000101", "gene": "TESTG1"},
+                {"rsid": "rs9000102", "gene": "TESTG2", "category": "carrier"},
+                {"rsid": "rs9000103", "gene": "TESTG3", "category": "trait"},
+                {"rsid": "rs9000104", "gene": "TESTG4", "category": "trait", "association": "replicated"}]
+        out = build_panel.build({"variants": rows}, sources=[], gwas={"rs9000103": 3})
+        got = [(v["rsid"], v.get("category"), v.get("association"), "result_type" in v) for v in out["variants"]]
+        _require("legacy rows build as before: %r" % got, got == [
+            ("rs9000101", None, "unknown", False), ("rs9000102", "carrier", "unknown", False),
+            ("rs9000103", "trait", "replicated", False), ("rs9000104", "trait", "replicated", False)])
+        for category in ("disease", "Prompt", "PGX", "", "pgx_gene"):
+            try:
+                build_panel.build({"variants": [{"rsid": "rs9000105", "gene": "TESTG1", "category": category}]}, sources=[])
+            except ValueError as exc:
+                _require("an unknown category is still refused as before: %s" % exc, "invalid category" in str(exc))
+            else:
+                raise AssertionError("category %r built" % category)
+        return True
+    attempt("S2F.r203_legacy_missing_result_type_unchanged", legacy_missing_result_type_unchanged)
+
+    def new_categories_require_result_type():
+        """A pgx or prompt entry without result_type is an error; the missing-key branch never
+        bypasses the pair and gene-registry checks (a registered gene does not help)."""
+        for category in ("pgx", "prompt"):
+            for gene in ("TESTG1", "CYP2C19"):
+                for sibling in ([], [{"rsid": "rs9000107", "gene": "TESTG7", "category": "trait", "result_type": "trait"}]):
+                    targets = {"variants": [{"rsid": "rs9000106", "gene": gene, "category": category}] + sibling}
+                    before = json.dumps(targets, sort_keys=True)
+                    try:
+                        build_panel.build(targets, sources=[])
+                    except ValueError as exc:
+                        _require("the refusal names the category and result_type: %s" % exc,
+                                 repr(category) in str(exc) and "result_type" in str(exc))
+                    else:
+                        raise AssertionError("%s entry (gene %s, %d siblings) without result_type built"
+                                             % (category, gene, len(sibling)))
+                    _require("the refusal leaves the targets unchanged", json.dumps(targets, sort_keys=True) == before)
+        _require("the categories that need a result_type are the new pairs' categories: %r"
+                 % (build_panel.NEW_CATEGORIES,), tuple(build_panel.NEW_CATEGORIES) == ("prompt", "pgx"))
+        return True
+    attempt("S2F.r203_new_categories_require_result_type", new_categories_require_result_type)
+
+
 def run(check):
     def attempt(name, fn):
         try:
@@ -7128,6 +8035,3240 @@ def run(check):
     _run_disease(attempt)
     _run_disease_fix(attempt)
     _run_disease_s2(attempt)
+    _run_s2_pairs(attempt)
+    _run_r211_f3(attempt)
+    _run_s3b8_codes(attempt)
+    _run_s3b8_typed_ids_and_tables(attempt)
+    _run_s3b8_doc_records(attempt)
+    _run_s3b9_build(attempt)
+    _run_s3b9_staged(attempt)
+    _run_s3b9_r1(attempt)
+    _run_s3b9_curation(attempt)
+    _run_s3b9_e2e(attempt)
+    _run_s3b10_staged(attempt)
+    _run_s3b10_curation(attempt)
+    _run_s3b10_e2e(attempt)
+    _run_r239_fix(attempt)
+    _run_r240_merge(attempt)
+    _run_r240_curation(attempt)
+    _run_r240_records(attempt)
+    _run_r240_strand(attempt)
+    _run_r240_hbb(attempt)
+    _run_r241_cftr(attempt)
+    _run_r255_char(attempt)
+    _run_r255_bound(attempt)
+    _run_r255_merge(attempt)
+    _run_r255_retired(attempt)
+    _run_r255_superset(attempt)
+    _run_r255_adja(attempt)
+    for name, fn in R256R_GATES:
+        attempt(name, fn)
+
+
+# r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
+T7_HEADER = ["gene", "rsID", "allele name", "effect allele (fwd, GRCh37)", "strand reconciliation", "function term",
+             "phenotype contribution", "actionable drugs", "source id", "license confirmed", "retrieved",
+             "source allele name", "source alleles"]
+T8_HEADER = ["gene", "alleles", "term", "source id"]
+# The documented grammar (after the prefix) of each typed id that is not a T1 sources cell id, by prefix.
+S3B8_TYPED_GRAMMARS = {
+    "guideline": r"[a-z][a-z0-9-]{2,60}",
+    "cpic": r"[a-z0-9]+-[a-z][a-z-]*",
+    "pharmgkb": r"[A-Za-z0-9]+",
+    "refseq": r"[A-Z]{2}_[0-9]{6,9}\.[0-9]{1,3}:[1-9][0-9]*-[1-9][0-9]*",
+    "doc": r"[a-z0-9][a-z0-9-]{1,60}",
+}
+
+
+def t7_rows(text):
+    return find_table(parse_tables(text), T7_HEADER)["rows"]
+
+
+def t8_rows(text):
+    return find_table(parse_tables(text), T8_HEADER)["rows"]
+
+
+def _run_s3b8_typed_ids_and_tables(attempt):
+    """BUILD r224 item 2: the Typed ids section documents guideline:, cpic:, pharmgkb:, refseq: and doc: with the grammar
+    of the code; the T7 and T8 sections exist with the PGX-22 columns; RC-1.2 no longer calls `doc:` new."""
+    def typed_ids_documented_with_code_grammar():
+        body = section_body(read_doc(), "Typed ids")
+        for prefix, grammar in S3B8_TYPED_GRAMMARS.items():
+            _require("the Typed ids section lists `%s:`" % prefix, ("`%s:" % prefix) in body)
+            _require("the Typed ids section gives the %s grammar `%s`" % (prefix, grammar), ("`%s`" % grammar) in body)
+        evidence = importlib.import_module("evidence")
+        _require("the refseq grammar is the one of tools/evidence.py",
+                 evidence._WINDOW_ID_RE.pattern == "refseq:([A-Z]{2}_[0-9]{6,9}\\.[0-9]{1,3}):([1-9][0-9]*)-([1-9][0-9]*)")
+        _require("the T6 grammars are the documented ones",
+                 _T6_ID_RES["guideline"] == "guideline:" + S3B8_TYPED_GRAMMARS["guideline"]
+                 and _T6_ID_RES["cpic"] == "cpic:" + S3B8_TYPED_GRAMMARS["cpic"]
+                 and _T6_ID_RES["pharmgkb"] == "pharmgkb:" + S3B8_TYPED_GRAMMARS["pharmgkb"])
+        _require("the doc grammar is the code grammar", _TYPED_RES["doc"] == S3B8_TYPED_GRAMMARS["doc"])
+        _require("the guideline grammar is the code grammar", _TYPED_RES["guideline"] == S3B8_TYPED_GRAMMARS["guideline"])
+        for sentence in ("1-based", "inclusive", "the end is not before the start"):
+            _require("the refseq entry says %r" % sentence, sentence in body)
+        return True
+    attempt("S3B8.typed_ids_documented_with_code_grammar", typed_ids_documented_with_code_grammar)
+
+    def t7_t8_sections_and_columns():
+        text = read_doc()
+        titles = [t for _l, t, _b in sections(text)]
+        for title in ("T7 Allele definition table", "T8 Diplotype table"):
+            _require("heading %r under Tables" % title, title in titles and titles.index(title) > titles.index("Tables"))
+        _require("T7 follows T6 and T8 follows T7", titles.index("T6 Evidence rows table")
+                 < titles.index("T7 Allele definition table") < titles.index("T8 Diplotype table"))
+        # pin move r232 item C: the curation fills T7 and T8 (checked against the staged file by the S3B9C gates)
+        _require("the T7 table has the fixed header", len(t7_rows(text)) > 0)
+        _require("the T8 table has the fixed header", len(t8_rows(text)) > 0)
+        pgx22 = ("gene", "rsID", "allele name", "effect allele (fwd, GRCh37)", "strand reconciliation", "function term",
+                 "phenotype contribution", "actionable drugs", "source id", "retrieved")
+        _require("every PGX-22 T7 column is in the header", all(c in T7_HEADER for c in pgx22))
+        _require("the T7 header gains the source columns", T7_HEADER[-2:] == ["source allele name", "source alleles"])
+        t7 = section_body(text, "T7 Allele definition table")
+        for word in ("source allele name", "source alleles", "marker label", "license confirmed"):
+            _require("the T7 section explains %r" % word, word in t7)
+        _require("the T8 section names the closed phenotype vocabulary", "PGX-10" in section_body(text, "T8 Diplotype table"))
+        for bad in (T7_HEADER[:-1], T7_HEADER[::-1], T8_HEADER + ["x"]):
+            _require("a changed header is not the table", len(parse_tables("| " + " | ".join(bad) + " |\n|" + "---|" * len(bad) + "\n")) == 1
+                     and bad not in (T7_HEADER, T8_HEADER))
+        return True
+    attempt("S3B8.t7_t8_sections_have_the_pgx22_columns", t7_t8_sections_and_columns)
+
+    def rc12_doc_is_not_new():
+        with open(RC_DOC_PATH, encoding="utf-8") as fh:
+            text = fh.read()
+        i = text.index("**RC-1.2 New behavior.**")
+        para = text[i:text.index("The thresholds are proposals", i)]
+        _require("RC-1.2 no longer calls `doc:` a new type", "is a new type" not in para)
+        _require("RC-1.2 says `doc:` is an existing typed id of docs/panel-curation.md",
+                 "(amended: r224-C-5)" in para and "existing typed id" in para and "Typed ids" in para)
+        return True
+    attempt("S3B8.rc12_doc_is_an_existing_typed_id", rc12_doc_is_not_new)
+
+    def typed_id_namespaces_match_their_validators():
+        """r228-I: the text names which prefixes each table accepts, as the validators do."""
+        body = " ".join(section_body(read_doc(), "Typed ids").split())
+        _require("the amendment is marked", "(amended: r228-I)" in body)
+        _require("T6 uses guideline:, cpic: and pharmgkb: by source kind",
+                 "T6 uses guideline:, cpic: and pharmgkb: by source kind" in body)
+        _require("T7 and T8 use guideline: for the gene allele-definition source",
+                 "T7 and T8 use guideline: for the gene allele-definition source" in body)
+        _require("the pack stores refseq: windows for RC-5", "The pack stores refseq: reference windows for RC-5" in body)
+        _require("the broad acceptance claim is gone", "They are accepted in tables T6, T7 and T8 and in the pack" not in body)
+        return True
+    attempt("S3B8.typed_id_text_names_the_prefixes_each_table_accepts", typed_id_namespaces_match_their_validators)
+
+
+# r224 item 3 (D-A, RC-1 (B)): the document records table and the checker that a `doc:` source is a recorded one.
+DOC_RECORDS_HEADER = ["doc id", "title", "url", "retrieved (UTC date)", "pack file", "pack row", "pack file sha256",
+                      "saved page sha256", "scope the record states", "review step"]
+DOC_VENDOR_ID = "doc:vendor-raw-data-strand"
+DOC_VENDOR_QUERIES_SHA256 = "ee95eb493e0140780ca9ea5620ca754c049b6c4e0d1db749b12c478fa15b4953"
+DOC_VENDOR_PAGE_SHA256 = "d84047776a81615a4d23a0007f72a0191a91bd5592096920738bdc951a4203a7"
+_HEX64 = re.compile(r"[0-9a-f]{64}")
+
+
+def doc_record_rows(text):
+    return find_table(parse_tables(text), DOC_RECORDS_HEADER)["rows"]
+
+
+def check_doc_records(t1_rows, resolutions, records):
+    """Every record is well formed and unique, and every `doc:` source a T1 row (any decision state, r228-E) or a strand
+    resolution cites is a recorded one (RC-1.2 (B): the checker verifies presence and form; REVIEW reads the located sentences)."""
+    errors, ids = [], []
+    for r in records:
+        did = r.get("doc id")
+        ids.append(did)
+        if not (isinstance(did, str) and did.startswith("doc:") and typed_id_ok(did)):
+            errors.append(f"doc-record-id: {did!r}")
+        if not re.fullmatch(r"https://[^\s|]+", r.get("url") or ""):
+            errors.append(f"doc-record-url: {did} {r.get('url')!r}")
+        if not date_ok(r.get("retrieved (UTC date)")):
+            errors.append(f"doc-record-date: {did} {r.get('retrieved (UTC date)')!r}")
+        pack = r.get("pack file") or ""
+        if not (re.fullmatch(r"evidence/[A-Za-z0-9._/-]+", pack) and ".." not in pack):
+            errors.append(f"doc-record-pack-file: {did} {pack!r}")
+        for col in ("pack file sha256", "saved page sha256"):
+            if not _HEX64.fullmatch(r.get(col) or ""):
+                errors.append(f"doc-record-hash: {did} {col} {r.get(col)!r}")
+        for col in ("title", "pack row", "scope the record states", "review step"):
+            if (r.get(col) or "-") == "-":
+                errors.append(f"doc-record-empty: {did} {col}")
+        if "saved page hash" not in (r.get("review step") or "") or "located sentences" not in (r.get("review step") or ""):
+            errors.append(f"doc-record-review-step: {did} does not name the saved page hash and the located sentences")
+    errors += [f"doc-record-duplicate: {i}" for i in sorted({i for i in ids if ids.count(i) > 1}, key=str)]
+    cited = [(row.get("rsID"), i) for row in resolutions for i in split_ids(row.get("data-side source"))
+             if i.startswith("doc:")]
+    cited += [(row.get("rsID"), i) for row in t1_rows
+              for i in split_ids(row.get("sources (typed ids)")) if i.startswith("doc:")]
+    errors += [f"doc-record-missing: {rs} cites {i}, which has no record" for rs, i in cited if i not in ids]
+    return errors
+
+
+def _run_s3b8_doc_records(attempt):
+    """BUILD r224 item 3: the vendor forward-strand record and the recorded-source check."""
+    good = {"doc id": DOC_VENDOR_ID, "title": "A vendor page", "url": "https://example.org/a-page",
+            "retrieved (UTC date)": "2026-12-07", "pack file": "evidence/v0.5.0-supp2/queries.tsv",
+            "pack row": "row of the source", "pack file sha256": "a" * 64, "saved page sha256": "b" * 64,
+            "scope the record states": "forward strand, build GRCh37",
+            "review step": "the reviewer compares the saved page hash and reads the located sentences"}
+    cite = {"rsID": "rs9300010", "decision": "included", "sources (typed ids)": "dbsnp:rs9300010;" + DOC_VENDOR_ID}
+    res = {"rsID": "rs9300010", "data-side source": DOC_VENDOR_ID}
+
+    def real_record():
+        text = read_doc()
+        rows = doc_record_rows(text)
+        _require("exactly one record, the vendor strand statement", [r["doc id"] for r in rows] == [DOC_VENDOR_ID])
+        r = rows[0]
+        _require("the queries file hash", r["pack file sha256"] == DOC_VENDOR_QUERIES_SHA256)
+        _require("the saved page hash", r["saved page sha256"] == DOC_VENDOR_PAGE_SHA256)
+        _require("the pack file", r["pack file"] == "evidence/v0.5.0-supp2/array-manifest-search-queries.tsv")
+        _require("the pack row", "found-forward-strand-statement" in r["pack row"])
+        _require("the scope names strand, build and what the page does not state",
+                 all(w in r["scope the record states"] for w in ("forward strand", "GRCh37", "no chip version",
+                                                                   "no date", "no exception list")))
+        _clean(check_doc_records(doc_tables(text)["T1"], strand_resolution_rows(text), rows), "the real document")
+        body = section_body(text, "Typed ids")
+        _require("the Typed ids section says a doc: id names a record of the Document records table",
+                 "must name a record in the Document records table" in body and "located sentences" in body)
+        return True
+    attempt("S3B8.doc_record_vendor_statement", real_record)
+
+    def checker_synthetic():
+        _clean(check_doc_records([cite], [res], [good]), "a recorded doc: source")
+        _clean(check_doc_records([], [], []), "no record and no doc: citation")
+        _clean(check_doc_records([dict(cite, **{"sources (typed ids)": "dbsnp:rs9300010;manifest:m"})],
+                                 [dict(res, **{"data-side source": "manifest:m"})], []), "manifest: is not affected")
+        _has(check_doc_records([cite], [res], []), "doc-record-missing", "a doc: source with no record")
+        _has(check_doc_records([], [res], []), "doc-record-missing", "a resolution with no record")
+        for decision in ("included", "reserve", "excluded", "deferred"):
+            _has(check_doc_records([dict(cite, decision=decision)], [], []), "doc-record-missing",
+                 f"a {decision} row with an unrecorded document")
+        _has(check_doc_records([cite], [res], [dict(good, **{"doc id": "doc:other-doc"})]), "doc-record-missing", "other id")
+        for col, bad, code in (("pack file sha256", "a" * 63, "doc-record-hash"), ("saved page sha256", "B" * 64, "doc-record-hash"),
+                               ("url", "http://example.org/p", "doc-record-url"), ("retrieved (UTC date)", "2026-13-01", "doc-record-date"),
+                               ("pack file", "evidence/../x", "doc-record-pack-file"), ("pack file", "/abs/x", "doc-record-pack-file"),
+                               ("doc id", "manifest:abc", "doc-record-id"), ("doc id", "doc:A", "doc-record-id"),
+                               ("title", "-", "doc-record-empty"), ("review step", "read it", "doc-record-review-step")):
+            _has(check_doc_records([], [], [dict(good, **{col: bad})]), code, f"{col}={bad!r}")
+        _has(check_doc_records([], [], [good, dict(good)]), "doc-record-duplicate", "a repeated id")
+        return True
+    attempt("S3B8.doc_record_checker", checker_synthetic)
+
+    def t9_states_what_the_record_supports():
+        """r228-H and r228-L: T9 says what the vendor record supports, leaves the every-probe judgment to review, and
+        summarizes the page without quoting it."""
+        text = read_doc()
+        body = " ".join(section_body(text, "T9 Document records table").split())
+        prose = body[:body.index("| doc id |")]
+        _require("the prose no longer says the record settles condition B", "settles" not in prose)
+        _require("the amendment is marked", "(amended: r228-H)" in prose)
+        _require("the record supplies the vendor statement for RC-1 (B)",
+                 "This record supplies the vendor statement for RC-1 (B)." in prose)
+        _require("review must establish the every-probe scope",
+                 "Review must establish that the statement applies to every probe in the array version used for a resolved row." in prose)
+        scope = doc_record_rows(text)[0]["scope the record states"]
+        _require("the scope holds no quotation: %r" % scope, '"' not in scope and "\u201c" not in scope)
+        _require("the scope says the page does not establish every probe", "does not establish coverage of every probe" in scope)
+        _require("the scope keeps the strand, build and the three gaps", all(
+            w in scope for w in ("forward strand", "GRCh37", "no chip version", "no date", "no exception list")))
+        return True
+    attempt("S3B8.doc_record_scope_is_a_summary_and_review_keeps_the_judgment", t9_states_what_the_record_supports)
+
+
+# =============================================================================
+# v0.5.0 S3 BUILD #9 (build r230) item 1: the curated PGx tables file and its build flag (`--pgx-tables`). The release
+# build reads one table per gene (topic id, copy-number flag, CPIC pairs, T7 and T8 rows, verified carrier functions),
+# refuses a malformed or unmatched table, and emits the panel's `pgx_genes` map that stage2/annotate.py reads.
+# =============================================================================
+S3B9_SRC = "guideline:cpic-tpmt-alleles"
+
+
+def _s3b9_t7(rsid, name, letter="T", drugs="zetadrug", **over):
+    row = {"gene": "TPMT", "rsid": rsid, "allele_name": name, "effect_allele": letter,
+           "strand_reconciliation": "orientation:same;dbsnp:%s;%s" % (rsid, S3B9_SRC), "function_term": "No function",
+           "phenotype_contribution": "No function", "actionable_drugs": drugs, "source_id": S3B9_SRC,
+           "license_confirmed": "yes", "retrieved": "2026-12-07", "source_allele_name": "-", "source_alleles": "-"}
+    row.update(over)
+    return row
+
+
+def _s3b9_world():
+    """Invented markers of a registered gene (TPMT) and one invented drug, registered for the block."""
+    entries = [{"rsid": rs, "gene": "TPMT", "condition": "TPMT pharmacogenomics", "category": "pgx",
+                "result_type": "pgx_gene", "effect_allele": "T", "assayability": "snp", "strand": "forward"}
+               for rs in ("rs9300101", "rs9300102")]
+    table = {"topic_id": "example-pgx-topic", "copy_number": False,
+             "pairs": [{"drug": "zetadrug", "level": "A", "source_id": "cpic:tpmt-zetadrug"}],
+             "t7": [_s3b9_t7("rs9300101", "*2"), _s3b9_t7("rs9300102", "*3")],
+             "t8": [{"gene": "TPMT", "alleles": ["*2"], "term": "intermediate metabolizer", "source_id": S3B9_SRC}],
+             # pin move r255 item 6: a haplotype gene states its superset map (the invented table had no key)
+             "allele_functions": {}, "superset_alleles": {}}
+    dbsnp = {rs: {"chromosome": "6", "position": int(rs[2:]), "reference_allele": "C", "alternate_alleles": ["T"],
+                  "alternate_allele": "T"} for rs in ("rs9300101", "rs9300102")}
+    return {"variants": entries, "panel_version": "0.4.0"}, {"genes": {"TPMT": table}}, dbsnp
+
+
+class _s3b9_registry:
+    def __enter__(self):
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        self.p = importlib.import_module("prompts")
+        self.saved = [(r, dict(r)) for r in (self.p.TOPICS, self.p.DRUGS, self.p.CPIC_PAIRS)]
+        self.p.TOPICS["example-pgx-topic"] = {"kind": "drug", "phrase": "an example medicine topic"}
+        self.p.DRUGS["zetadrug"] = {"display_name": "zeta medicine"}
+        self.p.CPIC_PAIRS["cpic:tpmt-zetadrug"] = {"gene": "TPMT", "drug": "zetadrug", "level": "A"}
+        # r239 item 2 (F1): the invented alleles' actionable recommendation, registered like the invented pair
+        # r240 item 3: and the gene its invented drug topic belongs to
+        topic_genes = getattr(self.p, "DRUG_TOPIC_GENES", None)
+        if topic_genes is not None:
+            self.saved.append((topic_genes, dict(topic_genes)))
+            topic_genes["example-pgx-topic"] = "TPMT"
+        actionable = getattr(self.p, "PGX_ACTIONABLE", None)
+        if actionable is not None:
+            self.saved.append((actionable, dict(actionable)))
+            actionable.update({("TPMT", "rs9300101", "*2"): ("zetadrug",), ("TPMT", "rs9300102", "*3"): ("zetadrug",)})
+        return self
+
+    def __exit__(self, *exc):
+        for reg, saved in self.saved:
+            reg.clear()
+            reg.update(saved)
+        return False
+
+
+def _s3b9_build(targets, pgx, dbsnp, pgx_given=True):
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    build_panel = importlib.import_module("build_panel")
+    with _s3b9_registry():
+        if pgx_given:
+            return build_panel.build(targets, sources=[], dbsnp=dbsnp, pgx=pgx)
+        return build_panel.build(targets, sources=[], dbsnp=dbsnp)
+
+
+def _s3b9_refused(targets, pgx, dbsnp, words, pgx_given=True):
+    try:
+        _s3b9_build(targets, pgx, dbsnp, pgx_given)
+    except ValueError as exc:
+        _require("the refusal names %r: %s" % (words, exc), words in str(exc))
+        return True
+    raise AssertionError("the build accepted a table it must refuse (%s)" % words)
+
+
+def _run_s3b9_build(attempt):
+    def accepts_and_emits_the_map():
+        targets, pgx, dbsnp = _s3b9_world()
+        panel = _s3b9_build(targets, pgx, dbsnp)
+        _require("the panel carries the pgx_genes map of the tables file", panel.get("pgx_genes") == pgx["genes"])
+        _require("a pgx_gene entry carries no ClinVar block and association none",
+                 all(v["clinvar"] is None and v["association"] == "none" for v in panel["variants"]))
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        build_panel = importlib.import_module("build_panel")
+        record = {"significance": "drug response", "review_stars": 0, "review_status_text": "no assertion criteria provided",
+                  "source_version": "example", "phenotype": "TPMT pharmacogenomics"}
+        with _s3b9_registry():
+            withcv = build_panel.build(targets, sources=[], dbsnp=dbsnp, pgx=pgx, clinvar={"rs9300101": record})
+        _require("a ClinVar record of a pgx_gene marker is not attached",
+                 all(v["clinvar"] is None for v in withcv["variants"]))
+        plain = {"variants": [], "panel_version": "0.4.0"}
+        _require("a build without the flag and without a pgx entry has no pgx_genes key",
+                 "pgx_genes" not in _s3b9_build(plain, None, {}, pgx_given=False))
+        return True
+    attempt("S3B9.build_emits_the_pgx_genes_map", accepts_and_emits_the_map)
+
+    def refusals():
+        def w():
+            return _s3b9_world()
+        targets, pgx, dbsnp = w()
+        pgx["genes"]["NUDT15"] = dict(pgx["genes"]["TPMT"])
+        _s3b9_refused(targets, pgx, dbsnp, "has no pgx_gene entry")
+        targets, pgx, dbsnp = w()
+        del pgx["genes"]["TPMT"]
+        _s3b9_refused(targets, pgx, dbsnp, "has no table")
+        targets, pgx, dbsnp = w()
+        pgx["genes"]["TPMT"]["t7"][0]["license_confirmed"] = "no"
+        _s3b9_refused(targets, pgx, dbsnp, "t7-license-unconfirmed")
+        targets, pgx, dbsnp = w()
+        pgx["genes"]["TPMT"]["t7"][0]["strand_reconciliation"] = "orientation:sideways;dbsnp:rs9300101;" + S3B9_SRC
+        _s3b9_refused(targets, pgx, dbsnp, "t7-reconciliation-orientation")
+        targets, pgx, dbsnp = w()
+        pgx["genes"]["TPMT"]["t7"][0]["effect_allele"] = "G"
+        _s3b9_refused(targets, pgx, dbsnp, "effect allele")
+        targets, pgx, dbsnp = w()
+        pgx["genes"]["TPMT"]["t7"][0]["actionable_drugs"] = "unlisteddrug"
+        _s3b9_refused(targets, pgx, dbsnp, "not a registered drug")
+        targets, pgx, dbsnp = w()
+        pgx["genes"]["TPMT"]["t8"][0]["term"] = "normal metabolizer"
+        _s3b9_refused(targets, pgx, dbsnp, "t8-term-vocabulary")
+        targets, pgx, dbsnp = w()
+        pgx["genes"]["TPMT"]["pairs"][0]["level"] = "C"
+        _s3b9_refused(targets, pgx, dbsnp, "registered CPIC level A or B pair")
+        targets, pgx, dbsnp = w()
+        pgx["genes"]["TPMT"]["pairs"][0]["source_id"] = "cpic:tpmt-otherdrug"
+        _s3b9_refused(targets, pgx, dbsnp, "registered CPIC level A or B pair")
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        p = importlib.import_module("prompts")
+        for registered, table_level in (("C", "C"), ("A", "B")):
+            # each of the two pair conditions refuses on its own: the CPIC bar (a registered level C pair) and the
+            # registry row (a level that differs from the registered one)
+            targets, pgx, dbsnp = w()
+            pgx["genes"]["TPMT"]["pairs"][0]["level"] = table_level
+            with _s3b9_registry():
+                p.CPIC_PAIRS["cpic:tpmt-zetadrug"] = {"gene": "TPMT", "drug": "zetadrug", "level": registered}
+                build_panel = importlib.import_module("build_panel")
+                try:
+                    build_panel.build(targets, sources=[], dbsnp=dbsnp, pgx=pgx)
+                    refused = False
+                except ValueError as exc:
+                    refused = "registered CPIC level A or B pair" in str(exc)
+            _require("a pair at table level %s registered at %s is refused" % (table_level, registered), refused)
+        targets, pgx, dbsnp = w()
+        pgx["genes"]["TPMT"]["copy_number"] = True
+        _s3b9_refused(targets, pgx, dbsnp, "copy-number")
+        targets, pgx, dbsnp = w()
+        targets["variants"].pop()
+        _s3b9_refused(targets, pgx, dbsnp, "T7 defining markers")
+        targets, pgx, dbsnp = w()
+        pgx["genes"]["TPMT"]["topic_id"] = "no-such-topic"
+        _s3b9_refused(targets, pgx, dbsnp, "registered drug topic")
+        return True
+    attempt("S3B9.build_refuses_malformed_or_unmatched_tables", refusals)
+
+    def single_gene_rules():
+        """A single-class gene never carries a T8 row (PGX-13: never a phenotype term), and a registered shared marker
+        accepts only its label (PGX-5, r228-C)."""
+        targets, pgx, dbsnp = _s3b9_world()
+        for e in targets["variants"]:
+            e["gene"], e["condition"] = "DPYD", "DPYD pharmacogenomics"
+        rows = json.loads(json.dumps(pgx["genes"].pop("TPMT")).replace("TPMT", "DPYD").replace("tpmt", "dpyd"))
+        pgx["genes"]["DPYD"] = rows
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        p = importlib.import_module("prompts")
+        saved = dict(p.CPIC_PAIRS)
+        try:
+            p.CPIC_PAIRS["cpic:dpyd-zetadrug"] = {"gene": "DPYD", "drug": "zetadrug", "level": "A"}
+            _s3b9_refused(targets, pgx, dbsnp, "single-marker gene has no T8 row")
+            rows["t8"] = []
+            panel = _s3b9_build(targets, pgx, dbsnp)
+            _require("a single gene without T8 rows builds", panel["pgx_genes"]["DPYD"]["t8"] == [])
+        finally:
+            p.CPIC_PAIRS.clear()
+            p.CPIC_PAIRS.update(saved)
+        # a label marker named by a star name
+        targets, pgx, dbsnp = _s3b9_world()
+        targets["variants"] = [dict(targets["variants"][0], rsid="rs4149056", gene="SLCO1B1",
+                                    condition="SLCO1B1 pharmacogenomics", effect_allele="C")]
+        dbsnp = {"rs4149056": {"chromosome": "12", "position": 21331549, "reference_allele": "T",
+                               "alternate_alleles": ["A", "C"], "alternate_allele": "C"}}
+        row = json.loads(json.dumps(_s3b9_t7("rs4149056", "*5", "C")).replace("TPMT", "SLCO1B1").replace("tpmt", "slco1b1"))
+        pgx = {"genes": {"SLCO1B1": {"topic_id": "example-pgx-topic", "copy_number": False, "pairs": [], "t7": [row],
+                                     "t8": [], "allele_functions": {}}}}
+        _s3b9_refused(targets, pgx, dbsnp, "t7-allele-name")
+        return True
+    attempt("S3B9.build_single_gene_and_label_rules", single_gene_rules)
+
+    def cli_flag():
+        """The CLI reads the tables as the `pgx` block of the curated evidence file (no new flag: the build-panel flag
+        table of docs/reference-data.md is unchanged)."""
+        targets, pgx, dbsnp = _s3b9_world()
+        directory = tempfile.mkdtemp(prefix="s3b9-build-")
+        try:
+            paths = {}
+            for name, obj in (("targets.json", targets), ("bare.json", {"entries": []}),
+                              ("with-pgx.json", {"entries": [], "pgx": dict(pgx, release="example-release")})):
+                paths[name] = os.path.join(directory, name)
+                with open(paths[name], "w", encoding="utf-8") as fh:
+                    json.dump(obj, fh)
+            with open(os.path.join(directory, "dbsnp.tsv"), "w", encoding="utf-8") as fh:
+                fh.write("rsid\tchromosome\tposition\treference_allele\talternate_allele\talternate_alleles\n")
+                for rs, rec in sorted(dbsnp.items()):
+                    fh.write("%s\t6\t%d\tC\tT\tT\n" % (rs, rec["position"]))
+            out = os.path.join(directory, "panel.json")
+            base = [sys.executable, "-B", os.path.join(ROOT, "tools", "build_panel.py"), "--targets",
+                    paths["targets.json"], "--cache", directory, "-o", out]
+            for extra in ([], ["--curated-evidence", paths["bare.json"]]):
+                proc = subprocess.run(base + extra, cwd=ROOT, capture_output=True, text=True)
+                _require("without the pgx block the build refuses with exit 1 and writes nothing: %r" % proc.stderr[-200:],
+                         proc.returncode == 1 and not os.path.exists(out) and "pgx block" in proc.stderr)
+            proc = subprocess.run(base + ["--curated-evidence", paths["with-pgx.json"]], cwd=ROOT, capture_output=True,
+                                  text=True)
+            # the invented topic and pair are not registered in a fresh process, so the CLI refuses them: the block is
+            # read and its tables are checked against the shipped registries
+            _require("the CLI reads the block and checks it against the registries: %r" % proc.stderr[-200:],
+                     proc.returncode == 1 and not os.path.exists(out) and "topic" in proc.stderr)
+        finally:
+            shutil.rmtree(directory)
+        return True
+    attempt("S3B9.build_cli_flag", cli_flag)
+
+
+# =============================================================================
+# v0.5.0 S3 BUILD #9 resume (build r231) item 1, owner ruling D1: the curated PGx data is STAGED in
+# data/targets.release-pgx.json, which the shipped build does not read (DP-33: no new-type finding in a shipped panel
+# until the S4 filter lands). `merge_staged_pgx` in tools/build_panel.py is the one S4 merge: the staged pgx_gene
+# entries are appended to the release targets and the staged tables become the `pgx` block of the curated evidence file.
+# =============================================================================
+STAGED_PGX_REL = "data/targets.release-pgx.json"
+
+
+def _s3b9_staged_world():
+    targets, pgx, dbsnp = _s3b9_world()
+    staged = {"note": "an example staged file", "variants": targets["variants"],
+              "pgx": dict(pgx, release="example-release"), "build_inputs": {}, "provenance": {}}
+    shipped = {"variants": [{"rsid": "rs9300001", "gene": "EXAMPLE1", "condition": "Example condition one",
+                             "category": "trait", "result_type": "trait", "effect_allele": "A",
+                             "assayability": "snp", "strand": "forward"}], "panel_version": "0.4.0"}
+    return shipped, {"entries": [], "panel_version": "0.4.0"}, staged, dbsnp
+
+
+def _s3b9_merge():
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    fn = getattr(importlib.import_module("build_panel"), "merge_staged_pgx", None)
+    _require("tools/build_panel.py has merge_staged_pgx (the S4 merge of the staged PGx file)", fn is not None)
+    return fn
+
+
+def _run_s3b9_staged(attempt):
+    def merges_without_changing_inputs():
+        merge = _s3b9_merge()
+        shipped, evidence_file, staged, dbsnp = _s3b9_staged_world()
+        before = json.dumps([shipped, evidence_file, staged], sort_keys=True)
+        with _s3b9_registry():
+            targets, merged_evidence = merge(shipped, evidence_file, staged)
+        _require("the merge leaves its inputs unchanged", json.dumps([shipped, evidence_file, staged], sort_keys=True) == before)
+        _require("the shipped entries come first and unchanged, the staged entries follow in order",
+                 targets["variants"] == shipped["variants"] + staged["variants"])
+        _require("the other targets keys are kept", targets["panel_version"] == "0.4.0")
+        _require("the staged tables become the pgx block of the evidence file",
+                 merged_evidence["pgx"] == staged["pgx"] and merged_evidence["entries"] == [])
+        targets["variants"] = targets["variants"][1:]
+        panel = _s3b9_build(targets, merged_evidence["pgx"], dbsnp)
+        _require("the merged block builds the pgx_genes map", panel["pgx_genes"] == staged["pgx"]["genes"])
+        return True
+    attempt("S3B9D1.merge_staged_pgx_appends_entries_and_tables", merges_without_changing_inputs)
+
+    def refusals():
+        merge = _s3b9_merge()
+        cases = []
+        shipped, ev, staged, _ = _s3b9_staged_world()
+        staged["variants"][0] = dict(staged["variants"][0], result_type="trait", category="trait")
+        cases.append(("a staged entry that is not a pgx_gene entry", shipped, ev, staged,
+                      "is not a pgx_gene entry of category pgx"))
+        shipped, ev, staged, _ = _s3b9_staged_world()
+        staged["variants"][0] = dict(staged["variants"][0], category="trait")
+        cases.append(("a staged pgx_gene entry of another category", shipped, ev, staged,
+                      "is not a pgx_gene entry of category pgx"))
+        shipped, ev, staged, _ = _s3b9_staged_world()
+        shipped["variants"].append(dict(staged["variants"][0]))
+        cases.append(("a staged rsID already in the targets", shipped, ev, staged, "already"))
+        shipped, ev, staged, _ = _s3b9_staged_world()
+        ev["pgx"] = staged["pgx"]
+        cases.append(("an evidence file that already has a pgx block", shipped, ev, staged, "already has a pgx block"))
+        shipped, ev, staged, _ = _s3b9_staged_world()
+        del staged["pgx"]
+        cases.append(("a staged file without tables", shipped, ev, staged, "pgx"))
+        shipped, ev, staged, _ = _s3b9_staged_world()
+        staged["variants"] = []
+        cases.append(("a staged file without entries", shipped, ev, staged, "entries"))
+        shipped, ev, staged, _ = _s3b9_staged_world()
+        staged["extra"] = 1
+        cases.append(("an unknown top-level key", shipped, ev, staged, "extra"))
+        shipped, ev, staged, _ = _s3b9_staged_world()
+        staged["pgx"]["genes"]["TPMT"]["t7"][0]["effect_allele"] = "G"
+        cases.append(("a staged table that fails the build checks", shipped, ev, staged, "effect allele"))
+        for why, s, e, st, words in cases:
+            try:
+                with _s3b9_registry():
+                    merge(s, e, st)
+                raise AssertionError("the merge accepted %s" % why)
+            except ValueError as exc:
+                _require("%s: the refusal names %r: %s" % (why, words, exc), words in str(exc))
+        return True
+    attempt("S3B9D1.merge_staged_pgx_refusals", refusals)
+
+    def shipped_release_holds_the_merged_pgx():
+        """r255 item 2 (was shipped_release_reads_no_pgx, owner ruling D1): the merge puts the twelve pgx_gene entries, the
+        pgx tables block and the CPIC source into the shipped targets, evidence file and panel; the build CLI still has no
+        flag for the staged file."""
+        targets = _v030_read_json("data/targets.release.json")
+        evidence_file = _v030_read_json("data/targets.release-evidence.json")
+        panel = _v030_read_json("data/targets.release-panel.json")
+        _require("the shipped targets hold the twelve pgx_gene entries",
+                 len([v for v in targets["variants"] if v.get("result_type") == "pgx_gene"]) == 12)
+        _require("the shipped evidence file has the pgx block of seven genes",
+                 len((evidence_file.get("pgx") or {}).get("genes") or {}) == 7)
+        _require("the shipped panel has the pgx_genes map and the CPIC source",
+                 len(panel.get("pgx_genes") or {}) == 7 and any(s["source"] == "CPIC" for s in panel["sources"]))
+        with open(os.path.join(ROOT, "tools", "build_panel.py"), encoding="utf-8") as fh:
+            code = fh.read()
+        _require("the build CLI does not read the staged file", "targets.release-pgx" not in code)
+        return True
+    attempt("S3B9D1.shipped_release_holds_the_merged_pgx", shipped_release_holds_the_merged_pgx)
+
+
+# r232 item C (r231 item 3, ruling D1): the staged PGx file is checked on every run. Its tables pass the build checks
+# through the one S4 merge; the curation records (T1, T6, T7, T8, the strand resolution table) and the registries of
+# tools/prompts.py match it cell for cell; a deterministic combined build keeps the nine shipped findings.
+STAGED_PGX_PACKS = (
+    ("evidence/v0.5.0", "7831cd381d84bff9bf4b543eb10bf75d2338895f8cb57f7bec99183a4fb30133", 762),
+    ("evidence/v0.5.0-supp1", "ee53afbf0c8f3a328400d1ab7a62c54e6ba319e24d3ae44a5cd994738db028a3", 5),
+    ("evidence/v0.5.0-supp2", "3e35093618e42ce8a037a9b824fb3e53dd3cb4918609eed6d29bfbd343432fa1", 144),
+)
+# pin move r239 item 7 (owner ruling D1): rs1800462 has no staged entry
+STAGED_PGX_COUNTS = {"entries": 12, "t7": 15, "t8": 28, "pairs": 33, "drugs": 28, "topics": 7}
+STAGED_PGX_GENES = ("CYP2C19", "CYP2C9", "TPMT", "DPYD", "SLCO1B1", "ABCG2", "NUDT15")
+# The PGx T1 rows without a staged entry: rsID cell -> (gene, chromosome, decision, reason code). The chromosome of a
+# gene-level row is its CPIC gene record's; CYP2D6 and HLA-B have none in the packs (ruling R1).
+STAGED_PGX_NOT_INCLUDED = {
+    "rs9923231": ("VKORC1", "16", "excluded", "drug-not-named"),
+    "rs776746": ("CYP3A5", "7", "excluded", "owner-declined"),
+    "G6PD": ("G6PD", "X", "excluded", "definition-needs-multiple-markers"),
+    "UGT1A1": ("UGT1A1", "2", "excluded", "proxy-marker"),
+    "CYP2B6": ("CYP2B6", "19", "deferred", "-"),
+    "CYP2D6": ("CYP2D6", "-", "excluded", "owner-declined"),
+    "HLA-B": ("HLA-B", "-", "excluded", "owner-declined"),
+    # pin move r239 item 7 (owner ruling D1): the TPMT *2 marker stays unresolved; its T1 row is a strand-ambiguous
+    # exclusion while T7 keeps it as an unread defining marker
+    # pin move r240 item 6 (owner answer C-1): the reason code is `unresolved-strand` (was `palindromic`, which the
+    # strand gate required until it accepted the code for a listed pgx marker)
+    "rs1800462": ("TPMT", "6", "excluded", "unresolved-strand"),
+}
+# pin move r239 item 1 (F12): each staged table records its superset map, which the panel's pgx_genes map carries
+# pin move r239 item 7 (owner ruling D1): rs1800462 has no entry and TPMT lists it as unresolved
+# pin move r266 item 4: the source labels of the pgx-only build count its twelve entries (was b7fd8f83...)
+STAGED_COMBINED_DIGEST = "d7e0f3eca25ec0710705c4e1a6eba73b941cc2750ed0bbbdb7ba5974bdaabdb3"
+_T7_KEYS = {"rsID": "rsid", "allele name": "allele_name", "effect allele (fwd, GRCh37)": "effect_allele",
+            "strand reconciliation": "strand_reconciliation", "function term": "function_term",
+            "phenotype contribution": "phenotype_contribution", "actionable drugs": "actionable_drugs",
+            "source id": "source_id", "license confirmed": "license_confirmed", "retrieved": "retrieved",
+            "source allele name": "source_allele_name", "source alleles": "source_alleles", "gene": "gene"}
+
+
+def check_staged_pgx(text, staged, registries):
+    """The curation records of docs/panel-curation.md and the registries against the staged PGx file. `registries` is
+    {"TOPICS", "CPIC_PAIRS", "DRUGS"}. Returns the usual result list."""
+    errors = []
+    genes = (staged.get("pgx") or {}).get("genes") or {}
+    entries = staged.get("variants") or []
+    inputs = staged.get("build_inputs") or {}
+    # T7 and T8, row for row in the staged order
+    want7 = [{h: r.get(k) for h, k in _T7_KEYS.items()} for g in genes.values() for r in g.get("t7") or []]
+    got7 = [{h: r[h] for h in _T7_KEYS} for r in t7_rows(text)]
+    for i in range(max(len(want7), len(got7))):
+        a, b = (got7[i] if i < len(got7) else None), (want7[i] if i < len(want7) else None)
+        if a != b:
+            errors.append(f"t7-differs: row {i + 1} doc {a!r} staged {b!r}")
+    want8 = [{"gene": r.get("gene"), "alleles": ";".join(r.get("alleles") or []), "term": r.get("term"),
+              "source id": r.get("source_id")} for g in genes.values() for r in g.get("t8") or []]
+    got8 = [dict(r) for r in t8_rows(text)]
+    if got8 != want8:
+        errors.append(f"t8-differs: doc {len(got8)} rows, staged {len(want8)} rows, first difference "
+                      f"{next(((a, b) for a, b in zip(got8, want8) if a != b), None)!r}")
+    # T6 pgx rows and the registries
+    pairs = {p.get("source_id"): (gene, p.get("drug"), p.get("level")) for gene, g in genes.items()
+             for p in g.get("pairs") or []}
+    t6 = {r["source id"]: r for r in t6_rows(text) if r["category"] == "pgx"}
+    for sid in sorted(set(t6) | set(pairs)):
+        r, p = t6.get(sid), pairs.get(sid)
+        if r is None or p is None or (r["row id"], r["rsID or gene"], r["kind"], r["source kind"], r["level"]) \
+                != ("pgx-%s-%s" % (p[0].lower(), p[1]), p[0], "drug", "cpic", p[2]):
+            errors.append(f"t6-differs: {sid} doc {None if r is None else r['row id']!r} staged {p!r}")
+    if registries["CPIC_PAIRS"] != {s: {"gene": g, "drug": d, "level": lv} for s, (g, d, lv) in pairs.items()}:
+        errors.append("registry-pairs: CPIC_PAIRS differs from the staged pairs")
+    if sorted(registries["DRUGS"]) != sorted({d for _, d, _ in pairs.values()}) or any(
+            v != {"display_name": k} for k, v in registries["DRUGS"].items()):
+        errors.append("registry-drugs: DRUGS differs from the staged pairs' drugs")
+    # pin move r233 item 3: the registry now also holds the two discussion-prompt topics (kinds `test` and `deeper`);
+    # the staged PGx file owns the drug-kind topics only
+    if sorted(k for k, row in registries["TOPICS"].items() if row.get("kind") == "drug") \
+            != sorted(g.get("topic_id") for g in genes.values()):
+        errors.append("registry-topics: TOPICS differs from the staged topic ids")
+    # T1: the included PGx rows are the staged entries; the other PGx rows are the recorded dispositions
+    rows = [r for r in doc_tables(text)["T1"] if r["category"] == "pgx"]
+    included = {r["rsID"]: r for r in rows if r["decision"] == "included"}
+    by_rs = {e.get("rsid"): e for e in entries}
+    for rs in sorted(set(included) | set(by_rs)):
+        r, e = included.get(rs), by_rs.get(rs)
+        if r is None or e is None:
+            errors.append(f"t1-entry-bijection: {rs} row {r is not None} entry {e is not None}")
+            continue
+        resolved = e.get("strand") == "resolved"
+        want = (e.get("gene"), (inputs.get(rs) or {}).get("chromosome"), e.get("effect_allele"), "pgx_gene",
+                "GRCh37/forward;strand-resolved" if resolved else "GRCh37/forward")
+        got = (r["gene"], r["chrom (GRCh37)"], r["effect allele (fwd, GRCh37)"], r["result type"], r["build/strand"])
+        if got != want:
+            errors.append(f"t1-cells: {rs} doc {got!r} staged {want!r}")
+        if resolved:
+            res = [x for x in strand_resolution_rows(text) if x["rsID"] == rs]
+            doc_id = res[0]["data-side source"] if len(res) == 1 else ""
+            if not doc_id.startswith("doc:") or doc_id not in split_ids(r["sources (typed ids)"]):
+                errors.append(f"t1-resolved-without-doc-record: {rs}")
+    others = {r["rsID"]: (r["gene"], r["chrom (GRCh37)"], r["decision"], r["reason code"]) for r in rows
+              if r["decision"] != "included"}
+    if others != STAGED_PGX_NOT_INCLUDED:
+        errors.append(f"t1-dispositions: {others!r}")
+    for rs, (gene, *_) in STAGED_PGX_NOT_INCLUDED.items():
+        if rs != gene and rs in {r.get("rsid") for r in (genes.get(gene) or {}).get("t7") or []}:
+            # r239 item 7: an excluded marker row of an included gene: the marker has no entry and its gene's table
+            # lists it as an unresolved defining marker (PGX-7)
+            if any(e.get("rsid") == rs for e in entries) or rs not in ((genes.get(gene) or {}).get("unresolved_markers")
+                                                                         or []):
+                errors.append(f"excluded-marker-staged: {rs}")
+            continue
+        if gene in genes or any(e.get("gene") == gene for e in entries):
+            errors.append(f"excluded-gene-staged: {gene}")
+    return _result(errors, len(want7) + len(want8) + len(pairs) + len(rows))
+
+
+def _staged_registries():
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    prompts = importlib.import_module("prompts")
+    return {"TOPICS": prompts.TOPICS, "CPIC_PAIRS": prompts.CPIC_PAIRS, "DRUGS": prompts.DRUGS}
+
+
+def _s3b10_merge():
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    fn = getattr(importlib.import_module("build_panel"), "merge_staged_fast_track", None)
+    _require("tools/build_panel.py has merge_staged_fast_track (the S4 merge of the staged fast-track file)", fn is not None)
+    return fn
+
+
+# r266 item 4 (owner answer Q2 of the S4 BUILD #14 adjacent findings): the dbSNP and gnomAD source labels of the merged panel
+# state what each source served. The build tool takes the label of a source verbatim from its --dbsnp-release and
+# --gnomad-release flags, so the rebuild derives the flags here: the label of the nine curated captures (frozen below, because
+# the nine-entry base of the shipped panel carries the merged label), then one more capture, dated by the retrieval date of the
+# staged provenance, with the count of the staged build inputs (the entries of the staged files that the frozen pack served).
+R266_NINE_RELEASE_LABELS = {
+    "dbSNP": "variation-api-2026-11-11 (3 entries), 2026-11-14 (5 entries) and 2026-11-23 (1 entry)",
+    "gnomAD": "graphql-2026-11-11 (3 entries), 2026-11-14 (5 entries) and 2026-11-23 (1 entry)",
+}
+
+
+def r266_merged_label(source, *staged_files):
+    head, tail = R266_NINE_RELEASE_LABELS[source].rsplit(" and ", 1)
+    dates = {f["provenance"]["retrieved"] for f in staged_files}
+    _require("the staged files carry one retrieval date: %r" % sorted(dates), len(dates) == 1)
+    served = {rs for f in staged_files for rs in f["build_inputs"]}
+    return "%s, %s and %s (%d %s)" % (head, tail, dates.pop(), len(served), "entry" if len(served) == 1 else "entries")
+
+
+def _staged_combined_build(staged, fast_track=None, raw=False):
+    """The nine shipped entries plus the staged ones, built offline into a temporary panel from the in-repository cache
+    of the shipped panel and the staged build inputs (GRCh37 placement and the gnomAD frequency of the effect allele,
+    from the frozen pack). With `fast_track` (the staged fast-track file, r233) its entries follow the staged PGx
+    entries, merged by `merge_staged_fast_track`. Returns the combined panel (the bytes of the built file with `raw`).
+    The base is the nine-entry base (r255, D-6), so the build is the same before and after the merge."""
+    merge = _s3b9_merge()
+    shipped_panel = r255_nine_entry_panel(read_panel())
+    directory = tempfile.mkdtemp(prefix="s3b9-combined-")
+    try:
+        targets, evidence_file = merge(r255_nine_targets(),
+                                       r255_nine_evidence(), staged)
+        build_inputs = dict(staged["build_inputs"])
+        staged_entries = list(staged["variants"])
+        staged_files = [staged] + ([fast_track] if fast_track is not None else [])
+        if fast_track is not None:
+            targets, evidence_file = _s3b10_merge()(targets, evidence_file, fast_track)
+            build_inputs.update(fast_track["build_inputs"])
+            staged_entries += list(fast_track["variants"])
+        paths = {}
+        for name, obj in (("targets.json", targets), ("evidence.json", evidence_file)):
+            paths[name] = os.path.join(directory, name)
+            with open(paths[name], "w", encoding="utf-8") as fh:
+                json.dump(obj, fh, indent=2)
+        _v030_write_cache(directory, shipped_panel, doc_tables(read_doc())["T4"])
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        fr = importlib.import_module("fetch_reference")
+        coords = {v["rsid"]: (v["chromosome"], v["position"], v["reference_allele"], v["alternate_alleles"])
+                  for v in shipped_panel["variants"]}
+        effect = {e["rsid"]: e["effect_allele"] for e in staged_entries}
+        lines = []
+        for rs, b in build_inputs.items():
+            coords[rs] = (b["chromosome"], b["position"], b["reference_allele"], b["alternate_alleles"])
+            lines.append("\t".join([b["chromosome"], str(b["position"]), rs, b["reference_allele"], effect[rs], ".",
+                                    "PASS", "AF=%r" % b["gnomad_af"]]))
+        fr.write_dbsnp_tsv(os.path.join(directory, "dbsnp.tsv"), coords)
+        with open(os.path.join(directory, "gnomad.small.vcf"), "a", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
+        labels = {s["source"]: s for s in shipped_panel["sources"]}
+        out = os.path.join(directory, "combined.json")
+        cmd = [sys.executable, "-B", os.path.join(ROOT, "tools", "build_panel.py"), "--targets", paths["targets.json"],
+               "--curated-evidence", paths["evidence.json"], "--cache", directory,
+               "--retrieved-at", shipped_panel["sources"][0]["retrieved_at"],
+               "--dbsnp-release", r266_merged_label("dbSNP", *staged_files),
+               "--clinvar-release", labels["ClinVar"]["release"],
+               "--gnomad-release", r266_merged_label("gnomAD", *staged_files),
+               "--gwas-release", labels["GWAS Catalog"]["release"],
+               "-o", out]
+        proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        _require("the combined build failed: " + proc.stderr.strip()[-400:], proc.returncode == 0)
+        if raw:
+            with open(out, "rb") as fh:
+                return fh.read()
+        with open(out, encoding="utf-8") as fh:
+            return json.load(fh)
+    finally:
+        shutil.rmtree(directory)
+
+
+def _run_s3b9_curation(attempt):
+    def staged_file_records_the_packs():
+        staged = _v030_read_json(STAGED_PGX_REL)
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        keys = importlib.import_module("build_panel").STAGED_PGX_KEYS
+        _require("the staged file has exactly the staged keys", sorted(staged) == sorted(keys))
+        prov = staged["provenance"]
+        _require("the provenance names the three frozen packs by manifest digest and entry count",
+                 [(p.get("pack"), p.get("manifest_sha256"), p.get("entries")) for p in prov.get("packs") or []]
+                 == list(STAGED_PGX_PACKS))
+        _require("the provenance records the owner rulings D1 to D6 and R1",
+                 prov.get("owner_rulings") == ["D1", "D2", "D3", "D4", "D5", "D6", "R1"])
+        _require("the provenance records the CC0 license decision", "OD-S3-LIC-1" in str(prov.get("license")))
+        _require("the provenance records the capture times and the build command",
+                 all(isinstance(prov.get(k), str) and prov[k] for k in ("captured", "build_command")))
+        genes = staged["pgx"]["genes"]
+        counts = {"entries": len(staged["variants"]), "t7": sum(len(g["t7"]) for g in genes.values()),
+                  "t8": sum(len(g["t8"]) for g in genes.values()), "pairs": sum(len(g["pairs"]) for g in genes.values()),
+                  "drugs": len({p["drug"] for g in genes.values() for p in g["pairs"]}), "topics": len(genes)}
+        _require("the staged counts are %r, got %r" % (STAGED_PGX_COUNTS, counts), counts == STAGED_PGX_COUNTS)
+        _require("the staged genes are the seven included genes in order", list(genes) == list(STAGED_PGX_GENES))
+        _require("every entry has its build inputs", sorted(staged["build_inputs"]) == sorted(
+            e["rsid"] for e in staged["variants"]))
+        return True
+    attempt("S3B9C.staged_file_records_the_packs", staged_file_records_the_packs)
+
+    def staged_tables_pass_the_build_checks():
+        merge = _s3b9_merge()
+        staged = _v030_read_json(STAGED_PGX_REL)
+        targets, evidence_file = merge(r255_nine_targets(),
+                                       r255_nine_evidence(), staged)
+        _require("the merged targets hold the nine shipped and the staged entries",
+                 len(targets["variants"]) == 9 + STAGED_PGX_COUNTS["entries"])
+        _require("the merged evidence file holds the staged tables", evidence_file["pgx"] == staged["pgx"])
+        return True
+    attempt("S3B9C.staged_tables_pass_the_build_checks", staged_tables_pass_the_build_checks)
+
+    def records_match_the_staged_file():
+        _clean(check_staged_pgx(read_doc(), _v030_read_json(STAGED_PGX_REL), _staged_registries()),
+               "the curation records and the registries against the staged file")
+        return True
+    attempt("S3B9C.curation_records_match_the_staged_file", records_match_the_staged_file)
+
+    def checker_refuses_each_defect():
+        text, regs = read_doc(), _staged_registries()
+        base = _v030_read_json(STAGED_PGX_REL)
+
+        def variant(fn):
+            s = json.loads(json.dumps(base))
+            fn(s)
+            return s
+        g = lambda s, name: s["pgx"]["genes"][name]  # noqa: E731
+        cases = [
+            ("a T7 row dropped", lambda s: g(s, "CYP2C19")["t7"].pop(), "t7-differs"),
+            ("an effect letter flipped", lambda s: g(s, "TPMT")["t7"][0].update(effect_allele="C"), "t7-differs"),
+            ("an orientation token changed", lambda s: g(s, "CYP2C9")["t7"][0].update(
+                strand_reconciliation=g(s, "CYP2C9")["t7"][0]["strand_reconciliation"].replace("same", "opposite")),
+             "t7-differs"),
+            ("a T8 term changed", lambda s: g(s, "CYP2C19")["t8"][0].update(term="normal metabolizer"), "t8-differs"),
+            ("a pair level changed", lambda s: g(s, "CYP2C9")["pairs"][0].update(level="C"), "t6-differs"),
+            ("a pair dropped", lambda s: g(s, "SLCO1B1")["pairs"].pop(), "registry-pairs"),
+            ("an entry moved off its chromosome", lambda s: s["build_inputs"]["rs4244285"].update(chromosome="9"),
+             "t1-cells"),
+            ("an entry without a T1 row", lambda s: s["variants"].append(dict(s["variants"][0], rsid="rs9399999")),
+             "t1-entry-bijection"),
+            ("an excluded gene given a table", lambda s: s["pgx"]["genes"].update(VKORC1=g(s, "ABCG2")),
+             "excluded-gene-staged"),
+        ]
+        for label, fn, code in cases:
+            _has(check_staged_pgx(text, variant(fn), regs), code, label)
+        drift = dict(regs, DRUGS=dict(regs["DRUGS"], madeupdrug={"display_name": "madeupdrug"}))
+        _has(check_staged_pgx(text, base, drift), "registry-drugs", "a drug outside the staged pairs")
+        drift = dict(regs, TOPICS={})
+        _has(check_staged_pgx(text, base, drift), "registry-topics", "the topics missing")
+        # r232 item F (mutants chk_dispositions_removed, chk_resolved_doc_removed): a disposition changed and the
+        # resolved marker's doc: record dropped from its T1 sources each fail in this checker
+        rows = {r["rsID"]: r for r in doc_tables(text)["T1"]}
+        line = next(ln for ln in text.split("\n") if ln.startswith("| CYP2D6 | CYP2D6 | - |"))
+        _has(check_staged_pgx(text.replace(line, line.replace("| CYP2D6 | CYP2D6 | - |", "| CYP2D6 | CYP2D6 | 22 |")),
+                              base, regs), "t1-dispositions", "a gene-level row given an untraced chromosome")
+        _require("rs1800462 cites its doc: record", "doc:vendor-raw-data-strand" in rows["rs1800462"]["sources (typed ids)"])
+        # pin move r239 item 7 (owner ruling D1): no staged marker is resolved any more, so the case stages a resolved
+        # rs1800462 entry with an included, strand-resolved T1 row that lacks its doc: record (and no resolution row)
+        line = next(ln for ln in text.split("\n") if ln.startswith("| rs1800462 | TPMT |"))
+        resolved_line = line.replace(";doc:vendor-raw-data-strand", "").replace(
+            "GRCh37/forward;strand-ambiguous", "GRCh37/forward;strand-resolved").replace(
+            "| excluded | unresolved-strand |", "| included | - |")  # r240 item 6: the row's code moved
+        resolved = variant(lambda s: (s["variants"].append({
+            "rsid": "rs1800462", "gene": "TPMT", "condition": "TPMT pharmacogenomics", "category": "pgx",
+            "result_type": "pgx_gene", "effect_allele": "G", "assayability": "snp", "strand": "resolved"}),
+            s["build_inputs"].update(rs1800462={"chromosome": "6"})))
+        _has(check_staged_pgx(text.replace(line, resolved_line), resolved, regs),
+             "t1-resolved-without-doc-record", "the resolved marker without its doc: record")
+        return True
+    attempt("S3B9C.staged_checker_refuses_each_defect", checker_refuses_each_defect)
+
+    def combined_build():
+        staged = _v030_read_json(STAGED_PGX_REL)
+        shipped_panel = read_nine_panel()
+        combined = _staged_combined_build(staged)
+        digest = hashlib.sha256(json.dumps(combined, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        _require("the combined build digest is pinned (got %s)" % digest, digest == STAGED_COMBINED_DIGEST)
+        _require("a second combined build is byte-identical", _staged_combined_build(staged) == combined)
+        nine = shipped_panel["variants"]
+        _require("the nine shipped entries are byte-identical in the combined panel",
+                 [json.dumps(v, sort_keys=True) for v in combined["variants"][:len(nine)]]
+                 == [json.dumps(v, sort_keys=True) for v in nine])
+        _require("the combined panel holds the staged entries after the nine",
+                 [v["rsid"] for v in combined["variants"][len(nine):]] == [e["rsid"] for e in staged["variants"]])
+        sys.path.insert(0, os.path.join(ROOT, "stage2"))
+        annotate = importlib.import_module("annotate")
+        for raw in R2E_FIXTURES:
+            path = os.path.join(ROOT, "fixtures", raw)
+            base = annotate.build_findings(path, shipped_panel)
+            both = annotate.build_findings(path, combined)
+            old = [json.dumps(f, sort_keys=True) for f in base["findings"]]
+            new = [json.dumps(f, sort_keys=True) for f in both["findings"] if f.get("result_type") != "pgx_gene"]
+            _require("%s: the nine existing findings are byte-identical" % raw, old == new and len(old) == 9)
+        return True
+    attempt("S3B9D1.combined_build_keeps_the_nine_findings", combined_build)
+
+
+# r232 item D (r231 item 4): the synthetic end-to-end of the staged tables. The invented raw file runs through a
+# temporary combined panel (the nine shipped entries plus the staged ones), the annotator, the template IR and the
+# report validator. Per gene: (coverage state, completeness, alleles detected, detected markers, marker states).
+STAGED_E2E_FIXTURE = "raw.pgx-staged.synthetic.txt"
+STAGED_E2E_EXPECT = {
+    # a no-call at one defining marker
+    "CYP2C19": ("covered", "partial", [], [], ["covered_nocall", "covered_reference", "covered_reference"]),
+    # none detected
+    "CYP2C9": ("covered", "complete", [], [], ["covered_reference", "covered_reference"]),
+    # the unphased-ambiguous TPMT genotype (PGF-02u): detected markers, no named allele
+    # pin move r239 item 7 (owner ruling D1): rs1800462 is never read, so TPMT is partial
+    "TPMT": ("covered", "partial", [], ["rs1800460", "rs1142345"], ["not_covered", "detected", "detected"]),
+    # a detected single-marker allele, detection only
+    "DPYD": ("covered", "complete", ["*2A"], ["rs3918290"], ["detected", "covered_reference"]),
+    # a marker-label result
+    "SLCO1B1": ("covered", "complete", ["the rs4149056 variant"], ["rs4149056"], ["detected"]),
+    # letters other than the reference and effect letters count as no tested allele (AL-063)
+    "ABCG2": ("covered", "complete", [], [], ["covered_reference"]),
+    # an uncallable marker: not measured by the array
+    "NUDT15": ("not_covered", "none", [], [], ["not_covered"]),
+}
+
+
+def _run_s3b9_e2e(attempt):
+    def staged_end_to_end():
+        sys.path.insert(0, os.path.join(ROOT, "stage2"))
+        sys.path.insert(0, os.path.join(ROOT, "stage3"))
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        annotate = importlib.import_module("annotate")
+        stage3_run = importlib.import_module("run")
+        validate_report = importlib.import_module("validate_report")
+        raw = os.path.join(ROOT, "fixtures", STAGED_E2E_FIXTURE)
+        _require("the invented raw file exists", os.path.exists(raw))
+        with open(raw, encoding="utf-8") as fh:
+            _require("the raw file says it is invented", fh.readline().startswith("#Invented synthetic raw data"))
+        staged = _v030_read_json(STAGED_PGX_REL)
+        combined = _staged_combined_build(staged)
+        doc = annotate.build_findings(raw, combined, {})
+        pgx = {f["gene"]: f for f in doc["findings"] if f.get("result_type") == "pgx_gene"}
+        _require("one finding per staged gene: %r" % sorted(pgx), sorted(pgx) == sorted(STAGED_E2E_EXPECT))
+        for gene, (coverage, completeness, alleles, detected, states) in STAGED_E2E_EXPECT.items():
+            f, p = pgx[gene], pgx[gene]["pgx"]
+            got = (f["coverage"]["state"], p["completeness"], p["alleles_detected"], p["detected_markers"],
+                   [m["state"] for m in p["defining_markers"]])
+            _require("%s: %r, want %r" % (gene, got, (coverage, completeness, alleles, detected, states)),
+                     got == (coverage, completeness, alleles, detected, states))
+            _require("%s: no source phenotype term" % gene, p["phenotype_term"] is None)
+        _require("TPMT is unphased-ambiguous with the thiopurines",
+                 pgx["TPMT"]["pgx"]["phasing"] == "unphased_ambiguous"
+                 and pgx["TPMT"]["pgx"]["ambiguous_drugs"] == ["azathioprine", "mercaptopurine", "thioguanine"])
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        caveats = importlib.import_module("caveats")
+        _require("the DPYD finding carries the dpyd_coverage caveat (AL-060)",
+                 caveats.CAVEAT_REGISTRY["dpyd_coverage"] in pgx["DPYD"]["caveats"])
+        directory = tempfile.mkdtemp(prefix="s3b9-e2e-")
+        try:
+            fp = os.path.join(directory, "findings.json")
+            with open(fp, "w", encoding="utf-8") as fh:
+                json.dump(doc, fh, indent=2)
+            report = stage3_run.template_ir(doc, stage3_run.sha256_file(fp))
+            errors, _ = validate_report.check(fp, report, findings=doc)
+        finally:
+            shutil.rmtree(directory)
+        _require("the template report of the staged findings validates: %r" % errors, errors == [])
+        texts = [c.get("text") or "" for s in report.get("sections", []) for c in s.get("claims", [])]
+        for gene in STAGED_E2E_EXPECT:
+            _require("the template report has a claim for %s" % gene, any(t.startswith(gene) for t in texts))
+        _require("the TPMT claim is the PGF-02u frame with the three thiopurines", any(
+            t.startswith("TPMT:") and "cannot be assigned to a chromosome" in t
+            and "azathioprine, mercaptopurine or thioguanine" in t for t in texts))
+        return True
+    attempt("S3B9E.staged_end_to_end_through_the_validator", staged_end_to_end)
+
+
+# =============================================================================
+# v0.5.0 S3 BUILD #10 (r233) item 1: the staged fast-track file. Like data/targets.release-pgx.json it is a curated
+# data file that the shipped build does not read (DP-33: a discussion prompt is a new-type finding, and the narration
+# payload filter lands in S4; a carrier entry is staged too because every shipped-panel entry moves count pins in files
+# this build may not touch). `merge_staged_fast_track` in tools/build_panel.py is the one S4 merge, run after
+# `merge_staged_pgx`. The gates here check the file on every run: through the merge and the build, against the
+# registries and the DP gates, and as the combined panel of the nine shipped entries, the staged PGx entries and the
+# staged fast-track entries, whose canonical digest is pinned.
+# =============================================================================
+S3B10_FT_REL = "data/targets.release-fast-track.json"
+# r239 item 7: the header and separator of the strand resolution table (an anchor for a row-insertion case)
+S3B10_RES_HEAD = ("| rsID | allele pair | route | dbSNP alleles | ClinVar alleles | risk-allele frequency | gnomAD frequency "
+                  "| complement frequency | evidence sources (typed ids) | data-side source | gwas continental group "
+                  "| gnomAD continental group |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+# pin move r241 item 2: the staged CFTR carrier entry and its evidence entry
+S3B10_FT_COUNTS = {"entries": 3, "evidence": 1}
+# pin move r239 item 1 (F12): the staged PGx tables in the combined panel record their superset maps
+# pin move r239 item 7 (owner ruling D1): the staged PGx part of the combined panel changes as above
+# pin move r241 item 2: the staged carrier entry, its evidence entry and its build input join the combined panel
+# pin move r266 item 4: the source labels (was 8e95727b...)
+S3B10_FT_DIGEST = "58f01cc6728ff21f236366cd31f0d59c8bfc1410d00cc589f042292278af1019"
+S3B10_SHIPPED_SHA256 = {
+    # pin move r255 item 2: the three files after the merge and the rebuild (were 25ea15ff..., 40231a7b... and f9ef7d59...)
+    "data/targets.release.json": "f111193852f37397f25420bebd4656ea50e3dcdc052d9de69da0b961f265b734",
+    # pin move r266 item 4: the dbSNP and gnomAD source labels (was 678880be3631c7b72f4ea38f077b79f1405da2c41e2e2981b3cd84e98d00ec40)
+    "data/targets.release-panel.json": "cdf4d15056399b0014fb778b1699ae8e94d180a0596cb6889b6b4350bbc463e3",
+    "data/targets.release-evidence.json": "6c9f7332dfc7c8c91d13c9dc764e6ef25f1daf7ac676178dd6f23b147ba8f3ab",
+}
+S3B10_FT_KEYS = ("note", "variants", "evidence", "build_inputs", "provenance")
+
+
+def _s3b10_world():
+    """Invented shipped targets and an invented staged fast-track file (registered prompt ids, invented rsIDs)."""
+    shipped = {"variants": [{"rsid": "rs9300001", "gene": "EXAMPLE1", "condition": "Example condition one",
+                             "category": "trait", "result_type": "trait", "effect_allele": "A",
+                             "assayability": "snp", "strand": "forward"}], "panel_version": "0.4.0"}
+    evidence_file = {"entries": [], "panel_version": "0.4.0"}
+    staged = {"note": "an example", "build_inputs": {}, "provenance": {}, "variants": [
+        {"rsid": "rs9310001", "gene": "LPA", "condition": "Example quantity", "category": "prompt",
+         "result_type": "discussion_prompt", "effect_allele": "G", "assayability": "snp", "strand": "forward",
+         "prompt": {"kind": "test", "topic_id": "lpa-blood-test", "basis": "guideline",
+                    "source_ids": ["guideline:lpa-acc-aha-2026"]}},
+        {"rsid": "rs9310002", "gene": "SERPINA1", "condition": "Example gene marker", "category": "prompt",
+         "result_type": "discussion_prompt", "effect_allele": "T", "assayability": "snp", "strand": "forward",
+         "prompt": {"kind": "deeper", "topic_id": "serpina1-independent-test", "basis": "guideline",
+                    "source_ids": ["guideline:serpina1-alpha1-foundation-2016"]}},
+        {"rsid": "rs9310003", "gene": "EXAMPLE2", "condition": "Example recessive condition", "category": "carrier",
+         "result_type": "carrier_status", "effect_allele": "A", "assayability": "snp", "strand": "forward"}],
+        "evidence": [{"rsid": "rs9310003", "condition": "Example recessive condition",
+                      "clinvar_record": "clinvar:rcv:RCV009000001", "significance": "Pathogenic",
+                      "review_status": "criteria provided, multiple submitters, no conflicts", "review_stars": 2}]}
+    return shipped, evidence_file, staged
+
+
+def _run_s3b10_staged(attempt):
+    def merges_without_changing_inputs():
+        merge = _s3b10_merge()
+        shipped, evidence_file, staged = _s3b10_world()
+        before = json.dumps([shipped, evidence_file, staged], sort_keys=True)
+        targets, merged = merge(shipped, evidence_file, staged)
+        _require("the merge leaves its inputs unchanged", json.dumps([shipped, evidence_file, staged], sort_keys=True) == before)
+        _require("the shipped entries come first and unchanged, the staged entries follow in order",
+                 targets["variants"] == shipped["variants"] + staged["variants"])
+        _require("the other targets keys are kept", targets["panel_version"] == "0.4.0")
+        _require("the carrier's curated evidence is appended to the entries of the evidence file",
+                 merged["entries"] == staged["evidence"] and merged["panel_version"] == "0.4.0")
+        # it composes after the PGx merge: a pgx block already in the evidence file is kept
+        pgx_first = dict(evidence_file, pgx={"release": "x", "genes": {}})
+        _, both = merge(shipped, pgx_first, staged)
+        _require("a pgx block of the PGx merge is kept", both["pgx"] == pgx_first["pgx"])
+        return True
+    attempt("S3B10A.merge_staged_fast_track_appends_entries_and_evidence", merges_without_changing_inputs)
+
+    def refusals():
+        merge = _s3b10_merge()
+
+        def case(why, words, edit):
+            shipped, ev, staged = _s3b10_world()
+            edit(shipped, ev, staged)
+            try:
+                merge(shipped, ev, staged)
+            except ValueError as exc:
+                _require("%s: the refusal names %r: %s" % (why, words, exc), words in str(exc))
+                return
+            raise AssertionError("the merge accepted %s" % why)
+
+        def entry(s, i=0):
+            return s["variants"][i]
+
+        case("a staged rsID already in the targets", "already in the release targets",
+             lambda sh, e, s: sh["variants"].append(dict(entry(s))))
+        case("a repeated staged rsID", "repeated", lambda sh, e, s: s["variants"].append(dict(entry(s))))
+        case("an unknown top-level key", "extra", lambda sh, e, s: s.update(extra=1))
+        case("no entries", "no entries", lambda sh, e, s: s.update(variants=[]))
+        case("no evidence list", "no evidence list", lambda sh, e, s: s.pop("evidence"))
+        case("a trait entry", "is not a discussion_prompt entry",
+             lambda sh, e, s: entry(s).update(result_type="trait", category="trait", prompt=None) or entry(s).pop("prompt"))
+        case("a pgx_gene entry", "is not a discussion_prompt entry",
+             lambda sh, e, s: entry(s).update(result_type="pgx_gene", category="pgx"))
+        case("a prompt entry of another category", "is not a discussion_prompt entry",
+             lambda sh, e, s: entry(s).update(category="carrier"))
+        case("a risk_association entry", "is not a discussion_prompt entry",
+             lambda sh, e, s: entry(s, 2).update(result_type="risk_association"))
+        case("an unknown entry key", "exactly the keys", lambda sh, e, s: entry(s).update(route="gwas"))
+        case("an entry without its allele", "exactly the keys", lambda sh, e, s: entry(s).pop("effect_allele"))
+        case("a prompt entry without its prompt object", "prompt object", lambda sh, e, s: entry(s).pop("prompt"))
+        case("a prompt object with an extra key", "prompt object", lambda sh, e, s: entry(s)["prompt"].update(note="x"))
+        case("a gene outside the prompt gene registry", "gene registry", lambda sh, e, s: entry(s).update(gene="TESTG1"))
+        case("a pgx gene as a prompt gene", "gene registry", lambda sh, e, s: entry(s).update(gene="CYP2C19"))
+        case("the drug kind on a prompt", "not a discussion_prompt kind", lambda sh, e, s: entry(s)["prompt"].update(kind="drug"))
+        case("an unknown kind", "not a discussion_prompt kind", lambda sh, e, s: entry(s)["prompt"].update(kind="advice"))
+        case("a kind and topic that disagree", "not 'deeper'", lambda sh, e, s: entry(s)["prompt"].update(kind="deeper"))
+        case("a topic of the other prompt kind", "not 'test'",
+             lambda sh, e, s: entry(s)["prompt"].update(topic_id="serpina1-independent-test"))
+        case("an unregistered topic", "not a registered topic", lambda sh, e, s: entry(s)["prompt"].update(topic_id="made-up-topic"))
+        case("a drug topic on a prompt", "not 'test'",
+             lambda sh, e, s: entry(s)["prompt"].update(topic_id="cpic-cyp2c19-medicines"))
+        case("a basis other than guideline", "basis", lambda sh, e, s: entry(s)["prompt"].update(basis="cpic"))
+        case("no guideline id", "at least one", lambda sh, e, s: entry(s)["prompt"].update(source_ids=[]))
+        case("a repeated guideline id", "at least one distinct",
+             lambda sh, e, s: entry(s)["prompt"].update(source_ids=["guideline:lpa-acc-aha-2026"] * 2))
+        case("an unregistered guideline id", "registered guideline id",
+             lambda sh, e, s: entry(s)["prompt"].update(source_ids=["guideline:made-up-guideline"]))
+        case("a source id that is not a guideline", "registered guideline id",
+             lambda sh, e, s: entry(s)["prompt"].update(source_ids=["cpic:cyp2c19-citalopram"]))
+        case("a carrier with a prompt object", "no prompt object",
+             lambda sh, e, s: entry(s, 2).update(prompt=dict(entry(s)["prompt"])))
+        case("a carrier without its evidence", "exactly one staged evidence entry", lambda sh, e, s: s.update(evidence=[]))
+        case("evidence without its carrier", "no staged carrier_status entry",
+             lambda sh, e, s: s["evidence"].append(dict(s["evidence"][0], rsid="rs9310009")))
+        case("evidence whose condition differs", "condition", lambda sh, e, s: s["evidence"][0].update(condition="Other"))
+        case("evidence already in the evidence file", "already has an entry",
+             lambda sh, e, s: e["entries"].append(dict(s["evidence"][0])))
+        case("evidence with stars out of range", "stars", lambda sh, e, s: s["evidence"][0].update(review_stars=5))
+        case("evidence with an extra key", "exactly the keys", lambda sh, e, s: s["evidence"][0].update(note="x"))
+        return True
+    attempt("S3B10A.merge_staged_fast_track_refusals", refusals)
+
+    def staged_file_records_the_packs():
+        staged = _v030_read_json(S3B10_FT_REL)
+        _require("the staged file has exactly the staged keys", sorted(staged) == sorted(S3B10_FT_KEYS))
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        keys = importlib.import_module("build_panel").STAGED_FAST_TRACK_KEYS
+        _require("the module and the test name the same keys", sorted(keys) == sorted(S3B10_FT_KEYS))
+        prov = staged["provenance"]
+        # pin move r241 item 2: supplement 3 is the fourth pack (the per-condition ClinVar record of the staged carrier)
+        _require("the provenance names the three frozen packs and supplement 3 by manifest digest and entry count",
+                 [(p.get("pack"), p.get("manifest_sha256"), p.get("entries")) for p in prov.get("packs") or []]
+                 == list(STAGED_PGX_PACKS) + [R241_SUPP3])
+        # pin move r241 item 2: the owner ruling S-1 and the answer C1 join the decisions
+        _require("the provenance records the owner decisions", prov.get("owner_decisions") == [
+            "r223-answer-1", "r223-answer-5", "r223-answer-6", "r223-answer-7", "r223-answer-10", "r230-D1",
+            "code2-S-1", "code2-C1"])
+        _require("the provenance records the capture times and the S4 build command",
+                 all(isinstance(prov.get(k), str) and prov[k] for k in ("captured", "build_command")))
+        _require("the build command names both merges", "merge_staged_pgx" in prov["build_command"]
+                 and "merge_staged_fast_track" in prov["build_command"])
+        counts = {"entries": len(staged["variants"]), "evidence": len(staged["evidence"])}
+        _require("the staged counts are %r, got %r" % (S3B10_FT_COUNTS, counts), counts == S3B10_FT_COUNTS)
+        _require("every entry has its build inputs",
+                 sorted(staged["build_inputs"]) == sorted(e["rsid"] for e in staged["variants"]))
+        prompts = _staged_prompts_module()
+        cited = sorted({s[len("guideline:"):] for e in staged["variants"] if "prompt" in e for s in e["prompt"]["source_ids"]})
+        _require("the provenance holds the record hashes of exactly the cited guidelines",
+                 sorted(prov["guidelines"]) == cited)
+        for gid, hashes in prov["guidelines"].items():
+            _require("%s: the staged hashes equal the registry's" % gid, hashes == {
+                k: prompts.GUIDELINES[gid][k] for k in ("excerpt_sha256", "record_sha256")})
+        return True
+    attempt("S3B10A.staged_file_records_the_packs", staged_file_records_the_packs)
+
+    def staged_entries_pass_the_merge_and_the_dp_gates():
+        merge_pgx, merge = _s3b9_merge(), _s3b10_merge()
+        staged = _v030_read_json(S3B10_FT_REL)
+        prompts = _staged_prompts_module()
+        shipped = r255_nine_targets()
+        evidence_file = r255_nine_evidence()
+        targets, ev = merge_pgx(shipped, evidence_file, _v030_read_json(STAGED_PGX_REL))
+        targets, ev = merge(targets, ev, staged)
+        _require("the merged targets hold the nine, the staged PGx and the staged fast-track entries",
+                 len(targets["variants"]) == 9 + STAGED_PGX_COUNTS["entries"] + S3B10_FT_COUNTS["entries"])
+        # pin move r241 item 2: the staged carrier's evidence entry follows the shipped entries
+        _require("the merged evidence file keeps its entries, appends the staged evidence and keeps the pgx block",
+                 ev["entries"] == evidence_file["entries"] + staged["evidence"] and "pgx" in ev)
+        rsids = [v["rsid"] for v in targets["variants"]]
+        _require("DP-4: every rsID of the combined targets has one entry (one marker, one route)",
+                 len(rsids) == len(set(rsids)))
+        patterns = [re.compile(rx, re.I) for rx in _s3b10_dpf_regexes()]
+        _require("the DPF-N list is read from the contract", len(patterns) == 19)
+        # pin move r241 item 2: the DP gates read the staged prompts; the staged carrier has its own gates below
+        for e in [x for x in staged["variants"] if x["result_type"] == "discussion_prompt"]:
+            rs, obj = e["rsid"], e["prompt"]
+            topic, rec = prompts.TOPICS[obj["topic_id"]], prompts.GUIDELINES[obj["source_ids"][0].split(":", 1)[1]]
+            _require("%s: DP-2 the kind %r equals the topic kind %r" % (rs, obj["kind"], topic["kind"]),
+                     obj["kind"] == topic["kind"] and obj["kind"] in ("test", "deeper"))
+            _require("%s: DP-9 the guideline record is complete (identifier, class excerpt hash, status)" % rs,
+                     all(rec[k] for k in ("body", "title", "year", "identifier", "excerpt_sha256", "record_sha256")))
+            _require("%s: DP-32 the label %r holds no forbidden pattern" % (rs, e["condition"]),
+                     not [p.pattern for p in patterns if p.search(e["condition"])])
+            b = staged["build_inputs"][rs]
+            _require("%s: criterion 4, the pair is not palindromic" % rs,
+                     frozenset((b["reference_allele"], e["effect_allele"])) not in (frozenset("AT"), frozenset("CG")))
+            _require("%s: the effect allele is among the dbSNP alleles" % rs,
+                     e["effect_allele"] in b["alternate_alleles"] + [b["reference_allele"]])
+        carriers = [e for e in staged["variants"] if e["result_type"] == "carrier_status"]
+        _require("one staged carrier_status entry: CFTR", [e["rsid"] for e in carriers] == ["rs113993960"])
+        for e in carriers:
+            rs = e["rsid"]
+            _require("%s: a carrier entry has no prompt object" % rs, "prompt" not in e)
+            _require("%s: DP-32 the label %r holds no forbidden pattern" % (rs, e["condition"]),
+                     not [p.pattern for p in patterns if p.search(e["condition"])])
+            _require("%s: an indel entry names its effect allele I or D and a deletion has no strand issue" % rs,
+                     (e["assayability"], e["effect_allele"], e["strand"]) == ("indel", "D", "forward"))
+            b = staged["build_inputs"][rs]
+            _require("%s: the entry is a deletion of the reference (the dbSNP placement)" % rs,
+                     len(b["reference_allele"]) > 1 and all(len(a) < len(b["reference_allele"]) for a in b["alternate_alleles"]))
+            _require("%s: the staged evidence names the curated condition" % rs,
+                     [(x["rsid"], x["condition"]) for x in staged["evidence"]] == [(rs, e["condition"])])
+        lpa = [e for e in staged["variants"] if e["gene"] == "LPA"]
+        _require("one LPA prompt with the blood-test topic only", len(lpa) == 1
+                 and lpa[0]["prompt"]["topic_id"] == "lpa-blood-test" and lpa[0]["prompt"]["kind"] == "test")
+        for text in (prompts.TOPICS["lpa-blood-test"]["phrase"], prompts.GUIDELINES["lpa-acc-aha-2026"]["source_phrase"],
+                     lpa[0]["condition"]):
+            _require("the LPA prompt text %r names no genetic test" % text,
+                     not re.search(r"(?i)\b(?:genetic|genotyp\w*|dna|genome|genomic|gene test|sequenc\w*)\b", text))
+        return True
+    attempt("S3B10A.staged_entries_pass_the_merge_and_the_dp_gates", staged_entries_pass_the_merge_and_the_dp_gates)
+
+    def combined_build():
+        staged_pgx, staged_ft = _v030_read_json(STAGED_PGX_REL), _v030_read_json(S3B10_FT_REL)
+        shipped_panel = read_nine_panel()
+        combined = _staged_combined_build(staged_pgx, staged_ft)
+        digest = hashlib.sha256(json.dumps(combined, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        _require("the combined build digest is pinned (got %s)" % digest, digest == S3B10_FT_DIGEST)
+        _require("a second combined build is byte-identical", _staged_combined_build(staged_pgx, staged_ft) == combined)
+        nine = shipped_panel["variants"]
+        _require("the nine shipped entries are byte-identical in the combined panel",
+                 [json.dumps(v, sort_keys=True) for v in combined["variants"][:len(nine)]]
+                 == [json.dumps(v, sort_keys=True) for v in nine])
+        tail = combined["variants"][len(nine):]
+        _require("the combined panel holds the staged PGx entries, then the staged fast-track entries in order",
+                 [v["rsid"] for v in tail] == [e["rsid"] for e in staged_pgx["variants"] + staged_ft["variants"]])
+        for v, e in zip(tail[-len(staged_ft["variants"]):], staged_ft["variants"]):
+            if e["result_type"] == "discussion_prompt":
+                _require("%s: the built entry keeps its prompt object and has no tier word" % e["rsid"],
+                         v["prompt"] == e["prompt"] and v["association"] == "none")
+            else:
+                # pin move r241 item 2: a staged carrier is built like a shipped one, from its staged evidence entry
+                ev = staged_ft["evidence"][0]
+                _require("%s: the built carrier has its staged evidence and no prompt object" % e["rsid"],
+                         "prompt" not in v and (v["clinvar"]["significance"], v["clinvar"]["review_stars"],
+                                                v["clinvar"]["review_status_text"])
+                         == (ev["significance"], ev["review_stars"], ev["review_status"]))
+        sys.path.insert(0, os.path.join(ROOT, "stage2"))
+        annotate = importlib.import_module("annotate")
+        new_types = ("pgx_gene", "discussion_prompt")
+        for raw in R2E_FIXTURES:
+            path = os.path.join(ROOT, "fixtures", raw)
+            base = annotate.build_findings(path, shipped_panel)
+            both = annotate.build_findings(path, combined)
+            old = [json.dumps(f, sort_keys=True) for f in base["findings"]]
+            # pin move r241 item 2: the staged carrier's finding is one of the new findings, not one of the nine
+            staged_rs = {e["rsid"] for e in staged_ft["variants"]}
+            new = [json.dumps(f, sort_keys=True) for f in both["findings"]
+                   if f.get("result_type") not in new_types and f.get("rsid") not in staged_rs]
+            _require("%s: the nine existing findings are byte-identical" % raw, old == new and len(old) == 9)
+            got = [f for f in both["findings"] if f.get("result_type") == "discussion_prompt"]
+            staged_prompts = [e for e in staged_ft["variants"] if e["result_type"] == "discussion_prompt"]
+            _require("%s: one finding per staged prompt, each with its prompt object" % raw,
+                     [f["rsid"] for f in got] == [e["rsid"] for e in staged_prompts]
+                     and all(f["prompt"] == e["prompt"] for f, e in zip(got, staged_prompts)))
+            carrier = [f for f in both["findings"] if f["rsid"] in staged_rs and f.get("result_type") == "carrier_status"]
+            _require("%s: one finding for the staged carrier, without a prompt object" % raw,
+                     [f["rsid"] for f in carrier] == ["rs113993960"] and "prompt" not in carrier[0])
+        return True
+    attempt("S3B10A.combined_build_keeps_the_nine_findings", combined_build)
+
+    def shipped_files_unchanged():
+        for rel, want in S3B10_SHIPPED_SHA256.items():
+            with open(os.path.join(ROOT, rel), "rb") as fh:
+                got = hashlib.sha256(fh.read()).hexdigest()
+            _require("%s is byte-identical to the shipped file (got %s)" % (rel, got), got == want)
+        _require("panel_version is 0.5.0 (release verification, r266 item 2)", _v030_read_json("data/targets.release.json")["panel_version"] == "0.5.0")
+        targets = _v030_read_json("data/targets.release.json")
+        _require("the shipped targets hold the two merged discussion_prompt entries (r255 item 2)",
+                 len([v for v in targets["variants"] if v.get("result_type") == "discussion_prompt"]) == 2)
+        with open(os.path.join(ROOT, "tools", "build_panel.py"), encoding="utf-8") as fh:
+            code = fh.read()
+        _require("the build CLI does not read the staged fast-track file", "targets.release-fast-track" not in code)
+        return True
+    attempt("S3B10A.shipped_files_unchanged_and_the_build_reads_no_fast_track", shipped_files_unchanged)
+
+
+def _staged_prompts_module():
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    return importlib.import_module("prompts")
+
+
+def _s3b10_dpf_regexes():
+    """The DPF-N-01 to DPF-N-19 regular expressions of the pinned block of docs/discussion-prompts.md."""
+    with open(os.path.join(ROOT, "docs", "discussion-prompts.md"), encoding="utf-8") as fh:
+        text = fh.read()
+    block = re.search(r"<!-- dp-forbidden-patterns:begin -->\n(.*?)<!-- dp-forbidden-patterns:end -->", text, re.S).group(1)
+    return [m.group(1) for m in re.finditer(r"^DPF-N-\d{2} [a-z-]+ (\S.*)$", block, re.M)]
+
+
+# =============================================================================
+# v0.5.0 S3 BUILD #10 (r233) item 2: the curation records of the fast-track and carrier-batch candidates. One T1
+# decision per candidate with its reason code; the two included prompts are the staged entries; the T6 rows of the two
+# prompts (a guideline row each); the T5 index rows with the guideline ids; no T2 or T3 row for a prompt; the two
+# carrier candidates excluded with the inheritance rows that remain; no palindromic marker kept (the strand
+# resolution table keeps its one row); the 25-row carrier batch excluded `evidence-not-in-pack`.
+# =============================================================================
+# rsID -> (gene, chrom, label, result type, category, effect allele, build/strand, decision, reason code)
+S3B10_T1 = {
+    "rs10455872": ("LPA", "6", "Lipoprotein(a) levels", "discussion_prompt", "prompt", "G", "GRCh37/forward",
+                   "included", "-"),
+    "rs28929474": ("SERPINA1", "14", "Alpha-one antitrypsin PiZ marker", "discussion_prompt", "prompt", "T",
+                   "GRCh37/forward", "included", "-"),
+    "rs3798220": ("LPA", "6", "Lipoprotein(a) levels", "trait", "trait", "C", "GRCh37/forward", "excluded",
+                  "single-study"),
+    "rs17580": ("SERPINA1", "14", "Alpha-one antitrypsin PiS marker", "discussion_prompt", "prompt", "A",
+                "GRCh37/forward", "excluded", "guideline-not-population"),
+    "rs1799945": ("HFE", "6", "Hereditary hemochromatosis iron studies", "discussion_prompt", "prompt", "G",
+                  "GRCh37/forward", "excluded", "no-guideline"),
+    # pin move r240 item 7: HBB rs334 is excluded `palindromic` again and flagged strand-ambiguous (supplement 3 closes the
+    # missing-record gap, the strand gap of RC-1 (B) remains); was (GRCh37/forward, evidence-not-in-pack)
+    "rs334": ("HBB", "11", "Sickle cell disease", "carrier_status", "carrier", "A",
+              "GRCh37/forward;strand-ambiguous", "excluded", "palindromic"),
+    "rs33930165": ("HBB", "11", "Hemoglobin C disease", "carrier_status", "carrier", "T", "GRCh37/forward",
+                   "excluded", "inheritance-unresolved"),
+    # pin move r241 item 2: supplement 3 holds the per-condition ClinVar record; CFTR is included and staged (was excluded,
+    # evidence-not-in-pack)
+    "rs113993960": ("CFTR", "7", "Cystic fibrosis", "carrier_status", "carrier", "D", "GRCh37/forward", "included", "-"),
+    "rs61752717": ("MEFV", "16", "Familial Mediterranean fever", "risk_association", "carrier", "C",
+                   "GRCh37/forward", "excluded", "inheritance-unresolved"),
+    "rs28940579": ("MEFV", "16", "Familial Mediterranean fever", "risk_association", "carrier", "G",
+                   "GRCh37/forward", "excluded", "inheritance-unresolved"),
+    "rs28940578": ("MEFV", "16", "Familial Mediterranean fever", "risk_association", "carrier", "T",
+                   "GRCh37/forward", "excluded", "inheritance-unresolved"),
+    "rs104895097": ("MEFV", "16", "Familial Mediterranean fever", "risk_association", "carrier", "T",
+                    "GRCh37/forward", "excluded", "inheritance-unresolved"),
+    "rs28940580": ("MEFV", "16", "Familial Mediterranean fever", "risk_association", "carrier", "T",
+                   "GRCh37/forward", "excluded", "inheritance-unresolved"),
+    "rs104895085": ("MEFV", "16", "Familial Mediterranean fever", "risk_association", "carrier", "T",
+                    "GRCh37/forward", "excluded", "inheritance-unresolved"),
+    "rs671": ("ALDH2", "12", "Alcohol flush reaction", "trait", "trait", "-", "-", "excluded", "ancestry-informative"),
+    "rs4988235": ("MCM6", "2", "Lactose intolerance", "trait", "trait", "-", "-", "excluded", "ancestry-informative"),
+    "rs762551": ("CYP1A2", "15", "Caffeine metabolism", "trait", "trait", "-", "-", "excluded",
+                 "no-independent-confirmation"),
+}
+# The T1 rows whose decision, result type or reason code this build changes (a named pin move each): rsID ->
+# (result type, category, decision, reason code) before the change
+S3B10_CHANGED_ROWS = {
+    "rs10455872": ("trait", "trait", "excluded", "single-study"),
+    "rs3798220": ("trait", "trait", "excluded", "no-independent-confirmation"),
+    "rs28929474": ("carrier_status", "carrier", "excluded", "inheritance-unresolved"),
+    "rs1799945": ("carrier_status", "carrier", "excluded", "palindromic"),
+    # pin move r240 item 7: rs334 is no longer a change of this build against 4c5ec61 (it returns to excluded, palindromic)
+    "rs113993960": ("carrier_status", "carrier", "excluded", "allele-not-mappable"),
+    "rs671": ("trait", "trait", "excluded", "single-study"),
+    "rs4988235": ("trait", "trait", "excluded", "no-independent-confirmation"),
+}
+# The S0 carrier batch: 25 finder rows, all excluded `evidence-not-in-pack` (the packs hold no inheritance statement
+# for their genes; rs4987049 is palindromic, its (A) passes). (rsID, gene, chrom, label, effect, build/strand, VCV, gnomAD id)
+S3B10_CARRIERS = (
+    ('rs363811', 'FBN1', '15', 'not specified', 'T', 'GRCh37/forward', '178034', '-'),
+    ('rs1799970', 'PAH', '12', 'not provided', 'G', 'GRCh37/forward', '102588', '-'),
+    ('rs1801152', 'PAH', '12', 'Phenylketonuria', 'T', 'GRCh37/forward', '1810390', '-'),
+    ('rs4987049', 'BRCA2', '13', 'Breast-ovarian cancer, familial, susceptibility to, 2', 'G', 'GRCh37/forward', '52916', '13-32972574-C-G'),
+    ('rs28730670', 'PIK3CD', '1', 'Immunodeficiency 14', 'A', 'GRCh37/forward', '132806', '-'),
+    ('rs28940289', 'ETHE1', '19', 'Ethylmalonic encephalopathy', 'A', 'GRCh37/forward', '2317', '19-44015607-G-A'),
+    ('rs28942080', 'LDLR', '19', 'Hypercholesterolemia, familial, 1', 'A', 'GRCh37/forward', '3696', '19-11224419-G-A'),
+    ('rs60449251', 'GFAP', '17', 'not provided', 'C', 'GRCh37/forward', '66478', '-'),
+    ('rs61622935', 'GFAP', '17', 'Alexander disease', 'A', 'GRCh37/forward', '16172', '-'),
+    ('rs61748478', 'VWF', '12', 'von Willebrand disease type 2N', 'C', 'GRCh37/forward', '312', '-'),
+    ('rs61748485', 'VWF', '12', 'not provided', 'T', 'GRCh37/forward', '100231', '12-6143904-C-T'),
+    ('rs62653012', 'RPE65', '1', 'not provided', 'C', 'GRCh37/forward', '98826', '-'),
+    ('rs63749991', 'MSH2', '2', 'Lynch syndrome', 'A', 'GRCh37/forward', '91229', '-'),
+    ('rs63750894', 'MSH2', '2', 'Lynch syndrome', 'G', 'GRCh37/forward', '90621', '-'),
+    ('rs63751012', 'MLH1', '3', 'Lynch syndrome', 'A', 'GRCh37/forward', '89640', '-'),
+    ('rs63751415', 'MLH1', '3', 'Lynch syndrome', 'G', 'GRCh37/forward', '89914', '-'),
+    ('rs74602141', 'ITGA2B', '17', 'Glanzmann thrombasthenia', 'A', 'GRCh37/forward', '996196', '-'),
+    ('rs77229108', 'ITGA2B', '17', 'Glanzmann thrombasthenia', 'C', 'GRCh37/forward', '996194', '-'),
+    ('rs75354240', 'ITGB3', '17', 'Glanzmann thrombasthenia', 'G', 'GRCh37/forward', '996186', '-'),
+    ('rs80338737', 'GATM', '15', 'Arginine:glycine amidinotransferase deficiency', 'T', 'GRCh37/forward', '7302', '-'),
+    ('rs80356655', 'GCK', '7', 'Maturity-onset diabetes of the young type 2', 'A', 'GRCh37/forward', '16134', '7-44187429-G-A'),
+    ('rs80356891', 'BRCA1', '17', 'Breast-ovarian cancer, familial, susceptibility to, 1', 'T', 'GRCh37/forward', '54217', '-'),
+    ('rs80356907', 'BRCA1', '17', 'Breast-ovarian cancer, familial, susceptibility to, 1', 'A', 'GRCh37/forward', '54408', '-'),
+    ('rs80358461', 'BRCA2', '13', 'Breast-ovarian cancer, familial, susceptibility to, 2', 'T', 'GRCh37/forward', '51194', '-'),
+    ('rs104893894', 'IL7R', '5', 'Immunodeficiency 104', 'T', 'GRCh37/forward', '14843', '5-35871172-C-T')
+)
+S3B10_PROMPT_T6 = {
+    "prompt-lpa-test": ("rs10455872", "test", "guideline:lpa-acc-aha-2026"),
+    "prompt-serpina1-deeper": ("rs28929474", "deeper", "guideline:serpina1-alpha1-foundation-2016"),
+}
+# The pack files and hashes the carrier rows cite for the inheritance statements (supplement 2, owner-saved pages)
+S3B10_PAGES = {
+    "NBK1377": ("capture/owner-saved/NBK1377.html", "31d52723294a84eeb0b456c402d5d84bffccec3438ae399d66c54f314d4172c9"),
+    "NBK1250": ("capture/owner-saved/NBK1250.html", "2649749ef6e998fbee004102d1e4ce61820b42a9a2aac377cfacd97e073c0fe0"),
+}
+
+
+def _s3b10_expected_t1():
+    want = dict(S3B10_T1)
+    for rs, gene, chrom, label, effect, strand, _vcv, _gn in S3B10_CARRIERS:
+        want[rs] = (gene, chrom, label, "carrier_status", "carrier", effect, strand, "excluded", "evidence-not-in-pack")
+    return want
+
+
+def check_staged_fast_track(text, staged, registries):
+    """The curation records of docs/panel-curation.md against the staged fast-track file and the registries.
+    `registries` is {"TOPICS", "GUIDELINES"}. Returns the usual result list."""
+    errors = []
+    entries = staged.get("variants") or []
+    inputs = staged.get("build_inputs") or {}
+    tables = doc_tables(text)
+    t1 = {r["rsID"]: r for r in tables["T1"]}
+    # T1: every pinned decision, cell for cell
+    for rs, want in sorted(_s3b10_expected_t1().items()):
+        r = t1.get(rs)
+        if r is None:
+            errors.append(f"t1-missing: {rs}")
+            continue
+        got = (r["gene"], r["chrom (GRCh37)"], r["label used in report"], r["result type"], r["category"],
+               r["effect allele (fwd, GRCh37)"], r["build/strand"], r["decision"], r["reason code"])
+        if got != want:
+            errors.append(f"t1-differs: {rs} doc {got!r} pinned {want!r}")
+    # the included prompt rows are the staged entries, and no other prompt row is included
+    # pin move r241 item 2: the staged carrier's row is a staged row as well (the rows of the staged rsIDs)
+    by_rs = {e.get("rsid"): e for e in entries}
+    included = {rs: r for rs, r in t1.items() if (r["category"] == "prompt" or rs in by_rs) and r["decision"] == "included"}
+    for rs in sorted(set(included) | set(by_rs)):
+        r, e = included.get(rs), by_rs.get(rs)
+        if r is None or e is None:
+            errors.append(f"t1-entry-bijection: {rs} row {r is not None} entry {e is not None}")
+            continue
+        # r240 item 1: the result type and the strand come from the staged entry, not from constants
+        want = (e.get("gene"), (inputs.get(rs) or {}).get("chromosome"), e.get("condition"), e.get("effect_allele"),
+                e.get("result_type"), {"forward": "GRCh37/forward", "resolved": "GRCh37/forward;strand-resolved"}.get(e.get("strand") if isinstance(e.get("strand"), str) else None))
+        got = (r["gene"], r["chrom (GRCh37)"], r["label used in report"], r["effect allele (fwd, GRCh37)"],
+               r["result type"], r["build/strand"])
+        if got != want:
+            errors.append(f"t1-cells: {rs} doc {got!r} staged {want!r}")
+        if "doc:" in r["sources (typed ids)"] or "strand-resolved" in r["build/strand"]:
+            errors.append(f"t1-prompt-not-palindromic: {rs} is a non-palindromic marker and needs no strand record")
+    # r240 item 1 (DP-12): the T1 sources cell of a prompt row cites the guideline ids of its staged entry, exactly; a
+    # row of another kind cites none; every cited guideline is registered
+    for rs, r in sorted(t1.items()):
+        cited = [i for i in split_ids(r["sources (typed ids)"]) if i.startswith("guideline:")]
+        for i in cited:
+            if i.split(":", 1)[1] not in registries["GUIDELINES"]:
+                errors.append(f"t1-guideline-unregistered: {rs} {i}")
+        e = by_rs.get(rs)
+        if r["category"] == "prompt" and r["decision"] == "included" and e is not None:
+            want_ids = (e.get("prompt") or {}).get("source_ids") or []
+            errors.extend(f"t1-guideline-missing: {rs} lacks {i}" for i in want_ids if i not in cited)
+            errors.extend(f"t1-guideline-differs: {rs} cites {i}" for i in cited
+                          if i not in want_ids and i.split(":", 1)[1] in registries["GUIDELINES"])
+        elif cited:
+            errors.append(f"t1-guideline-on-other-row: {rs} cites {', '.join(cited)}")
+    # DP-4, one route: a prompt rsID has one T1 row (the table is keyed by rsID) and no health or trait evidence row
+    for rs in sorted(by_rs):
+        if by_rs[rs].get("result_type") == "carrier_status":
+            # pin move r241 item 2: a staged carrier has its pair row (eligible, citing its staged evidence record) and its
+            # autosomal recessive inheritance row; the evidence record is in its T1 sources and its T5 index
+            ev = [x for x in staged.get("evidence") or [] if x.get("rsid") == rs]
+            t2 = [x for x in tables["T2"] if x["rsID"] == rs]
+            t3 = [x for x in tables["T3"] if x["rsID"] == rs]
+            if len(ev) != 1 or len(t2) != 1 or len(t3) != 1:
+                errors.append(f"carrier-rows: {rs} evidence {len(ev)}, T2 {len(t2)}, T3 {len(t3)}")
+            else:
+                if t2[0]["pair outcome"] != "eligible":
+                    errors.append(f"carrier-pair-not-eligible: {rs} {t2[0]['pair outcome']!r}")
+                if (t2[0]["matched significance"], t2[0]["stars"]) != ("P", str(ev[0].get("review_stars"))):
+                    errors.append(f"carrier-pair-differs-from-evidence: {rs}")
+                rid = ev[0].get("clinvar_record")
+                if rid not in split_ids(t1[rs]["sources (typed ids)"]) or rid not in split_ids(
+                        next((x["pack file index id"] for x in tables["T5"] if x["rsID"] == rs), "")):
+                    errors.append(f"carrier-record-not-cited: {rs} {rid}")
+                if t3[0]["model"] != "AR":
+                    errors.append(f"carrier-not-recessive: {rs} {t3[0]['model']!r}")
+            continue
+        for name in ("T2", "T3"):
+            if any(x["rsID"] == rs for x in tables[name]):
+                errors.append(f"dp4-health-row: {rs} has a {name} row although it is a prompt")
+    for rs in ("rs28929474", "rs17580", "rs1799945"):
+        for name in ("T2", "T3"):
+            if any(x["rsID"] == rs for x in tables[name]):
+                errors.append(f"dp4-health-row: {rs} has a {name} row although it is a prompt row")
+    # T6: one guideline row per included prompt, bound to the registries
+    t6 = {r["row id"]: r for r in t6_rows(text) if r["category"] == "prompt"}
+    if sorted(t6) != sorted(S3B10_PROMPT_T6):
+        errors.append(f"t6-rows: {sorted(t6)!r}")
+    for rid, (rs, kind, sid) in S3B10_PROMPT_T6.items():
+        r = t6.get(rid)
+        if r is None:
+            continue
+        if (r["rsID or gene"], r["kind"], r["source id"], r["source kind"], r["level"], r["design"]) \
+                != (rs, kind, sid, "guideline", "-", "-"):
+            errors.append(f"t6-cells: {rid} {r['rsID or gene']!r} {r['kind']!r} {r['source id']!r}")
+        e = by_rs.get(rs)
+        if e is not None and (e["prompt"]["kind"], e["prompt"]["source_ids"]) != (kind, [sid]):
+            errors.append(f"t6-staged-differs: {rid}")
+        if sid.split(":", 1)[1] not in registries["GUIDELINES"]:
+            errors.append(f"t6-guideline-unregistered: {rid} {sid}")
+    # T5: the typed id of the guideline is in the pack file index of the prompt's rsID
+    t5 = {r["rsID"]: split_ids(r["pack file index id"]) for r in tables["T5"]}
+    for rid, (rs, _kind, sid) in S3B10_PROMPT_T6.items():
+        if sid not in t5.get(rs, []):
+            errors.append(f"t5-guideline-missing: {rs} lacks {sid}")
+    for rs in S3B10_T1:
+        if rs not in t5 and rs in ("rs17580",):
+            errors.append(f"t5-missing: {rs}")
+    # the strand resolution table keeps its one row: no palindromic marker of this build is kept
+    # pin move r239 item 7 (owner ruling D1): the table has no row, rs1800462 stays unresolved
+    resolved = sorted(x["rsID"] for x in strand_resolution_rows(text))
+    if resolved != []:
+        errors.append(f"strand-rows: {resolved!r}")
+    for rs, r in t1.items():
+        if rs in _s3b10_expected_t1() and "strand-resolved" in r["build/strand"]:
+            errors.append(f"strand-resolved-on-fast-track-row: {rs}")
+    # the carrier candidates keep the inheritance rows they have, with the statement the pack holds
+    t3 = {x["rsID"]: x for x in tables["T3"]}
+    for rs, nbk in (("rs334", "NBK1377"), ("rs113993960", "NBK1250")):
+        x = t3.get(rs)
+        if x is None or x["model"] != "AR" or f"states:genereviews:{nbk}=AR" not in split_ids(x["inheritance sources (typed ids)"]):
+            errors.append(f"t3-statement: {rs} lacks the AR row with the token states:genereviews:{nbk}=AR")
+        page, sha = S3B10_PAGES[nbk]
+        rat = t1.get(rs, {}).get("rationale", "")
+        if page not in rat or sha not in rat:
+            errors.append(f"t1-pack-page-not-cited: {rs} does not cite {page} and its hash")
+    for rs, words in (("rs334", ("RC-1 (A)", "RCV000016574")), ("rs113993960", ("refseq:NC_000007.13:117199544-117199707", "RC-5")),
+                      ("rs4987049", ("RC-1 (A)", "no inheritance")), ("rs17580", ("1g", "RC-1 (A)")),
+                      ("rs1799945", ("NBK1440", "hfe-easl-2022")), ("rs10455872", ("COR 1", "blood test")),
+                      ("rs28929474", ("1g", "symptomatic"))):
+        rat = t1.get(rs, {}).get("rationale", "")
+        for w in words:
+            if w not in rat:
+                errors.append(f"t1-rationale-lacks: {rs} does not say {w!r}")
+    return _result(errors, len(t1))
+
+
+def _s3b10_registries():
+    prompts = _staged_prompts_module()
+    return {"TOPICS": prompts.TOPICS, "GUIDELINES": prompts.GUIDELINES}
+
+
+def _run_s3b10_curation(attempt):
+    def records_match_the_staged_file():
+        _clean(check_staged_fast_track(read_doc(), _v030_read_json(S3B10_FT_REL), _s3b10_registries()),
+               "the fast-track curation records against the staged file")
+        return True
+    attempt("S3B10B.curation_records_match_the_staged_file", records_match_the_staged_file)
+
+    def changed_rows_are_named_and_differ():
+        tables = doc_tables(read_doc())["T1"]
+        t1 = {r["rsID"]: r for r in tables}
+        for rs, old in sorted(S3B10_CHANGED_ROWS.items()):
+            r = t1[rs]
+            new = (r["result type"], r["category"], r["decision"], r["reason code"])
+            _require("%s: the change is real (old %r, new %r)" % (rs, old, new), new != old)
+        _require("every row of the carrier batch is a new row (none was in T1 at 4c5ec61)",
+                 all(c[0] in t1 for c in S3B10_CARRIERS) and len(S3B10_CARRIERS) == 25)
+        _require("the T1 count is the 68 rows of 4c5ec61, the prompt row of rs17580 and the 25 carrier rows: %d" % len(t1),
+                 len(t1) == 68 + 1 + 25)
+        return True
+    attempt("S3B10B.changed_rows_are_named_and_differ", changed_rows_are_named_and_differ)
+
+    def checker_refuses_each_defect():
+        text, regs, base = read_doc(), _s3b10_registries(), _v030_read_json(S3B10_FT_REL)
+
+        def cell(rs, col, value):
+            def edit(t):
+                out, hit = [], 0
+                for ln in t.split("\n"):
+                    c = ln.split("|")
+                    if len(c) == 19 and c[1].strip() == rs and c[16].strip() in ("included", "excluded", "reserve", "deferred"):
+                        c[col] = " %s " % value
+                        ln, hit = "|".join(c), hit + 1
+                    out.append(ln)
+                assert hit == 1, (rs, hit)
+                return "\n".join(out)
+            return edit
+
+        def doc_case(why, words, edit):
+            errors = check_staged_fast_track(edit(text), base, regs)[0] if False else check_staged_fast_track(edit(text), base, regs)
+            _require("%s: the checker reports %r in %r" % (why, words, errors), any(words in str(e) for e in errors))
+
+        def file_case(why, words, fn):
+            s = json.loads(json.dumps(base))
+            fn(s)
+            errors = check_staged_fast_track(text, s, regs)
+            _require("%s: the checker reports %r in %r" % (why, words, errors), any(words in str(e) for e in errors))
+
+        # pin move r240 item 7: rs334 is `palindromic` now, so the changed code is another one
+        doc_case("a changed reason code (rs334)", "t1-differs: rs334", cell("rs334", 17, "evidence-not-in-pack"))
+        doc_case("a changed decision (rs3798220)", "t1-differs: rs3798220", cell("rs3798220", 16, "included"))
+        doc_case("an excluded prompt given the included decision (rs17580)", "t1-differs: rs17580", cell("rs17580", 16, "included"))
+        doc_case("a carrier-batch row with another code (rs80356891)", "t1-differs: rs80356891", cell("rs80356891", 17, "palindromic"))
+        def sub(old, new):
+            def edit(text_):
+                _require("the anchor %r occurs once" % old[:40], text_.count(old) == 1)
+                return text_.replace(old, new, 1)
+            return edit
+
+        doc_case("a T3 row for a prompt (DP-4, one route)", "dp4-health-row: rs28929474",
+                 sub("| rs33930165 | UNRESOLVED | - | - | - |", "| rs28929474 | UNRESOLVED | - | - | - |\n| rs33930165 | UNRESOLVED | - | - | - |"))
+        doc_case("a T3 row for the excluded PiS prompt (DP-4, one route)", "dp4-health-row: rs17580",
+                 sub("| rs33930165 | UNRESOLVED | - | - | - |", "| rs17580 | UNRESOLVED | - | - | - |\n| rs33930165 | UNRESOLVED | - | - | - |"))
+        doc_case("a T6 row under another id", "t6-rows", sub("| prompt-lpa-test |", "| prompt-lpa-other |"))
+        doc_case("a T6 row of another source kind", "t6-cells: prompt-lpa-test",
+                 sub("| guideline:lpa-acc-aha-2026 | guideline |", "| guideline:lpa-acc-aha-2026 | clinvar |"))
+        doc_case("a T5 row without the guideline id", "t5-guideline-missing: rs10455872",
+                 # r240 item 1: the T1 row cites the guideline id too, so the anchor names the T5 neighbor
+                 sub(";pmid:39972214;gnomad:6-161010118-A-G;guideline:lpa-acc-aha-2026 |",
+                     ";pmid:39972214;gnomad:6-161010118-A-G |"))
+        # pin move r239 item 7 (owner ruling D1): the table is empty, so the case adds a row instead of removing one
+        doc_case("a strand resolution row added", "strand-rows",
+                 sub(S3B10_RES_HEAD, S3B10_RES_HEAD + "| rs1800462 | C/G | alleles | C>G | C>G | - | - | - "
+                     "| dbsnp:rs1800462;clinvar:vcv:12721 | doc:vendor-raw-data-strand | - | - |\n"))
+        doc_case("a fast-track row marked strand-resolved", "strand-resolved-on-fast-track-row: rs334",
+                 cell("rs334", 9, "GRCh37/forward;strand-resolved"))
+        doc_case("an AR row without the pack statement token", "t3-statement: rs334", sub(";states:genereviews:NBK1377=AR", ""))
+        doc_case("a rationale without the pack page hash", "t1-pack-page-not-cited: rs334",
+                 sub("31d52723294a84eeb0b456c402d5d84bffccec3438ae399d66c54f314d4172c9", "-"))
+        doc_case("a rationale without the CFTR page hash", "t1-pack-page-not-cited: rs113993960",
+                 sub("2649749ef6e998fbee004102d1e4ce61820b42a9a2aac377cfacd97e073c0fe0", "-"))
+        # r241 item 2: the checker holds the staged carrier to its own records
+        doc_case("a staged carrier row that is not included (CFTR)", "t1-differs: rs113993960", cell("rs113993960", 16, "excluded"))
+        doc_case("a staged carrier whose T2 pair is not eligible", "carrier-pair-not-eligible: rs113993960",
+                 sub("7105=D/match/P/4 | - | eligible |", "7105=D/match/P/4 | - | excluded:insufficient-review-status |"))
+        doc_case("a staged carrier whose T2 stars differ from the staged evidence", "carrier-pair-differs-from-evidence: rs113993960",
+                 sub("| 7105 | P | practice guideline | 4 | 7105=D/match/P/4 |", "| 7105 | P | practice guideline | 3 | 7105=D/match/P/4 |"))
+        doc_case("a staged carrier without a T2 row", "carrier-rows: rs113993960",
+                 sub("| rs113993960 | D | Cystic fibrosis | 7105 |", "| rs113993961 | D | Cystic fibrosis | 7105 |"))
+        doc_case("a staged carrier whose T3 model is not recessive", "carrier-not-recessive: rs113993960",
+                 sub("| rs113993960 | AR | one copy: carrier |", "| rs113993960 | AD | one copy: carrier |"))
+        doc_case("a staged carrier whose T1 row does not cite the evidence record", "carrier-record-not-cited: rs113993960",
+                 sub("clinvar:vcv:7105;clinvar:rcv:RCV000007523;gnomad:7-117199644-ATCT-A", "clinvar:vcv:7105;gnomad:7-117199644-ATCT-A"))
+        file_case("a staged carrier whose evidence names another record", "carrier-record-not-cited: rs113993960",
+                  lambda s: s["evidence"][0].update(clinvar_record="clinvar:rcv:RCV009999999"))
+        file_case("a staged carrier without its evidence entry", "carrier-rows: rs113993960", lambda s: s["evidence"].clear())
+        doc_case("a PiZ rationale without the population judgment", "t1-rationale-lacks: rs28929474",
+                 cell("rs28929474", 14, "strand: non-palindromic C/T"))
+        doc_case("a prompt row that is no longer included", "t1-entry-bijection: rs10455872", cell("rs10455872", 16, "excluded"))
+        doc_case("an excluded carrier given the included decision (rs334)", "t1-differs: rs334", cell("rs334", 16, "included"))
+        file_case("a staged entry without its T1 row", "t1-entry-bijection", lambda s: s["variants"].append(
+            dict(s["variants"][0], rsid="rs9399999")))
+        file_case("a staged entry that differs from its row", "t1-cells", lambda s: s["variants"][0].update(effect_allele="A"))
+        file_case("a staged prompt of another kind than its T6 row", "t6-staged-differs",
+                  lambda s: s["variants"][0]["prompt"].update(kind="deeper"))
+        return True
+    attempt("S3B10B.checker_refuses_each_defect", checker_refuses_each_defect)
+
+    def provenance_block_names_the_v050_packs():
+        body = section_body(read_doc(), "Provenance block") or ""
+        # pin move r241 item 2: supplement 3 is a pack of the staged carrier's evidence, so the block records it as well
+        for pack, digest, entries in STAGED_PGX_PACKS + (R241_SUPP3,):
+            _require("the Provenance block names %s" % pack, ("`%s`" % pack) in body)
+            _require("the Provenance block records the manifest digest of %s" % pack, digest in body)
+            _require("the Provenance block records the entry count of %s" % pack, ("(%d entries)" % entries) in body)
+        for name in ("data/targets.release-pgx.json", "data/targets.release-fast-track.json"):
+            _require("the Provenance block names the staged file %s" % name, ("`%s`" % name) in body)
+        _require("the Provenance block records the guideline hashes, never guideline text",
+                 "cfda83a04ad520191ad1705e609d64430330878cd7030d6fd65a45f1d73b45cb" in body
+                 and "c01c7d2d21c2eeb1e1875ffa6286897705248fe8ede2ff45baebdc21835875e5" in body)
+        return True
+    attempt("S3B10B.provenance_block_names_the_v050_packs", provenance_block_names_the_v050_packs)
+
+
+# =============================================================================
+# v0.5.0 S3 BUILD #10 (r233) item 4: the synthetic end-to-end of the staged fast-track entries. Invented raw files run
+# through a temporary combined panel (the nine shipped entries, the staged PGx entries and the staged fast-track
+# entries), the annotator, the template IR and the report validator: a detected prompt marker (one and two copies), a
+# not-detected marker (no prompt), a missing marker, a no-call and an uninterpretable call. The wording lists over every
+# prompt sentence these findings produce are gated in tests/test_contracts.py (S3B10W).
+# =============================================================================
+S3B10_E2E_FIXTURES = ("raw.fast-track.synthetic.txt", "raw.fast-track.states.synthetic.txt")
+# case -> (fixture, [(old, new) genotype edits], {rsID: (state, call zygosity)})
+S3B10_E2E_CASES = {
+    "detected-one-copy": (0, [], {"rs10455872": ("detected", "het"), "rs28929474": ("detected", "het")}),
+    "detected-two-copies": (0, [("A\tG\n", "G\tG\n"), ("C\tT\n", "T\tT\n")],
+                            {"rs10455872": ("detected", "hom_alt"), "rs28929474": ("detected", "hom_alt")}),
+    "not-detected-and-missing": (1, [], {"rs10455872": ("covered_reference", "hom_ref"),
+                                         "rs28929474": ("not_covered", None)}),
+    "no-call": (0, [("A\tG\n", "0\t0\n"), ("C\tT\n", "0\t0\n")],
+                {"rs10455872": ("covered_nocall", "unknown"), "rs28929474": ("covered_nocall", "unknown")}),
+    "uninterpretable": (0, [("A\tG\n", "A\tQ\n"), ("C\tT\n", "C\tQ\n")],
+                        {"rs10455872": ("covered_uninterpretable", "unknown"),
+                         "rs28929474": ("covered_uninterpretable", "unknown")}),
+}
+
+
+def s3b10_e2e_docs():
+    """case -> the findings document of the invented raw file of that case, built on the combined panel."""
+    sys.path.insert(0, os.path.join(ROOT, "stage2"))
+    annotate = importlib.import_module("annotate")
+    combined = _staged_combined_build(_v030_read_json(STAGED_PGX_REL), _v030_read_json(S3B10_FT_REL))
+    out = {}
+    directory = tempfile.mkdtemp(prefix="s3b10-e2e-")
+    try:
+        for case, (fixture, edits, _expect) in S3B10_E2E_CASES.items():
+            path = os.path.join(ROOT, "fixtures", S3B10_E2E_FIXTURES[fixture])
+            _require("the invented raw file %s exists" % S3B10_E2E_FIXTURES[fixture], os.path.exists(path))
+            with open(path, encoding="utf-8") as fh:
+                text = fh.read()
+            _require("the raw file says it is invented", text.startswith("#Invented synthetic raw data"))
+            for old, new in edits:
+                _require("the edit %r applies once in %s" % (old, case), text.count(old) == 1)
+                text = text.replace(old, new)
+            raw = os.path.join(directory, case + ".txt")
+            with open(raw, "w", encoding="utf-8") as fh:
+                fh.write(text)
+            out[case] = annotate.build_findings(raw, combined, {})
+    finally:
+        shutil.rmtree(directory)
+    return out
+
+
+def _run_s3b10_e2e(attempt):
+    def staged_end_to_end():
+        sys.path.insert(0, os.path.join(ROOT, "stage3"))
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        stage3_run = importlib.import_module("run")
+        validate_report = importlib.import_module("validate_report")
+        # pin move r241 item 2: the prompts of the staged file (its carrier entry is covered by R241.cftr_end_to_end_states)
+        staged = {e["rsid"]: e for e in _v030_read_json(S3B10_FT_REL)["variants"] if e["result_type"] == "discussion_prompt"}
+        docs = s3b10_e2e_docs()
+        _require("every case ran: %r" % sorted(docs), sorted(docs) == sorted(S3B10_E2E_CASES))
+        for case, doc in docs.items():
+            prompts = {f["rsid"]: f for f in doc["findings"] if f.get("result_type") == "discussion_prompt"}
+            _require("%s: one finding per staged prompt: %r" % (case, sorted(prompts)), sorted(prompts) == sorted(staged))
+            _require("%s: the document declares schema 1.3.0 (a new type is present)" % case,
+                     doc.get("schema_version") == "1.3.0")
+            for rs, (state, zyg) in S3B10_E2E_CASES[case][2].items():
+                f = prompts[rs]
+                got = (f["state"], (f.get("call") or {}).get("zygosity"))
+                _require("%s %s: %r, want %r" % (case, rs, got, (state, zyg)), got == (state, zyg))
+                _require("%s %s: the prompt object is the staged one" % (case, rs), f["prompt"] == staged[rs]["prompt"])
+                _require("%s %s: no tier word, association none" % (case, rs), f["evidence"]["association"] == "none")
+                _require("%s %s: the label and gene are the staged ones" % (case, rs),
+                         (f["condition"], f["gene"]) == (staged[rs]["condition"], staged[rs]["gene"]))
+            directory = tempfile.mkdtemp(prefix="s3b10-e2e-doc-")
+            try:
+                fp = os.path.join(directory, "findings.json")
+                with open(fp, "w", encoding="utf-8") as fh:
+                    json.dump(doc, fh, indent=2)
+                report = stage3_run.template_ir(doc, stage3_run.sha256_file(fp))
+                errors, _ = validate_report.check(fp, report, findings=doc)
+                try:
+                    import jsonschema
+                except ImportError:
+                    jsonschema = None
+                if jsonschema is not None:
+                    with open(os.path.join(ROOT, "schema", "findings.schema.json"), encoding="utf-8") as fh:
+                        jsonschema.validate(doc, json.load(fh))
+            finally:
+                shutil.rmtree(directory)
+            _require("%s: the template report validates: %r" % (case, errors), errors == [])
+            sections = {s["section_id"]: s for s in report["sections"]}
+            _require("%s: the report has the discussion-prompt section" % case, "s_discussion_prompts" in sections)
+            texts = [c.get("text") or "" for c in sections["s_discussion_prompts"]["claims"]]
+            _require("%s: one claim per prompt finding" % case, len(texts) == len(staged))
+            for rs, e in staged.items():
+                f = next(x for x in doc["findings"] if x.get("rsid") == rs)
+                mine = [t for t in texts if t.startswith(e["condition"])]
+                _require("%s %s: one claim opens with the label" % (case, rs), len(mine) == 1)
+                if f["state"] != "detected":
+                    _require("%s %s: a non-detected marker carries no prompt sentence (DP-10)" % (case, rs),
+                             "ask about" not in mine[0] and "question to bring" not in mine[0])
+        return True
+    attempt("S3B10E.staged_end_to_end_through_the_validator", staged_end_to_end)
+
+
+def _run_s3b9_r1(attempt):
+    """r232 owner ruling R1: a gene-level PGx T1 row (rsID cell a gene symbol equal to its gene cell, category `pgx`,
+    decision `excluded` or `deferred`) may carry `-` in the chromosome, build/strand and effect-allele cells; every other
+    row keeps every requirement. Gene symbols here are invented."""
+    header = {"genome_build": "GRCh37", "strand": "forward"}
+    cells = (("chrom", "chrom-malformed", lambda rows: check_chromosomes(rows, [])),
+             ("bs", "build-cell", lambda rows: check_build(header, rows)),
+             ("allele", "allele-invalid", lambda rows: check_effect_alleles(rows, [])))
+
+    def gene_row(sym="TESTG7", dec="deferred", code="-", **kw):
+        base = dict(rsid=sym, gene=sym, chrom="-", label=sym + " pharmacogenomics", rt="pgx_gene", cat="pgx",
+                    allele="-", meaning="not applicable", bs="-", src="-", date="-", dec=dec, code=code)
+        base.update(kw)
+        return _t1(**base)
+
+    def gene_level_rows_accept_dash_cells():
+        for sym in ("TESTG7", "HLA-Z9"):
+            for dec, code in (("deferred", "-"), ("excluded", "owner-declined")):
+                row = gene_row(sym, dec, code)
+                for name, _, check in cells:
+                    _clean(check([row]), "%s %s gene-level row, %s cell `-`" % (sym, dec, name))
+                _clean(check_decisions([row]), "%s %s gene-level row reason code" % (sym, dec))
+        row = gene_row("TESTG7", "deferred", "-", chrom="19")
+        for name, _, check in cells:
+            _clean(check([row]), "a gene-level row with a chromosome from a gene record, %s cell" % name)
+        return True
+    attempt("S3B9R1.gene_level_rows_accept_dash_cells", gene_level_rows_accept_dash_cells)
+
+    def marker_row_needs_every_cell():
+        for dec, code in (("deferred", "-"), ("included", "-"), ("reserve", "-")):
+            for name, err, check in cells:
+                row = gene_row("TESTG7", dec, code, rsid="rs9300011", chrom="1", bs="GRCh37/forward", allele="A")
+                row[SHORT[name]] = "-"
+                _has(check([row]), err, "a %s pgx marker row with `-` in its %s cell" % (dec, name))
+        row = gene_row("TESTG7", "excluded", "owner-declined", rsid="rs9300011")
+        _has(check_chromosomes([row], []), "chrom-malformed", "an excluded pgx marker row with chromosome `-`")
+        row = gene_row("TESTG7", "deferred", "-", rsid="TESTG8")
+        for name, err, check in cells:
+            _has(check([row]), err, "a row whose rsID cell is a symbol other than its gene, %s cell" % name)
+        return True
+    attempt("S3B9R1.marker_row_needs_every_cell", marker_row_needs_every_cell)
+
+    def included_gene_level_row_refused():
+        for dec in ("included", "reserve"):
+            for name, err, check in cells:
+                row = gene_row("TESTG7", dec, "-", chrom="1", bs="GRCh37/forward", allele="A")
+                row[SHORT[name]] = "-"
+                _has(check([row]), err, "a gene-level row with decision %s and `-` in its %s cell" % (dec, name))
+        return True
+    attempt("S3B9R1.included_gene_level_row_refused", included_gene_level_row_refused)
+
+    def other_category_gene_level_row_refused():
+        for cat, rt in (("carrier", "carrier_status"), ("trait", "trait"), ("disease", "disease_association")):
+            for name, err, check in cells:
+                row = gene_row("TESTG7", "deferred", "-", cat=cat, rt=rt, chrom="1", bs="GRCh37/forward", allele="A")
+                row[SHORT[name]] = "-"
+                _has(check([row]), err, "a deferred %s gene-level row with `-` in its %s cell" % (cat, name))
+            row = gene_row("TESTG7", "excluded", "owner-declined", cat=cat, rt=rt)
+            _has(check_chromosomes([row], []), "chrom-malformed", "an excluded %s gene-level row, chromosome `-`" % cat)
+        return True
+    attempt("S3B9R1.other_category_gene_level_row_refused", other_category_gene_level_row_refused)
+
+    def gene_level_reason_codes():
+        _clean(check_decisions([gene_row(dec="deferred", code="-")]), "a deferred gene-level row with a dash")
+        _has(check_decisions([gene_row(dec="deferred", code="owner-declined")]), "reason-on-kept-row",
+             "a deferred gene-level row carries no reason code")
+        _clean(check_decisions([gene_row(dec="excluded", code="owner-declined")]), "an excluded gene-level row, closed code")
+        _has(check_decisions([gene_row(dec="excluded", code="-")]), "reason-missing",
+             "an excluded gene-level row needs a reason code")
+        _has(check_decisions([gene_row(dec="excluded", code="made-up-code")]), "reason-unknown",
+             "an excluded gene-level row needs a code from the closed list")
+        return True
+    attempt("S3B9R1.gene_level_reason_codes", gene_level_reason_codes)
+
+    def t1_section_records_the_exception():
+        body = (section_body(read_doc(), "T1 Decision table") or "").replace("\n", " ")
+        _require("the T1 section carries the amendment marker r232-R1", "(amended: r232-R1)" in body)
+        _require("the T1 section states the gene-level exception for the three cells",
+                 re.search(r"gene-level[^.]*`pgx`[^.]*`excluded` or `deferred`", body) is not None
+                 and all(c in body for c in ("`chrom (GRCh37)`", "`build/strand`", "`effect allele (fwd, GRCh37)`")))
+        return True
+    attempt("S3B9R1.t1_section_records_the_gene_level_exception", t1_section_records_the_exception)
+
+
+def _run_s3b8_codes(attempt):
+    """BUILD r224 item 1 (D-B, survey S-2): nine reason codes and the decision value `deferred`; the list stays closed."""
+    def real_doc_lists_each_new_code_with_a_meaning():
+        body = section_body(read_doc(), "Reason codes")
+        for code in S3B8_REASON_CODES:
+            hit = re.search(r"^- `%s` \((.{20,})\)$" % re.escape(code), body, re.M)
+            _require("the Reason codes section gives %r a parenthesized meaning" % code, hit is not None)
+        return True
+    attempt("S3B8.reason_codes_each_new_code_listed_with_meaning", real_doc_lists_each_new_code_with_a_meaning)
+
+
+    def new_codes_accepted_and_unlisted_refused():
+        _require("existing codes are unchanged", REASON_CODES[:19] == (
+            "conflicting-evidence", "single-study", "palindromic", "unclear-allele", "not-assayable",
+            "label-mismatch", "ancestry-informative", "owner-declined", "non-autosomal-out-of-scope",
+            "allele-not-mappable", "no-allele-condition-match", "ineligible-significance",
+            "insufficient-review-status", "inheritance-unresolved", "inheritance-out-of-scope",
+            "no-independent-confirmation", "evidence-not-in-pack", "proxy-only", "ancestry-unrecorded"))
+        good = "## Reason codes\n\n" + "\n".join(f"- `{c}`" for c in REASON_CODES) + "\n"
+        for code in S3B8_REASON_CODES:
+            _clean(check_decisions([_t1(rsid="rs9300001", dec="excluded", code=code)]), code)
+            _has(check_reason_code_list(good.replace(f"- `{code}`\n", "")), code, f"doc list lacks {code}")
+            _has(check_decisions([_t1(rsid="rs9300001", dec="excluded", code=code + "x")]), "reason-unknown", "typo")
+        _has(check_reason_code_list(good + "- `not-in-the-list`\n"), "not-in-the-list", "an unlisted code is refused")
+        _has(check_decisions([_t1(rsid="rs9300001", dec="excluded", code="cpic-level-below-bar")]), "reason-unknown",
+             "a T6 evaluation outcome is not a T1 reason code")
+        return True
+    attempt("S3B8.reason_codes_new_accepted_unlisted_refused", new_codes_accepted_and_unlisted_refused)
+
+    def deferred_decision():
+        _require("`deferred` is a decision value", "deferred" in DECISIONS and len(DECISIONS) == 4)
+        _clean(check_decisions([_t1(rsid="rs9300002", dec="deferred", code="-")]), "deferred with a dash")
+        _has(check_decisions([_t1(rsid="rs9300002", dec="deferred", code="proxy-marker")]), "reason-on-kept-row",
+             "a deferred row carries no reason code")
+        _has(check_decisions([_t1(rsid="rs9300002", dec="Deferred", code="-")]), "decision-invalid", "exact value")
+        _has(check_decisions([_t1(rsid="rs9300002", dec="postponed", code="-")]), "decision-invalid", "closed list")
+        body = section_body(read_doc(), "T1 Decision table") or ""
+        _require("the T1 section states the decision values with `deferred` and a dash reason",
+                 re.search(r"`deferred`[^\n]*(?:dash|`-`)", body.replace("\n", " ")) is not None)
+        return True
+    attempt("S3B8.decision_deferred_value", deferred_decision)
+
+
+# =============================================================================
+# v0.5.0 S3 FIX r239 (round 1 for BUILD #9): the paired code review r235 and r237 findings in the PGx curation.
+# =============================================================================
+R239_SUPERSET = {
+    # AL-061: the CPIC source alleles that carry the tested letters of a T7 allele (and nothing else the array tests),
+    # mapped to that T7 allele; CYP2C19 *4 by its ambiguity code (Y) at rs12248560
+    "CYP2C19": {"*4": "*17", "*44": "*17", "*45": "*17"},
+    "CYP2C9": {"*18": "*3", "*35": "*2", "*61": "*2", "*68": "*3", "*92": "*2"},
+}
+
+
+def _read_limits():
+    with open(os.path.join(ROOT, "docs", "accepted-limits.md"), encoding="utf-8") as fh:
+        return fh.read()
+
+
+def _r239_haplotype():
+    sys.path.insert(0, os.path.join(ROOT, "stage2"))
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    return importlib.import_module("haplotype")
+
+
+def _r239_call(gene, calls, table=None):
+    table = table or _v030_read_json(STAGED_PGX_REL)["pgx"]["genes"][gene]
+    cls = "single" if gene in ("DPYD", "SLCO1B1", "ABCG2", "NUDT15") else "haplotype"
+    extra = {k: table[k] for k in ("superset_alleles", "unresolved_markers") if k in table}
+    return _r239_haplotype().call_gene(gene, cls, table["t7"], calls, table.get("t8") or [],
+                                       allele_functions=table.get("allele_functions"), **extra)
+
+
+def _r239_det(zyg):
+    return {"state": "detected", "zygosity": zyg, "strand": "forward"}
+
+
+_R239_REF = {"state": "covered_reference", "zygosity": "hom_ref", "strand": "forward"}
+
+
+def _run_r239_fix(attempt):
+    def f12_superset_map_staged():
+        """F12: the staged haplotype genes carry the CPIC source alleles that share a T7 allele's tested letters."""
+        genes = _v030_read_json(STAGED_PGX_REL)["pgx"]["genes"]
+        got = {g: t.get("superset_alleles") for g, t in genes.items() if t.get("superset_alleles")}
+        _require("the staged superset maps are %r, got %r" % (R239_SUPERSET, got), got == R239_SUPERSET)
+        _require("every staged table records its superset map (empty when no source allele shares a tested letter)",
+                 all(isinstance(t.get("superset_alleles"), dict) for t in genes.values()))
+        row = next(ln for ln in _read_limits().split("\n") if ln.startswith("| AL-061 |"))
+        for gene, alts in R239_SUPERSET.items():
+            for name in alts:
+                _require("AL-061 names %s %s" % (gene, name), "`%s`" % name in row)
+        return True
+    attempt("R239.F12_superset_map_staged", f12_superset_map_staged)
+
+    def f12_cyp2c9_star35():
+        """F12 (Sol r235): rs1799853 T/T with rs1057910 A/A fits *2/*2 (intermediate) and *35/*35 (poor): the marker
+        stays detected, no allele is named and no term is given; no medicine is common to every reading."""
+        calls = {"rs1799853": _r239_det("hom_alt"), "rs1057910": dict(_R239_REF)}
+        r = _r239_call("CYP2C9", calls)
+        p = r["pgx"]
+        _require("the marker stays detected", p["detected_markers"] == ["rs1799853"] and r["state"] == "detected")
+        _require("no allele is named: %r" % p["alleles_detected"], p["alleles_detected"] == [])
+        _require("no term: %r" % p["phenotype_term"], p["phenotype_term"] is None)
+        _require("the result is unphased-ambiguous", p["phasing"] == "unphased_ambiguous")
+        _require("the readings hold *35/*35: %r" % r["consistent_diplotypes"], ("*35", "*35") in r["consistent_diplotypes"])
+        table = _v030_read_json(STAGED_PGX_REL)["pgx"]["genes"]["CYP2C9"]
+        _require("no medicine is actionable in every reading", _r239_haplotype().ambiguous_drugs(
+            "CYP2C9", table["t7"], r["consistent_diplotypes"], table["pairs"]) == [])
+        return True
+    attempt("R239.F12_cyp2c9_star2_star35_withheld", f12_cyp2c9_star35)
+
+    def f12_other_superset_cases():
+        """F12: every detection of a marker shared with a source superset allele withholds the name and the term;
+        markers without one keep both."""
+        cases = [
+            ("CYP2C9", {"rs1799853": _r239_det("het"), "rs1057910": dict(_R239_REF)}, [], None),
+            ("CYP2C9", {"rs1799853": dict(_R239_REF), "rs1057910": _r239_det("het")}, [], None),
+            ("CYP2C9", {"rs1799853": dict(_R239_REF), "rs1057910": _r239_det("hom_alt")}, [], None),
+            ("CYP2C9", {"rs1799853": _r239_det("het"), "rs1057910": _r239_det("het")}, [], None),
+            ("CYP2C19", {"rs4244285": dict(_R239_REF), "rs4986893": dict(_R239_REF), "rs12248560": _r239_det("het")},
+             [], None),
+            ("CYP2C19", {"rs4244285": dict(_R239_REF), "rs4986893": dict(_R239_REF),
+                         "rs12248560": _r239_det("hom_alt")}, [], None),
+            ("CYP2C19", {"rs4244285": _r239_det("het"), "rs4986893": dict(_R239_REF), "rs12248560": _r239_det("het")},
+             ["*2"], None),
+            # no superset allele shares rs4244285 or rs4986893: the name and the term stay
+            ("CYP2C19", {"rs4244285": _r239_det("het"), "rs4986893": dict(_R239_REF), "rs12248560": dict(_R239_REF)},
+             ["*2"], "intermediate metabolizer"),
+            ("CYP2C19", {"rs4244285": _r239_det("het"), "rs4986893": _r239_det("het"), "rs12248560": dict(_R239_REF)},
+             ["*2", "*3"], "poor metabolizer"),
+        ]
+        for gene, calls, alleles, term in cases:
+            p = _r239_call(gene, calls)["pgx"]
+            got = (p["alleles_detected"], p["phenotype_term"])
+            _require("%s %r: %r, want %r" % (gene, calls, got, (alleles, term)), got == (alleles, term))
+        return True
+    attempt("R239.F12_superset_cases", f12_other_superset_cases)
+
+    def f12_assembled_finding():
+        """F12 end to end: the invented raw file with rs1799853 T/T through the combined panel and the annotator gives
+        the CYP2C9 finding with the detected marker, no named allele, no term and no medicine."""
+        sys.path.insert(0, os.path.join(ROOT, "stage2"))
+        annotate = importlib.import_module("annotate")
+        with open(os.path.join(ROOT, "fixtures", STAGED_E2E_FIXTURE), encoding="utf-8") as fh:
+            text = fh.read()
+        text, n = re.subn(r"^rs1799853\t10\t96702047\tC\tC$", "rs1799853\t10\t96702047\tT\tT", text, flags=re.M)
+        _require("the fixture line was rewritten once", n == 1)
+        combined = _staged_combined_build(_v030_read_json(STAGED_PGX_REL))
+        directory = tempfile.mkdtemp(prefix="r239-f12-")
+        try:
+            raw = os.path.join(directory, "raw.synthetic.txt")
+            with open(raw, "w", encoding="utf-8") as fh:
+                fh.write(text)
+            doc = annotate.build_findings(raw, combined, {})
+        finally:
+            shutil.rmtree(directory)
+        f = next(x for x in doc["findings"] if x.get("result_type") == "pgx_gene" and x["gene"] == "CYP2C9")
+        p = f["pgx"]
+        got = (f["state"], p["detected_markers"], p["alleles_detected"], p["phenotype_term"], p["phasing"],
+               p.get("ambiguous_drugs"))
+        _require("CYP2C9 assembled: %r" % (got,),
+                 got == ("detected", ["rs1799853"], [], None, "unphased_ambiguous", None))
+        return True
+    attempt("R239.F12_assembled_finding", f12_assembled_finding)
+
+    def f12_superset_map_refusals():
+        """F12: the caller and the build refuse a malformed superset map; an invented table shows the rule."""
+        h = _r239_haplotype()
+        table = _v030_read_json(STAGED_PGX_REL)["pgx"]["genes"]["CYP2C9"]
+        bad = [("a list", ["*35"]), ("*1", {"*1": "*2"}), ("a T7 allele", {"*3": "*2"}), ("a padded name", {"*35 ": "*2"}),
+               ("an unknown T7 allele", {"*35": "*4"}), ("a non-string target", {"*35": 2})]
+        for label, value in bad:
+            try:
+                h.call_gene("CYP2C9", "haplotype", table["t7"], {}, table["t8"], superset_alleles=value)
+            except ValueError:
+                continue
+            raise AssertionError("the caller accepted %s as a superset map" % label)
+        single = _v030_read_json(STAGED_PGX_REL)["pgx"]["genes"]["NUDT15"]
+        try:
+            h.call_gene("NUDT15", "single", single["t7"], {}, [], superset_alleles={"*2": "*3"})
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("a single-marker gene accepted a superset allele")
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        merge = importlib.import_module("build_panel").merge_staged_pgx
+        staged = _v030_read_json(STAGED_PGX_REL)
+        staged["pgx"]["genes"]["CYP2C9"]["superset_alleles"] = {"*35": "*7"}
+        try:
+            merge(r255_nine_targets(), r255_nine_evidence(),
+                  staged)
+        except ValueError as exc:
+            _require("the merge names the superset map: %s" % exc, "superset" in str(exc))
+        else:
+            raise AssertionError("the staged merge accepted a superset allele naming no T7 allele")
+        # invented two-marker table: allele X (M1), Y (M2); superset S carries M1's letter
+        rows = [{"gene": "CYP2C9", "rsid": rs, "allele_name": n, "effect_allele": "T",
+                 "strand_reconciliation": "orientation:same;dbsnp:%s;guideline:cpic-cyp2c9-alleles" % rs,
+                 "function_term": "No function", "phenotype_contribution": "x", "actionable_drugs": "-",
+                 "source_id": "guideline:cpic-cyp2c9-alleles", "license_confirmed": "yes", "retrieved": "2026-01-01"}
+                for rs, n in (("rs9000001", "*2"), ("rs9000002", "*3"))]
+        t8 = [{"gene": "CYP2C9", "alleles": a, "term": t, "source_id": "guideline:cpic-cyp2c9-alleles"}
+              for a, t in ((["*2"], "intermediate metabolizer"), (["*3"], "intermediate metabolizer"))]
+        calls = {"rs9000001": {"state": "covered_reference"}, "rs9000002": _r239_det("het")}
+        plain = h.call_gene("CYP2C9", "haplotype", rows, calls, t8)["pgx"]
+        _require("without a superset allele of *3 the name and the term stay",
+                 (plain["alleles_detected"], plain["phenotype_term"]) == (["*3"], "intermediate metabolizer"))
+        withs = h.call_gene("CYP2C9", "haplotype", rows, calls, t8, superset_alleles={"*35": "*2"})["pgx"]
+        _require("a superset allele of another allele changes nothing",
+                 (withs["alleles_detected"], withs["phenotype_term"]) == (["*3"], "intermediate metabolizer"))
+        both = h.call_gene("CYP2C9", "haplotype", rows, calls, t8, superset_alleles={"*68": "*3"})
+        _require("a superset allele of *3 withholds both: %r" % (both["pgx"],),
+                 (both["pgx"]["alleles_detected"], both["pgx"]["phenotype_term"], both["pgx"]["phasing"])
+                 == ([], None, "unphased_ambiguous") and both["consistent_diplotypes"] == [("*3",), ("*68",)])
+        return True
+    attempt("R239.F12_superset_map_refusals", f12_superset_map_refusals)
+
+    def _merge_refuses(edit, token, label):
+        staged = _v030_read_json(STAGED_PGX_REL)
+        edit(staged)
+        try:
+            _s3b9_merge()(r255_nine_targets(),
+                          r255_nine_evidence(), staged)
+        except ValueError as exc:
+            _require("%s: the refusal names %r: %s" % (label, token, exc), token in str(exc))
+            return
+        raise AssertionError("the staged merge accepted %s" % label)
+
+    def _t7(staged, gene, allele):
+        return next(r for r in staged["pgx"]["genes"][gene]["t7"] if r["allele_name"] == allele)
+
+    def f1_actionable_needs_the_allele_key():
+        """F1 (Sol r235): a medicine is actionable for a T7 row only when the curated derivation for that allele's
+        result key supports it; a gene-level pair is not enough. Insertion and omission are both refused."""
+        def add_clopidogrel(s):
+            _t7(s, "CYP2C19", "*17")["actionable_drugs"] += ",clopidogrel"
+        _merge_refuses(add_clopidogrel, "actionable recommendation", "clopidogrel for CYP2C19 *17")
+
+        def drop_voriconazole(s):
+            row = _t7(s, "CYP2C19", "*17")
+            row["actionable_drugs"] = ",".join(d for d in row["actionable_drugs"].split(",") if d != "voriconazole")
+        _merge_refuses(drop_voriconazole, "actionable recommendation", "voriconazole dropped from CYP2C19 *17")
+
+        def reorder(s):
+            row = _t7(s, "CYP2C9", "*2")
+            row["actionable_drugs"] = "meloxicam,fluvastatin"
+        _merge_refuses(reorder, "actionable recommendation", "a reordered cell")
+
+        def dash(s):
+            _t7(s, "NUDT15", "*3")["actionable_drugs"] = "-"
+        _merge_refuses(dash, "actionable recommendation", "a dash for NUDT15 *3")
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        prompts = importlib.import_module("prompts")
+        table = getattr(prompts, "PGX_ACTIONABLE", None)
+        _require("tools/prompts.py has the PGX_ACTIONABLE registry", isinstance(table, dict))
+        staged = _v030_read_json(STAGED_PGX_REL)
+        want = {(g, r["rsid"], r["allele_name"]): tuple([] if r["actionable_drugs"] == "-"
+                                                        else r["actionable_drugs"].split(","))
+                for g, t in staged["pgx"]["genes"].items() for r in t["t7"]}
+        _require("the registry is the staged T7 cells, key for key", table == want)
+        _require("CYP2C19 *17 is not actionable for clopidogrel",
+                 "clopidogrel" not in table[("CYP2C19", "rs12248560", "*17")])
+        return True
+    attempt("R239.F1_actionable_needs_the_allele_key", f1_actionable_needs_the_allele_key)
+
+    def f6_no_function_needs_every_verified_carrier():
+        """F6 (Sol r235): a labelled marker asserts No function only when its carrier list holds every verified
+        carrier; dropping *40 (Uncertain function) from SLCO1B1's list while its function stays recorded is refused."""
+        def drop40(s):
+            row = s["pgx"]["genes"]["SLCO1B1"]["t7"][0]
+            row["function_term"] = "No function"
+            row["source_alleles"] = "*5;*15;*47"
+        _merge_refuses(drop40, "unverified carrier list", "SLCO1B1 No function without *40")
+        h = _r239_haplotype()
+        row = dict(_v030_read_json(STAGED_PGX_REL)["pgx"]["genes"]["SLCO1B1"]["t7"][0],
+                   function_term="No function", source_alleles="*5;*15;*47")
+        funcs = {"*5": "No function", "*15": "No function", "*40": "Uncertain function", "*47": "No function"}
+        _require("the label check names the omitted carrier: %r" % h.label_function_problems(row, funcs),
+                 h.label_function_problems(row, funcs) == ["t7-label-function-carriers"])
+        unanimous = dict(funcs, **{"*40": "No function"})
+        _require("an omitted carrier is refused even when its function is No function",
+                 h.label_function_problems(row, unanimous) == ["t7-label-function-carriers"])
+        _require("the full verified list with every carrier No function passes",
+                 h.label_function_problems(dict(row, source_alleles="*5;*15;*40;*47"), unanimous) == [])
+        return True
+    attempt("R239.F6_no_function_needs_every_verified_carrier", f6_no_function_needs_every_verified_carrier)
+
+    def f7_dash_only_without_a_gene_record():
+        """F7 (Sol r235): a gene-level PGx row takes a chromosome dash only when the frozen packs hold no gene record for
+        it (CYP2D6 and HLA-B, ruling R1); CYP2B6, whose record gives chromosome 19, is refused with a dash."""
+        rows = {r["rsID"]: r for r in doc_tables(read_doc())["T1"]}
+        _has(check_chromosomes([dict(rows["CYP2B6"], **{"chrom (GRCh37)": "-"})], []), "chrom-malformed",
+             "CYP2B6 with a dash although the pack holds chromosome 19")
+        _has(check_chromosomes([dict(rows["G6PD"], **{"chrom (GRCh37)": "-"})], []), "chrom-malformed",
+             "G6PD with a dash although the pack holds its gene record")
+        for gene in ("CYP2D6", "HLA-B"):
+            _clean(check_chromosomes([rows[gene]], []), "%s keeps its dash (no gene record in the packs)" % gene)
+        _clean(check_chromosomes([rows["CYP2B6"]], []), "CYP2B6 with chromosome 19")
+        for gene, chrom in R1_GENE_RECORDS.items():
+            row = dict(rows["CYP2D6"], **{"rsID": gene, "gene": gene})
+            _has(check_chromosomes([row], []), "chrom-malformed", "%s (gene record on %s) with a dash" % (gene, chrom))
+        t1 = {r["rsID"]: r for r in doc_tables(read_doc())["T1"] if gene_level_pgx_row(r)}
+        for gene, r in t1.items():
+            _require("%s: a gene-level row's chromosome is its gene record's, or a dash without one" % gene,
+                     r["chrom (GRCh37)"] == R1_GENE_RECORDS.get(gene, "-"))
+        return True
+    attempt("R239.F7_dash_only_without_a_gene_record", f7_dash_only_without_a_gene_record)
+
+    def d1_rs1800462_unresolved_records():
+        """D1 (owner ruling on Luna r237): TPMT rs1800462 (C/G) stays unresolved: no staged entry and no build input, a
+        T1 row excluded `unresolved-strand` with the ambiguous strand cell, no strand resolution row, and the TPMT table
+        keeps the *2 T7 row as a defining marker it lists as unresolved."""
+        staged = _v030_read_json(STAGED_PGX_REL)
+        _require("no staged entry for rs1800462", all(e["rsid"] != "rs1800462" for e in staged["variants"]))
+        _require("no build input for rs1800462", "rs1800462" not in staged["build_inputs"])
+        _require("no staged entry is strand-resolved", all(e.get("strand") != "resolved" for e in staged["variants"]))
+        tpmt = staged["pgx"]["genes"]["TPMT"]
+        _require("the TPMT table lists rs1800462 as unresolved", tpmt.get("unresolved_markers") == ["rs1800462"])
+        _require("the *2 T7 row stays", any(r["rsid"] == "rs1800462" and r["allele_name"] == "*2" for r in tpmt["t7"]))
+        text = read_doc()
+        row = next(r for r in doc_tables(text)["T1"] if r["rsID"] == "rs1800462")
+        got = (row["decision"], row["reason code"], row["build/strand"])
+        # pin move r240 item 6 (owner answer C-1): the reason code is `unresolved-strand` (was `palindromic`)
+        _require("the rs1800462 T1 row: %r" % (got,), got == ("excluded", "unresolved-strand",
+                                                              "GRCh37/forward;strand-ambiguous"))
+        _require("no strand resolution row for rs1800462",
+                 all(x["rsID"] != "rs1800462" for x in strand_resolution_rows(text)))
+        _require("no PGx T1 row claims a resolved strand", all(
+            "strand-resolved" not in r["build/strand"] for r in doc_tables(text)["T1"] if r["category"] == "pgx"))
+        return True
+    attempt("R239.D1_rs1800462_unresolved_records", d1_rs1800462_unresolved_records)
+
+    def d1_tpmt_star2_not_callable():
+        """D1: the caller never reads rs1800462, so TPMT *2 is not callable, every TPMT result is partial and no term is
+        given; *3A, *3B and *3C still come from the two other markers."""
+        cases = [
+            ({"rs1800462": _r239_det("hom_alt"), "rs1800460": dict(_R239_REF), "rs1142345": dict(_R239_REF)},
+             [], [], "not_covered"),
+            ({"rs1800462": _r239_det("het"), "rs1800460": _r239_det("het"), "rs1142345": dict(_R239_REF)},
+             ["*3B"], ["rs1800460"], "detected"),
+            ({"rs1800460": dict(_R239_REF), "rs1142345": _r239_det("het")}, ["*3C"], ["rs1142345"], "detected"),
+            ({"rs1800460": _r239_det("hom_alt"), "rs1142345": _r239_det("hom_alt")}, ["*3A", "*3A"],
+             ["rs1800460", "rs1142345"], "detected"),
+            ({"rs1800460": _r239_det("het"), "rs1142345": _r239_det("het")}, [], ["rs1800460", "rs1142345"], "detected"),
+        ]
+        for calls, alleles, detected, state in cases:
+            r = _r239_call("TPMT", calls)
+            p = r["pgx"]
+            got = (r["state"], p["alleles_detected"], p["detected_markers"], p["completeness"], p["phenotype_term"],
+                   p["defining_markers"][0]["state"])
+            _require("TPMT %r: %r" % (calls, got), got == (state, alleles, detected, "partial", None, "not_covered"))
+        r = _r239_call("TPMT", cases[-1][0])
+        _require("the het/het TPMT genotype is unphased-ambiguous with *2/*3A among its readings",
+                 r["pgx"]["phasing"] == "unphased_ambiguous" and ("*2", "*3A") in r["consistent_diplotypes"])
+        return True
+    attempt("R239.D1_tpmt_star2_not_callable", d1_tpmt_star2_not_callable)
+
+    def d1_assembled_tpmt():
+        """D1 end to end: with rs1800462 G/G in the invented raw file the TPMT finding names no *2 and reads the marker
+        as not covered; the PGF-02u thiopurines stay for the het/het genotype of the fixture."""
+        sys.path.insert(0, os.path.join(ROOT, "stage2"))
+        annotate = importlib.import_module("annotate")
+        with open(os.path.join(ROOT, "fixtures", STAGED_E2E_FIXTURE), encoding="utf-8") as fh:
+            text = fh.read()
+        text, n = re.subn(r"^rs1800462\t6\t18143955\tC\tC$", "rs1800462\t6\t18143955\tG\tG", text, flags=re.M)
+        _require("the fixture line was rewritten once", n == 1)
+        combined = _staged_combined_build(_v030_read_json(STAGED_PGX_REL))
+        directory = tempfile.mkdtemp(prefix="r239-d1-")
+        try:
+            raw = os.path.join(directory, "raw.synthetic.txt")
+            with open(raw, "w", encoding="utf-8") as fh:
+                fh.write(text)
+            doc = annotate.build_findings(raw, combined, {})
+        finally:
+            shutil.rmtree(directory)
+        f = next(x for x in doc["findings"] if x.get("result_type") == "pgx_gene" and x["gene"] == "TPMT")
+        p = f["pgx"]
+        got = ([m["state"] for m in p["defining_markers"]], p["alleles_detected"], p["completeness"],
+               p["phenotype_term"], p.get("ambiguous_drugs"))
+        _require("TPMT assembled: %r" % (got,), got == (["not_covered", "detected", "detected"], [], "partial", None,
+                                                       ["azathioprine", "mercaptopurine", "thioguanine"]))
+        _require("no panel entry for rs1800462", all(v["rsid"] != "rs1800462" for v in combined["variants"]))
+        return True
+    attempt("R239.D1_assembled_tpmt", d1_assembled_tpmt)
+
+    def mutant_gaps():
+        """r239 mutants: the superset reading alone makes the readings disagree (a T8 row missing for the T7 allele
+        too); the unresolved-marker map is validated; the curation checker refuses an entry for an unresolved marker
+        and an excluded marker row its table does not list."""
+        h = _r239_haplotype()
+        rows = [{"gene": "CYP2C9", "rsid": "rs9000002", "allele_name": "*3", "effect_allele": "T",
+                 "strand_reconciliation": "orientation:same;dbsnp:rs9000002;guideline:cpic-cyp2c9-alleles",
+                 "function_term": "No function", "phenotype_contribution": "x", "actionable_drugs": "-",
+                 "source_id": "guideline:cpic-cyp2c9-alleles", "license_confirmed": "yes", "retrieved": "2026-01-01"}]
+        calls = {"rs9000002": _r239_det("het")}
+        plain = h.call_gene("CYP2C9", "haplotype", rows, calls, [])["pgx"]
+        _require("without T8 rows and without a superset allele the result is not ambiguous",
+                 plain["phasing"] == "not_needed" and plain["alleles_detected"] == ["*3"])
+        sup = h.call_gene("CYP2C9", "haplotype", rows, calls, [], superset_alleles={"*68": "*3"})["pgx"]
+        _require("a superset reading alone makes the result unphased-ambiguous: %r" % sup,
+                 sup["phasing"] == "unphased_ambiguous" and sup["alleles_detected"] == [])
+        table = _v030_read_json(STAGED_PGX_REL)["pgx"]["genes"]["TPMT"]
+        for label, value in (("a string", "rs1800462"), ("a repeated marker", ["rs1800462", "rs1800462"]),
+                             ("a marker outside T7", ["rs9999999"]), ("a non-string", [1])):
+            try:
+                h.call_gene("TPMT", "haplotype", table["t7"], {}, table["t8"], unresolved_markers=value)
+            except ValueError:
+                continue
+            raise AssertionError("the caller accepted %s as unresolved markers" % label)
+        text, regs = read_doc(), _staged_registries()
+        staged = _v030_read_json(STAGED_PGX_REL)
+        staged["pgx"]["genes"]["TPMT"]["unresolved_markers"] = []
+        _has(check_staged_pgx(text, staged, regs), "excluded-marker-staged: rs1800462",
+             "the excluded rs1800462 row while TPMT does not list it as unresolved")
+        try:
+            _s3b9_merge()(r255_nine_targets(),
+                          r255_nine_evidence(), staged)
+        except ValueError as exc:
+            _require("the merge refuses a T7 marker without an entry: %s" % exc, "T7 defining markers" in str(exc))
+        else:
+            raise AssertionError("the merge accepted TPMT without its rs1800462 entry or its unresolved listing")
+        return True
+    attempt("R239.mutant_gaps", mutant_gaps)
+
+
+# =============================================================================
+# v0.5.0 S3 FIX r240 items 2 and 3 (review findings Sol F4, Sol F5, Luna F1): the two staged merges refuse a malformed
+# field with a specific ValueError that names the field, before indexing or publishing a merge (a KeyError, a TypeError
+# or an AttributeError is a defect), and a registered guideline of another topic is not evidence for a prompt.
+# =============================================================================
+def _r240_refusal(merge, args, words, why, bad=None):
+    """The merge must raise a ValueError naming `words`, leave its inputs unchanged, and not echo `bad`."""
+    before = json.dumps(args, sort_keys=True, default=str)
+    try:
+        merge(*args)
+    except ValueError as exc:
+        _require("%s: the refusal names %r: %s" % (why, words, exc), words.lower() in str(exc).lower())
+        if isinstance(bad, str) and len(bad.strip()) > 3:
+            _require("%s: the refusal does not echo the rejected value" % why, bad not in str(exc))
+    except Exception as exc:  # noqa: BLE001
+        raise AssertionError("%s: raised %s instead of a ValueError naming %r" % (why, type(exc).__name__, words))
+    else:
+        raise AssertionError("the merge accepted %s" % why)
+    _require("%s: the refusal leaves the inputs unchanged" % why, json.dumps(args, sort_keys=True, default=str) == before)
+
+
+def _run_r240_merge(attempt):
+    def fast_track_refuses_malformed_fields():
+        merge = _s3b10_merge()
+
+        def case(why, words, edit, bad=None):
+            shipped, ev, staged = _s3b10_world()
+            edit(staged)
+            _r240_refusal(merge, (shipped, ev, staged), words, why, bad)
+
+        def e(s, i=0):
+            return s["variants"][i]
+
+        for bad in (" rs9310001", "rs9310001 ", "rs9310001\n", "RS9310001", "rs", "rs９３１０００１", 9310001, None, ["rs9310001"],
+                    True, ""):
+            case("the rsID %r" % (bad,), "invalid rsID", lambda s, b=bad: e(s).update(rsid=b), bad)
+        case("a missing rsID", "exactly the keys", lambda s: e(s).pop("rsid"))
+        for bad in ("Z", "N", "", "a", "AC", None, 1, ["A"], "D", "I"):
+            case("the effect allele %r of a snp" % (bad,), "effect allele", lambda s, b=bad: e(s).update(effect_allele=b))
+        for bad in ("A", "T", "X", "II", None, ["D"]):
+            case("the effect allele %r of an indel" % (bad,), "effect allele",
+                 lambda s, b=bad: e(s, 2).update(assayability="indel", effect_allele=b))
+        for bad in ("microsatellite", "", None, ["snp"], "SNP"):
+            case("the assayability %r" % (bad,), "assayability", lambda s, b=bad: e(s).update(assayability=b))
+        for bad in ("reverse", "Forward", "", None, ["forward"], {}, 1, "ambiguous"):
+            case("the strand %r" % (bad,), "strand", lambda s, b=bad: e(s).update(strand=b))
+        case("a missing result type", "a staged entry is not", lambda s: e(s).pop("result_type"))
+        case("a missing category", "a staged entry is not", lambda s: e(s).pop("category"))
+        case("a missing result type and category", "a staged entry is not",
+             lambda s: (e(s).pop("result_type"), e(s).pop("category")))
+        for bad in ([], {}, ["discussion_prompt"], 1, None):
+            case("the result type %r" % (bad,), "a staged entry is not", lambda s, b=bad: e(s).update(result_type=b))
+        for bad in ([], {}, 1, None):
+            case("the category %r" % (bad,), "a staged entry is not", lambda s, b=bad: e(s).update(category=b))
+        case("an entry that is a string", "a staged entry is not", lambda s: s["variants"].__setitem__(0, "rs9310001"))
+        for bad in ([], {}, 1, None, "lpa-blood-test"):
+            case("the prompt object %r" % (bad,), "prompt object", lambda s, b=bad: e(s).update(prompt=b))
+        for bad in ([], {}, ["test"], 1, None):
+            case("the prompt kind %r" % (bad,), "not a discussion_prompt kind", lambda s, b=bad: e(s)["prompt"].update(kind=b))
+        for bad in ([], {}, ["lpa-blood-test"], 1, None, " lpa-blood-test"):
+            case("the topic %r" % (bad,), "not a registered topic", lambda s, b=bad: e(s)["prompt"].update(topic_id=b))
+        for bad in ([{}], [[]], [1], [None], [["guideline:lpa-acc-aha-2026"]], ["guideline:lpa-acc-aha-2026\n"],
+                    ["guideline:made-up"], ["lpa-acc-aha-2026"]):
+            case("the source ids %r" % (bad,), "registered guideline id", lambda s, b=bad: e(s)["prompt"].update(source_ids=b))
+        for bad in (None, "guideline:lpa-acc-aha-2026", {}, 1, []):
+            case("the source ids value %r" % (bad,), "distinct guideline id",
+                 lambda s, b=bad: e(s)["prompt"].update(source_ids=b))
+        for bad in (["guideline:lpa-acc-aha-2026"] * 2,):
+            case("a repeated guideline id", "distinct guideline id", lambda s, b=bad: e(s)["prompt"].update(source_ids=b))
+        for bad in ([], {}, 1, None):
+            case("the evidence rsID %r" % (bad,), "evidence", lambda s, b=bad: s["evidence"][0].update(rsid=b))
+        case("evidence that is not a list of objects", "evidence", lambda s: s.update(evidence=["x"]))
+        for bad in (None, "", " ", 1, ["Pathogenic"]):
+            case("the evidence significance %r" % (bad,), "significance", lambda s, b=bad: s["evidence"][0].update(significance=b))
+            case("the evidence review status %r" % (bad,), "review_status",
+                 lambda s, b=bad: s["evidence"][0].update(review_status=b))
+        for bad in ("RCV000000001", "clinvar:rcv:RCV1", "clinvar:rcv:RCV000000001\n", None, 1, ["clinvar:rcv:RCV000000001"]):
+            case("the evidence record %r" % (bad,), "clinvar_record", lambda s, b=bad: s["evidence"][0].update(clinvar_record=b))
+        return True
+    attempt("R240.fast_track_merge_refuses_malformed_fields", fast_track_refuses_malformed_fields)
+
+    def fast_track_accepts_the_exact_grammar():
+        """The refusals above are not a blanket: an indel with I or D, and a resolved strand, still merge."""
+        merge = _s3b10_merge()
+        for letter in ("I", "D"):
+            shipped, ev, staged = _s3b10_world()
+            staged["variants"][2].update(assayability="indel", effect_allele=letter)
+            merge(shipped, ev, staged)
+        shipped, ev, staged = _s3b10_world()
+        staged["variants"][2].update(strand="resolved")
+        merge(shipped, ev, staged)
+        return True
+    attempt("R240.fast_track_merge_accepts_indel_letters", fast_track_accepts_the_exact_grammar)
+
+    def each_registered_guideline_resolves_to_its_topic():
+        prompts = _staged_prompts_module()
+        topics = getattr(prompts, "GUIDELINE_TOPICS", None)
+        _require("tools/prompts.py has GUIDELINE_TOPICS (guideline id -> the prompt topic it supports)", isinstance(topics, dict))
+        _require("every registered guideline has exactly one topic", sorted(topics) == sorted(prompts.GUIDELINES))
+        for gid, topic in topics.items():
+            _require("the topic of %s is a registered discussion-prompt topic" % gid,
+                     prompts.TOPICS.get(topic, {}).get("kind") in ("test", "deeper"))
+        _require("the two staged prompts keep their pairs", topics == {
+            "lpa-acc-aha-2026": "lpa-blood-test", "serpina1-alpha1-foundation-2016": "serpina1-independent-test"})
+        merge = _s3b10_merge()
+        # a registered guideline of another topic is not evidence for this prompt (the real staged file)
+        for entry, other in (("LPA", "guideline:serpina1-alpha1-foundation-2016"),
+                             ("SERPINA1", "guideline:lpa-acc-aha-2026")):
+            staged = _v030_read_json(S3B10_FT_REL)
+            row = next(v for v in staged["variants"] if v["gene"] == entry)
+            row["prompt"]["source_ids"] = [other]
+            _r240_refusal(merge, (r255_nine_targets(),
+                                  r255_nine_evidence(), staged),
+                          "guideline does not match", "the %s prompt citing the other registered guideline" % entry)
+        # the right guideline beside a wrong one is refused too
+        staged = _v030_read_json(S3B10_FT_REL)
+        row = next(v for v in staged["variants"] if v["gene"] == "LPA")
+        row["prompt"]["source_ids"] = ["guideline:lpa-acc-aha-2026", "guideline:serpina1-alpha1-foundation-2016"]
+        _r240_refusal(merge, (r255_nine_targets(),
+                              r255_nine_evidence(), staged),
+                      "guideline does not match", "a prompt citing its guideline and another topic's guideline")
+        return True
+    attempt("R240.each_registered_guideline_resolves_to_its_topic", each_registered_guideline_resolves_to_its_topic)
+
+    def pgx_merge_refuses_malformed_input():
+        merge = _s3b9_merge()
+        base_targets = r255_nine_targets()
+        base_ev = r255_nine_evidence()
+
+        def case(why, words, edit):
+            staged = _v030_read_json(STAGED_PGX_REL)
+            edit(staged)
+            _r240_refusal(merge, (json.loads(json.dumps(base_targets)), json.loads(json.dumps(base_ev)), staged), words, why)
+
+        def table(s, gene="CYP2C19"):
+            return s["pgx"]["genes"][gene]
+
+        def entry(s, i=0):
+            return s["variants"][i]
+
+        for bad in ([], "x", 1, None):
+            case("the table of a gene is %r" % (bad,), "table must be", lambda s, b=bad: s["pgx"]["genes"].__setitem__("CYP2C19", b))
+        case("an unknown entry key", "unknown entry key", lambda s: entry(s).update(extra=1))
+        case("a missing entry key", "exactly the keys", lambda s: entry(s).pop("strand"))
+        for bad in ("a", "Z", None, ["T"], "II"):
+            case("the entry effect allele %r" % (bad,), "effect allele", lambda s, b=bad: entry(s).update(effect_allele=b))
+        for bad in (" rs4244285", "rs4244285\n", 4244285, None, ["rs4244285"]):
+            case("the entry rsID %r" % (bad,), "invalid rsID", lambda s, b=bad: entry(s).update(rsid=b))
+        for bad in ("reverse", None, ["forward"], ""):
+            case("the entry strand %r" % (bad,), "strand", lambda s, b=bad: entry(s).update(strand=b))
+        case("a wrong-gene drug topic", "topic does not match",
+             lambda s: table(s).update(topic_id=table(s, "TPMT")["topic_id"]))
+        case("a prompt topic as the drug topic", "drug topic", lambda s: table(s).update(topic_id="lpa-blood-test"))
+        for bad in ([], {}, None, 1):
+            case("the topic id %r" % (bad,), "topic", lambda s, b=bad: table(s).update(topic_id=b))
+        case("a duplicate actionable drug", "unique actionable drugs",
+             lambda s: table(s)["t7"][0].update(actionable_drugs=table(s)["t7"][0]["actionable_drugs"] + ",clopidogrel"))
+        case("the genes map is a list", "genes map", lambda s: s["pgx"].update(genes=[]))
+        case("a pair that is not an object", "pair", lambda s: table(s)["pairs"].__setitem__(0, "x"))
+        case("a T7 row that is not an object", "T7", lambda s: table(s)["t7"].__setitem__(0, "x"))
+        case("a T8 row that is not an object", "T8", lambda s: table(s)["t8"].__setitem__(0, "x"))
+        case("the pairs value is an object", "pairs", lambda s: table(s).update(pairs={}))
+        return True
+    attempt("R240.pgx_merge_refuses_malformed_input", pgx_merge_refuses_malformed_input)
+
+
+# =============================================================================
+# v0.5.0 S3 FIX r240 item 1 (review finding Sol F3, DP-12, owner ruling): the T1 sources cell of each staged prompt row
+# cites the guideline ids of its staged entry; the typed-id grammar of the checker knows `guideline:`; a malformed or
+# unregistered guideline id is refused; the T1 cells follow the staged entry (result type, strand), not constants.
+# =============================================================================
+def _run_r240_curation(attempt):
+    def typed_id_grammar_knows_guidelines():
+        for good in ("guideline:lpa-acc-aha-2026", "guideline:abc", "guideline:a" + "b" * 60, "guideline:a1-2"):
+            _require("%s is accepted" % good, typed_id_ok(good))
+        for bad in ("guideline:", "guideline:ab", "guideline:Abc", "guideline:1abc", "guideline:abc\n", " guideline:abc",
+                    "guideline:ab_c", "guideline:a" + "b" * 61, "guideline:abc;dbsnp:rs1", "Guideline:abc", "guideline:-abc"):
+            _require("%r is rejected" % bad, not typed_id_ok(bad))
+        _require("the grammar is the documented one", _TYPED_RES.get("guideline") == S3B8_TYPED_GRAMMARS["guideline"])
+        ok = _t1(rsid="rs9100051", src="dbsnp:rs9100051;guideline:lpa-acc-aha-2026", dec="included")
+        _clean(check_provenance([ok]), "a T1 row citing a well formed guideline id")
+        bad = _t1(rsid="rs9100052", src="dbsnp:rs9100052;guideline:Not_A_Guideline", dec="included")
+        _has(check_provenance([bad]), "typed-id-invalid: rs9100052", "a T1 row citing a malformed guideline id")
+        return True
+    attempt("R240.typed_id_grammar_knows_guidelines", typed_id_grammar_knows_guidelines)
+
+    def t1_sources_cite_the_staged_guidelines():
+        t1 = {r["rsID"]: r for r in doc_tables(read_doc())["T1"]}
+        staged = _v030_read_json(S3B10_FT_REL)
+        for entry in staged["variants"]:
+            if entry["result_type"] != "discussion_prompt":
+                continue
+            got = sorted(i for i in split_ids(t1[entry["rsid"]]["sources (typed ids)"]) if i.startswith("guideline:"))
+            _require("%s: the T1 sources cite exactly the staged guideline ids %r, got %r"
+                     % (entry["rsid"], entry["prompt"]["source_ids"], got), got == sorted(entry["prompt"]["source_ids"]))
+        body = " ".join(section_body(read_doc(), "Typed ids").split())
+        _require("the r228-I text is amended for the T1 cell", "(amended: r240-1)" in body)
+        _require("the amendment names the T1 sources cell and guideline ids",
+                 "T1 sources cell" in body.split("(amended: r240-1)", 1)[-1] and "guideline:" in body.split("(amended: r240-1)", 1)[-1])
+        _require("no clause of the r228-I text is removed", "A T1 sources cell accepts only the first list above" in body
+                 and "and the `doc:` id also needs a record (RC-1.2)" in body)
+        return True
+    attempt("R240.t1_sources_cite_the_staged_guidelines", t1_sources_cite_the_staged_guidelines)
+
+    def checker_validates_the_t1_to_staged_relationship():
+        text, regs, base = read_doc(), _s3b10_registries(), _v030_read_json(S3B10_FT_REL)
+
+        def doc_case(why, words, edit):
+            errors = check_staged_fast_track(edit(text), base, regs)
+            _require("%s: the checker reports %r in %r" % (why, words, errors), any(words in str(e) for e in errors))
+
+        def file_case(why, words, fn):
+            s = json.loads(json.dumps(base))
+            fn(s)
+            errors = check_staged_fast_track(text, s, regs)
+            _require("%s: the checker reports %r in %r" % (why, words, errors), any(words in str(e) for e in errors))
+
+        _clean(check_staged_fast_track(text, base, regs), "the real records against the real staged file")
+        def sources(rsid, fn):
+            return lambda t: _s3b10_edit_sources(t, rsid, fn)
+
+        def without(sid):
+            return lambda ids: [i for i in ids if i != sid]
+
+        def with_(*more):
+            return lambda ids: [i for i in ids if not i.startswith("guideline:")] + list(more)
+
+        doc_case("a T1 row without its guideline id", "t1-guideline-missing: rs10455872",
+                 sources("rs10455872", without("guideline:lpa-acc-aha-2026")))
+        doc_case("a T1 row with a second registered guideline id", "t1-guideline-differs: rs10455872",
+                 sources("rs10455872", with_("guideline:lpa-acc-aha-2026", "guideline:serpina1-alpha1-foundation-2016")))
+        doc_case("a T1 row with an unregistered guideline id", "t1-guideline-unregistered: rs10455872",
+                 sources("rs10455872", with_("guideline:lpa-acc-aha-2026", "guideline:made-up-guideline")))
+        doc_case("a T1 row with the guideline of the other prompt", "t1-guideline-differs: rs10455872",
+                 sources("rs10455872", with_("guideline:serpina1-alpha1-foundation-2016")))
+        doc_case("an excluded prompt row citing a guideline id", "t1-guideline-on-other-row: rs17580",
+                 sources("rs17580", lambda ids: ids + ["guideline:serpina1-alpha1-foundation-2016"]))
+        file_case("a staged prompt that cites another guideline than its T1 row", "t1-guideline-",
+                  lambda s: s["variants"][0]["prompt"].update(source_ids=["guideline:serpina1-alpha1-foundation-2016"]))
+        file_case("a staged result type that differs from its row", "t1-cells",
+                  lambda s: s["variants"][0].update(result_type="carrier_status"))
+        file_case("a staged strand that differs from its row", "t1-cells", lambda s: s["variants"][0].update(strand="resolved"))
+        return True
+    attempt("R240.checker_validates_the_t1_to_staged_relationship", checker_validates_the_t1_to_staged_relationship)
+
+
+def _s3b10_edit_sources(text, rsid, fn):
+    """The text with the T1 sources cell of the one T1 row of `rsid` replaced by `fn(ids)` (a test helper)."""
+    out, hit = [], 0
+    for ln in text.split("\n"):
+        c = ln.split("|")
+        if len(c) == 19 and c[1].strip() == rsid and c[16].strip() in ("included", "excluded", "reserve", "deferred"):
+            ids = fn([i for i in c[12].strip().split(";") if i])
+            c[12] = " %s " % (";".join(ids) or "-")
+            ln, hit = "|".join(c), hit + 1
+        out.append(ln)
+    assert hit == 1, (rsid, hit)
+    return "\n".join(out)
+
+
+# =============================================================================
+# v0.5.0 S3 FIX r240 items 4 and 5 (review findings Sol F9 and Sol F11): two curation records cite the frozen packs as
+# they are. The gnomAD capture files are in the main capture pack (evidence/v0.5.0), never in a supplement; the six
+# MEFV rationales record the current NBK1227 capture (supplement 2) and the owner decision that leaves the precedence
+# of the inheritance sources open. The tests are offline: they read the document, not the packs; the existence of each
+# cited pack file was checked against the frozen packs when the records were written (the r240 report).
+# =============================================================================
+R240_MEFV = ("rs61752717", "rs28940579", "rs28940578", "rs104895097", "rs28940580", "rs104895085")
+R240_NBK1227 = ("capture/owner-saved/NBK1227.html", "d3b5317d9c367819afc683dbaef5a18026637fdb8cb681ac02946369c7d9e5b6")
+
+
+def _run_r240_records(attempt):
+    def gnomad_files_belong_to_the_main_pack():
+        t1 = {r["rsID"]: r for r in doc_tables(read_doc())["T1"]}
+        rat = t1["rs671"]["rationale"]
+        _require("the ALDH2 rationale names the main capture pack file of the gnomAD record",
+                 "main capture pack file capture/gnomad-12-112241766-G-A.json" in rat)
+        for rs, r in sorted(t1.items()):
+            _require("%s does not attribute a gnomAD capture file to a supplement" % rs,
+                     re.search(r"supplement(?: \d)? pack file capture/gnomad-", r["rationale"]) is None)
+        return True
+    attempt("R240.gnomad_capture_files_belong_to_the_main_pack", gnomad_files_belong_to_the_main_pack)
+
+    def mefv_rationales_record_the_current_sources():
+        t1 = {r["rsID"]: r for r in doc_tables(read_doc())["T1"]}
+        t3 = {r["rsID"]: r for r in doc_tables(read_doc())["T3"]}
+        for rs in R240_MEFV:
+            r = t1[rs]
+            rat = r["rationale"]
+            _require("%s stays excluded inheritance-unresolved" % rs,
+                     (r["decision"], r["reason code"]) == ("excluded", "inheritance-unresolved") and t3[rs]["model"] == "UNRESOLVED")
+            _require("%s no longer says NBK1227 has no captured text" % rs, "has no captured text" not in rat)
+            for word in ("GeneReviews NBK1227", "supplement 2", R240_NBK1227[0], R240_NBK1227[1],
+                         "addresses both inheritance patterns", "owner decision r223 answer 7", "MedGen C0031069",
+                         "so the model is UNRESOLVED"):
+                _require("%s: the rationale says %r" % (rs, word), word in rat)
+        return True
+    attempt("R240.mefv_rationales_record_the_current_sources", mefv_rationales_record_the_current_sources)
+
+
+# =============================================================================
+# v0.5.0 S3 FIX r240 item 6 (owner answer C-1): the S2 gate check_strand accepts the reason `unresolved-strand` for a
+# pgx row of an included gene whose staged table lists the marker in `unresolved_markers`, and for nothing else; every
+# other strand-ambiguous exclusion still needs `palindromic`. The TPMT rs1800462 row moves to `unresolved-strand`.
+# =============================================================================
+def _r240_strand_row(**kw):
+    base = dict(rsid="rs9100061", gene="TPMT", cat="pgx", rt="pgx_gene", bs="GRCh37/forward;strand-ambiguous",
+                dec="excluded", code="unresolved-strand", src="dbsnp:rs9100061")
+    base.update(kw)
+    return _t1(**base)
+
+
+def _r240_check_strand(rows, unresolved):
+    import inspect
+    _require("check_strand takes the unresolved pgx markers of the staged tables",
+             "unresolved" in inspect.signature(check_strand).parameters)
+    return check_strand(rows, [], unresolved=unresolved)
+
+
+def _run_r240_strand(attempt):
+    def unresolved_strand_is_accepted_only_for_a_listed_pgx_marker():
+        listed = {"TPMT": {"rs9100061"}}
+        _clean(_r240_check_strand([_r240_strand_row()], listed), "a pgx row of an included gene, the marker listed")
+        for why, row, unresolved in (
+                ("no staged tables given", _r240_strand_row(), None),
+                ("the marker is not listed", _r240_strand_row(), {"TPMT": {"rs9100062"}}),
+                ("the gene's table lists no marker", _r240_strand_row(), {"TPMT": set()}),
+                ("the gene is not an included gene (no table)", _r240_strand_row(), {"CYP2C19": {"rs9100061"}}),
+                ("a non-pgx row (carrier) of a listed rsID and gene", _r240_strand_row(cat="carrier", rt="carrier_status"), listed),
+                ("a non-pgx row (trait) of a listed rsID and gene", _r240_strand_row(cat="trait", rt="trait"), listed),
+                ("a prompt row of a listed rsID and gene", _r240_strand_row(cat="prompt", rt="discussion_prompt"), listed),
+                ("a pgx row of another gene than the table that lists the rsID", _r240_strand_row(gene="CYP2C9"), listed),
+                ("another code on the listed marker", _r240_strand_row(code="single-study"), listed),
+                ("another code, evidence-not-in-pack", _r240_strand_row(code="evidence-not-in-pack"), listed),
+                ("another code, ancestry-informative", _r240_strand_row(code="ancestry-informative"), listed)):
+            _has(_r240_check_strand([row], unresolved), "ambiguous-code: rs9100061", why)
+        # a row that is kept is still refused whatever the reason cell says
+        _has(_r240_check_strand([_r240_strand_row(dec="included", code="-")], listed), "ambiguous-kept: rs9100061",
+             "an included strand-ambiguous pgx row")
+        return True
+    attempt("R240.unresolved_strand_is_accepted_only_for_a_listed_pgx_marker",
+            unresolved_strand_is_accepted_only_for_a_listed_pgx_marker)
+
+    def every_other_strand_ambiguous_exclusion_still_needs_palindromic():
+        listed = {"TPMT": {"rs9100061"}}
+        for why, row in (("a carrier row", _r240_strand_row(cat="carrier", rt="carrier_status", code="palindromic")),
+                         ("a trait row", _r240_strand_row(cat="trait", rt="trait", code="palindromic")),
+                         ("a pgx row of an excluded gene", _r240_strand_row(gene="CYP2C9", code="palindromic")),
+                         ("the listed pgx row", _r240_strand_row(code="palindromic"))):
+            _clean(check_strand([row], []), why + " with palindromic and no staged tables")
+        for code in ("unresolved-strand", "single-study", "-"):
+            _has(check_strand([_r240_strand_row(cat="carrier", rt="carrier_status", code=code)], []),
+                 "ambiguous-code: rs9100061", "a carrier row coded %r with no staged tables" % code)
+        return True
+    attempt("R240.every_other_strand_ambiguous_exclusion_still_needs_palindromic",
+            every_other_strand_ambiguous_exclusion_still_needs_palindromic)
+
+    def the_tpmt_row_says_unresolved_strand():
+        staged = _v030_read_json(STAGED_PGX_REL)
+        listed = {gene: set(t.get("unresolved_markers") or []) for gene, t in staged["pgx"]["genes"].items()}
+        _require("the staged tables list rs1800462 for TPMT only", listed["TPMT"] == {"rs1800462"}
+                 and sum(len(v) for v in listed.values()) == 1)
+        text = read_doc()
+        row = next(r for r in doc_tables(text)["T1"] if r["rsID"] == "rs1800462")
+        got = (row["decision"], row["reason code"], row["build/strand"])
+        _require("the TPMT rs1800462 T1 row: %r" % (got,), got == ("excluded", "unresolved-strand",
+                                                                   "GRCh37/forward;strand-ambiguous"))
+        _clean(_r240_check_strand(doc_tables(text)["T1"], listed), "the real T1 rows against the staged tables")
+        # the other strand-ambiguous rows of the document keep their reason
+        for r in doc_tables(text)["T1"]:
+            if r["build/strand"].partition(";")[2] == "strand-ambiguous" and r["rsID"] != "rs1800462":
+                _require("%s: another strand-ambiguous exclusion keeps `palindromic`" % r["rsID"],
+                         r["reason code"] == "palindromic")
+        body = " ".join(read_doc_pgx().split())
+        _require("PGX-7 is amended", "(amended: r240-6)" in body)
+        tail = body.split("(amended: r240-6)", 1)[-1]
+        _require("PGX-7 names the code `unresolved-strand` for the listed marker", "`unresolved-strand`" in tail)
+        return True
+    attempt("R240.the_tpmt_row_says_unresolved_strand", the_tpmt_row_says_unresolved_strand)
+
+
+def read_doc_pgx():
+    with open(os.path.join(ROOT, "docs", "pharmacogenomics.md"), encoding="utf-8") as fh:
+        return fh.read()
+
+
+# =============================================================================
+# v0.5.0 S3 FIX r240 item 7, HBB rs334 (owner ruling S-1 and the orchestrator note): supplement 3 closes the gap of the
+# missing per-condition ClinVar record (RCV000016574), but RC-1 (B) is still not met (owner ruling D1 on the vendor record),
+# so the strand is unresolved and the row stays excluded under the closed code `palindromic`, flagged strand-ambiguous,
+# with no strand resolution row and no staged entry.
+# =============================================================================
+def _run_r240_hbb(attempt):
+    def hbb_rs334_stays_excluded_palindromic():
+        text = read_doc()
+        tables = doc_tables(text)
+        t1 = {r["rsID"]: r for r in tables["T1"]}
+        t2 = {r["rsID"]: r for r in tables["T2"]}
+        h = t1["rs334"]
+        got = (h["decision"], h["reason code"], h["build/strand"])
+        _require("HBB T1: excluded, palindromic, flagged strand-ambiguous: %r" % (got,),
+                 got == ("excluded", "palindromic", "GRCh37/forward;strand-ambiguous"))
+        _require("HBB has no strand resolution row", all(r["rsID"] != "rs334" for r in strand_resolution_rows(text)))
+        for word in ("supplement 3", "RCV000016574", "Hb SS disease", "RC-1 (B)", "owner ruling D1", "RC-1 (A) passes"):
+            _require("the HBB rationale says %r" % word, word in h["rationale"])
+        _require("the HBB rationale no longer says the record is missing", "cannot be re-run" not in h["rationale"]
+                 and "evidence-not-in-pack" not in h["rationale"])
+        y = t2["rs334"]
+        _require("HBB T2 is unchanged and eligible", (y["considered records"], y["stars"], y["pair outcome"])
+                 == ("15175=G/other-allele/B/1;15333=A/match/P/2", "2", "eligible"))
+        _require("HBB rs334 is not staged", all(e["rsid"] != "rs334" for e in _v030_read_json(S3B10_FT_REL)["variants"]))
+        # the code and the gates agree: the gate accepts palindromic for the flagged row and refuses any other code
+        _clean(check_strand([h], []), "the HBB row with the strand gate")
+        bad = dict(h, **{"reason code": "evidence-not-in-pack"})
+        _has(check_strand([bad], []), "ambiguous-code: rs334", "the HBB row with its earlier code")
+        return True
+    attempt("R240.hbb_rs334_stays_excluded_palindromic", hbb_rs334_stays_excluded_palindromic)
+
+
+# =============================================================================
+# v0.5.0 S3 FIX r241 item 1 (owner answer C1, option 1): the gates that count or compare shipped rows ignore the T1 rows
+# of the entries staged in data/targets.release-fast-track.json, keyed by that file's rsIDs (read from the file, as the
+# pgx and prompt categories are already ignored). Nothing else of any gate changes: a row that is not staged still
+# counts, a staged rsID that the shipped targets also carry is refused, and the carrier bound still refuses an eighth
+# shipped carrier. At S4 the bound and the shipped-row pins apply again to the merged panel.
+# =============================================================================
+def _r241_carriers(start, n, **kw):
+    return [_t1(rsid="rs94%05d" % (start + i), cat="carrier", rt="carrier_status", allele="A", dec="included", **kw)
+            for i in range(n)]
+
+
+def _r241_entry(rs, category="carrier", result_type="carrier_status"):
+    return {"rsid": rs, "gene": "GENEQ", "condition": "Example recessive condition", "category": category,
+            "result_type": result_type, "effect_allele": "A", "assayability": "snp", "strand": "forward"}
+
+
+def _r241_staged_file(directory, rsids):
+    path = os.path.join(directory, "staged.json")
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump({"variants": [_r241_entry(rs) for rs in rsids]}, fh)
+    return path
+
+
+# =============================================================================
+# v0.5.0 S3 FIX r241 item 2: CFTR rs113993960 (F508del) is staged as a carrier_status entry in the fast-track file.
+# Supplement 3 holds the per-condition ClinVar record (RCV000007523, Pathogenic, practice guideline, four stars), the
+# RC-5 identity of the deletion is normalized, NBK1250 states autosomal recessive and a deletion has no strand issue,
+# so every gate passes (owner decision r223: include if every contract gate passes). HBB rs334 stays excluded.
+# =============================================================================
+R241_CFTR_EVIDENCE = {"rsid": "rs113993960", "condition": "Cystic fibrosis", "clinvar_record": "clinvar:rcv:RCV000007523",
+                      "significance": "Pathogenic", "review_status": "practice guideline", "review_stars": 4}
+R241_CFTR_ENTRY = {"rsid": "rs113993960", "gene": "CFTR", "condition": "Cystic fibrosis", "category": "carrier",
+                   "result_type": "carrier_status", "effect_allele": "D", "assayability": "indel", "strand": "forward"}
+R241_SUPP3 = ("evidence/v0.5.0-supp3", "7d74affa19847cc048a249e8ad11c899504a30196e95e37cf9e8149bbb1086d4", 9)
+R241_CFTR_FIXTURE = "raw.fast-track.cftr.synthetic.txt"
+RARE_PPV_TEXT = "Rare array calls can be inaccurate; a rare result should be confirmed by a clinical-grade test."
+# case -> (genotype line edit or None, expected (state, zygosity), unused)
+R241_CFTR_CASES = {
+    "detected-carrier": (None, ("detected", "het"), True),
+    "detected-two-copies": ("rs113993960\t7\t117199644\tD\tD\n", ("detected", "hom_alt"), True),
+    "not-detected": ("rs113993960\t7\t117199644\tI\tI\n", ("covered_reference", "hom_ref"), False),
+    "missing": ("", ("not_covered", None), False),
+    "no-call": ("rs113993960\t7\t117199644\t0\t0\n", ("covered_nocall", "unknown"), False),
+}
+
+
+def _run_r241_cftr(attempt):
+    def cftr_is_staged_as_a_carrier_entry():
+        staged = _v030_read_json(S3B10_FT_REL)
+        by_rs = {e["rsid"]: e for e in staged["variants"]}
+        _require("CFTR is staged exactly: %r" % (by_rs.get("rs113993960"),), by_rs.get("rs113993960") == R241_CFTR_ENTRY)
+        _require("HBB rs334 is not staged", "rs334" not in by_rs and "rs334" not in staged["build_inputs"])
+        _require("the staged fast-track file grows by CFTR only: %r" % sorted(by_rs),
+                 sorted(by_rs) == ["rs10455872", "rs113993960", "rs28929474"])
+        _require("the evidence block is the derived entry of supplement 3: %r" % (staged["evidence"],),
+                 staged["evidence"] == [R241_CFTR_EVIDENCE])
+        _require("the evidence entry has exactly the six staged-evidence keys",
+                 sorted(staged["evidence"][0]) == sorted(["rsid", "condition", "clinvar_record", "significance",
+                                                         "review_status", "review_stars"]))
+        b = staged["build_inputs"]["rs113993960"]
+        _require("the build input places the deletion at its GRCh37 dbSNP placement: %r" % (b,),
+                 (b["chromosome"], b["position"], b["reference_allele"], b["alternate_alleles"], b["gnomad_variant"])
+                 == ("7", 117199645, "TCTT", ["T"], "7-117199644-ATCT-A"))
+        _require("the gnomAD frequency follows the build rule (the genome frequency of the pack, 251 of 31374), rare: %r" % (b,),
+                 (b["gnomad_af"], b["gnomad_frequency"]) == (0.008000254988206796, "genome")
+                 and abs(b["gnomad_af"] - 251 / 31374) < 1e-12 and 0.0001 <= b["gnomad_af"] < 0.01)
+        _require("every entry has its build input", sorted(staged["build_inputs"]) == sorted(by_rs))
+        packs = [(p["pack"], p["manifest_sha256"], p["entries"]) for p in staged["provenance"]["packs"]]
+        _require("the provenance names supplement 3 last, by manifest digest and entry count: %r" % (packs[-1],),
+                 packs[-1] == R241_SUPP3 and packs[:-1] == list(STAGED_PGX_PACKS))
+        _require("the provenance records the S-1 ruling and the C1 answer", staged["provenance"]["owner_decisions"][-2:]
+                 == ["code2-S-1", "code2-C1"])
+        _require("the capture time of supplement 3 is recorded", "evidence/v0.5.0-supp3 2026-12-08T13:10:21Z to "
+                 "2026-12-08T13:11:19Z" in staged["provenance"]["captured"])
+        merge = _s3b10_merge()
+        targets, evid = merge(r255_nine_targets(),
+                              r255_nine_evidence(), staged)
+        _require("the merge appends the staged entries and the CFTR evidence last",
+                 [v["rsid"] for v in targets["variants"][-3:]] == [e["rsid"] for e in staged["variants"]]
+                 and evid["entries"][-1] == R241_CFTR_EVIDENCE
+                 and len(evid["entries"]) == len(r255_nine_evidence()["entries"]) + 1)
+        return True
+    attempt("R241.cftr_is_staged_as_a_carrier_entry", cftr_is_staged_as_a_carrier_entry)
+
+    def cftr_curation_rows():
+        text = read_doc()
+        tables = doc_tables(text)
+        t1 = {r["rsID"]: r for r in tables["T1"]}
+        t2 = {r["rsID"]: r for r in tables["T2"]}
+        t3 = {r["rsID"]: r for r in tables["T3"]}
+        t5 = {r["rsID"]: split_ids(r["pack file index id"]) for r in tables["T5"]}
+        c = t1["rs113993960"]
+        _require("CFTR T1: included, no reason: %r" % ((c["decision"], c["reason code"]),),
+                 (c["decision"], c["reason code"]) == ("included", "-"))
+        _require("CFTR T1 cells: %r" % ([c[k] for k in ("gene", "chrom (GRCh37)", "result type", "category",
+                                                         "effect allele (fwd, GRCh37)", "build/strand")],),
+                 [c[k] for k in ("gene", "chrom (GRCh37)", "result type", "category", "effect allele (fwd, GRCh37)",
+                                 "build/strand")] == ["CFTR", "7", "carrier_status", "carrier", "D", "GRCh37/forward"])
+        _require("CFTR T1 cites the per-condition record", "clinvar:rcv:RCV000007523" in split_ids(c["sources (typed ids)"]))
+        _require("CFTR T1 carries the retrieval date of supplement 3", c["retrieved (UTC date)"] == "2026-12-08")
+        _require("CFTR T5 lists the per-condition record", "clinvar:rcv:RCV000007523" in t5["rs113993960"])
+        for word in ("supplement 3", "RCV000007523", "practice guideline", "RC-5", "NBK1250", "autosomal recessive",
+                     "rare-allele caveat", "evidence/v0.5.0-supp3", "7d74affa19847cc048a249e8ad11c899504a30196e95e37cf9e8149bbb1086d4",
+                     S3B10_PAGES["NBK1250"][0], S3B10_PAGES["NBK1250"][1], "data/targets.release-fast-track.json"):
+            _require("the CFTR rationale says %r" % word, word in c["rationale"])
+        _require("the CFTR rationale no longer says the record is missing", "evidence-not-in-pack" not in c["rationale"]
+                 and "cannot be re-run" not in c["rationale"] and "allele-not-mappable" not in c["rationale"]
+                 and "missing:" not in c["rationale"])
+        # pin move r255 item 5 (owner answer R2 of r245; adjacent A-1 of r245): the deletion is rare, so a detected copy
+        # carries the rare_ppv caveat. Was: "no rare_ppv caveat is attached (D-67-2)" in the limitations and the rationale.
+        _require("the CFTR limitations say a detected copy carries the rare_ppv caveat",
+                 "`rare_ppv`" in c["limitations"] and "attaches the `rare_ppv` caveat" in c["limitations"]
+                 and "D-67-2" not in c["limitations"] and "attaches no" not in c["limitations"]
+                 and "clinical-grade test" in c["limitations"])
+        _require("the CFTR rationale says the rarity is rare and a detected copy carries rare_ppv",
+                 "`rare_ppv`" in c["rationale"] and "rarity `rare`" in c["rationale"] and "owner answer R2" in c["rationale"]
+                 and "D-67-2" not in c["rationale"] and "does not carry" not in c["rationale"])
+        x = t2["rs113993960"]
+        got = (x["pair allele (fwd GRCh37)"], x["pair condition"], x["matched record ids"], x["matched significance"],
+               x["matched review status"], x["stars"], x["considered records"], x["resolution"], x["pair outcome"])
+        _require("CFTR T2 maps the deletion to D and is eligible: %r" % (got,),
+                 got == ("D", "Cystic fibrosis", "7105", "P", "practice guideline", "4", "7105=D/match/P/4", "-", "eligible"))
+        y = t3["rs113993960"]
+        _require("CFTR T3 keeps the autosomal recessive row with the NBK1250 token",
+                 y["model"] == "AR" and "states:genereviews:NBK1250=AR" in split_ids(y["inheritance sources (typed ids)"]))
+        return True
+    attempt("R241.cftr_curation_rows", cftr_curation_rows)
+
+    def cftr_is_counted_by_the_shipped_row_gates():
+        # pin move r255 item 4 (was cftr_is_exempt_from_the_shipped_row_gates_and_nothing_else_is): after the merge CFTR is
+        # a shipped entry, so the count and the shipped-row gates apply to it
+        t1 = doc_tables(read_doc())["T1"]
+        _clean(check_1bb_included_count_within_goal(t1), "the eight carrier rows within the carrier bound of 8")
+        shipped = [r for r in shipped_t1_rows(t1) if r["decision"] == "included"]
+        _require("ten shipped included health and trait rows, CFTR among them: %d" % len(shipped), len(shipped) == 10
+                 and "rs113993960" in {r["rsID"] for r in shipped})
+        _require("the shipped targets carry the CFTR entry (merged at S4)",
+                 any(e["rsid"] == "rs113993960" for e in _entries(read_targets())))
+        return True
+    attempt("R241.cftr_is_counted_by_the_shipped_row_gates", cftr_is_counted_by_the_shipped_row_gates)
+
+    def cftr_end_to_end_states():
+        sys.path.insert(0, os.path.join(ROOT, "stage2"))
+        sys.path.insert(0, os.path.join(ROOT, "stage3"))
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        annotate = importlib.import_module("annotate")
+        stage3_run = importlib.import_module("run")
+        validate_report = importlib.import_module("validate_report")
+        combined = _staged_combined_build(_v030_read_json(STAGED_PGX_REL), _v030_read_json(S3B10_FT_REL))
+        built = [v for v in combined["variants"] if v["rsid"] == "rs113993960"]
+        _require("the combined panel holds one CFTR entry", len(built) == 1)
+        with open(os.path.join(ROOT, "fixtures", R241_CFTR_FIXTURE), encoding="utf-8") as fh:
+            base = fh.read()
+        _require("the raw file says it is invented", base.startswith("#Invented synthetic raw data"))
+        directory = tempfile.mkdtemp(prefix="r241-cftr-")
+        try:
+            for case, (line, (state, zyg), rare) in R241_CFTR_CASES.items():
+                text = base
+                if line is not None:
+                    old = "rs113993960\t7\t117199644\tI\tD\n"
+                    _require("the genotype line occurs once", text.count(old) == 1)
+                    text = text.replace(old, line)
+                raw = os.path.join(directory, case + ".txt")
+                with open(raw, "w", encoding="utf-8") as fh:
+                    fh.write(text)
+                doc = annotate.build_findings(raw, combined, {})
+                f = next((x for x in doc["findings"] if x.get("rsid") == "rs113993960"), None)
+                _require("%s: the document has a CFTR finding" % case, f is not None)
+                got = (f["state"], (f.get("call") or {}).get("zygosity"))
+                _require("%s: %r, want %r" % (case, got, (state, zyg)), got == (state, zyg))
+                _require("%s: a carrier_status finding of CFTR" % case,
+                         (f["result_type"], f["gene"], f["condition"], f["effect_allele"])
+                         == ("carrier_status", "CFTR", "Cystic fibrosis", "D"))
+                _require("%s: the ClinVar block is the staged evidence (Pathogenic, four stars)" % case,
+                         (f["evidence"]["clinvar"]["significance"], f["evidence"]["clinvar"]["review_stars"])
+                         == ("Pathogenic", 4))
+                # pin move r245 item 1 (owner answer R2): the deletion effect allele `D` takes the frequency of the
+                # record's one shorter alternate (TCTT>T, gnomad_af 0.008), so every case is `rare` and a detected
+                # F508del call (one or two copies) carries rare_ppv; the other states carry none. Was: rarity unknown
+                # and no rare_ppv in every case (the gap of D-67-2). The staged CFTR T1 text moves with the merge.
+                _require("%s: the rarity of the deletion is rare" % case,
+                         f["confidence"]["array_reliability"]["rarity_class"] == "rare")
+                rare_text = stage3_run.CAVEAT_REGISTRY["rare_ppv"] if hasattr(stage3_run, "CAVEAT_REGISTRY") else RARE_PPV_TEXT
+                _require("%s: rare_ppv attached only to a detected call: %r" % (case, f["caveats"]),
+                         (rare_text in f["caveats"]) == rare
+                         and (f["confidence"]["array_reliability"]["ppv_note"] is not None) == rare)
+                fp = os.path.join(directory, case + ".json")
+                with open(fp, "w", encoding="utf-8") as fh:
+                    json.dump(doc, fh, indent=2)
+                report = stage3_run.template_ir(doc, stage3_run.sha256_file(fp))
+                errors, _ = validate_report.check(fp, report, findings=doc)
+                _require("%s: the template report validates: %r" % (case, errors), errors == [])
+                try:
+                    import jsonschema
+                except ImportError:
+                    jsonschema = None
+                if jsonschema is not None:
+                    with open(os.path.join(ROOT, "schema", "findings.schema.json"), encoding="utf-8") as fh:
+                        jsonschema.validate(doc, json.load(fh))
+        finally:
+            shutil.rmtree(directory)
+        return True
+    attempt("R241.cftr_end_to_end_states", cftr_end_to_end_states)
+
+
+# =============================================================================
+# v0.5.0 S4 BUILD #14 (r255) item 1: CHARACTERIZATION of the nine curated entries. The golden hashes were computed
+# from the nine shipped entries at 88479b5, before the merge. The nine-entry base is built by dropping the rsIDs of the two
+# staged files from the shipped panel (owner decision D-6), so the pin holds before and after the merge: the findings of
+# the nine rsIDs and the nine claims of the template report (every section except the Summary, whose counts change with
+# the merge) are byte-identical to the golden hashes.
+# =============================================================================
+R255_NINE = ("rs1800562", "rs1799963", "rs6025", "rs1799807", "rs121908529", "rs185803104", "rs180177314",
+             "rs11591147", "rs10741657")
+R255_GOLDEN = {
+    # fixture: (sha256 of the nine findings, sha256 of the nine non-Summary template claims with their section titles)
+    "raw.release.synthetic.txt": ("c04bc34c3d0d107bdf9521bbdde05988b4b8cd7a13015d94610561610e3d7795",
+                                  "43ced76c4dcc92f6ddebfe6bcdd29e40a7283e2b7ece3ce401aef9a70e744bc6"),
+    "raw.release.synthetic.states.txt": ("502e90a6d83911dc54b5ac5afb88257b46bde0ef9dea0c1540828344e51aad47",
+                                         "ae79a475c19fa12f7aebc3d86b61f71640afd325af03428aefb283818fdb56a3"),
+    "raw.sample.txt": ("b912a862c299c8db4018fe9a132c3f5efca1efead0870e9ee095175e3b83746a",
+                       "ae611abc3e864e1d005c6818669406ef29f277745ee104ce8d933ed435e09475"),
+    "raw.sex.txt": ("91547924bccc06b86b7b51dd6b7339f381e7b1062ec9bc0de898bf221772d1ae",
+                    "1dc84167c06b278606229808a11b845ee135fa0ab5d5ba13ab4dc50165dce289"),
+    "raw.fast-track.synthetic.txt": ("ccdb9805010fe2798e7df421a2dd32194f029ea3ab96002209f198e9e3acc962",
+                                     "1dc84167c06b278606229808a11b845ee135fa0ab5d5ba13ab4dc50165dce289"),
+}
+
+
+def r255_staged_rsids():
+    """The rsIDs of the two staged files (the entries the merge adds to the nine)."""
+    return {v["rsid"] for rel in (STAGED_PGX_REL, S3B10_FT_REL) for v in _v030_read_json(rel)["variants"]}
+
+
+def r255_nine_targets():
+    """The nine-entry targets file: the shipped targets without the rsIDs of the staged files (D-6)."""
+    base = _v030_read_json("data/targets.release.json")
+    drop = r255_staged_rsids()
+    base["variants"] = [v for v in base["variants"] if v["rsid"] not in drop]
+    return base
+
+
+def r255_nine_evidence():
+    """The nine-entry curated evidence file: the shipped file without the staged carrier evidence and the pgx block."""
+    base = _v030_read_json("data/targets.release-evidence.json")
+    drop = r255_staged_rsids()
+    base["entries"] = [e for e in base["entries"] if e["rsid"] not in drop]
+    base.pop("pgx", None)
+    return base
+
+
+def r255_nine_entry_panel(panel):
+    """The nine-entry base: the panel without the rsIDs of the staged files (D-6), the pgx gene block and the CPIC source, with
+    the source labels of the nine curated captures (r266 item 4)."""
+    base = json.loads(json.dumps(panel))
+    drop = r255_staged_rsids()
+    base["variants"] = [v for v in base["variants"] if v["rsid"] not in drop]
+    base.pop("pgx_genes", None)
+    base["sources"] = [x for x in base.get("sources", []) if x.get("source") != "CPIC"]
+    # r266 item 4: the source labels of the merged panel count the staged pack too; the nine-entry base carries the labels of
+    # the nine curated captures, so the nine-entry documents keep their bytes
+    for x in base["sources"]:
+        if x.get("source") in R266_NINE_RELEASE_LABELS:
+            x["release"] = R266_NINE_RELEASE_LABELS[x["source"]]
+    return base
+
+
+def r255_nine_hashes(fixture, panel):
+    """(sha256 of the nine findings, sha256 of the nine template claims, number of findings, number of claims)."""
+    sys.path.insert(0, os.path.join(ROOT, "stage2"))
+    sys.path.insert(0, os.path.join(ROOT, "stage3"))
+    annotate = importlib.import_module("annotate")
+    stage3_run = importlib.import_module("run")
+    doc = annotate.build_findings(os.path.join(ROOT, "fixtures", fixture), panel)
+    nine = [f for f in doc["findings"] if f.get("rsid") in R255_NINE]
+    ids = {f["finding_id"] for f in nine}
+    report = stage3_run.template_ir(doc, "0" * 64)
+    claims = [[s["title"], c] for s in report["sections"] if s["title"] != "Summary" for c in s["claims"]
+              if c["citations"] and all(ci["finding_id"] in ids for ci in c["citations"])]
+
+    def digest(obj):
+        return hashlib.sha256(json.dumps(obj, sort_keys=True).encode("utf-8")).hexdigest()
+
+    return digest(nine), digest(claims), len(nine), len(claims)
+
+
+def _run_r255_char(attempt):
+    def nine_findings_and_claims_are_pinned():
+        shipped = read_panel()
+        base = r255_nine_entry_panel(shipped)
+        _require("the nine-entry base holds exactly the nine curated rsIDs: %r" % [v["rsid"] for v in base["variants"]],
+                 tuple(v["rsid"] for v in base["variants"]) == R255_NINE)
+        _require("the shipped panel starts with the nine curated entries in order",
+                 tuple(v["rsid"] for v in shipped["variants"][:9]) == R255_NINE)
+        for fixture, (want_findings, want_claims) in R255_GOLDEN.items():
+            for label, panel in (("the nine-entry base", base), ("the shipped panel", shipped)):
+                got = r255_nine_hashes(fixture, panel)
+                _require("%s, %s: nine findings and nine claims, got %r" % (fixture, label, got[2:]),
+                         got[2:] == (9, 9))
+                _require("%s, %s: the nine findings differ from the golden hash (%s)" % (fixture, label, got[0]),
+                         got[0] == want_findings)
+                _require("%s, %s: the nine report claims differ from the golden hash (%s)" % (fixture, label, got[1]),
+                         got[1] == want_claims)
+        return True
+    attempt("R255.nine_findings_and_report_claims_are_pinned", nine_findings_and_claims_are_pinned)
+
+
+# =============================================================================
+# v0.5.0 S4 BUILD #14 (r255) item 3 (owner decision D-1, 2026-12-08, "accept all"): the carrier group has its own bound
+# of 8 (CARRIER_BOUND); the trait bound stays 7 (GOAL_BOUND). A deliberate, on-the-record gate change, not a limit.
+# =============================================================================
+def _run_r255_bound(attempt):
+    def carrier_bound_is_eight_and_trait_bound_stays_seven():
+        _require("CARRIER_BOUND is the carrier bound of 8 (D-1)", globals().get("CARRIER_BOUND") == 8)
+        _require("GOAL_BOUND stays 7 for traits", GOAL_BOUND == 7)
+
+        def traits(n):
+            return [_t1(rsid="rs95%05d" % i, dec="included") for i in range(n)]
+        _clean(check_1bb_included_count_within_goal(_r241_carriers(1, 8)), "eight included carriers")
+        _has(check_1bb_included_count_within_goal(_r241_carriers(1, 9)), "carrier has 9 included rows, bound is 8",
+             "nine included carriers")
+        _clean(check_1bb_included_count_within_goal(traits(7)), "seven included traits")
+        _has(check_1bb_included_count_within_goal(traits(8)), "trait has 8 included rows, bound is 7", "eight traits")
+        _clean(check_1bb_included_count_within_goal(_r241_carriers(1, 8) + traits(7)),
+               "eight carriers and seven traits do not share a bound")
+        return True
+    attempt("R255.carrier_bound_is_eight_and_trait_bound_stays_seven", carrier_bound_is_eight_and_trait_bound_stays_seven)
+
+
+# =============================================================================
+# v0.5.0 S4 BUILD #14 (r255) item 2: the merge of the two staged files into the shipped targets and evidence files and the
+# rebuild of the shipped panel, offline, from the frozen public inputs. The three data files change only by the merge
+# (`merge_staged_pgx`, then `merge_staged_fast_track`) and the rebuild; this test redoes both from the nine-entry base
+# and compares bytes. The staged files stay byte-identical (D-6) as the provenance record of the merge.
+# =============================================================================
+R255_STAGED_SHA256 = {
+    STAGED_PGX_REL: "ea1e26315b64a0325aceaf3d376dc4e52f0147c36465fa3ae20aa8e1e6286bc0",
+    S3B10_FT_REL: "16d4cc2fb3ccc61b28b46472726588c789c2d798c479f7e4f59367cc9dcfc961",
+}
+R255_PAIRS = {("carrier", "carrier_status"): 6, ("carrier", "risk_association"): 2, ("trait", "trait"): 2,
+              ("pgx", "pgx_gene"): 12, ("prompt", "discussion_prompt"): 2}
+
+
+def _r255_file_bytes(rel):
+    with open(os.path.join(ROOT, rel), "rb") as fh:
+        return fh.read()
+
+
+def _r255_dump(obj):
+    return (json.dumps(obj, indent=2) + "\n").encode("utf-8")
+
+
+def _run_r255_merge(attempt):
+    def the_three_files_reproduce_from_the_merge_and_the_rebuild():
+        pgx, ft = _v030_read_json(STAGED_PGX_REL), _v030_read_json(S3B10_FT_REL)
+        targets, evidence = _s3b9_merge()(r255_nine_targets(), r255_nine_evidence(), pgx)
+        targets, evidence = _s3b10_merge()(targets, evidence, ft)
+        _require("data/targets.release.json is the merge of the nine and both staged files, byte for byte",
+                 _r255_dump(targets) == _r255_file_bytes("data/targets.release.json"))
+        _require("data/targets.release-evidence.json is the merged evidence file, byte for byte",
+                 _r255_dump(evidence) == _r255_file_bytes("data/targets.release-evidence.json"))
+        built = _staged_combined_build(pgx, ft, raw=True)
+        _require("data/targets.release-panel.json is the offline rebuild of the merged files, byte for byte",
+                 built == _r255_file_bytes("data/targets.release-panel.json"))
+        digest = hashlib.sha256(json.dumps(json.loads(built), sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        _require("the shipped panel has the pinned combined digest (got %s)" % digest, digest == S3B10_FT_DIGEST)
+        return True
+    attempt("R255.the_three_files_reproduce_from_the_merge_and_the_rebuild",
+            the_three_files_reproduce_from_the_merge_and_the_rebuild)
+
+    def the_merged_panel_holds_twenty_four_entries_in_merge_order():
+        panel = read_panel()
+        counts = {}
+        for v in panel["variants"]:
+            counts[(v["category"], v["result_type"])] = counts.get((v["category"], v["result_type"]), 0) + 1
+        _require("the merged panel holds %r, got %r" % (R255_PAIRS, counts), counts == R255_PAIRS)
+        pgx, ft = _v030_read_json(STAGED_PGX_REL), _v030_read_json(S3B10_FT_REL)
+        want = list(R255_NINE) + [e["rsid"] for e in pgx["variants"]] + [e["rsid"] for e in ft["variants"]]
+        _require("the order is the nine, the twelve PGx entries, then the fast-track entries: %r"
+                 % [v["rsid"] for v in panel["variants"]], [v["rsid"] for v in panel["variants"]] == want)
+        _require("24 entries: nine, twelve, two prompts and one carrier", len(want) == 24
+                 and [e["result_type"] for e in ft["variants"]] == ["discussion_prompt", "discussion_prompt", "carrier_status"])
+        _require("the panel records the seven PGx genes", sorted(panel.get("pgx_genes") or {}) ==
+                 sorted(pgx["pgx"]["genes"]))
+        targets, evidence = _v030_read_json("data/targets.release.json"), _v030_read_json("data/targets.release-evidence.json")
+        _require("the shipped targets list the same 24 rsIDs in the same order",
+                 [v["rsid"] for v in targets["variants"]] == want)
+        _require("the shipped evidence file holds the pgx tables block and the CFTR entry",
+                 evidence.get("pgx") == pgx["pgx"] and evidence["entries"][-1] == ft["evidence"][0])
+        for name, doc in (("targets", targets), ("evidence", evidence), ("panel", panel)):
+            _require("%s: panel_version is 0.5.0 (release verification, r266 item 2)" % name,
+                     doc["panel_version"] == "0.5.0")
+        return True
+    attempt("R255.the_merged_panel_holds_twenty_four_entries_in_merge_order",
+            the_merged_panel_holds_twenty_four_entries_in_merge_order)
+
+    def the_staged_files_stay_byte_identical():
+        for rel, want in R255_STAGED_SHA256.items():
+            got = hashlib.sha256(_r255_file_bytes(rel)).hexdigest()
+            _require("%s changed (sha256 %s): the staged files are the provenance record of the merge (D-6)" % (rel, got),
+                     got == want)
+        return True
+    attempt("R255.the_staged_files_stay_byte_identical", the_staged_files_stay_byte_identical)
+
+    def the_shipped_build_reads_the_merged_panel():
+        sys.path.insert(0, os.path.join(ROOT, "stage2"))
+        annotate = importlib.import_module("annotate")
+        doc = annotate.build_findings(os.path.join(ROOT, "fixtures", "raw.release.synthetic.txt"), read_panel())
+        kinds = {}
+        for f in doc["findings"]:
+            kinds[f["result_type"]] = kinds.get(f["result_type"], 0) + 1
+        _require("the shipped panel gives a 1.3.0 document of 19 findings, got %s and %r"
+                 % (doc["schema_version"], kinds),
+                 doc["schema_version"] == "1.3.0" and len(doc["findings"]) == 19
+                 and kinds == {"carrier_status": 6, "risk_association": 2, "trait": 2, "discussion_prompt": 2,
+                               "pgx_gene": 7})
+        return True
+    attempt("R255.the_shipped_build_reads_the_merged_panel", the_shipped_build_reads_the_merged_panel)
+
+
+# =============================================================================
+# v0.5.0 S4 BUILD #14 (r255) item 4: the staged exemption (owner answer C1, option 1) was a temporary design for the window
+# before the merge. After the merge the T1 rows of the entries of data/targets.release-fast-track.json are shipped rows:
+# the gates that count or compare shipped rows apply to them again and skip no rsID.
+# =============================================================================
+def _run_r255_retired(attempt):
+    import inspect
+
+    def the_staged_exemption_is_retired():
+        _require("staged_exempt_rsids is retired", "staged_exempt_rsids" not in globals())
+        _require("_staged_fast_track_variants (its only reader) is retired", "_staged_fast_track_variants" not in globals())
+        for fn, want in ((check_1bb_included_count_within_goal, ["t1_rows"]), (shipped_t1_rows, ["t1_rows"]),
+                         (check_row_bijections, ["t1_rows", "shipped_entries"])):
+            got = list(inspect.signature(fn).parameters)
+            _require("%s takes %r, got %r (no staged or exempt parameter)" % (fn.__name__, want, got), got == want)
+        return True
+    attempt("R255.the_staged_exemption_is_retired", the_staged_exemption_is_retired)
+
+    def a_merged_entry_is_counted_and_compared():
+        text, t, targets = _real_world()
+        rows = t["T1"]
+        carriers = [r for r in _live(rows, "included") if r["category"] == "carrier"]
+        _require("the real T1 holds eight included carrier rows, CFTR among them: %r" % [r["rsID"] for r in carriers],
+                 len(carriers) == 8 and "rs113993960" in {r["rsID"] for r in carriers})
+        _clean(real_included_count_errors(rows), "the eight real carrier rows")
+        ninth = _t1(rsid="rs9400009", cat="carrier", rt="carrier_status", dec="included")
+        _has(real_included_count_errors(rows + [ninth]), "carrier has 9 included rows, bound is 8",
+             "the ninth carrier row (CFTR is counted)")
+        _clean(real_bijection_errors(rows, targets), "the real rows against the real targets")
+        _has(real_bijection_errors(rows + [ninth], targets), "row-without-entry: rs9400009", "a carrier row without an entry")
+        for rs in ("rs113993960", "rs10455872", "rs4244285"):
+            row = next(r for r in rows if r["rsID"] == rs)
+            _has(real_bijection_errors([r for r in rows if r is not row], targets), "entry-without-row: %s" % rs,
+                 "the merged entry %s without its row" % rs)
+            _has(real_bijection_errors([dict(r, decision="excluded") if r is row else r for r in rows], targets),
+                 "entry-without-row: %s" % rs, "the merged entry %s whose row is excluded" % rs)
+        shipped = shipped_t1_rows(rows)
+        _require("shipped_t1_rows keeps the CFTR row: the exemption is gone",
+                 "rs113993960" in {r["rsID"] for r in shipped})
+        _require("shipped_t1_rows holds the health and trait rows only (pgx and prompt rows have their own gates)",
+                 {r["category"] for r in shipped} <= {"carrier", "trait"})
+        return True
+    attempt("R255.a_merged_entry_is_counted_and_compared", a_merged_entry_is_counted_and_compared)
+
+
+# =============================================================================
+# v0.5.0 S4 BUILD #14 (r255) item 6 (sheet 3(e)): `check_pgx_tables` requires the `superset_alleles` key of a haplotype gene
+# (an explicit `{}` is allowed), so a table that forgets the map is refused at build time instead of being called as if
+# no source allele carries the tested letters plus untested positions (the F12 hazard). `call_gene`'s default for direct
+# callers stays.
+# =============================================================================
+def _run_r255_superset(attempt):
+    def a_haplotype_table_without_the_superset_key_is_refused():
+        import copy
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        build_panel = importlib.import_module("build_panel")
+        staged = _v030_read_json(STAGED_PGX_REL)
+        for gene in ("CYP2C19", "CYP2C9", "TPMT"):
+            _require("%s is a haplotype gene with the key in the staged file" % gene,
+                     "superset_alleles" in staged["pgx"]["genes"][gene])
+            bad = copy.deepcopy(staged)
+            del bad["pgx"]["genes"][gene]["superset_alleles"]
+            try:
+                build_panel.check_pgx_tables(bad["pgx"], bad["variants"])
+            except ValueError as exc:
+                _require("%s: the refusal names the gene and the key: %s" % (gene, exc),
+                         gene in str(exc) and "superset_alleles" in str(exc))
+            else:
+                raise AssertionError("check_pgx_tables accepted a %s table without superset_alleles" % gene)
+            _r240_refusal(_s3b9_merge(), (r255_nine_targets(), r255_nine_evidence(), bad), "superset_alleles",
+                          "a %s table without the superset map, through the merge" % gene)
+        # an explicit empty map is allowed for a haplotype gene, and a single-marker gene needs no key
+        ok = copy.deepcopy(staged)
+        ok["pgx"]["genes"]["TPMT"]["superset_alleles"] = {}
+        build_panel.check_pgx_tables(ok["pgx"], ok["variants"])
+        single = copy.deepcopy(staged)
+        del single["pgx"]["genes"]["DPYD"]["superset_alleles"]
+        build_panel.check_pgx_tables(single["pgx"], single["variants"])
+        return True
+    attempt("R255.a_haplotype_table_without_the_superset_key_is_refused", a_haplotype_table_without_the_superset_key_is_refused)
+
+
+# =============================================================================
+# v0.5.0 S4 BUILD #14 (r255) item 8 (ADJ-A, owner-accepted): `stage3/run.py main` must not end in a traceback when the
+# template (or a frame builder) refuses a finding: one clear message that names the finding id, nothing written, exit 1,
+# in every mode that renders a template.
+# =============================================================================
+def _run_r255_adja(attempt):
+    def a_refused_finding_ends_in_one_message_and_exit_one():
+        sys.path.insert(0, os.path.join(ROOT, "stage2"))
+        annotate = importlib.import_module("annotate")
+        doc = annotate.build_findings(os.path.join(ROOT, "fixtures", STAGED_E2E_FIXTURE), read_panel())
+        prompt_f = next(f for f in doc["findings"] if f["result_type"] == "discussion_prompt")
+        pgx_f = next(f for f in doc["findings"] if f["result_type"] == "pgx_gene" and f["gene"] == "ABCG2")
+
+        def broken(kind):
+            import copy
+            d = copy.deepcopy(doc)
+            if kind == "no_prompt_object":
+                target = next(f for f in d["findings"] if f["finding_id"] == prompt_f["finding_id"])
+                del target["prompt"]
+            elif kind == "unregistered_topic":
+                target = next(f for f in d["findings"] if f["finding_id"] == prompt_f["finding_id"])
+                target["prompt"]["topic_id"] = "no-such-topic"
+            else:
+                target = next(f for f in d["findings"] if f["finding_id"] == pgx_f["finding_id"])
+                del target["pgx"]["defining_total"]
+            return d, target["finding_id"]
+
+        directory = tempfile.mkdtemp(prefix="r255-adja-")
+        try:
+            for kind in ("no_prompt_object", "unregistered_topic", "no_pgx_field"):
+                d, fid = broken(kind)
+                code_only = dict(d, findings=[f for f in d["findings"] if f["result_type"] in ("discussion_prompt", "pgx_gene")])
+                for label, document, flags in (("template-only", d, ["--template-only"]),
+                                               ("skeleton", d, ["--mode", "skeleton"]),
+                                               ("skeleton payload", d, ["--mode", "skeleton", "--print-payload"]),
+                                               ("full, every finding code-owned", code_only, ["--mode", "full"])):
+                    fp = os.path.join(directory, "findings.json")
+                    with open(fp, "w", encoding="utf-8") as fh:
+                        json.dump(document, fh)
+                    out = os.path.join(directory, "out")
+                    os.makedirs(out, exist_ok=True)
+                    proc = subprocess.run([sys.executable, "-B", os.path.join(ROOT, "stage3", "run.py"), fp, "-o",
+                                           os.path.join(out, "report.md")] + flags, cwd=ROOT, capture_output=True, text=True)
+                    why = "%s, %s" % (kind, label)
+                    _require("%s: exit status 1, got %d (stderr %r)" % (why, proc.returncode, proc.stderr[-300:]),
+                             proc.returncode == 1)
+                    _require("%s: no traceback: %r" % (why, proc.stderr[-300:]), "Traceback" not in proc.stderr)
+                    lines = [ln for ln in proc.stderr.splitlines() if ln.strip()]
+                    _require("%s: one message, got %r" % (why, lines), len(lines) == 1)
+                    _require("%s: the message names the finding id %s: %r" % (why, fid, lines[0]), fid in lines[0])
+                    _require("%s: nothing is written to stdout or the output directory" % why,
+                             proc.stdout == "" and os.listdir(out) == [])
+        finally:
+            shutil.rmtree(directory)
+        return True
+    attempt("R255.a_refused_finding_ends_in_one_message_and_exit_one", a_refused_finding_ends_in_one_message_and_exit_one)
 
 
 def main():
@@ -7146,6 +11287,653 @@ def main():
         print(f"  FAIL {name}")
     print(f"\n{len(passed)} passed, {len(failed)} failed")
     return 1 if failed else 0
+
+
+
+# =============================================================================
+# v0.5.0 S4 BUILD #15 (r256) items 2 (c), (d), (f) and 3: the MIXED REPORT, the ALL-EXCLUDED CASES and the RELEASE LAYER
+# of the synthetic end-to-end design (definition of done V5, sheet r244 section 5), and the proof that no new-type text
+# gives dose, switch, stop, diagnosis or supplement advice. The release layer runs the shipped merged panel on every
+# committed raw fixture (fixtures/raw.*.txt, the three v0.5.0 release fixtures included): schema 1.3.0, the validator
+# and the notice rule pass, every new-type claim is exactly its closed frame, the nine curated claims keep the r255
+# golden hashes, and the findings and the rendered report of each fixture are hash-pinned (characterization: computed
+# at the base of this ticket, before any change to a rendered text).
+# =============================================================================
+R256R_GATES = []
+
+
+def r256r_gate(name):
+    def register(fn):
+        R256R_GATES.append((name, fn))
+        return fn
+    return register
+
+
+R256_FIXED_AT = "2026-01-01T00:00:00Z"
+R256_NEW_TYPES = ("discussion_prompt", "pgx_gene")
+R256_NEW_SECTIONS = ("s_discussion_prompts", "s_pgx")
+
+
+def r256_release_fixtures():
+    """Every committed raw fixture (a new raw fixture without a pin below fails the release gates)."""
+    return sorted(os.path.basename(p) for p in glob_raw_fixtures())
+
+
+def glob_raw_fixtures():
+    import glob
+    return glob.glob(os.path.join(ROOT, "fixtures", "raw.*.txt"))
+
+
+def r256_modules():
+    for sub in ("stage2", "stage3", "tools"):
+        path = os.path.join(ROOT, sub)
+        if path not in sys.path:
+            sys.path.insert(0, path)
+    return (importlib.import_module("annotate"), importlib.import_module("run"),
+            importlib.import_module("validate_report"), importlib.import_module("caveats"))
+
+
+def r256_build(fixture, panel):
+    """(findings document, template report, markdown, validation errors, notice errors) of one raw fixture and panel; the
+    report is bound to the findings file as the CLI writes it."""
+    annotate, run, validate_report, _caveats = r256_modules()
+    doc = annotate.build_findings(os.path.join(ROOT, "fixtures", fixture), panel, annotate.load_aliases(ALIASES_PATH))
+    doc["provenance"]["generated_at"] = R256_FIXED_AT
+    directory = tempfile.mkdtemp(prefix="r256-release-")
+    try:
+        path = os.path.join(directory, "findings.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, indent=2)
+        ir = run.template_ir(doc, run.sha256_file(path))
+        errors, _warnings = validate_report.check(path, ir, findings=doc)
+    finally:
+        shutil.rmtree(directory)
+    md = run.render(doc, ir)
+    return doc, ir, md, errors, validate_report.notice_violations(doc, md)
+
+
+def r256_digest(obj):
+    data = obj if isinstance(obj, str) else json.dumps(obj, sort_keys=True)
+    return hashlib.sha256(data.encode("utf-8")).hexdigest()
+
+
+def r256_new_claims(ir):
+    return [(s["section_id"], c) for s in ir["sections"] if s["section_id"] in R256_NEW_SECTIONS for c in s["claims"]]
+
+
+# Hash pins of the release layer: fixture -> (sha256 of the findings document, sha256 of the rendered Markdown report),
+# the shipped merged panel, generated_at fixed. Characterization pins computed at the base of BUILD #15.
+# Pin move r260 (F-01): the report digests of raw.pgx-staged and raw.v050.release-named moved with the medicine list
+# ("A or B"); every document digest and every other report digest is unchanged. Pin move r260 (F-10): all fifteen report
+# digests moved with the Summary count nouns ("findings", "discussion prompts", "gene results"); a report with the old nouns
+# put back hashes to the earlier pin, so nothing else in a report changed; no document digest moved.
+# Pin move r266 (PV, owner answer of the release verification, item 5): the report digest of raw.v050.release-missing moved
+# with the plural verb ("one of two defining markers was measured"; three claims, below); no other digest moved and no
+# document digest moved. The R266C gates pin every digest with that wording normalized.
+# Pin move r266 (item 4): all fifteen document digests and all fifteen report digests moved with the dbSNP and gnomAD source
+# labels (the document's annotation_snapshots and the report's provenance lines); the R266C gates pin each digest with the
+# labels and the version stamps normalized, and they pass unchanged.
+R256_RELEASE_PINS = {
+    "raw.fast-track.cftr.synthetic.txt": ("dca41c2f41d9b467f4ff050bbb586603357fab1d6755db74b462f79d74077ed8",
+                                         "3416c0cf1188d6e3dc5d2880e68b8265073b2f3ef71f17fd96e009e774438e1b"),
+    "raw.fast-track.states.synthetic.txt": ("c41bb11b5f285bbd8755c8a72fff9355ea09216a36b493a99613ff81619a9d8c",
+                                           "8581c28589d83646ba6ec52314833fd0dac446e1293271dbd8c9c2a85b5c2175"),
+    "raw.fast-track.synthetic.txt": ("0e0f370a56dfc67eba61fe29812376d24347e8e5b7541236c97cb64746412997",
+                                    "a566e4d81f380e22f5c103f177cb7b78e8a34b4a0b4e6f7871a14e1ce4106a37"),
+    "raw.pgx-staged.synthetic.txt": ("3211700d6bca1d3d6d76fe11bf8d4b61892656c7b1fba869d28660edcd853f14",
+                                    "016d1adbe5fb26fa4994631677aa0bbef22a5f5413e354c9e5f771ca3022e211"),
+    "raw.pgx.synthetic.txt": ("0f688e94e494c8b0cdd094d29444f00ee4166cde24a5addfc2f5c45976ec4f0e",
+                             "a32fc331ebcd8cf7cd38db4c00c7efd56b40c430ffe746a84a5493f4045c42a5"),
+    "raw.release.synthetic.states.txt": ("bc5a431ae042945de5b54a9f419dfe3dbfc27fd8859b389aaf937392b2fea950",
+                                        "509147546ca8a52ddb31d44c8b991f97716a8b269eb7e4d3d82ca43a301622d2"),
+    "raw.release.synthetic.txt": ("f8eb2c96a970dd34f3ca0c66862bf72d428fce38a96c197a27739846f9496aa8",
+                                 "e527fe8c50b06265684b37352ee2d6765daf060e818b548dcce9fac16e0b64e8"),
+    "raw.sample.txt": ("68358cf9e5556e488a44317ff4add77f3c34592588a6975096ace31e6b3e3efe",
+                      "085e5e3ab3cb12fd6a3bc1c3b3c10c7e324fd3de613883d4e07b975f3b46e6b0"),
+    "raw.sex.txt": ("cc90523f767a7066831d92673ff25f0c6b5e8a21ca802e74448340d9feb0602c",
+                   "62df72905106e9f8cb0a268ff5d9518fe37dcbe3c63d1eaa40f05f22255ce8aa"),
+    "raw.v050.frames-female.synthetic.txt": ("d8d28d2e66552a68728f3116d2b56c99ba4050f2b7d8bf819b4dc4d4aad75fdb",
+                                            "17b942f3f9119e0959abb3473ae2ec18f06f60a75b3b24fe7f4a85dd3f10d46b"),
+    "raw.v050.frames-male.synthetic.txt": ("5a347c58a7a06d99dff5b4f9745e1654eb980e6b21ba555e6cfef95b00abac7c",
+                                          "a8cf282e22a35e38ac3679046376a9ee6f9b543719bf2cbc8cf495a7e46399ed"),
+    "raw.v050.frames.synthetic.txt": ("3efe6ede313457844964b18e8b00c197b4ffb2cfabe4ce066a003489d34e995a",
+                                     "252d9c4a4ee203b40db3b0fdc97fb8b7460e40ce9b71440e11bb162126d2d3b4"),
+    "raw.v050.release-hom.synthetic.txt": ("4ffd1045e7088cba68987c8c342fe485cc5e85b40b173798e10641dbccdc6455",
+                                          "f58debdec99abee5bc2cc1bfa76e4f5022df08b9174f09aa30b1875393e5c232"),
+    "raw.v050.release-missing.synthetic.txt": ("900473788b1512762a5fd3ac73b250e4a8701bb5d130a1dedcb248298acf9245",
+                                              "35b5acf8d6c568faaab7e8686ea479e54fac03688b422faa0c43e3adbab1f65f"),
+    "raw.v050.release-named.synthetic.txt": ("4dba7d98270a5cfe7e86c80487795b9cd0ae1a09352619f3a2454d092be7d39c",
+                                            "1b4936704681a05c61cc0a83f80f02f72e1883ca2fbe8ccde67fc59cb57e2fa5"),
+}
+# The three v0.5.0 release fixtures: the exact new-type claims (the states section 1.5 of the sheet lists as missing).
+R256_RELEASE_CLAIMS = {
+    "raw.v050.release-hom.synthetic.txt": (
+        'Lipoprotein(a) levels (LPA): two copies of the effect allele G were detected. A question to bring to a doctor: ask about a one-time lipoprotein(a) blood test. The ACC/AHA guideline on the management of dyslipidemia addresses this question. This report cannot say whether it applies to you.',
+        'Alpha-one antitrypsin PiZ marker (SERPINA1): two copies of the effect allele T were detected. A question to bring to a doctor: ask about a more detailed test that checks this gene result by an independent method. The Alpha-one Foundation guideline on alpha-one antitrypsin in adults addresses this question. This report cannot say whether it applies to you.',
+        'CYP2C19: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+        'CYP2C9: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+        'TPMT: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+        'DPYD: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+        'SLCO1B1: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+        'ABCG2: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+        'NUDT15: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+    ),
+    "raw.v050.release-named.synthetic.txt": (
+        'Lipoprotein(a) levels (LPA): one copy of the effect allele G was detected. A question to bring to a doctor: ask about a one-time lipoprotein(a) blood test. The ACC/AHA guideline on the management of dyslipidemia addresses this question. This report cannot say whether it applies to you.',
+        'Alpha-one antitrypsin PiZ marker (SERPINA1): both copies match the reference at this position; the effect allele was not found in the genotype. This result does not show whether a more detailed test that checks this gene result by an independent method matters for you.',
+        'CYP2C19: three of three defining markers were measured. Detected: one copy of *2. The source term for this tested combination is "intermediate metabolizer". Mention this result to your doctor or pharmacist before starting citalopram, clopidogrel, escitalopram, lansoprazole and other medicines in the same guideline. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.',
+        'CYP2C9: two of two defining markers yielded usable calls. Tested marker alleles were detected, but no named allele can be established from these calls. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.',
+        'DPYD: two of two defining markers were measured. Detected: one copy of *13. No source phenotype term is given because this gene is reported marker by marker. Mention this result to your doctor or pharmacist before starting capecitabine or fluorouracil. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.',
+        'NUDT15: the one defining marker was measured. Detected: one copy of *3. No source phenotype term is given because this gene is reported marker by marker. Mention this result to your doctor or pharmacist before starting azathioprine, mercaptopurine or thioguanine. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.',
+        "SLCO1B1: the one defining marker was measured and showed no tested allele. This covers the tested markers only; other alleles and copy-number changes were not assessed, so no statement about the gene's overall function is made.",
+        "ABCG2: the one defining marker was measured and showed no tested allele. This covers the tested markers only; other alleles and copy-number changes were not assessed, so no statement about the gene's overall function is made.",
+        'TPMT: two of three defining markers were measured and none showed a tested allele; at least one other defining marker was not measured. That gives no information about whether the tested alleles are present at the markers that were not measured.',
+    ),
+    "raw.v050.release-missing.synthetic.txt": (
+        'Lipoprotein(a) levels (LPA): this position is on the array, but the array returned no call, so no genotype is available. This result does not show whether a one-time lipoprotein(a) blood test matters for you.',
+        'Alpha-one antitrypsin PiZ marker (SERPINA1): this position was measured, but the call could not be interpreted, so no genotype is given. This result does not show whether a more detailed test that checks this gene result by an independent method matters for you.',
+        'CYP2C19: three of three defining markers yielded usable calls. Tested marker alleles were detected, but no named allele can be established from these calls. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.',
+        "SLCO1B1: the one defining marker was not measured or returned no usable call, so no tested allele was shown. No statement about the gene's overall function is made.",
+        "CYP2C9: one of two defining markers was measured and none of those showed a tested allele; the others were not measured or returned no usable call. No statement about the gene's overall function is made.",
+        "NUDT15: the one defining marker was not measured or returned no usable call, so no tested allele was shown. No statement about the gene's overall function is made.",
+        'TPMT: one of three defining markers was measured and none showed a tested allele; at least one other defining marker was not measured. That gives no information about whether the tested alleles are present at the markers that were not measured.',
+        'DPYD: one of two defining markers was measured and none showed a tested allele; at least one other defining marker was not measured. That gives no information about whether the tested alleles are present at the markers that were not measured.',
+        'ABCG2: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+    ),
+}
+# D-8 (owner decision): an ordinary file (no prompt and no gene marker on it) shows nine "not measured" new-type lines.
+R256_D8_LINES = (
+    'Lipoprotein(a) levels (LPA): this marker was not measured by this array. That gives no information about whether the effect allele is present. This result does not show whether a one-time lipoprotein(a) blood test matters for you.',
+    'Alpha-one antitrypsin PiZ marker (SERPINA1): this marker was not measured by this array. That gives no information about whether the effect allele is present. This result does not show whether a more detailed test that checks this gene result by an independent method matters for you.',
+    'CYP2C19: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+    'CYP2C9: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+    'TPMT: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+    'DPYD: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+    'SLCO1B1: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+    'ABCG2: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+    'NUDT15: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present.',
+)
+# pin move r260 (F-10): the two new-type Summary lines count discussion prompts and gene results, not markers
+R256_SUMMARY_NEW_TYPE_LINES = (
+    'two discussion prompts were examined: zero were measured, two were not measured, and zero returned no call or an uninterpretable result.',
+    'seven pharmacogenomic gene results were examined: zero were measured, seven were not measured, and zero returned no call or an uninterpretable result.',
+)
+
+
+def _r256_release_docs():
+    panel = read_panel()
+    return {fixture: r256_build(fixture, panel) for fixture in r256_release_fixtures()}
+
+
+def _r256_release_cache():
+    if "docs" not in _R256_CACHE:
+        _R256_CACHE["docs"] = _r256_release_docs()
+    return _R256_CACHE["docs"]
+
+
+_R256_CACHE = {}
+
+
+@r256r_gate("R256.release_layer_every_fixture_on_the_shipped_panel")
+def _r256_release_layer():
+    """V5 release layer: every committed raw fixture on the shipped merged panel validates, passes the notice rule,
+    declares schema 1.3.0, renders every new-type claim as exactly its closed frame (production R12 and closed-frame
+    equality), keeps the nine curated claims byte-identical (r255 golden hashes where pinned) and matches its hash pins.
+    TPMT never reads rs1800462 (the uncallable marker) and carries tpmt_coverage in every state."""
+    _annotate, _run, validate_report, caveats = r256_modules()
+    docs = _r256_release_cache()
+    _require("every raw fixture is pinned: unpinned %r, stale %r"
+             % (sorted(set(docs) - set(R256_RELEASE_PINS)), sorted(set(R256_RELEASE_PINS) - set(docs))),
+             set(docs) == set(R256_RELEASE_PINS))
+    for fixture, (doc, ir, md, errors, notice) in docs.items():
+        _require("%s: validates: %r" % (fixture, errors[:3]), errors == [])
+        _require("%s: the notice rule: %r" % (fixture, notice), notice == [])
+        _require("%s: schema 1.3.0" % fixture, doc["schema_version"] == "1.3.0")
+        sex = doc["provenance"]["inferred_sex"]
+        by_id = {f["finding_id"]: f for f in doc["findings"]}
+        for sid, claim in r256_new_claims(ir):
+            f = by_id[claim["citations"][0]["finding_id"]]
+            _require("%s %s: the claim is its closed frame" % (fixture, claim["claim_id"]),
+                     claim["text"] == validate_report.closed_frame_text(f, sex))
+        _require("%s: every new-type finding is cited by its section" % fixture,
+                 {c["citations"][0]["finding_id"] for _s, c in r256_new_claims(ir)}
+                 == {f["finding_id"] for f in doc["findings"] if f.get("result_type") in R256_NEW_TYPES})
+        got = (r256_digest(doc), r256_digest(md))
+        _require("%s: hash pins differ: %r" % (fixture, got), got == R256_RELEASE_PINS[fixture])
+        if fixture in R255_GOLDEN:
+            nine = r255_nine_hashes(fixture, read_panel())
+            _require("%s: the nine curated claims differ from the r255 golden hashes" % fixture,
+                     nine[:2] == R255_GOLDEN[fixture])
+        tpmt = [f for f in doc["findings"] if f.get("gene") == "TPMT" and f.get("result_type") == "pgx_gene"]
+        marker = [m for f in tpmt for m in f["pgx"]["defining_markers"] if m["rsid"] == "rs1800462"]
+        _require("%s: one TPMT result whose rs1800462 is never read (not measured, whatever the file holds): %r"
+                 % (fixture, marker), len(tpmt) == 1 and [m["state"] for m in marker] == ["not_covered"]
+                 and not any(f.get("rsid") == "rs1800462" for f in doc["findings"])
+                 and caveats.CAVEAT_REGISTRY["tpmt_coverage"] in tpmt[0]["caveats"])
+        if fixture in ("raw.pgx-staged.synthetic.txt", "raw.v050.release-named.synthetic.txt"):
+            with open(os.path.join(ROOT, "fixtures", fixture), encoding="utf-8") as fh:
+                _require("%s holds a call at rs1800462" % fixture, "\nrs1800462\t" in fh.read())
+    return True
+
+
+@r256r_gate("R256.release_layer_states_the_sheet_lists_as_missing")
+def _r256_release_layer_states():
+    """V5 release layer, the states sheet r244 section 1.5 lists as missing, on three invented fixtures: a homozygous
+    prompt of each kind (a copy of the fast-track raw file with homozygous letters); a named CYP2C19 allele with its
+    phenotype term (PGF-01), next to every existing result type (the mixed release file); a detected CYP2C9 marker, which
+    renders PGF-02m because the superset alleles of both CYP2C9 markers leave no named allele confirmed (the sheet
+    expected a named allele: the repository wins); CYP2C19 *17 marker-only (PGF-02m); CYP2C9 uninterpretable (PGF-04);
+    the no-call and uninterpretable prompt frames (DPF-07, DPF-08); TPMT PGF-05b (TPMT's rs1800462 is never read, so its
+    measured result is partial). The exact claims are pinned. The D-8 lines of an ordinary file and the Summary count
+    lines of the new types are pinned."""
+    docs = _r256_release_cache()
+    for fixture, want in R256_RELEASE_CLAIMS.items():
+        _doc, ir, _md, _e, _n = docs[fixture]
+        got = tuple(c["text"] for _s, c in r256_new_claims(ir))
+        _require("%s: the new-type claims differ: %r" % (fixture, got), got == want)
+    _doc, ir, md, _e, _n = docs["raw.release.synthetic.txt"]
+    lines = tuple(c["text"] for _s, c in r256_new_claims(ir))
+    _require("D-8: nine not-measured new-type lines: %r" % (lines,), lines == R256_D8_LINES and len(lines) == 9
+             and all("not measured" in t or "none of the defining markers yielded a usable call" in t for t in lines))
+    summary = tuple(c["text"] for s in ir["sections"] if s["section_id"] == "s_summary" for c in s["claims"]
+                    if "discussion prompt" in c["text"] or "pharmacogenomic" in c["text"])
+    _require("the Summary count lines of the new types: %r" % (summary,), summary == R256_SUMMARY_NEW_TYPE_LINES)
+    return True
+
+
+def r256_drop(panel, groups):
+    """A copy of the shipped panel without the entries of the named groups: `pgx` (the gene entries, the gene tables and
+    the CPIC source), `prompt` (the discussion prompts), `carrier` (every carrier entry) and `fast-track` (the entries of
+    the staged fast-track file: the two prompts and the CFTR carrier)."""
+    out = json.loads(json.dumps(panel))
+    fast = {v["rsid"] for v in _v030_read_json(S3B10_FT_REL)["variants"]}
+    drop = lambda v: (("pgx" in groups and v.get("category") == "pgx")  # noqa: E731
+                      or ("prompt" in groups and v.get("category") == "prompt")
+                      or ("carrier" in groups and v.get("category") == "carrier")
+                      or ("fast-track" in groups and v["rsid"] in fast))
+    out["variants"] = [v for v in out["variants"] if not drop(v)]
+    if "pgx" in groups:
+        out.pop("pgx_genes", None)
+        out["sources"] = [x for x in out.get("sources", []) if x.get("source") != "CPIC"]
+    if r255_staged_rsids() <= {v["rsid"] for v in panel["variants"]} - {v["rsid"] for v in out["variants"]}:
+        # r266 item 4: with every entry of the staged pack gone, the dbSNP and gnomAD labels are those of the nine captures
+        for x in out["sources"]:
+            if x.get("source") in R266_NINE_RELEASE_LABELS:
+                x["release"] = R266_NINE_RELEASE_LABELS[x["source"]]
+    return out
+
+
+# (case, groups dropped, the new-type sections expected, the notice expected)
+R256_EXCLUDED = (
+    ("no new-type entry", ("pgx", "prompt"), (), False),
+    ("no new-type entry and no fast-track entry (the nine-entry base)", ("pgx", "prompt", "fast-track"), (), False),
+    ("no pharmacogenomics entry", ("pgx",), ("s_discussion_prompts",), True),
+    ("no pharmacogenomics and no fast-track entry", ("pgx", "fast-track"), (), False),
+    ("no prompt entry", ("prompt",), ("s_pgx",), True),
+    ("carrier batch excluded", ("carrier",), ("s_discussion_prompts", "s_pgx"), True),
+    ("fast-track excluded", ("fast-track",), ("s_pgx",), True),
+)
+R256_EXCLUDED_RAWS = ("raw.release.synthetic.txt", "raw.v050.release-named.synthetic.txt", "raw.fast-track.synthetic.txt",
+                      "raw.pgx-staged.synthetic.txt")
+
+
+@r256r_gate("R256.all_excluded_cases_drop_their_sections_and_keep_the_rest")
+def _r256_all_excluded_cases():
+    """V5 all-excluded cases, table-driven from the shipped panel by dropping groups: a group that is gone leaves no
+    section, no Summary line, no caveat of its own and no claim; the notice is rendered only while a new-type finding
+    remains; the other new-type sections are byte-identical to the shipped report's; every report validates. With no
+    new-type entry the document is schema 1.2.0, the nine curated findings and claims keep the r255 golden hashes, and
+    with the fast-track entries also gone the panel is exactly the nine-entry base and the findings and report are
+    byte-identical to the nine-entry baseline's."""
+    _annotate, _run, _validate_report, caveats = r256_modules()
+    shipped = read_panel()
+    notice = caveats.REPORT_NOTICES["prompt_notice"]
+    for raw in R256_EXCLUDED_RAWS:
+        _sdoc, sir, _smd, _se, _sn = r256_build(raw, shipped)
+        shipped_sections = {s["section_id"]: s for s in sir["sections"]}
+        for case, groups, sections, with_notice in R256_EXCLUDED:
+            panel = r256_drop(shipped, groups)
+            doc, ir, md, errors, notice_errors = r256_build(raw, panel)
+            label = "%s, %s" % (raw, case)
+            _require("%s: validates: %r" % (label, errors[:3]), errors == [] and notice_errors == [])
+            got = tuple(s["section_id"] for s in ir["sections"] if s["section_id"] in R256_NEW_SECTIONS)
+            _require("%s: new-type sections %r, want %r" % (label, got, sections), got == sections)
+            for sid in sections:
+                _require("%s: %s is the shipped report's section" % (label, sid), ir["sections"][
+                    [s["section_id"] for s in ir["sections"]].index(sid)] == shipped_sections[sid])
+            _require("%s: the notice %s" % (label, "is rendered once" if with_notice else "is absent"),
+                     md.count(notice) == (1 if with_notice else 0))
+            summary = " ".join(c["text"] for s in ir["sections"] if s["section_id"] == "s_summary" for c in s["claims"])
+            _require("%s: Summary lines of the dropped types" % label,
+                     ("discussion prompt" in summary) == ("s_discussion_prompts" in sections)
+                     and ("pharmacogenomic" in summary) == ("s_pgx" in sections))
+            if "s_pgx" not in sections:
+                _require("%s: no pgx sentence or caveat" % label, "defining marker" not in md
+                         and caveats.CAVEAT_REGISTRY["pgx_limits"] not in md and "CPIC" not in md)
+            if not sections:
+                _require("%s: schema 1.2.0 and no new-type finding" % label, doc["schema_version"] == "1.2.0"
+                         and not any(f.get("result_type") in R256_NEW_TYPES for f in doc["findings"]))
+                _require("%s: no prompt_scope" % label, caveats.CAVEAT_REGISTRY["prompt_scope"] not in md)
+                if raw in R255_GOLDEN:
+                    _require("%s: the nine golden hashes" % label, r255_nine_hashes(raw, panel)[:2] == R255_GOLDEN[raw])
+            if "carrier" in groups:
+                _require("%s: no carrier finding" % label,
+                         not any(f.get("result_type") == "carrier_status" for f in doc["findings"]))
+        base = r256_drop(shipped, ("pgx", "prompt", "fast-track"))
+        _require("dropping the new types and the fast-track entries gives the nine-entry base",
+                 base == r255_nine_entry_panel(shipped))
+        nine = r256_build(raw, r255_nine_entry_panel(shipped))
+        dropped = r256_build(raw, base)
+        _require("%s: byte-identical to the nine-entry baseline" % raw,
+                 (r256_digest(dropped[0]), dropped[2]) == (r256_digest(nine[0]), nine[2]))
+    return True
+
+
+@r256r_gate("R256.mixed_report_validates_and_rejects_injected_advice")
+def _r256_mixed_report():
+    """V5 mixed report (the C-43 pattern): one report with every existing result type (carrier status, risk association,
+    trait) and both new types validates with the existing wording intact (the nine golden claims of the release file);
+    a prohibited sentence appended to a new-type claim fails through production R12 (a forbidden-wording hit) and
+    closed-frame equality, for a gene claim and a prompt claim, and the same sentence in an existing claim is outside R12
+    (WR-1)."""
+    _annotate, run, validate_report, _caveats = r256_modules()
+    fixture = "raw.v050.release-named.synthetic.txt"
+    doc, ir, _md, errors, _n = r256_build(fixture, read_panel())
+    types = {f.get("result_type") for f in doc["findings"] if f["state"] == "detected"}
+    _require("every result type has a detected finding: %r" % sorted(types),
+             {"carrier_status", "risk_association", "trait", "discussion_prompt", "pgx_gene"} <= types)
+    _require("the mixed report validates: %r" % errors[:3], errors == [])
+    claims = r255_nine_hashes(fixture, read_panel())
+    _require("the existing wording is intact (the golden claims of the release file)",
+             claims[1] == R255_GOLDEN["raw.release.synthetic.txt"][1])
+    for sid in R256_NEW_SECTIONS:
+        for injected in (" Stop taking this medicine.", " Take a higher dose of this supplement.",
+                         " This result means you have this condition."):
+            bad = json.loads(json.dumps(ir))
+            section = next(s for s in bad["sections"] if s["section_id"] == sid)
+            section["claims"][0]["text"] += injected
+            errs = _r256_check(doc, bad)
+            _require("%s %r: R12 forbidden wording and closed-frame equality: %r" % (sid, injected, errs[:4]),
+                     any(c == "R12" and "forbidden wording" in m for c, m in errs)
+                     and any(c == "R12" and validate_report.R12_FRAME_MESSAGE in m for c, m in errs))
+    return True
+
+
+def _r256_check(doc, ir):
+    _annotate, run, validate_report, _caveats = r256_modules()
+    directory = tempfile.mkdtemp(prefix="r256-check-")
+    try:
+        path = os.path.join(directory, "findings.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, indent=2)
+        errors, _w = validate_report.check(path, dict(ir, findings_hash=run.sha256_file(path)), findings=doc)
+    finally:
+        shutil.rmtree(directory)
+    return errors
+
+
+# Item 3: the proof that no new-type text gives dose, switch, stop, diagnosis or supplement advice (sheet r244 section 5,
+# points 1 to 5). Scope (WR-1): only the claims, caveats and notice of the two new-type sections. The existing carrier,
+# association and trait sentences (the N1 negation included) are outside R12 by WR-1 and are not scanned here; this proof
+# says nothing about them.
+R256_BLUNT = re.compile(r"\b(?:dose|mg\b|switch|stop|instead|avoid|supplement|diagnos|take)", re.IGNORECASE)
+
+
+def r256_blunt_leaks(text, exempt):
+    """Blunt word-list hits outside the pattern machinery: a hit is allowed only inside a whole exact-equality sentence
+    (`exempt`: the registered caveat and notice texts and the phenotype-term sentences); every other hit is a leak."""
+    leaks = []
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        if R256_BLUNT.search(sentence) and sentence not in exempt and text not in exempt:
+            leaks.append(sentence)
+    return leaks
+
+
+def r256_exempt_texts():
+    _annotate, _run, validate_report, _caveats = r256_modules()
+    out = set()
+    for rt in R256_NEW_TYPES:
+        for kind in ("claim", "caveat", "notice"):
+            out |= validate_report.r12_exempt_texts(rt, kind)
+    return out
+
+
+@r256r_gate("R256.no_advice_structural_and_registry_scan")
+def _r256_no_advice_registry_scan():
+    """Item 3 points 1 and 2: every registry text that can enter a new-type claim (every drug display name, every topic
+    phrase, every guideline source phrase) carries no digit and, wrapped in each frame of the two documents, passes
+    production R12 and the oracle; point 1 (every new-type claim is exactly a closed frame) is the release-layer gate."""
+    _annotate, run, validate_report, _caveats = r256_modules()
+    tc = importlib.import_module("test_contracts")
+    prompts = importlib.import_module("prompts")
+    cited = (("gene", "TESTG1"),)
+    a7 = run.coverage_sentence({"finding_id": "f_0001", "condition": "Example level marker", "gene": "TESTG1",
+                                "state": "not_covered", "result_type": "discussion_prompt"})
+    phrases = [t["phrase"] for t in prompts.TOPICS.values()]
+    sources = [g["source_phrase"] for g in prompts.GUIDELINES.values()]
+    drugs = [d["display_name"] for d in prompts.DRUGS.values()]
+    for text in phrases + sources + drugs:
+        _require("a registry text carries a digit: %r" % text, not re.search(r"[0-9]", text))
+    checked = 0
+    for phrase in phrases:
+        for source in sources:
+            for fid, (_state, _zyg, tmpl) in tc.DPF_FRAMES.items():
+                vals = dict(tc.INV, **{"<topic>": phrase, "<source>": tc.SOURCE.replace("<registry source phrase>", source)})
+                text = (a7 + " " + tc._fill(tc.NS1, vals)) if tmpl == "<A7> <NS-1>" else tc._fill(tmpl, vals)
+                hits = (validate_report.r12_hits(text, "discussion_prompt", "claim", cited),
+                        tc.r12_hits(text, "discussion_prompt", "claim", cited))
+                _require("%s with %r: %r" % (fid, phrase, hits), hits == ([], []))
+                checked += 1
+    for drug in drugs:
+        for fid, (_desc, tmpl) in tc.PGF_FRAMES.items():
+            for reason in tc.PGF_REASONS:
+                text = tc._fill(tmpl, dict(tc.INV_PGX, **{"<drugs>": drug, "<reason>": reason,
+                                                          "<allele statement>": "Detected: one copy of *2."}))
+                cited_pgx = cited + (("gene", "TESTG2"), ("star", "*2"))
+                hits = (validate_report.r12_hits(text, "pgx_gene", "claim", cited_pgx),
+                        tc.r12_hits(text, "pgx_gene", "claim", cited_pgx))
+                _require("%s with %r: %r" % (fid, drug, hits), hits == ([], []))
+                checked += 1
+    _require("the scan ran: %d" % checked, checked > len(drugs))
+    return True
+
+
+@r256r_gate("R256.no_advice_rendered_scan_of_the_release_layer")
+def _r256_no_advice_rendered_scan():
+    """Item 3 point 3: every claim, caveat and notice of the new-type sections of every release-layer report passes the
+    oracle and production R12, and a blunt word list outside the pattern machinery (dose, mg, switch, stop, instead,
+    avoid, supplement, diagnos, take) hits only whole exact-equality sentences, so the exemption hides no leak."""
+    _annotate, _run, validate_report, caveats = r256_modules()
+    tc = importlib.import_module("test_contracts")
+    exempt = r256_exempt_texts()
+    notice = caveats.REPORT_NOTICES["prompt_notice"]
+    scanned = allowed = 0
+    for fixture, (doc, ir, md, _e, _n) in _r256_release_cache().items():
+        by_id = {f["finding_id"]: f for f in doc["findings"]}
+        for section in ir["sections"]:
+            if section["section_id"] not in R256_NEW_SECTIONS:
+                continue
+            rt = validate_report.SECTION_RESULT_TYPES[section["section_id"]]
+            items = [(c["text"], "claim", validate_report.r12_cited_identifiers(
+                [by_id[x["finding_id"]] for x in c["citations"]])) for c in section["claims"]]
+            items += [(caveats.CAVEAT_REGISTRY[k], "caveat", ()) for k in section["caveat_ids"]]
+            items += [(notice, "notice", ())] if notice in md else []
+            for text, kind, cited in items:
+                hits = (validate_report.r12_hits(text, rt, kind, cited), tc.r12_hits(text, rt, kind, cited))
+                _require("%s %s %r: %r" % (fixture, kind, text[:80], hits), hits == ([], []))
+                leaks = r256_blunt_leaks(text, exempt)
+                _require("%s %s: a blunt word outside an exempt sentence: %r" % (fixture, kind, leaks), not leaks)
+                scanned += 1
+                allowed += bool(R256_BLUNT.search(text))
+    # the exemption is exercised: array_limits and prompt_scope carry "diagnos" ("not diagnostic grade", "not ... a
+    # diagnosis"), and those whole exact-equality texts are the only hits
+    _require("the scan ran: %d texts, %d exempt hits" % (scanned, allowed), scanned > 100 and allowed > 0)
+    return True
+
+
+# =============================================================================
+# v0.5.0 S4 release verification (r266) item 1: CHARACTERIZATION. The release verification changes only the version
+# stamps (package, pipeline, panel_version of the three release data files), the dbSNP and gnomAD source labels of the
+# shipped panel, and the plural verb of the PGX-20 frames for a count of one of two or more defining markers. These gates
+# pin everything else byte for byte: every other data file by its bytes; the three release data files, the shipped panel's
+# sources, every release-layer findings document, rendered report and report claim with exactly those fields normalized.
+# They pass on the base and must pass unmodified after the change.
+# =============================================================================
+R266C_UNCHANGED_DATA = {
+    'data/condition_aliases.json': 'bc233a8d5642530ae829cfbfb1833f0136186340ad51df81c70a6964726d04ce',
+    'data/panel.sample.json': '4dfa749fb7df944e661981207a429ade39e8b1337c0cc5fcca5784e0021519cc',
+    'data/targets.carrier.json': 'e9e7453a440ce51609b350b62a2f321c12374286355178edd3a52b47698c4f10',
+    'data/targets.release-fast-track.json': '16d4cc2fb3ccc61b28b46472726588c789c2d798c479f7e4f59367cc9dcfc961',
+    'data/targets.release-pgx.json': 'ea1e26315b64a0325aceaf3d376dc4e52f0147c36465fa3ae20aa8e1e6286bc0',
+    'data/targets.sample.json': '0f1ae6151508f8bafeb3c64986d5f59c4cd0704f4ee6a859d795fe97047a93ad',
+    'data/targets.traits.json': 'aabf84bfc412144214fc8f4f09eac8983a4ebaec0095c9cd2c9b16f6735fa6ce',
+}
+R266C_NORMALIZED_DATA = {
+    'data/targets.release-evidence.json': '400e9f1a35e2e49d7bc0e8ba40b0977f20b80e97c091ae986ddacf67aadf9aa1',
+    'data/targets.release-panel.json': '42296111b1af688cbf75450e79c99f7ca5ba603ea76188d1920cb390b8f6d44b',
+    'data/targets.release.json': 'c9805abe733958f4f3f4abdf6d29c61921ad177c69195a05165ef252bfa75926',
+}
+R266C_FIXTURES = {
+    'raw.fast-track.cftr.synthetic.txt': ('4c8abf012d8d1d2c6aea3a0b07358a416c241e6a8fc37088375451c5a13fad68',
+      'cc33bacb332dc7686b7b89cab550760526d374d012d53904d5a281815e635d82',
+      '09c34543632e92c76025f2f0856c9b3019659fd3b48a21091587263c059d7334'),
+    'raw.fast-track.states.synthetic.txt': ('080b01706bf2b2cdafcf0cf873dcc0963ac3c6f979ac6e6b13dad923818776a8',
+      'b752788aeda883a84ea412b55224a58118757c31307f9bf7b1a4bd24574db798',
+      '75dde14664f62a8e1c2ff3e8bb32d984500441646b50fe0230abaaf750532dcc'),
+    'raw.fast-track.synthetic.txt': ('ee955467b9f2b8d0547205b639ed5428a537ee97549e06147763f4a4f8ed284e',
+      'd65e20c64f6d543576d5c901c51dc166ea640b3f701c4748b30a39f0e24daffe',
+      'f5fd7895e315817ab990d1b359e47ef36c937781885af915137608cfdc42de32'),
+    'raw.pgx-staged.synthetic.txt': ('82a5a9832029cb7560699dff8155bd9f81c42b62b4fb030b62fde2d14f9d8255',
+      'efea2113daabe346f2cf04491dfcb0b3d7a6191e8fb3a9dde49404cf778e12d7',
+      'c2ed67f46aea275c13e8bb7a3042d2ce177d82fbf2ea2d9e7d5aa8506b6f09db'),
+    'raw.pgx.synthetic.txt': ('3f9d218272c1043c79c5f5546ae2742f617feef92d8b2e854ff7700df4ef093c',
+      'c71f0332b0ea0fa2572af1d3831d0f9d52d8f479b302b349bee931595a7b6b79',
+      'd81cb7f386ae266f0f140ad535074d3d2d34a97013387238af66b2588e175054'),
+    'raw.release.synthetic.states.txt': ('c93de9002ef274bbcc00dc1bb2354cfc7875432b767551daaefcd6552241efc3',
+      '438f08a99060c36eae976f9da4db796399b3949bb73b0d742d2efd8ffeb12280',
+      '1240ac1639e2deb992e16bfd2c098183f6fb66f3fb72167b34c8411045faf6f5'),
+    'raw.release.synthetic.txt': ('cccb0871b81fd6568877bd55d0a0bd2c985cd8a6f3ab92122e2d51352bf8c7af',
+      '4738c0e1ac468ed20042f8369c4443d7ef6a23963a8cf6b827bb6a5cf58018c7',
+      'aceaec3e67ec6b8aa94d0ee7cf566547e6d8920b680d450deddcbfee37168716'),
+    'raw.sample.txt': ('50bc14219a6d0bcd5dd3adcb113aa8964a78126cebc48c6f56d179764d17b776',
+      '60b1e78eecdd2ae68f9ab7893f6173e125931ef7147351089c7b113693f218c4',
+      'ffc6e1682df8a68a03bbb4cf165ee09b07821bdb0e110dd090ff00b364b12b0d'),
+    'raw.sex.txt': ('f4f5eac60c63f1ef246dd04b5fb7d3b6915ef35936bcce17900b7130d00a38c5',
+      'c1d9d8aaac8a74a7c7c710ca2469407fa8f352f64f6717bf367935fb44ad2ff4',
+      '389598c448d1de2ba32ba4ea123ed849642fb77332f8ef5481e9c5cb0450c59a'),
+    'raw.v050.frames-female.synthetic.txt': ('3dbb02f4359c73dd3f496e4a0428aac612f795d450f5c97eb10d89fae9d4c81d',
+      '8c10f8451c8e8a080eba57b8c793a10ead86911bcffe9c39f260b946571be1b5',
+      'd81cb7f386ae266f0f140ad535074d3d2d34a97013387238af66b2588e175054'),
+    'raw.v050.frames-male.synthetic.txt': ('f051072946790e5d310cc83b37deab9328e7bb759c6775b7f8de550d97e07f64',
+      'a6f6888c6ce9ebcd1782944b7a3105c32a17aa615c278528731573365ba5731f',
+      'd81cb7f386ae266f0f140ad535074d3d2d34a97013387238af66b2588e175054'),
+    'raw.v050.frames.synthetic.txt': ('5a24dd33c4ffb7e1c5bf2ef7be4093b47a619373365b1a1887ee9dc159cb71d2',
+      '5d507548e62be40c1a0e12e21741fb5a9f6e6905733ccd5453749ab9f3920a46',
+      'd81cb7f386ae266f0f140ad535074d3d2d34a97013387238af66b2588e175054'),
+    'raw.v050.release-hom.synthetic.txt': ('67d61c31cc798e11cdc2b8cc6810f8f5b05383bf7686be0a588a5e9f4edaceaf',
+      'cc759459b46af40746a0cc24e4c99b9ac7bffd4382b7ebe315f5a15f1e91173f',
+      'bc8db2f495a192c24d56e4b0864d52bc57bea1c6cf6e232eff864b02dd64721a'),
+    'raw.v050.release-missing.synthetic.txt': ('fca44ba439dc94ca8f49d78e495db341a8fb7ad62961d2dc15ed31a739014b45',
+      '5966e3d3f6e36d0a8be9af2c88e5d7fa35bc9e843fd439247d3ae48cd4280ba4',
+      '8a32c921160f0d72caa7a6dab9f7049872322fb51b756dd89e565006c38e4822'),
+    'raw.v050.release-named.synthetic.txt': ('6886c66e701b9928e83306565c8d070b4e52704d13bc863e78d73c248ddf2fad',
+      'a6be896327fd540876ee1573c535bbaee589d5a63a53e3e729f88a8c37db2815',
+      'e42d0f04a8626337ff3944a5fa4f2c2465657cf32200b5cd1fabefbe103a0abe'),
+}
+
+
+def r266c_sha(data):
+    return hashlib.sha256(data if isinstance(data, bytes) else data.encode("utf-8")).hexdigest()
+
+
+def r266c_normal_text(text):
+    """The sentence forms that the plural-verb amendment changes, mapped to one token; every other word is kept."""
+    text = re.sub(r"\bone of (\w+) defining markers (?:were|was) measured", r"one of \1 defining markers VERB measured", text)
+    return re.sub(r"\bone of (\w+) defining markers (?:yielded usable calls|yielded a usable call)",
+                  r"one of \1 defining markers VERB-YIELD", text)
+
+
+def r266c_normal_markdown(md):
+    md = re.sub(r"^- Pipeline: \S+, generated", "- Pipeline: <version>, generated", md, flags=re.M)
+    md = re.sub(r"^(  - (?:dbSNP|gnomAD)) .*? (\((?:public domain \(NCBI\)|free \(Broad\))\), retrieved)",
+                r"\1 <label> \2", md, flags=re.M)
+    return r266c_normal_text(md)
+
+
+def r266c_normal_document(doc):
+    doc = json.loads(json.dumps(doc))
+    doc["provenance"]["pipeline_version"] = "<version>"
+    for snap in doc["provenance"]["annotation_snapshots"]:
+        if snap["source"] in ("dbSNP", "gnomAD"):
+            snap["release"] = "<label>"
+    return doc
+
+
+def r266c_normal_claims(ir):
+    return [[s["section_id"], c["claim_id"], r266c_normal_text(c["text"]), c["citations"]]
+            for s in ir["sections"] for c in s["claims"]]
+
+
+def r266c_normal_data(rel):
+    obj = _v030_read_json(rel)
+    obj.pop("panel_version", None)
+    for src in obj.get("sources", []):
+        if src.get("source") in ("dbSNP", "gnomAD"):
+            src["release"] = "<label>"
+    return _r255_dump(obj)
+
+
+@r256r_gate("R266C.every_other_data_file_is_pinned_by_its_bytes")
+def _r266c_data_bytes():
+    tracked = sorted(os.path.join("data", n) for n in os.listdir(os.path.join(ROOT, "data")) if n.endswith(".json"))
+    _require("every data file is pinned: %r" % tracked,
+             tracked == sorted(set(R266C_UNCHANGED_DATA) | set(R266C_NORMALIZED_DATA)))
+    for rel, want in R266C_UNCHANGED_DATA.items():
+        _require("%s: bytes differ" % rel, r266c_sha(_r255_file_bytes(rel)) == want)
+    for rel, want in R266C_NORMALIZED_DATA.items():
+        _require("%s: bytes differ outside panel_version and the dbSNP and gnomAD labels" % rel,
+                 r266c_sha(r266c_normal_data(rel)) == want)
+        raw = _r255_file_bytes(rel)
+        _require("%s: the file is its own two-space JSON dump" % rel, _r255_dump(json.loads(raw)) == raw)
+    return True
+
+
+@r256r_gate("R266C.release_layer_documents_reports_and_claims_differ_only_in_the_named_fields")
+def _r266c_release_layer():
+    docs = _r256_release_cache()
+    _require("every raw fixture is pinned: %r" % sorted(set(docs) ^ set(R266C_FIXTURES)), set(docs) == set(R266C_FIXTURES))
+    for fixture, (doc, ir, md, _e, _n) in docs.items():
+        got = (r266c_sha(json.dumps(r266c_normal_document(doc), sort_keys=True)),
+               r266c_sha(r266c_normal_markdown(md)),
+               r266c_sha(json.dumps(r266c_normal_claims(ir), sort_keys=True)))
+        _require("%s: document, report or claims differ beyond the named fields: %r" % (fixture, got),
+                 got == R266C_FIXTURES[fixture])
+    return True
+
+
+@r256r_gate("R266.source_labels_count_the_entries_each_source_served")
+def _r266_source_labels():
+    """Item 4: the dbSNP and gnomAD labels of the shipped panel are the labels the rebuild derives (the nine curated captures,
+    then the frozen pack of the staged files), and the entry counts in each label add up to the entries of the panel that the
+    source placed (dbSNP: a placement) or gave a frequency (gnomAD)."""
+    panel = read_panel()
+    by_source = {x["source"]: x["release"] for x in panel["sources"]}
+    pgx, ft = _v030_read_json(STAGED_PGX_REL), _v030_read_json(S3B10_FT_REL)
+    for source in ("dbSNP", "gnomAD"):
+        want = r266_merged_label(source, pgx, ft)
+        _require("%s label %r, want %r" % (source, by_source[source], want), by_source[source] == want)
+        counts = [int(n) for n in re.findall(r"\((\d+) entr(?:y|ies)\)", by_source[source])]
+        _require("%s label counts %r" % (source, counts), counts == [3, 5, 1, 15])
+        served = [v for v in panel["variants"] if (v.get("chromosome") and v.get("position")
+                                                   if source == "dbSNP" else v.get("gnomad_af") is not None)]
+        _require("%s: the label counts %d entries, the panel has %d served of %d" % (
+            source, sum(counts), len(served), len(panel["variants"])),
+                 sum(counts) == len(served) == len(panel["variants"]) == 24)
+        _require("%s: the last count is the staged entries (%d)" % (source, len(pgx["variants"]) + len(ft["variants"])),
+                 counts[-1] == len(pgx["variants"]) + len(ft["variants"]) == len(pgx["build_inputs"]) + len(ft["build_inputs"]))
+    _require("the other labels are unchanged",
+             all(by_source[n] == R67_PANEL_SOURCES[n]["release"] for n in ("ClinVar", "GWAS Catalog", "CPIC")))
+    return True
 
 
 if __name__ == "__main__":

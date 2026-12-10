@@ -88,16 +88,21 @@ NEW_ROW_SHA256 = {
     "AL-027": "febfaee03490fa6dcdcf28a9771bf4805110a29b287af7a40cd51bac3305e20f",
 }
 
-AGENTS_STATE_HEADING = "## Current state (v0.4.0 shipped; v0.5.0 planned)"
-AGENTS_STATE_PARAGRAPH = """v0.4.0 is released (merged in pull request #21, tagged v0.4.0). It adds the
-disease-association contract (docs/disease-associations.md) and its checkers.
-No disease association met the contract: all four candidates were excluded, with
-the reasons recorded in docs/panel-curation.md. It carries a curated nine-entry
-panel (seven health entries, two trait entries), unchanged from v0.3.0,
-panel_version 0.4.0, the template report (unchanged, with no disease section),
-the owner-checkpoint procedure (docs/owner-checkpoint.md) and the accepted-limits
-register (docs/accepted-limits.md). The package version is 0.4.0. The next
-release, v0.5.0 (doctor-discussion prompts and pharmacogenomics), is planned in
+# pin move r255 item 7: the heading states the merged, unreleased v0.5.0 (was: v0.5.0 planned)
+# pin move r266 item 7: the heading and the paragraph state the release candidate with panel_version and the package at 0.5.0
+AGENTS_STATE_HEADING = "## Current state (v0.4.0 shipped; v0.5.0 awaiting the owner's tag)"
+AGENTS_STATE_PARAGRAPH = """v0.4.0 shipped (merged in pull request #21, tagged v0.4.0). It adds the
+disease-association contract (docs/disease-associations.md) and its checkers. No
+disease association met the contract: all four candidates were excluded, with
+the reasons recorded in docs/panel-curation.md. v0.5.0 is a release candidate
+until the owner tags it: the shipped panel is a curated twenty-four-entry panel
+(eight health entries, two trait entries), with two discussion-prompt entries
+and twelve pharmacogenomics entries (seven genes), the nine entries of v0.3.0
+and v0.4.0 unchanged. panel_version is 0.5.0, the template report renders the
+new sections, the owner-checkpoint procedure (docs/owner-checkpoint.md) and the
+accepted-limits register (docs/accepted-limits.md) stand. The package version is
+0.5.0. The real-data checkpoint, the merge, the tag and the publication of v0.5.0
+(doctor-discussion prompts and pharmacogenomics) are the owner's: see
 docs/roadmap.md."""
 AGENTS_CURRENT_STATE = AGENTS_STATE_HEADING + "\n\n" + AGENTS_STATE_PARAGRAPH + """
 
@@ -116,8 +121,8 @@ AGENTS_ROADMAP_ITEM6 = (
 )
 AGENTS_ROADMAP_ITEMS = (
     AGENTS_ROADMAP_ITEM6,
-    "2. **Curate a usable panel — DONE for v0.3.0** (seven health entries, two "
-    "trait entries; see docs/panel-curation.md).",
+    "2. **Curate a usable panel — DONE for v0.3.0; merged panel in v0.5.0, which the owner has not yet tagged** "
+    "(eight health entries, two trait entries; see docs/panel-curation.md).",
     "9. **Docs polish — DONE for v0.1.0** (README release section, owner "
     "checkpoint, accepted limits).",
 )
@@ -183,23 +188,22 @@ CURATION_RESERVES_PARAGRAPH = (
 )
 
 # The package, console script and pipeline version of this release (ticket B).
-EXPECTED_VERSION = "0.4.0"
+EXPECTED_VERSION = "0.5.0"
 
 README_STATUS = (
-    "Version 0.4.0 is released (tag v0.4.0): panel version 0.4.0 and package "
-    "version 0.4.0. v0.4.0 added the disease-association contract "
-    "(docs/disease-associations.md) and its checkers. No disease association "
-    "met the contract, so the release panel is the unchanged nine-entry panel "
-    "(seven health entries, two trait entries), and the report template is "
-    "unchanged and renders no disease section. The pipeline runs end to end on "
-    "synthetic fixtures: parse, annotate, a curated nine-entry release panel, "
-    "and a deterministic template report. Each release's real-file run is the "
-    "owner's local checkpoint (docs/owner-checkpoint.md). Model narration "
-    "(skeleton and full modes) and the online path exist but are not part of "
-    "the verified scope. Known gaps and accepted limits are listed in "
-    "docs/accepted-limits.md and DESIGN.md. The next release, v0.5.0 "
-    "(doctor-discussion prompts and pharmacogenomics), is planned in "
-    "docs/roadmap.md."
+    "Version 0.5.0 is a release candidate until the owner tags it: panel version "
+    "0.5.0 and package version 0.5.0. v0.4.0 shipped earlier (tag v0.4.0) and added "
+    "the disease-association contract (docs/disease-associations.md) and its "
+    "checkers; no disease association met the contract, so the report template "
+    "renders no disease section. v0.5.0 (doctor-discussion prompts and "
+    "pharmacogenomics) adds two discussion-prompt entries and twelve "
+    "pharmacogenomics entries (seven genes) to the nine entries of v0.4.0. The "
+    "pipeline runs end to end on synthetic fixtures: parse, annotate, a curated "
+    "twenty-four-entry release panel, and a deterministic template report. Each "
+    "release's real-file run is the owner's local checkpoint "
+    "(docs/owner-checkpoint.md). Model narration (skeleton and full modes) and the "
+    "online path exist but are not part of the verified scope. Known gaps and "
+    "accepted limits are listed in docs/accepted-limits.md and DESIGN.md."
 )
 
 REQUIREMENTS_PHRASE = ("Python 3.12 or 3.14 (the CI matrix); other 3.12+ "
@@ -210,8 +214,8 @@ LIMITATION_KEYS = (
     ("about 0.02% of the genome", CHECKPOINT, "about 0.02% of the genome"),
     ("array presence of each marker is not verified", CURATION,
      "array presence not verified"),
-    ("seven health entries and two trait entries", CHECKPOINT,
-     "seven health entries"),
+    ("eight health entries and two trait entries", CHECKPOINT,
+     "eight health entries"),
     ("the panel is small and public", None, None),
     ("only template-only narration is verified", LIMITS,
      "Only template-only narration is verified"),
@@ -319,7 +323,7 @@ def _readme_release_panel_workflow():
     _require("release section follows Quickstart", rel[0] > quick)
     _require("requirements phrase", REQUIREMENTS_PHRASE in flat)
     sec = _flat(_release_section())
-    for phrase in ("seven health-related entries", "two trait entries",
+    for phrase in ("eight health-related entries", "two trait entries",
                    "built reproducibly from public references",
                    "docs/panel-curation.md",
                    "data/targets.release-evidence.json",
@@ -328,7 +332,7 @@ def _readme_release_panel_workflow():
                    "check-raw", "--no-hash", "--template-only", "--out-dir"):
         _require("release section lacks " + phrase, phrase in sec)
     low = sec.lower()
-    for phrase in ("what was examined", "how many markers were measured",
+    for phrase in ("what was examined", "how many findings were examined and measured",
                    "what each call state means",
                    "not measured means no information, not absence",
                    "evidence tiers", "limitations",
@@ -395,13 +399,13 @@ def _readme_template_only_command():
 
 
 def _readme_limitations_list():
-    sec = _flat(_section(_read(README), "Known limitations (v0.4.0)")).lower()
+    sec = _flat(_section(_read(README), "Known limitations (v0.5.0)")).lower()
     for phrase, doc, doc_phrase in LIMITATION_KEYS:
         _require("README limitation lacks " + phrase, phrase in sec)
         if doc is not None:
             _require("%s lacks %r" % (os.path.basename(doc), doc_phrase),
                      doc_phrase in _flat(_read(doc)))
-    items = [l for l in _section(_read(README), "Known limitations (v0.4.0)")
+    items = [l for l in _section(_read(README), "Known limitations (v0.5.0)")
              .split("\n") if l.startswith("- ")]
     _require("one list item per limitation", len(items) >= len(LIMITATION_KEYS))
     return True
@@ -409,12 +413,15 @@ def _readme_limitations_list():
 
 def _generic_text_problems(path):
     """Reasons a tracked document is not generic text (empty when clean)."""
+    return _generic_problems_in(_read(path), os.path.basename(path))
+
+
+def _generic_problems_in(text, name):
+    """Reasons a text is not generic (r228-M: the same check applies to one appended record, not only to a whole file)."""
     import guard
     emails = re.compile(r"[\w.+-]+@([\w-]+\.)+[\w-]+")
     british = re.compile(r"\b(colour|behaviour|favour|organis(?:e|ed|ing|ation)"
                          r"|analyse[sd]?|centre|licence|catalogue|grey)\b", re.I)
-    text = _read(path)
-    name = os.path.basename(path)
     problems = []
     for label, rx in guard.SECRET_PATTERNS:
         if rx.search(text):
@@ -462,7 +469,7 @@ def _version_consistent():
     _require("getting-started version output",
              "snp-insights %s" % EXPECTED_VERSION in _flat(_read(GETTING_STARTED)))
     _require("README package-version status",
-             "panel version 0.4.0 and package version %s" % EXPECTED_VERSION
+             "panel version 0.5.0 and package version %s" % EXPECTED_VERSION
              in flat)
     _require("README no longer calls itself a release candidate",
              "Release candidate" not in flat)
@@ -509,7 +516,7 @@ def _agents_md_current_state():
              "Complete independent review of the initial CI/support stage"
              not in text)
     _require("Current state heading present",
-             re.search(r"^## Current state \(v0\.4\.0 shipped; v0\.5\.0 planned\)$", text, re.M))
+             re.search(r"^## Current state \(v0\.4\.0 shipped; v0\.5\.0 awaiting the owner's tag\)$", text, re.M))
     _require("old Current state heading gone", "(v0.4.0 release run)" not in text)
     _require("current state block is exact", AGENTS_CURRENT_STATE in text)
     _require("current state block has no continuation",
@@ -548,7 +555,9 @@ def _accepted_limits_rows_append_only():
         _require("%s differs from the approved text" % rid, _sha(new[rid]) == digest)
     appended = raw[LIMITS_BASE_BYTES:].decode("utf-8").split("\n")
     appended = [l for l in appended if l.strip()]
-    _require("only the approved rows AL-014..AL-052 were appended",
+    # pin move r243: AL-065 to AL-068 (owner answer "accept all") extend the appended rows
+    # pin move r266 item 6: AL-069 to AL-071 (owner answer "Approve all.") extend them again
+    _require("only the approved rows AL-014..AL-071 were appended",
              [l[2:8] for l in appended]
              == sorted(NEW_ROW_SHA256) + sorted(CLOSURE_ROWS) + sorted(APPENDED_ROWS))
     return True
@@ -666,7 +675,7 @@ RD_HEADINGS = (
     "SNPedia (manual)",
 )
 README_KEEP_HEADINGS = (
-    "How it works", "Why", "Requirements", "Known limitations (v0.4.0)",
+    "How it works", "Why", "Requirements", "Known limitations (v0.5.0)",
     "Privacy & safety", "Status", "Contributing", "License", "Testing",
 )
 DOC_MAP_TARGETS = (
@@ -1121,7 +1130,7 @@ def _new_docs_generic_text():
 
 BUILD_PANEL_TOOL = os.path.join(ROOT, "tools", "build_panel.py")
 HARNESS_TOOL = os.path.join(ROOT, "tools", "harness.py")
-ALL_SUBS = ("check-raw", "annotate", "narrate", "run", "build-panel", "fetch")
+ALL_SUBS = ("check-raw", "annotate", "narrate", "run", "build-panel", "fetch", "suggest-targets")
 FILE_NAME_RE = re.compile(r"`([A-Za-z0-9_.-]+\.(?:tsv|vcf|gz|bgz|zip|json))`")
 
 # (flag, key words its description must contain), in the order of each table.
@@ -1677,6 +1686,212 @@ AL_052_ROW = (
     "mention of 'reference'). |"
 )
 
+AL_053_ROW = (
+    "| AL-053 | S0 | The candidate finder (`suggest-targets`) can list a "
+    "variant that a consumer array reports only as a rare, low-quality or "
+    "unreliable call. With `--array-manifest` it keeps only rsIDs a public "
+    "manifest names, but a manifest names probes, not call quality: rare "
+    "variants called from array data have a high false-positive rate, so a "
+    "candidate that passes every filter can still be wrong for a person who "
+    "appears to carry it. Without a manifest the output says "
+    "`array_content: unverified` and makes no assayability claim. The list "
+    "is candidates for review, not findings. | LOW | Owner decision D-S0-2 "
+    "(v0.5.0 S0): array relevance comes only from public content, never "
+    "from a person's file or coverage. | 2026-11-28 | A candidate is "
+    "curated from the list without the evidence capture, or array call "
+    "quality becomes measurable from public data. |"
+)
+
+AL_054_ROW = (
+    "| AL-054 | S0 | The candidate finder never resolves strand and never "
+    "chooses an effect allele: every record has `effect_allele` left blank "
+    "and carries the ClinVar reference and alternate alleles as printed. "
+    "Palindromic sites (A/T and C/G) are excluded rather than resolved, so "
+    "some real candidates are missing from the list. A person must curate "
+    "the effect allele before the file can be used, and `build-panel` "
+    "refuses the file while its `draft` marker is present. | LOW | Owner "
+    "decision D-S0-4 (v0.5.0 S0): the output is a draft for a human, not a "
+    "panel input. | 2026-11-28 | Strand and palindromic resolution are built "
+    "(v0.5.0 S2), or someone removes the `draft` marker without checking "
+    "the alleles. |"
+)
+
+AL_055_ROW = (
+    "| AL-055 | S0 | The candidate finder's raw-like manifest refusal scans "
+    "the manifest line by line, so a manifest whose first line is extremely "
+    "long (megabytes, with no newline) is read in full before the finder "
+    "refuses it. No hash is computed on a refused file, and the manifest is a "
+    "local file the person running the command supplies. | LOW | Owner "
+    "decision (v0.5.0 S0 review, 2026-11-28): accepted as a limit; the "
+    "manifest reader is not changed. | 2026-11-28 | A line-length bound is "
+    "added to the manifest reader, or a manifest can come from an untrusted "
+    "source. |"
+)
+
+AL_056_ROW = (
+    '| AL-056 | S1 | The S1 reference R12 checker removes a cited identifier '
+    'from the scanned text when it matches the identifier grammar of its kind'
+    '. A gene value that matches the gene-symbol grammar but is also a forbid'
+    'den word written in capitals is therefore not flagged in a claim that re'
+    'peats it in the same capitals: the grammar cannot tell a real symbol fro'
+    'm such a word. Removal is case-sensitive, so ordinary prose is still sca'
+    'nned, and the gene field is derived by code from public sources. | LOW |'
+    ' Owner decision (v0.5.0 S1 confirm review, 2026-11-29): accepted as a li'
+    'mit; S2 requires the cited gene to be a member of the curated gene regis'
+    'try of the panel being built (a closed list), in addition to the grammar'
+    '. | 2026-11-29 | S2 builds the production R12, or a gene value can come '
+    'from a source other than the curated gene registry. |'
+)
+
+AL_057_ROW = (
+    '| AL-057 | S2 | RC-4 supersedes AL-021 and AL-048. The release-panel checker parses a p-value cell with exact '
+    'decimal arithmetic instead of binary floats: an underflowing value such as 6e-22136 parses and counts, and a '
+    'value above 5e-8 in the seventeenth digit is no longer on the boundary. The five T4 rows the float parser '
+    'dropped (a64204762, a87278698, a93377763, a93518615, a101329191) now count. The T1 claims for rs10455872 '
+    '(single-study) and rs3798220 (no counted group) stay as recorded until the S3 curation decision, held by the '
+    'pinned RC4_S3_PENDING map. The exponent of a p-value cell is limited to seven digits, so a longer exponent '
+    'stays `p-malformed`. | LOW | Owner decisions D3, Q-14 and Q-1 (v0.5.0 S2 BUILD #4): the rule lands with its '
+    'own tests and review, and T1 inclusion stays an S3 decision (RC-4.3). | 2026-12-01 | S3 re-curates rs10455872 '
+    'and rs3798220 (the map is removed), or a source reports a p-value cell with an exponent of more than seven '
+    'digits. |'
+)
+
+AL_058_ROW = (
+    '| AL-058 | S2 | RC-1 supersedes AL-014. A palindromic (A/T or C/G) marker may be included or kept as a reserve'
+    ' when the Strand resolution table of docs/panel-curation.md records the evidence side (the dbSNP and ClinVar a'
+    'lleles agree, or the frequency rule with T-BAND 0.15, T-AGREE 0.10 and T-COMPLEMENT 0.30 compared as exact dec'
+    'imals) and one `manifest:` or `doc:` data-side source. The checker verifies the presence and type of the data-'
+    'side source, not what it says, and the panel build checks only what it can see (a palindromic SNP on chromosom'
+    'e 1 to 22 holding the effect allele), not the table. No public data-side source is in the pack, so no palindro'
+    'mic marker is resolved in this release and rs334, rs1799945 and rs11887534 stay excluded as `palindromic`. The'
+    ' thresholds are owner-accepted proposals, and the gnomAD v2.1.1 groups are not the ancestry of the study. | LO'
+    'W | Owner decisions D3, Q-8, Q-14 and Q-18 (v0.5.0 S2 BUILD #5): the rule lands as tooling with its own tests '
+    'and review; curation stays an S3 decision. | 2026-12-02 | S3 curates a palindromic entry, a data-side source i'
+    's captured, or a review finds that a cited data-side source does not state forward-strand reporting. |'
+)
+
+AL_059_ROW = (
+    '| AL-059 | S2 | RC-2 supersedes AUTO-1 for chromosome X: an X marker may be included or kept as a reserve only'
+    ' for the result types discussion_prompt and pgx_gene; Y, PAR and MT, and carrier, risk, trait and disease mark'
+    'ers on X, stay excluded. The template words a new-type X result by the call: the single-copy frame only for a '
+    'hemizygous call in an inferred male whose two letters agree, the autosome wording for het and hom_alt in an in'
+    'ferred female, and the neutral frame otherwise. The sex inference (Y calls and X heterozygosity) can be wrong '
+    'for a file with few X calls or a mosaic sample, and a wrong male inference with two equal letters gives the si'
+    'ngle-copy frame. No X entry is curated in this release, and the annotator marks every X call in an inferred ma'
+    'le hemizygous, as before. | LOW | Owner decisions D3 and Q-14 (v0.5.0 S2 BUILD #5): the rule lands with its ow'
+    'n tests and review; curation stays an S3 decision. | 2026-12-02 | S3 curates an X entry (G6PD in the starting '
+    'set), or a file with a wrong sex inference produces a single-copy claim. |'
+)
+
+AL_060_ROW = (
+    '| AL-060 | S3 | DPYD coverage: the DPYD result tests two of the twenty-one CPIC no-function alleles, `*2A` (rs'
+    '3918290) and `*13` (rs55886062). HapB3, c.2846A>T and copy-number changes are not tested, so a result with nei'
+    'ther allele does not describe DPYD function; the report carries the `dpyd_coverage` caveat. | MEDIUM | Owner r'
+    'uling D5 (v0.5.0 S3 BUILD #9, r231): accepted as a limit; DPYD stays a detection-only `single` gene (owner dec'
+    'isions r223). | 2026-12-08 | A capture verifies another DPYD marker the array measures, or copy number becomes'
+    ' assayable. |'
+)
+
+# pin move r239 item 1 (F12): the row states the caller's guarantee (owner approach for F12)
+AL_061_ROW = (
+    '| AL-061 | S3 | Superset alleles: some CPIC alleles carry exactly the tested letters of a staged allele plus p'
+    'ositions the array does not test. CYP2C19 `*44`, `*45` and `*4` (by ambiguity code) share the `*17` letter at '
+    'rs12248560; CYP2C9 `*35`, `*61` and `*92` share the `*2` letter and `*18` and `*68` the `*3` letter. Each gene'
+    ' table lists them in `superset_alleles`, and the caller reads each as a consistent reading of its own, so a re'
+    'sult with one of these letters detected never names the shared allele and never a phenotype term; other confir'
+    'med alleles are still named. An allele or a term is named only when every consistent reading agrees on it. NUD'
+    'T15 `*2` is reported as `*3`, because the pack gives `*2` no location; CYP2C19 `*3` and `*17` also need rs3758'
+    '581, which is not tested. | LOW | Owner ruling D5 (v0.5.0 S3 BUILD #9, r231): accepted as a limit; owner rulin'
+    'g on review finding F12 (r239): the caller names an allele or a term only when every compatible source diploty'
+    'pe agrees on it. | 2026-12-08 | A capture adds the other defining positions to the tested markers, or T8 recor'
+    'ds a term for a diplotype with a superset allele. |'
+)
+
+# pin move r239 items 6 and 7 (F8, owner ruling D1): the TPMT readings with rs1800462 unresolved
+AL_062_ROW = (
+    '| AL-062 | S3 | TPMT unphased and partial: the report never reads rs1800462 (`*2`), a palindromic marker whose'
+    ' strand stays unresolved (owner ruling D1, r239), so every TPMT result is partial and gives no phenotype term,'
+    ' and `*2` is never named. A genotype heterozygous at both rs1800460 and rs1142345 reads as `*1/*3A`, `*3B/*3C`'
+    ' or `*2/*3A`, which have different CPIC terms; the array gives no phase, so the report gives the PGF-02u frame'
+    ' with the thiopurines and names no allele. A result with no tested allele at both of those markers does not ex'
+    'clude `*2`. | LOW | Owner ruling D5 (v0.5.0 S3 BUILD #9, r231): accepted as a limit; PGX-11 and PGX-20 PGF-02u'
+    ' apply; owner ruling D1 on review r237 (r239): rs1800462 stays unresolved. | 2026-12-08 | Phased input becomes'
+    ' available, the PGF-02u frame changes, or a public source states that every probe is on the forward strand of '
+    'the stated build. |'
+)
+
+AL_063_ROW = (
+    '| AL-063 | S3 | Other letters at a multi-allelic marker: a call with a letter other than the curated effect al'
+    'lele at a multi-allelic marker (for example rs1142345 G, TPMT `*41`, no function) counts as no tested allele a'
+    't that marker. | LOW | Owner ruling D5 (v0.5.0 S3 BUILD #9, r231): accepted as a limit; T7 holds one effect le'
+    'tter per marker and allele. | 2026-12-08 | A second letter at a tested marker gets its own T7 row. |'
+)
+
+# pin move r239 item 6 (F8): the row states the exact partner comparison
+AL_064_ROW = (
+    '| AL-064 | S3 | Partner gene unknown: a two-gene CPIC medicine is judged only from its recommendation keys wit'
+    'h the partner gene at `No Result`; the report uses no key that assumes a partner result. The medicine is named'
+    " when every text of the gene's result key differs from the single normal text (PGX-3, ruling D3), even when ot"
+    "her keys of the medicine depend on the partner's result. It is not named when either key has no usable text, t"
+    'he normal key has more than one text, or a text of the result key equals the normal text. Medicines keyed with'
+    ' CYP2D6 or HLA-B are never named (ruling D2). | LOW | Owner rulings D3 and D5 (v0.5.0 S3 BUILD #9, r231): acce'
+    'pted as a limit; the report never combines genes (PGX-13). | 2026-12-08 | The report combines genes, or CPIC c'
+    'hanges the partner keys. |'
+)
+
+# pin move r243 (owner answer "accept all", 2026-12-08): the S3 close appends AL-065 to AL-068; the row texts are those of the fix r240 report, item 8
+AL_065_ROW = (
+    '| AL-065 | S3 | Population of the PiZ prompt: the staged SERPINA1 PiZ prompt rests on recommendation 1g of the'
+    ' Alpha-1 Foundation record, which concerns confirming a positive diagnostic test in symptomatic individuals. A'
+    ' reader of an array file has unknown symptoms and an array result; the prompt is a question to bring to a doct'
+    'or, always with the sentence that the report cannot say whether it applies. | LOW | Owner decision r223 answer'
+    ' 5 and the owner answer on F10 (2026-12-08): the prompt stays included with this limit. | 2026-12-08 | A revie'
+    'wer or the owner judges the population does not cover an array result (one T1 row, the staged entry and its re'
+    'gistry rows change; reason `guideline-not-population`). |'
+)
+
+# pin move r243: AL-066, the LPA guideline sentence the pack does not pin
+AL_066_ROW = (
+    '| AL-066 | S3 | The Lp(a) guideline page advises against genetic testing for Lp(a); that sentence lies outside'
+    ' the excerpt the pack hashes, so the pack does not pin it. The LPA prompt never names a genetic test because i'
+    'ts topic phrase is the blood test and the S3B10R, S3B10A and S3B10W gates forbid genetic wording. | LOW | Owne'
+    'r decision r223 answer 6 (prompt route); DP-15. | 2026-12-08 | The prompt text or topic phrase changes, or the'
+    ' excerpt is re-hashed to include the sentence. |'
+)
+
+# pin move r243: AL-067, the stale T4 rows of the closed LPA trait route
+AL_067_ROW = (
+    '| AL-067 | S3 | Stale T4 rows of a closed route: the four T4 rows of rs10455872 stay in the document as unused'
+    ' evidence of the trait route that DP-4 closes in favor of the prompt; the prompt row keeps the trait label so '
+    'their counted claims still evaluate. (BUILD #10 proposal AL-068.) | LOW | DP-4 one marker, one route (r223 ans'
+    "wer 6). | 2026-12-08 | The T4 rows are removed or the prompt row's label changes. |"
+)
+
+# pin move r243: AL-068, the vendor strand record (T9)
+AL_068_ROW = (
+    '| AL-068 | S3 | Vendor strand record (the r239 proposal for owner ruling D1, text unchanged): the one public d'
+    'ata-side source in the packs (T9, `doc:vendor-raw-data-strand`) states a forward-strand, build GRCh37 conventi'
+    'on for the raw-data SNP calls, with no chip version, date or exception list; it does not establish that every '
+    'probe is on the forward strand, so it resolves no palindromic marker (RC-1 (B)). TPMT rs1800462 stays unresolv'
+    'ed and is never read, so TPMT `*2` is not callable and every TPMT result is partial; HBB rs334 stays excluded '
+    '`palindromic` for the same reason. | LOW | Owner ruling D1 on review r237 (2026-12-08). | 2026-12-08 | A publi'
+    'c source states that every probe is on the forward strand of the stated build, or a manifest of the array vers'
+    'ion is captured. |'
+)
+
+
+# pin move r266 item 6 (owner answer "Approve all.", 2026-12-09): the release verification appends AL-069 to AL-071; the row texts are
+# those of the decision file of the S4 code review, in the seven-column form of the register, severity LOW, dated 2026-12-09
+AL_069_ROW = (
+    '| AL-069 | S4 | The shipped carrier sentence for two copies of a carrier entry\'s effect allele reads "(carrier status refers to one copy; this report does not diagnose <condition>)" (reproduced for CFTR rs113993960, confirm review r242, finding N1). It is a negative disclaimer, the repository\'s intended safety wording, and agrees with the Limitations line "no result is a diagnosis". The DP-21 diagnosis pattern (DPF-N-01) and R12 apply to the two new result types only (WR-1, DP-30), so the existing carrier, association and trait templates keep their negation unchanged. | LOW | Owner decision D-2 (2026-12-08): keep the shipped sentence and record the reading; a rewording would move every two-copy carrier claim and the DP-30 byte identity of the nine findings. | 2026-12-09 | The wording rules are extended to the existing result types, a reviewer reads a negative disclaimer as diagnosis wording, or the carrier template is reworded. |'
+)
+AL_070_ROW = (
+    '| AL-070 | S4 | In a report IR built outside the pipeline, a claim of the Summary section that cites a discussion-prompt or pharmacogenomic finding is neither compared with a closed frame nor scanned by R12; the pipeline removes every model-written claim that cites such a finding before validation, and the template Summary claims are code-built counts. | LOW | Owner decision (2026-12-09): accepted. | 2026-12-09 | A route lets a model-written Summary claim reach validation, or the Summary is built from free text. |'
+)
+AL_071_ROW = (
+    '| AL-071 | S4 | The PGX-5 shape check is a checker for the subset of JSON Schema that the `pgx` definition of schema 1.3.0 uses (type, enum, const, pattern, maxLength, minimum, maximum, minItems, uniqueItems, items, required, properties, additionalProperties, anyOf, allOf, local $ref). A schema change that adds another keyword to that definition stops the template, the routes and the validator with a SchemaSubsetError (a loud error, not a refusal of a finding) until the checker implements it; it is never ignored. The check covers the shape and the values of the object, not the agreement of `pgx.gene` with the gene of the finding. Two rules are stricter than the schema by design: a count is an integer, never a float, and `measured_count` does not exceed `defining_total`. A hand-edited findings document is outside the supported inputs; this is hardening scope, not a data-integrity guarantee. | LOW | Owner decision (2026-12-09, option A). | 2026-12-09 | The `pgx` definition gains a keyword, or jsonschema becomes a required dependency. |'
+)
+
 APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-033": AL_033_ROW,
                  "AL-034": AL_034_ROW,
@@ -1697,7 +1912,29 @@ APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-049": AL_049_ROW,
                  "AL-050": AL_050_ROW,
                  "AL-051": AL_051_ROW,
-                 "AL-052": AL_052_ROW}
+                 "AL-052": AL_052_ROW,
+                 "AL-053": AL_053_ROW,
+                 "AL-054": AL_054_ROW,
+                 "AL-055": AL_055_ROW,
+                 "AL-056": AL_056_ROW,
+                 "AL-057": AL_057_ROW,
+                 "AL-058": AL_058_ROW,
+                 "AL-059": AL_059_ROW,
+                 # pin move r232 item D (owner ruling D5): the five S3 rows AL-060 to AL-064 follow AL-059
+                 "AL-060": AL_060_ROW,
+                 "AL-061": AL_061_ROW,
+                 "AL-062": AL_062_ROW,
+                 "AL-063": AL_063_ROW,
+                 "AL-064": AL_064_ROW,
+                 # pin move r243: the S3 close appends AL-065 to AL-068 after AL-064
+                 "AL-065": AL_065_ROW,
+                 "AL-066": AL_066_ROW,
+                 "AL-067": AL_067_ROW,
+                 "AL-068": AL_068_ROW,
+                 # pin move r266 item 6: the release verification appends AL-069 to AL-071 after AL-068
+                 "AL-069": AL_069_ROW,
+                 "AL-070": AL_070_ROW,
+                 "AL-071": AL_071_ROW}
 NARRATION_NOT_VERIFIED = "not verified against a live model"
 FAILURE_EXAMPLE = (
     "template IR failed validation (bug):",
@@ -1826,16 +2063,26 @@ def _r6_template_failure_example_is_real():
 def _r6_accepted_limits_al031_al032_verbatim():
     text = _read(LIMITS)
     found = _rows(text, set(APPENDED_ROWS))
-    _require("AL-031..AL-052 all present", sorted(found) == sorted(APPENDED_ROWS))
+    _require("AL-031..AL-071 all present", sorted(found) == sorted(APPENDED_ROWS))
     for rid, row in APPENDED_ROWS.items():
         _require("%s differs from the approved text" % rid, found[rid] == row)
         _require("%s appears once" % rid, text.count(row) == 1)
     order = [l[2:8] for l in text.split("\n") if re.match(r"\| AL-\d{3} \|", l)]
     tail = len(APPENDED_ROWS)
-    _require("AL-031 starts the appended rows, which end the register in order at AL-052",
+    _require("AL-031 starts the appended rows, which end the register in order at AL-071",
              order == sorted(order) and order[-tail:] == sorted(APPENDED_ROWS)
              and order[-tail:][:2] == ["AL-031", "AL-032"])
     _require("AL-030 sits directly before AL-031", order[-tail - 1] == "AL-030")
+    # pin move (RC-0.5, Q-14, S2 BUILD #5): AL-058 (RC-1) and AL-059 (RC-2) follow AL-057
+    # pin move r232 item D (owner ruling D5): AL-060 to AL-064 (S3) follow AL-059
+    # pin move r243: AL-065 to AL-068 (the S3 close) follow AL-064
+    # pin move r266 item 6: AL-069 to AL-071 (S4) follow AL-068
+    _require("AL-055 to AL-071 end the register in order (RC-0.5, Q-14, ruling D5, r243, r266)",
+             order[-17:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+                             "AL-060", "AL-061", "AL-062", "AL-063", "AL-064",
+                             "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071"])
+    _require("AL-068 is followed by AL-069 to AL-071 and nothing follows the AL-071 row",
+             AL_068_ROW + "\n" + AL_069_ROW + "\n" + AL_070_ROW + "\n" + AL_071_ROW + "\n" == text[text.index(AL_068_ROW):])
     return True
 
 
@@ -1849,7 +2096,9 @@ LOOP_SPEC_BASE_SHA256 = "866725cc1423704b7a1debe046c324dc33d60f7ca225ead5c9f14c1
 # Owner decision D-1 (r103): the Limitations panel sentence carries no count.
 PANEL_LIMITATION = ("The release uses a small public panel; the Summary counts "
                     "its markers by kind.")
-COUNT_WORD = (r"\b(no|zero|one|two|three|four|five|six|seven|eight|nine|ten|"
+# pin move r255 item 7: a compound count word (twenty-four) is one word, not "four"
+COUNT_WORD = (r"\b(twenty-(?:one|two|three|four|five|six|seven|eight|nine)|"
+              r"no|zero|one|two|three|four|five|six|seven|eight|nine|ten|"
               r"eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|"
               r"eighteen|nineteen|twenty|\d+)")
 MULTI_ALLELIC_NOTE = ("; multi-allelic site (dbSNP alternates {alts}): criteria 1 "
@@ -1862,6 +2111,12 @@ def _release_panel_variants():
         return json.load(fh)["variants"]
 
 
+def _release_panel_genes():
+    import json
+    with open(RELEASE_PANEL, encoding="utf-8") as fh:
+        return json.load(fh).get("pgx_genes") or {}
+
+
 def _panel_counts():
     """Entries in the release panel, by kind, as the docs must state them."""
     kinds = [v["result_type"] for v in _release_panel_variants()]
@@ -1870,10 +2125,14 @@ def _panel_counts():
         "carrier": kinds.count("carrier_status"),
         "risk": kinds.count("risk_association"),
         "trait": kinds.count("trait"),
+        # pin move r255 item 7: the merged panel also holds prompt and pharmacogenomics entries
+        "prompt": kinds.count("discussion_prompt"),
+        "pgx": kinds.count("pgx_gene"),
+        "genes": len(_release_panel_genes()),
     }
     counts["health"] = counts["carrier"] + counts["risk"]
     _require("panel has an entry of an unknown kind",
-             counts["health"] + counts["trait"] == counts["total"])
+             counts["health"] + counts["trait"] + counts["prompt"] + counts["pgx"] == counts["total"])
     return counts
 
 
@@ -1890,7 +2149,10 @@ def _expected_count_phrases():
     h, t = w(c["health"]), w(c["trait"]) + " trait " + _entries(c["trait"])
     traits = ", ".join(v["rsid"] for v in _release_panel_variants()
                        if v["result_type"] == "trait")
+    merged = "%s discussion-prompt %s and %s pharmacogenomics %s (%s genes)" % (
+        w(c["prompt"]), _entries(c["prompt"]), w(c["pgx"]), _entries(c["pgx"]), w(c["genes"]))
     return (
+        (README, merged), (AGENTS, merged), (GETTING_STARTED, merged), (CHECKPOINT, merged),
         (CHECKPOINT, "This release has %s; no count cutoff is prescribed." % t),
         (CHECKPOINT, "%s health %s (%s carrier status, %s risk association) and %s."
          % (h, _entries(c["health"]), w(c["carrier"]), w(c["risk"]), t)),
@@ -2035,11 +2297,32 @@ CURATION_METHOD_SENTENCES = (
 V020_GROWTH = (11, 34, 5, 6)  # candidates, T1 rows after v0.2.0, included, excluded
 V030_POOL = ("rs10455872", "rs3798220", "rs6544713", "rs2282679", "rs10741657",
              "rs601338", "rs6795970", "rs174537", "rs1801133", "rs11887534")
-V030_GROWTH = (10, 44, 1, 9)  # candidates, T1 rows after v0.3.0, included, excluded
+# pin move r233 item 2: rs10455872 is the included LPA discussion prompt (owner decision r223 answer 6), so two are included
+V030_GROWTH = (10, 44, 2, 8)  # candidates, T1 rows after v0.3.0, included, excluded
 # v0.4.0 S2 (r165, all-excluded outcome S2-V6): four disease candidates, 48 T1 rows, none included.
 V040_POOL = ("rs10757278", "rs2200733", "rs11209026", "rs4245791")
 V040_GROWTH = (4, 48, 0, 4)  # candidates, T1 rows after v0.4.0, included, excluded
+# v0.5.0 S3 (r232 item C, pin move): the pharmacogenomics rows; the included ones are staged, not shipped (ruling D1).
+V050_POOL = ("rs4244285", "rs4986893", "rs12248560", "rs1799853", "rs1057910", "rs1800462", "rs1800460", "rs1142345",
+             "rs3918290", "rs55886062", "rs4149056", "rs2231142", "rs116855232", "rs9923231", "rs776746",
+             "G6PD", "UGT1A1", "CYP2B6", "CYP2D6", "HLA-B")
+# pin move r239 item 7 (owner ruling D1): rs1800462 is excluded (strand unresolved), so twelve rows stay included
+V050_GROWTH = (20, 68, 12, 7, 1)  # rows, T1 rows after the PGx rows, included (staged), excluded, deferred
+# v0.5.0 S3 BUILD #10 (r233 item 2, pin move): the fast-track and carrier-batch rows (the PiS prompt candidate and the 25
+# S0 carrier rows, all excluded); eight earlier rows moved decision (named in docs/loop-spec.md); two prompts are staged.
+V050_FT_POOL = (
+             "rs17580", "rs363811", "rs1799970", "rs1801152", "rs4987049", "rs28730670", "rs28940289", "rs28942080",
+             "rs60449251", "rs61622935", "rs61748478", "rs61748485", "rs62653012", "rs63749991", "rs63750894", "rs63751012",
+             "rs63751415", "rs74602141", "rs77229108", "rs75354240", "rs80338737", "rs80356655", "rs80356891", "rs80356907",
+             "rs80358461", "rs104893894")
+V050_FT_MOVED = ("rs10455872", "rs3798220", "rs28929474", "rs1799945", "rs334", "rs113993960", "rs671", "rs4988235")
 # C-52: the Limitations paragraph says that no disease association met the contract.
+# r241 item 1 (owner answer C1): the S4 merge item of the staged fast-track entries, stated once in the release paragraph
+S4_MERGE_ITEM_SENTENCE = (
+    "S4 merge item (owner answer C1 of S3 fix round 1, r241): the gates that count or compare shipped rows ignore the T1 "
+    "rows of the entries staged in `data/targets.release-fast-track.json`, keyed by that file's rsIDs, so a staged entry "
+    "does not count toward the included-row bound of seven per category; the carrier bound and the shipped-row pins apply "
+    "again to the merged panel; the owner decides whether to raise the bound or drop an entry.")
 C52_SENTENCE = ("No disease association met the disease-association contract, "
                 "so the release panel has no disease entry.")
 
@@ -2093,7 +2376,15 @@ def _s3b_curation_release_paragraph_matches_tables():
         for s in hits:
             _require("%r is not scoped to v0.1.0: %r" % (phrase, s), "v0.1.0" in s)
     rows = _t1_dicts()
-    new = [r for r in rows if r["rsID"] not in draft]
+    # pin move r232 item C: the v0.5.0 PGx rows are stated by one growth sentence; the per-rsID sentences cover the
+    # rows of v0.2.0 to v0.4.0
+    v050 = [r for r in rows if r["rsID"] in V050_POOL]
+    _require("T1 lacks a v0.5.0 PGx row", sorted(r["rsID"] for r in v050) == sorted(V050_POOL))
+    v050ft = [r for r in rows if r["rsID"] in V050_FT_POOL]
+    _require("T1 lacks a v0.5.0 fast-track row", sorted(r["rsID"] for r in v050ft) == sorted(V050_FT_POOL))
+    rows_v050pgx = len(rows) - len(v050ft)  # the T1 row count after the PGx rows, before the fast-track rows
+    rows_v040 = rows_v050pgx - len(v050)  # the T1 row count after v0.4.0, before the v0.5.0 rows
+    new = [r for r in rows if r["rsID"] not in draft and r["rsID"] not in V050_POOL and r["rsID"] not in V050_FT_POOL]
     _require("T1 adds no candidate beyond the DRAFT pool", new)
     # Version split (owner decision R-a on r138): the v0.2.0 growth sentence keeps
     # its numbers and the v0.3.0 rows have their own sentence. The strict
@@ -2102,7 +2393,7 @@ def _s3b_curation_release_paragraph_matches_tables():
     v040 = [r for r in new if r["rsID"] in V040_POOL]
     v030 = [r for r in new if r["rsID"] in V030_POOL]
     v020 = [r for r in new if r["rsID"] not in V030_POOL and r["rsID"] not in V040_POOL]
-    rows_v030 = len(rows) - len(v040)  # the T1 row count after v0.3.0, before the v0.4.0 rows
+    rows_v030 = rows_v040 - len(v040)  # the T1 row count after v0.3.0, before the v0.4.0 rows
     _require("T1 lacks a v0.3.0 pool row", sorted(r["rsID"] for r in v030) == sorted(V030_POOL))
     _require("T1 lacks a v0.4.0 pool row", sorted(r["rsID"] for r in v040) == sorted(V040_POOL))
     inc2 = [r for r in v020 if r["decision"] == "included"]
@@ -2124,16 +2415,47 @@ def _s3b_curation_release_paragraph_matches_tables():
     inc4 = [r for r in v040 if r["decision"] == "included"]
     exc4 = [r for r in v040 if r["decision"] == "excluded"]
     _require("v0.4.0 rows changed: %d rows, %d included, %d excluded" % (len(v040), len(inc4), len(exc4)),
-             (len(v040), len(rows), len(inc4), len(exc4)) == V040_GROWTH)
-    growth030 = ("For v0.3.0 the pool grew by %s candidates to %d T1 rows, of which %s was included, "
+             (len(v040), rows_v040, len(inc4), len(exc4)) == V040_GROWTH)
+    growth030 = ("For v0.3.0 the pool grew by %s candidates to %d T1 rows, of which %s %s included, "
                  "none is a reserve and %s were excluded."
-                 % (w(len(v030)), rows_v030, w(len(inc3)), w(len(exc3))))
+                 % (w(len(v030)), rows_v030, w(len(inc3)), "was" if len(inc3) == 1 else "were", w(len(exc3))))
     _require("v0.3.0 pool growth must be stated exactly once, as the whole sentence, from T1",
              [s for s in sentences if s.startswith("For v0.3.0 the pool grew by ")] == [growth030])
     growth040 = ("For v0.4.0 the pool grew by %s candidates to %d T1 rows, of which none was included, "
-                 "none is a reserve and %s were excluded." % (w(len(v040)), len(rows), w(len(exc4))))
+                 "none is a reserve and %s were excluded." % (w(len(v040)), rows_v040, w(len(exc4))))
     _require("v0.4.0 pool growth must be stated exactly once, as the whole sentence, from T1",
              [s for s in sentences if s.startswith("For v0.4.0 the pool grew by ")] == [growth040])
+    inc5 = [r for r in v050 if r["decision"] == "included"]
+    exc5 = [r for r in v050 if r["decision"] == "excluded"]
+    def5 = [r for r in v050 if r["decision"] == "deferred"]
+    _require("v0.5.0 rows changed: %d rows, %d included, %d excluded, %d deferred"
+             % (len(v050), len(inc5), len(exc5), len(def5)),
+             (len(v050), rows_v050pgx, len(inc5), len(exc5), len(def5)) == V050_GROWTH
+             and all(r["category"] == "pgx" for r in v050))
+    growth050 = ("For v0.5.0 the pool grew by %s pharmacogenomics rows to %d T1 rows: the %s defining markers of %s "
+                 "genes were included and are staged in `data/targets.release-pgx.json`, which the shipped panel does "
+                 "not read until S4; %s rows were excluded and %s is deferred."
+                 % (w(len(v050)), rows_v050pgx, w(len(inc5)), w(len({r["gene"] for r in inc5})), w(len(exc5)),
+                    w(len(def5))))
+    _require("v0.5.0 pool growth must be stated exactly once, as the whole sentence, from T1",
+             [s for s in sentences if s.startswith("For v0.5.0 the pool grew by ")] == [growth050])
+    prompt_rows = [r for r in rows if r["category"] == "prompt"]
+    cand = [r for r in v050ft if r["category"] == "prompt"]
+    carr = [r for r in v050ft if r["category"] == "carrier"]
+    _require("the v0.5.0 fast-track rows are one prompt candidate and the carrier batch, all excluded: %d, %d"
+             % (len(cand), len(carr)), len(cand) + len(carr) == len(v050ft) and len(carr) == 25
+             and all(r["decision"] == "excluded" for r in v050ft))
+    growthft = ("For v0.5.0 the fast-track and carrier-batch curation added %s rows to %d T1 rows, all excluded: %s "
+                "discussion-prompt candidate and the %s carrier rows of the S0 batch; it also moved the decisions of "
+                "%s earlier rows, and the %s included discussion prompts are staged in "
+                "`data/targets.release-fast-track.json`, which the shipped panel does not read until S4."
+                % (w(len(v050ft)), len(rows), w(len(cand)), w(len(carr)), w(len(V050_FT_MOVED)),
+                   w(len([r for r in prompt_rows if r["decision"] == "included"]))))
+    _require("v0.5.0 fast-track growth must be stated exactly once, as the whole sentence, from T1",
+             [s for s in sentences if s.startswith("For v0.5.0 the fast-track and carrier-batch curation added ")]
+             == [growthft])
+    _require("the S4 merge item of the staged fast-track entries must be stated exactly once, whole",
+             sentences.count(S4_MERGE_ITEM_SENTENCE) == 1)
     _require("the C-52 sentence must be stated exactly once, and only while no disease row is kept",
              sentences.count(C52_SENTENCE) == 1 and not inc4)
     _require("the paragraph names an rsID other than the added T1 candidates",
@@ -2160,7 +2482,7 @@ def _s3b_curation_release_paragraph_matches_tables():
     # statement, one of the three exact growth/no-reserves sentences, or a decision sentence
     # naming T1 rsIDs; anything else (a paraphrase of growth or reserves) fails.
     exact = set(CURATION_METHOD_SENTENCES) | {
-        growth020, growth030, growth040, C52_SENTENCE,
+        growth020, growth030, growth040, growth050, growthft, C52_SENTENCE, S4_MERGE_ITEM_SENTENCE,
         "No reserves exist for v0.2.0 either: none of its rows is a `reserve`."}
     for s in sentences:
         known = (s in exact
@@ -2179,8 +2501,8 @@ def _s3b_release_paragraph_gate_rejects_contradictions():
     para = _curation_release_paragraph()
     growth = "For v0.2.0 the pool grew by eleven"
     claim = "No reserves exist for v0.2.0 either: none of its rows is a `reserve`."
-    growth3 = ("For v0.3.0 the pool grew by ten candidates to 44 T1 rows, of which one was "
-               "included, none is a reserve and nine were excluded.")
+    growth3 = ("For v0.3.0 the pool grew by ten candidates to 44 T1 rows, of which two were "
+               "included, none is a reserve and eight were excluded.")
     _require("the paragraph lacks the v0.2.0 or v0.3.0 growth or no-reserves statement",
              para.count(growth) == 1 and para.count(claim) == 1 and para.count(growth3) == 1)
     variants = {
@@ -2259,6 +2581,10 @@ def _strip_shipped(flat_text):
     still applies to every other sentence."""
     for paragraph in (README_STATUS, AGENTS_STATE_PARAGRAPH):
         flat_text = flat_text.replace(_flat(paragraph), " ")
+    # pin move r268: the three approved release-candidate sentences (the README limitations bullet, getting-started and the
+    # owner checkpoint release facts) are stripped too; each is pinned whole by R268.current_status_is_a_release_candidate
+    for sentence in R268_APPROVED_SENTENCES:
+        flat_text = flat_text.replace(sentence, " ")
     return flat_text
 
 
@@ -2269,14 +2595,15 @@ def _v030s3_release_wording():
     status = _flat(_section(_read(README), "Status"))
     state = _flat(_section(_read(AGENTS), "Current state (v0.4.0 shipped"))
     facts = _flat(_section(_read(CHECKPOINT), "Current release facts"))
-    _require("README release section names panel version 0.4.0",
-             "panel version 0.4.0" in _flat(_release_section()))
-    _require("getting-started names panel version 0.4.0", "panel version 0.4.0" in getting)
-    _require("owner checkpoint names panel version 0.4.0", "panel version 0.4.0" in facts)
-    _require("README states package version 0.4.0",
-             "panel version 0.4.0 and package version 0.4.0" in _flat(_section(_read(README), "Status")))
-    _require("AGENTS states package version 0.4.0",
-             "The package version is 0.4.0." in _flat(_section(_read(AGENTS), "Current state (v0.4.0 shipped")))
+    # pin move r266 item 2: the current version is 0.5.0
+    _require("README release section names panel version 0.5.0",
+             "panel version 0.5.0" in _flat(_release_section()))
+    _require("getting-started names panel version 0.5.0", "panel version 0.5.0" in getting)
+    _require("owner checkpoint names panel version 0.5.0", "panel version 0.5.0" in facts)
+    _require("README states package version 0.5.0",
+             "panel version 0.5.0 and package version 0.5.0" in _flat(_section(_read(README), "Status")))
+    _require("AGENTS states package version 0.5.0",
+             "The package version is 0.5.0." in _flat(_section(_read(AGENTS), "Current state (v0.4.0 shipped")))
     _require("the old v0.2.0 panel statement is gone from the owner checkpoint",
              "The v0.2.0 release panel" not in checkpoint)
     _require("the old v0.2.0 panel statement is gone from getting-started",
@@ -2320,6 +2647,10 @@ ROADMAP_V040_STATUS = (
     'unchanged and renders no disease section.'
 )
 ROADMAP_V050_HEADING = '## v0.5.0 — Doctor-discussion prompts and pharmacogenomics'
+# pin move r266 item 7: the section opens with the status of the release candidate
+ROADMAP_V050_STATUS = (
+    "**Status: release candidate until the owner tags it.** The twenty-four-entry panel is merged, the panel "
+    "version and the package version are 0.5.0, and the owner's real-data checkpoint (docs/owner-checkpoint.md) is pending.")
 ROADMAP_V050_P1 = (
     'Approved direction. Add result kinds that help a user decide what to '
     'ask a doctor or pharmacist, backed by a reviewed contract: prompts to '
@@ -2367,30 +2698,30 @@ ROADMAP_HEADINGS = (
 )
 ROADMAP_PREFIX_BYTES = 5199
 ROADMAP_PREFIX_SHA256 = '6876a7807e1f2833467217da7910228066feb53f5cd077279ae799a4b0e9335f'
-V040_VERSION = "0.4.0"
+V040_VERSION = "0.5.0"  # pin move r266 item 2: the version literals of the release are now 0.5.0
 V040_DATA_FILES = ("data/targets.release.json", "data/targets.release-evidence.json",
                    "data/targets.release-panel.json")
 
 
 
 def _v040_s4_version_literals_agree():
-    """O-8: every version literal of the release is 0.4.0 (S4 release-close, r173)."""
+    """O-8: every version literal of the release is the current version (0.4.0 at r173; 0.5.0 after the r266 pin move)."""
     import json
     import snp_insights
     import snp_insights.cli as cli
     with open(os.path.join(ROOT, "pyproject.toml"), "rb") as fh:
-        _require("pyproject version is not 0.4.0", tomllib.load(fh)["project"]["version"] == V040_VERSION)
-    _require("__version__ is not 0.4.0", snp_insights.__version__ == V040_VERSION)
-    _require("PIPELINE_VERSION is not 0.4.0 (it tracks the package version)",
+        _require("pyproject version is not 0.5.0", tomllib.load(fh)["project"]["version"] == V040_VERSION)
+    _require("__version__ is not 0.5.0", snp_insights.__version__ == V040_VERSION)
+    _require("PIPELINE_VERSION is not 0.5.0 (it tracks the package version)",
              cli._tool_module("annotate").PIPELINE_VERSION == V040_VERSION)
     for rel in V040_DATA_FILES:
         got = json.loads(_read(os.path.join(ROOT, *rel.split("/")))).get("panel_version")
-        _require("%s panel_version is %r, not 0.4.0" % (rel, got), got == V040_VERSION)
+        _require("%s panel_version is %r, not 0.5.0" % (rel, got), got == V040_VERSION)
     code, out, _ = _cli(["--version"])
-    _require("--version does not print snp-insights 0.4.0: %r" % out,
+    _require("--version does not print snp-insights 0.5.0: %r" % out,
              code == 0 and out.strip() == "snp-insights " + V040_VERSION)
-    _require("README Status must name panel and package version 0.4.0",
-             "panel version 0.4.0 and package version 0.4.0" in _flat(_section(_read(README), "Status")))
+    _require("README Status must name panel and package version 0.5.0",
+             "panel version 0.5.0 and package version 0.5.0" in _flat(_section(_read(README), "Status")))
     _require("a data file kept a different panel_version than the others",
              len({json.loads(_read(os.path.join(ROOT, *rel.split("/")))).get("panel_version")
                   for rel in V040_DATA_FILES}) == 1)
@@ -2456,7 +2787,7 @@ def _v050p_shipped_status_texts_exact():
     _require("AGENTS control: an appended sentence is not refused",
              not agents_ok(agents.replace(AGENTS_STATE_PARAGRAPH, AGENTS_STATE_PARAGRAPH + " Not yet released.")))
     _require("AGENTS control: a prepared-state paragraph is not refused",
-             not agents_ok(agents.replace("v0.4.0 is released", "v0.4.0 is prepared for the owner's release decision")))
+             not agents_ok(agents.replace("v0.4.0 shipped", "v0.4.0 is prepared for the owner's release decision")))
     return True
 
 
@@ -2478,8 +2809,9 @@ def _v050p_roadmap_v050_section():
     """The v0.5.0 section is pinned whole: four paragraphs and the six-row table, in order, nothing else."""
     sec = _section(_read(ROADMAP), "v0.5.0")
     blocks = sec.strip("\n").split("\n\n")
-    _require("v0.5.0 section holds %d blocks, expected 5" % len(blocks), len(blocks) == 5)
-    p1, p2, table, p3, p4 = blocks
+    _require("v0.5.0 section holds %d blocks, expected 6" % len(blocks), len(blocks) == 6)
+    status, p1, p2, table, p3, p4 = blocks
+    _require("v0.5.0 status paragraph is not the pinned text: %r" % _flat(status), _flat(status) == ROADMAP_V050_STATUS)
     for label, got, want in (("approved direction", _flat(p1), ROADMAP_V050_P1),
                              ("re-evaluation lead-in", _flat(p2), ROADMAP_V050_P2),
                              ("pharmacogenomics starting set", _flat(p3), ROADMAP_V050_P3),
@@ -2507,6 +2839,508 @@ def _v050p_roadmap_later_section():
     return True
 
 
+LOOP_SPEC_S0_HEADING = "## v0.5.0 run: S0 (decisions log)"
+LOOP_SPEC_S0_LINES = (
+    '- **D-S0-1 (owner, 2026-11-28).** The candidate finder has no raw-file option and never reads a raw file: issue #9\'s `--raw` option and its count of candidates the raw file does not cover are dropped, and docs/reference-data.md records the omission and why.',
+    '- **D-S0-2 (owner, 2026-11-28).** Array relevance comes only from public content: an optional `--array-manifest` file keeps only the rsIDs it names and labels the output `array_content: manifest` with the manifest sha256 (never a path); without it the label is `array_content: unverified` and no assayability claim is made; the command never fetches anything.',
+    '- **D-S0-3 (owner, 2026-11-28).** The command is the subcommand `suggest-targets`; the default `--min-stars` is 3 and configurable; the ClinVar review-status to stars mapping is stated in the docs and tested; the column names are the real `variant_summary` names.',
+    '- **D-S0-4 (owner, 2026-11-28).** The output is a draft targets file in the older targets format with a top-level `_note`, `draft: true`, a blank `effect_allele` and a per-record reason and provenance; `build-panel` refuses a file that carries the `draft` key until a person removes it; the output is deterministic and is written with the output guard of `run` (no clobber, no symlink, refused inside the repository without `--force`, private mode).',
+)
+
+
+LOOP_SPEC_S0R_HEADING = "## v0.5.0 run: S0 review dispositions"
+LOOP_SPEC_S0R_LINES = (
+    '- **F1 (owner, 2026-11-28; review r179, MEDIUM).** FIX: `--array-manifest` refuses raw-genotype-style input (genotype or allele-call header names, genotype-looking values in any column, headerless tables, raw-file comment headers) at the header or first offending row, before the rest of the file is read or hashed; the manifest contract is an rsID-only list or a table whose only used column is an rsID column.',
+    '- **F2 (owner, 2026-11-28; review r179, LOW).** FIX: the `--condition-contains` text is never written to the output; the output records only `condition_filter` (true or false) and the count of rows it excluded.',
+    '- **F3 (owner, 2026-11-28; review r179, LOW).** FIX: `tests/test_pipeline.py` runs `tests/test_suggest_targets.py` so the CI run covers the candidate finder; a pipeline check fails if the wiring is removed; `.github/` is untouched.',
+    '- **F4 (owner, 2026-11-28; review r179, LOW).** REJECT: the copyright line in the new files matches the existing repository convention (the same line is in every existing source file); the guard passes; no change.',
+    '- **Approval (owner, 2026-11-28).** The orchestrator dispositions F1 FIX, F2 FIX, F3 FIX and F4 REJECT are approved as proposed.',
+    '- **F1 residual (owner, 2026-11-28; review r181, LOW).** ACCEPTED as AL-055: a manifest whose first line is extremely long is read in full before the raw-like refusal runs; nothing is hashed on a refused file; the manifest reader is not changed.',
+)
+
+
+LOOP_SPEC_S1C_HEADING = "## v0.5.0 run: S1 contracts (decisions log)"
+LOOP_SPEC_S1C_LINES = (
+    '- **Q-1 (owner, 2026-11-29).** Two new (category, result_type) pairs and one finding per marker; SERPINA1 is a `discussion_prompt`, not a carrier entry.',
+    '- **Q-2 (owner, 2026-11-29).** Schema version 1.3.0 only for a findings document that carries a finding of a new type.',
+    '- **Q-3 (owner, 2026-11-29).** Sections `s_discussion_prompts` "Discussion prompts" and `s_pgx` "Pharmacogenomics", after the associations section.',
+    '- **Q-4 (owner, 2026-11-29).** No model narration of the new types.',
+    '- **Q-5 (owner, 2026-11-29).** A source phenotype term only for the four haplotype genes, with a complete and unambiguous result and at least one allele detected; never for a single-marker gene or an all-reference result.',
+    '- **Q-6 (owner, 2026-11-29).** The gene state table (PGX-6) and the all-reference wording (PGX-12) as written; no separate `partial` state.',
+    '- **Q-7 (owner, 2026-11-29).** UGT1A1 is excluded; CYP2B6 is deferred; G6PD is a conditional single-marker include.',
+    '- **Q-8 (owner, 2026-11-29).** Palindromic resolution requires a public data-side forward-strand statement; without one at capture there is no palindromic entry in v0.5.0 (the owner confirms at the S3 capture).',
+    '- **Q-9 (owner, 2026-11-29).** The CPIC bar is the exact level strings `A` and `B` at the capture date.',
+    '- **Q-10 (owner, 2026-11-29).** D3 ("each rule its own review") is one BUILD per rule group and a per-rule verdict inside the paired reviews (three pairs in S2); the tag budget is soft.',
+    '- **Q-11 (owner, 2026-11-29).** The non-GWAS route admits traits with the stricter bar: two independent groups, including one study.',
+    '- **Q-12 (owner, 2026-11-29).** A prompt is shown for a detected allele only, always with the sentence that the report cannot say whether it applies to the reader.',
+    '- **Q-13 (owner, 2026-11-29).** A claim may name up to four registry drugs per gene; this supersedes the candidate text "no drug list".',
+    '- **Q-14 (owner, 2026-11-29).** New accepted-limits rows only when a rule lands (S2); the RC rules do not alter disease clauses C-33 and C-16; BCHE is unchanged in v0.5.0.',
+    '- **Q-15 (owner, 2026-11-29).** D2 is a topic phrase for a level test; "your level", "supplement" and "take" never appear.',
+    '- **Q-16 (owner, 2026-11-29).** The files are docs/discussion-prompts.md, docs/pharmacogenomics.md and docs/rule-changes.md; `tests/test_contracts.py` is wired into the pipeline; the registries live in `tools/prompts.py`.',
+    '- **Q-17 (owner, 2026-11-29).** The owner answered these points before the specification review.',
+    '- **Q-18 (owner, 2026-11-29).** The RC-1 thresholds and the RC-5 bound are proposals for the specification review to challenge.',
+    '- **D1 to D6 (owner, 2026-11-25).** The approved v0.5.0 project decisions (D1 prompt kinds and evidence bar, D2 supplements, D3 the six rule changes, D4 pharmacogenomics depth, D5 HLA and APOE out, D6 build-loop routing) are cited by id in docs/discussion-prompts.md and docs/pharmacogenomics.md; they are not restated here.',
+    "- **S1-SPEC-1 (owner, 2026-11-29; review r185, HIGH).** ACCEPTED: the RC-4 limits and no-change text is replaced by the reviewer's text and the five expected T4 row changes are pinned; it lands in the rule-changes build of S1, not in this one.",
+    '- **S1-SPEC-2 (owner, 2026-11-29; review r185, HIGH).** ACCEPTED: R12 exempts a fixed frame skeleton, a registered phenotype term or a complete fixed caveat or notice string only by whole-sentence exact equality, with no substring or partial exemption; the G6PD scope line is the registered caveat `g6pd_scope`; lands in this build (DP-21, DP-22, DP-23, PGX-14, PGX-20, PGX-21).',
+    '- **S1-SPEC-3 (owner, 2026-11-29; review r185, MEDIUM).** ACCEPTED: PGF-05 is split into PGF-05a (`not_covered`, completeness none) and PGF-05b (`not_covered`, partial); lands in this build (PGX-20).',
+    '- **S1-SPEC-4 (owner, 2026-11-29; review r185, LOW).** ACCEPTED: DPF-N-09 and DPF-N-10 are broadened and DPF-N-19 (negative start) is added, so "Your absolute risk is elevated.", "Call your doctor immediately." and "Do not start warfarin." are rejected; lands in this build (DP-21).',
+    '- **Review notes (owner, 2026-11-29; review r185).** The DP-8 test enumerates result types from the schema enum and the valid-pair table, not from the section tuple (DP-8); the RC-5 edge-truncated reference window is treated as missing, not as a mismatch (rule-changes build).',
+    '- **B-1 (owner, 2026-11-29; build r186).** README.md gains one sentence in its Testing section, after the candidate-finder sentence: "`tests/test_contracts.py` checks the discussion-prompt and pharmacogenomics contracts."; no other README change.',
+    '- **B-2 (owner, 2026-11-29; build r186).** The hygiene bound `PEAK_LIVE_BYTES` in tests/test_tmp_hygiene.py rises from 25 * 1000 * 1000 to 30 * 1000 * 1000 bytes (a hygiene bound, not a privacy guard); measured peak 23,880,929 bytes at the base and 26,082,838 bytes with the new docs and tests; nothing else in that file changes.',
+    '- **B-3 (owner, 2026-11-29; build r186).** PGF-05a reads "<gene>: none of the defining markers was measured by this array; the tested alleles were not measured. That gives no information about whether the tested alleles are present."; rule R10 is unchanged; marked "(amended: r185-S3, r186-B3)".',
+    '- **B-4 (owner, 2026-11-29; build r186).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact.',
+    '- **B-5 (owner, 2026-11-29; build r186).** The fifteen S1-tagged checks not built in S1 (DP-2, DP-3, DP-4, DP-12, DP-13, DP-14, DP-28, DP-32, PGX-2, PGX-4, PGX-7, PGX-15, PGX-16, PGX-17, PGX-22) move to S2, marked "(amended: r186-scope)".',
+    '- **R12 (rule name and scope).** The new validator rule R12 scans every claim, caveat and notice of a `discussion_prompt` or `pgx_gene` section with DPF-N-01 to DPF-N-19 after normalization, the exact-equality exemptions and identifier removal; it never runs on any other result type; S4 builds it.',
+    '- **Q-4 narration filter (requirement for S4).** DP-33: `tools/prompt.py` `build_messages` deep-copies the whole findings document today; S4 replaces that copy on every route by one with every new-type finding removed, before any model client is called, tested on the exact payload.',
+    '- **Units of later work.** S2 starts with the foundation, the DP-8 unknown-result-type refusal and the every-known-type-has-a-section test, before any new type; then the rule groups and the haplotype caller; S3 is the owner-run capture and curation; S4 is the report sections, R12, the narration filter and the release verification.',
+)
+
+LOOP_SPEC_S1R_HEADING = '## v0.5.0 run: S1 rule changes (decisions log)'
+LOOP_SPEC_S1R_LINES = (
+    '- **S1-SPEC-1 landed (owner, 2026-11-29; build r188).** The RC-4 limits and no-change text of docs/rule-changes.md is the reviewer\'s replacement text, marked "(amended: r185-S1)" at RC-4.3 and RC-4.6; the five expected T4 row changes (a64204762, a87278698, a93377763, a93518615, a101329191) are pinned in tests/test_contracts.py by running the production replication function over the shipped T4 with the exact parser; none of the nine shipped entries changes.',
+    '- **RC-5 flank (owner, 2026-11-29; review r185 note, build r188).** The 50-base bound is an event-length maximum, not a flank guarantee: RC-5.9 (marked "(amended: r185-note)") requires a reference window that covers both records and contains the stop base of the left alignment, and a window truncated at the reference edge is treated as missing (`no-reference-window`), never as a canonical mismatch.',
+    '- **Q-8 applied (owner, 2026-11-29; build r188).** RC-1 resolves a palindromic marker only with a typed public data-side source (`manifest:` or `doc:`) that documents forward-strand reporting; without one at capture there is no palindromic entry in v0.5.0 and the rule ships as tooling, which the tests treat as a valid all-excluded outcome.',
+    '- **Q-10 applied (owner, 2026-11-29; build r188).** Each S2 rule group is its own build with its own tests-only red commit and mutants, and the paired reviews give a verdict per rule (RC-0.7).',
+    '- **Q-14 applied (owner, 2026-11-29; build r188).** S1 adds no accepted-limits row; the rows that supersede AL-014 (RC-1), AUTO-1 (RC-2), and AL-021 with AL-048 (RC-4) are appended with each rule in S2.',
+    '- **Q-18 applied: RC thresholds (owner, 2026-11-29; build r188).** The RC-1 thresholds 0.15 (band), 0.10 (agreement) and 0.30 (complement) and the RC-5 event bound of 50 bases are recorded as owner-accepted proposals; they are machine-read from docs/rule-changes.md and pinned by the S1 gates, and changing one needs a new owner decision.',
+    '- **S2 build order (plan; build r188).** The DP-8 foundation first (the unknown-result-type refusal and the every-known-type-has-a-section test), then RC-4 with RC-3, then RC-1 with RC-2, then RC-5 with RC-6, then the haplotype caller; each group is one build with a tests-only red commit, mutants and a paired review.',
+    '- **Exact-tail pin (build r188).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
+
+LOOP_SPEC_S1D_HEADING = '## v0.5.0 run: S1 code review dispositions'
+LOOP_SPEC_S1D_LINES = (
+    '- **S1-R190-F01 (owner, 2026-11-29; review r190, HIGH).** FIXED: PGX-8 defines `alleles_detected` as the confirmed set (each named allele with its minimum copy count over all consistent diplotypes) and records `detected_markers` separately; PGX-10 (c) needs a confirmed named allele; PGX-20 adds the marker-only frame PGF-02m and selects it first; the PGX-11 worked example has an empty confirmed set and names no medicine.',
+    '- **S1-R190-F02 (owner, 2026-11-29; review r190, MEDIUM).** FIXED: PGF-05a separates markers with no usable call from markers not measured, and the last sentence of PGF-05b speaks only of the unmeasured markers; every missing and mixed no-call/missing row is tested against the production R10 and R1 to R4.',
+    '- **S1-R190-F03 (owner, 2026-11-29; review r190, MEDIUM).** FIXED: PGX-20 binds the exact allele statements AS-1 (one or two copies), AS-2 (hemizygous) and AS-3 (any other call) to PGF-02 for each call; the PGX-14 conditional exclusion stays.',
+    '- **S1-R190-F04 (owner, 2026-11-29; review r190, MEDIUM).** FIXED: the S1 drug evidence checker requires the exact `cpic:<gene>-<drug>` id of the finding gene and the named drug, with a wrong-gene negative; the A/B level check stays.',
+    '- **S1-R190-F05 (owner, 2026-11-29; review r190, MEDIUM).** FIXED: RC-5.2 lets only an equal pair that the base placement rule accepts as a left-anchored indel skip the reference window; any equal pair that needs normalization must pass RC-5.9.',
+    '- **S1-R190-F06 (owner, 2026-11-29; review r190, MEDIUM).** FIXED: DP-21 step 3 removes only complete occurrences of identifiers inserted from the cited fields of the text; any other digit-bearing word stays in the scan.',
+    '- **S1-R190-F07 (owner, 2026-11-29; review r190, LOW).** FIXED: the R3 list `STRONG_WORDS` is pinned by digest beside `PRESCRIPTIVE`.',
+    '- **S1-R190-F08 (owner, 2026-11-29; review r190, LOW).** FIXED: the Q-13 four-drug line is pinned, and each of the fifteen B-5 clauses must name its S2 check.',
+    '- **S1-R190-F09 (owner, 2026-11-29; review r190, LOW).** REJECTED: the copyright header of the new test module follows the existing repository convention used by every source file, and the guard passes; no header changes.',
+    '- **S1-CODE-1 (owner, 2026-11-29; review r189, MEDIUM).** FIXED: DP-21 step 3a fails closed on any non-ASCII letter or combining mark left after NFKC and identifier removal, so lookalike letters cannot pass the scan; the registered exact-equality texts are ASCII and unaffected.',
+    '- **Survivor notes (owner, 2026-11-29; review r189, LOW).** FIXED: the RC-4.2 sentence on ASCII mantissa and exponent digits and the DP-21 NFKC step are pinned, so a change to either fails a test.',
+    '- **B-3 amended (owner, 2026-11-29; review r190).** PGF-05a reads "<gene>: none of the defining markers yielded a usable call; at least one defining marker was not measured by this array. That gives no information about whether the tested alleles are present."; rule R10 is unchanged; marked "(amended: r190-F02, r186-B3)".',
+    '- **Approval (owner, 2026-11-29).** "Approve as proposed": fix F01 to F08, S1-CODE-1 and the two survivor notes; the new PGF-05a text; F09 rejected.',
+    '- **Exact-tail pin (build r191).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
+
+LOOP_SPEC_S1N_HEADING = '## v0.5.0 run: S1 confirm review disposition'
+LOOP_SPEC_S1N_LINES = (
+    '- **S1-R192-N01 (owner, 2026-11-29; review r192, MEDIUM).** FIXED in FIX round 2 (build r193): DP-21 step 3 removes a cited value before the R12 scan only when the value as stored matches the grammar of its kind (rsID `rs[0-9]+`, gene symbol `[A-Z][A-Z0-9-]{0,19}`, star allele `\\*[0-9]{1,3}[A-Z]?`); a malformed cited value stays in the scanned text and is scanned by every pattern and by step 3a.',
+    '- **S2 schema requirement (owner, 2026-11-29; review r192).** S2 constrains the rsID, gene and star-allele fields of the new-type findings in the findings schema to the DP-21 grammars; the schema is not changed in S1.',
+    '- **Exact-tail pin (build r193).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+    '- **S1-R194-N01 (owner, 2026-11-29; review r194, LOW).** ACCEPTED as AL-056: a gene value that matches the gene-symbol grammar but is also a forbidden word written in capitals is removed from the scanned text when the finding cites it as its gene; S2 requires the cited gene to be a member of the curated gene registry of the panel being built (a closed list), in addition to the grammar. This one S1 row supersedes the S2-only rule of decision Q-14 for this limit (owner acceptance, 2026-11-29); RC-0.5 names it as the one exception.',
+)
+
+LOOP_SPEC_S2C1_HEADING = '## v0.5.0 run: S2 code review 1 fixes (BUILD #3 areas)'
+LOOP_SPEC_S2C1_LINES = (
+    '- **S2 code review 1 fixes, BUILD #3 areas (fix r203, 2026-12-01).** Findings S2-R202-F2, F3, F5, F7 (= S2-R201-F2), F9 and F10 of the code reviews r201 and r202, under the owner decision of 2026-12-01 (fix all). Each finding has its own tests-only red commit and its own green commit; the RC-3 and RC-4 findings (F1, F4, F6, F8) belong to fix r204.',
+    '- **F2 (DP-5 item 4).** The new-type conditional of schema/findings.schema.json requires `evidence.association` to equal `none` for `discussion_prompt` and `pgx_gene`; the association enum and the 1.2.0 documents are unchanged.',
+    '- **F7 (DP-21 step 3, B-2).** The gene, rsID and star-allele patterns append the end-of-input lookahead `(?![\\s\\S])` after `$`, so a final line feed is rejected under JSON Schema search semantics; the B-2 bounds (gene 20, star allele 5, no rsID bound) are unchanged.',
+    '- **F3 (DP-3, AL-056).** `tools/build_panel.py` refuses an entry of category `prompt` or `pgx` that has no `result_type`, so the pair and gene-registry checks always run for it; the legacy missing-key path of the other categories is unchanged.',
+    '- **F5 (DP-7, DP-8).** Rule R7 requires a new-type finding to be cited by its own named section (`s_discussion_prompts`, `s_pgx`) in template, model and unlabeled reports; a renamed or other section does not count, an omission recorded in `omitted_findings` is exempt as before, and the Summary-only refusal and the three existing types are unchanged.',
+    '- **F9 (DP-18).** `tools/prompts.py` scans a registry phrase in the DP-21 step 0 normal form (NFKC, whitespace collapsed), so a superscript digit or a full-width forbidden word is caught.',
+    '- **F10 (PGX-8).** The provisional claim of a detected `pgx_gene` finding with no confirmed named allele states that tested marker alleles were detected and gives no copy count; a finding with a confirmed named allele, the three existing types and the `discussion_prompt` placeholder are unchanged.',
+    '- **Pin moves (fix r203).** `S2_SCHEMA_ADDITIONS_SHA256` (F2, F7) and the identifier-pattern literal of `DP.schema_1_3_0_structure_and_grammars` (F7); the positive new-type fixture of tests/test_contracts.py carries association `none` (F2). No accepted-limits row is added and no contract clause is amended.',
+    '- **Exact-tail pin (fix r203).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
+LOOP_SPEC_S2C2_HEADING = '## v0.5.0 run: S2 code review 1 fixes (BUILD #4 areas)'
+LOOP_SPEC_S2C2_LINES = (
+    '- **S2 code review 1 fixes, BUILD #4 areas (fix r204, 2026-12-01).** Findings S2-R202-F1 (= S2-R201-F1), F4, F6 and F8 of the code reviews r201 and r202, under the owner decision of 2026-12-01 (fix all). Each finding has its own tests-only red commit and its own green commit, on top of fix r203. The code is the checker in tests/test_release_panel.py; no production file changed.',
+    '- **F8 (RC-3.2, Q-4).** A `states:` token on a source type outside genereviews, clingen, pmid and medgen is the diagnosed error `statement-source-unranked` and is left out of the deciding set, so `SOURCE_RANK.index` is never called on another type.',
+    '- **F1 (RC-3.3, Q-4).** For a resolved row, a MIXED statement of a ranked source in the pack of the row that outranks the highest explicit stating source, or that stands alone, is `precedence-mixed-higher`: MIXED never decides and a lower source cannot resolve the row past it. An UNRESOLVED row may say MIXED.',
+    '- **F6 (RC-3.2, Q-4).** The tokens of an AD row get the full precedence check against the model AD, and those of an UNRESOLVED row get the statement checks and cannot carry a `precedence:` token (`precedence-on-unresolved`); malformed tokens are errors on every row. The shipped T3 rows carry no token and are unchanged.',
+    '- **F4 (RC-0.6, disease C-16).** The reserved disease evaluator keeps the float parser and the float threshold of v0.4.0: `evaluate_replication` takes optional `parse_p` and `threshold` arguments whose defaults are the exact RC-4 parser and the Decimal threshold, and `evaluate_disease` passes `_parse_disease_p` and `DISEASE_P_THRESHOLD`. `DA.c16_legacy_p_value_semantics` pins the behavior and passes on the pre-RC-4 base.',
+    '- **Pin moves and limits (fix r204).** `RC.s2_t3_precedence_limits`: the assertion that genereviews MIXED with medgen AR gave no error now expects `precedence-mixed-higher` and still no `precedence-missing` (F1). No accepted-limits row is added and no contract clause is amended. AL-057 states that RC-4 supersedes AL-021 and AL-048 without naming the disease exception; docs/accepted-limits.md is outside this fix, so the qualification the review r202 proposes is left to the orchestrator.',
+    '- **Exact-tail pin (fix r204).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
+LOOP_SPEC_S2R4_HEADING = '## v0.5.0 run: S2 BUILD #4 (RC-4, RC-3)'
+LOOP_SPEC_S2R4_LINES = (
+    '- **S2 BUILD #4 (build r200, 2026-12-01).** Landed: RC-4 (the exact decimal p-value parse in `_parse_p`: X-MAX 7 and P-THRESHOLD 5e-8 from the `rc4-grammar` block, underflowing values parse, the 17-digit boundary is exact; the five T4 `counted` cells move to `yes`; the computed statuses of rs10455872 and rs3798220 change; T1 and the nine findings are unchanged) and RC-3 (source precedence in `check_inheritance_table`: genereviews, clingen, pmid, medgen; `states:` and `precedence:` tokens in the T3 sources cell; the shipped T3 rows and outcomes are unchanged). Each rule has its own tests-only red commit, its own green commit and its own mutants. No p-value parse exists in tools/ or stage2/, so no production file changed.',
+    '- **Q-1 to Q-4 (owner, 2026-11-30; build r199 blockers, approved as recommended).** Q-1: a closed `RC4_S3_PENDING` map in `R1B.v030_s1_replication_recomputed` holds rs10455872 and rs3798220 at their recorded T1 claims and pins their new computed outcome; S3 deletes it. Q-2: `R1B.syn_p_value_bounds` compares Decimal values and `1e-400` parses. Q-3: the characterization harness serializes a Decimal as its string and only the `_parse_p` pin moves. Q-4: the optional `states:<typed-id>=<MODEL>` tokens and at most one `precedence:` token in the T3 sources cell; `MIXED` never decides; the T3 header, the shipped rows and the vocabulary are unchanged.',
+    '- **Pin moves (build r200; RC-0.2, RC-0.4, RC-0.5, RC-4.6).** The method-sections hash moves once per rule section (Replication for RC-4, Inheritance gate for RC-3). The `_parse_p` characterization pin moves, and the S1 gates that described the float base (`RC.rc4_five_row_changes_on_the_shipped_t4`, `RC.rc4_exact_decimal_grammar_and_boundary`, `RC.interaction_matrix_rows`, `RC.characterization_pins_of_six_checker_functions`) measure against the frozen float parser `legacy_parse_p`; the other five characterization pins are unchanged. The register pins end at AL-057 (`R4B.accepted_limits_rows_append_only`, `R4B.accepted_limits_rows_028_to_030_present`, `R6.accepted_limits_al031_al032_verbatim`, `RC.contract_text_is_final_and_generic`).',
+    '- **Register (build r200; Q-14).** AL-057 is appended after AL-056: RC-4 supersedes AL-021 and AL-048, which stay in the register unedited.',
+    '- **r186-scope clauses (build r200).** Closed: none (RC-4 and RC-3 are rule-change clauses, not r186-scope clauses). Remaining for S2 BUILD #5 to #7: DP-4, DP-12, DP-13, DP-14, DP-28, DP-32, PGX-4, PGX-7, PGX-15, PGX-16, PGX-17 and PGX-22.',
+    '- **S2 gates closed (build r200).** RC.s2_parse_p_exact_decimal, RC.s2_parse_p_fixtures, RC.s2_t4_row_changes_pinned and RC.s2_rc4_s3_pending_map_pinned (RC-4, Q-1); RC.s2_t3_precedence_checker, RC.s2_t3_precedence_limits and RC.s2_t3_precedence_fixtures (RC-3); RC.s2_table_pins_per_rule (RC-0.2 for these two rules; each later rule adds its own pins) and RC.s2_t3_outcomes_pinned; RC.s2_method_sections_hash_moves and RC.s2_last_row_pin_moves (RC-0.4, RC-0.5). Remaining: the S2 gates of RC-1, RC-2, RC-5 and RC-6.',
+    '- **Exact-tail pin (build r200).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
+LOOP_SPEC_S2R5_HEADING = '## v0.5.0 run: S2 BUILD #5 (RC-1, RC-2)'
+LOOP_SPEC_S2R5_LINES = (
+    '- **S2 BUILD #5 (build r206, 2026-12-02).** Landed: RC-1 (palindromic resolution: `check_strand` and `check_build` accept `GRCh37/forward;strand-resolved` and an entry strand `resolved` only when the Strand resolution table shows the evidence side (A), dbSNP and ClinVar agreement or the frequency rule with the `rc1-thresholds` values compared as exact decimals, and the data side (B), one `manifest:` or `doc:` id; never on a chromosome other than 1 to 22, for a `disease_association` or at an indel; the caveat `strand_resolved`; the build refuses a release entry strand outside `forward` and `resolved`) and RC-2 (`check_chromosomes` accepts X only for `discussion_prompt` and `pgx_gene`; the template words a new-type X result by `call.zygosity` and never names the sex). Each rule has its own tests-only red commit, its own green commit and its own mutants, after one characterization commit. No palindromic or X entry is curated, and the nine findings and the raw.sex.txt outputs are byte-identical.',
+    '- **Structural choices (build r206).** The resolution evidence is a new Strand resolution table under Tables in docs/panel-curation.md (no T-number: T6 and T7 are named by DP-13 and PGX-22), empty in this release (Q-8); `doc:<id>` is a typed id; `check_strand` and `check_build` take the table as an optional argument and behave as before without it; the X single-copy frame also needs equal letters, and a missing or unknown inferred sex gives the neutral frame; stage2/annotate.py is unchanged, because it already passes `resolved` through and marks the hemizygous call.',
+    '- **Pin moves (build r206; RC-0.2, RC-0.4, RC-0.5).** The method-sections hash moves once per rule (Criteria and Typed ids for RC-1, Exclusion rule AUTO-1 for RC-2); the six checker characterization pins are unchanged. The register pins end at AL-059 (`R4B.accepted_limits_rows_append_only`, `R4B.accepted_limits_rows_028_to_030_present`, `R6.accepted_limits_al031_al032_verbatim` with its nothing-follows check, `RC.contract_text_is_final_and_generic`, `RC.s2_last_row_pin_moves`). The document gates `R1B.genome_build_grch37`, `R1B.strand_ambiguous_flagged_or_absent` and `R1B.evidence_index_ids_resolvable` read the Strand resolution table.',
+    '- **Register (build r206; Q-14).** AL-058 (RC-1 supersedes AL-014) and AL-059 (RC-2 supersedes AUTO-1) are appended after AL-057; AL-014 stays in the register unedited.',
+    '- **r186-scope clauses (build r206).** Closed: none (RC-1 and RC-2 are rule-change clauses; DP-28 and PGX-7 cite RC-1 but need the evidence tables of the later builds). Remaining for S2 BUILD #6 and #7: DP-4, DP-12, DP-13, DP-14, DP-28, DP-32, PGX-4, PGX-7, PGX-15, PGX-16, PGX-17 and PGX-22.',
+    '- **S2 gates closed (build r206).** RC.s2_checkers_accept_strand_resolved, RC.s2_strand_resolved_caveat_registered, RC.s2_resolved_genotype_read_as_stated and RC.s2_t1_palindromic_rows_pinned (RC-1); RC.s2_check_chromosomes_x_exception, RC.s2_hemizygous_frame, RC.s2_y_par_mt_stay_excluded, RC.s2_x_sex_fixtures and RC.s2_raw_sex_outputs_byte_identical (RC-2). Remaining: the S2 gates of RC-5 and RC-6.',
+    '- **Exact-tail pin (build r206).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
+LOOP_SPEC_S2R6_HEADING = '## v0.5.0 run: S2 BUILD #6 (RC-5, RC-6)'
+LOOP_SPEC_S2R6_LINES = (
+    '- **S2 BUILD #6 (build r208, 2026-12-02).** Landed: RC-5 (indel normalization: `tools/evidence.py` holds the pure functions `trim_indel`, `canonical_indel`, `map_indel` and `parse_window` and the bound `E_MAX`, which agree with the S1 reference implementation and its brute-force corpus; `map_placement` takes the pack\'s typed `refseq:<accession>:<start>-<end>` window, trims and left-aligns two indel placements before comparing them, checks the window\'s accession, span and stop base against the placements, and reports `no-reference-window` or `normalization-mismatch`; nothing is fetched) and RC-6 (the non-GWAS route: the T6 table with its header, cell grammar, bar per category, independence by the cluster rule and limits; `check_trait_table` accepts T6 rows as a second way to meet the trait bar and never as a mix; `derive_association` takes `route` and `groups`; `tools/build_panel.py` reads `route` and `non_gwas_groups` of a trait target; the findings schema gains the optional `evidence.route` enum; `stage3/run.py` words a non-GWAS trait clause as `Evidence tier: <tier>, from published clinical and functional studies.`), and the owner-approved bound change T-1 (TMP11 peak bound 30 MB to 36 MB). Each rule has its own tests-only red commit, its own green commit and its own mutants, after one characterization commit. No entry is curated, nothing uses the route, and the nine findings and the report bytes are unchanged.',
+    '- **Structural choices (build r208).** `map_placement(rec, dbsnp)` with two arguments is the base rule and keeps every pinned outcome; `map_placement(rec, dbsnp, window=...)` applies RC-5, with `None` meaning the pack holds no window, so a missing window is `no-reference-window` and never a default or a fetch. A window record is `{"id": "refseq:<accession>:<start>-<end>", "sequence": ...}`; a placement may carry the RefSeq `accession`; the `refseq:` id is parsed by `parse_window` only and the T1 typed-id grammar is not widened. The T6 header and cell grammar are fixed in tests/test_release_panel.py with their own source-id grammar by kind. The trait route is the GWAS replication or the non-GWAS bar, never a sum of the two. The route reaches the findings schema as an optional `evidence.route` with no `schema_version` rule; the S3F strip list gains one deletion.',
+    '- **Pin moves (build r208; RC-0.2, RC-0.4, T-1).** The method-sections hash moves once per rule (Allele mapping for RC-5, Replication for RC-6; the cited sentence `No normalization is performed` stays); `S2_SCHEMA_ADDITIONS_SHA256` and `schema_additions()` gain `evidence_route`; the S3F schema strip deletes `evidence.route`; `PEAK_LIVE_BYTES` of tests/test_tmp_hygiene.py moves from 30 MB to 36 MB (owner ruling T-1: measured peaks of 23.9 to 30.7 MB on one tree) with a pinned assertion. The characterization pins of RC-5.6 and RC-6.6, the six checker pins and the nine-entry digests are unchanged.',
+    '- **Register (build r208).** No accepted-limits row is added: RC-0.5 names RC-1, RC-2 and RC-4 only, and no pinned clause of RC-5 or RC-6 demands one.',
+    '- **r186-scope clauses (build r208).** Closed: DP-13 (the T6 header and cell grammar are fixed and checked by `check_t6_cells`, `evaluate_t6` and `check_t6_table`). Remaining for S2 BUILD #7: DP-4, DP-12, DP-14, DP-28, DP-32, PGX-4, PGX-7, PGX-15, PGX-16, PGX-17 and PGX-22.',
+    '- **S2 gates closed (build r208).** RC.s2_map_placement_normalizes, RC.s2_normalize_function_in_evidence, RC.s2_map_placement_fixtures, RC.s2_indel_free_outcomes_pinned and RC.s2_checker_verifies_window_accession (RC-5); RC.s2_t6_grammar_and_checker, RC.s2_derive_association_route, RC.s2_t6_limits, RC.s2_t6_fixtures and RC.s2_derive_association_outputs_pinned (RC-6). Remaining: the S2 gates of the haplotype caller.',
+    '- **Open item (build r208).** A panel variant `route` reaches a finding only after `stage2/annotate.py` passes it into `evidence`; that one-line change is outside this build (stage2 belongs to S2 BUILD #7), and nothing curated uses the route, so no shipped output is affected.',
+    '- **Exact-tail pin (build r208).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
+LOOP_SPEC_S2C3A_HEADING = '## v0.5.0 run: S2 code review 2 fixes A (BUILD #5 areas)'
+LOOP_SPEC_S2C3A_LINES = (
+    "- **S2 code review 2 fixes A (build r211, 2026-12-02).** Fixed the three BUILD #5 findings of the code-review pair r209 and r210 (owner decision 2026-12-02, ruling R-1): S2-R210-F1 (RC-2.3, RC-2.4: a Y call together with a heterozygous X call anywhere in the file infers `unknown`, so no X call is hemizygous and the neutral frame is used; the one change in `stage2/annotate.py` is the male return of `infer_sex`), S2-R210-F2 = S2-R209-F1 (RC-1.2: on the `frequency` route both frequencies name one continental group of `AFR`, `AMR`, `EAS`, `EUR` or `SAS` and the evidence sources hold exactly one `gnomad:` record on the row's chromosome with the two letters of the pair; the data side has one grammar, the typed-id grammar of `manifest:` and `doc:`) and S2-R210-F3 (RC-1.2, RC-1.3: `tools/build_panel.py` refuses a release entry whose read dbSNP pair is A/T or C/G unless its strand is `resolved`). Each finding has its own tests-only red commit and its own green commit.",
+    '- **Pin moves (build r211; RC-0.4).** The method-sections hash moves for Criteria item 4; the strand resolution header (`STRAND_RES_HEADER`, `RC1_RES_HEADER`) gains `gwas continental group` and `gnomAD continental group`; the S1 data-side grammar accepts `manifest:Upper` and rejects `manifest:a b` in its place; the RC-2.4 conflicting fixture moves from male, hemizygous to unknown, het and the fixture count from twelve to fifteen. The thresholds and their exact decimal edges, the raw.sex.txt outputs and the nine-entry digests are unchanged.',
+    '- **Limits (build r211).** The curation document holds no GRCh37 position, so the checker binds the gnomAD record to the marker by chromosome, pair, uniqueness and the T5 pack index of the rsID; review checks the position. A male-like file with a stray heterozygous X call now reads `unknown`, the conservative direction of RC-2.3.',
+    '- **Register (build r211).** No accepted-limits row is added.',
+    '- **Exact-tail pin (build r211).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
+LOOP_SPEC_S2C3B_HEADING = '## v0.5.0 run: S2 code review 2 fixes B (BUILD #6 areas)'
+LOOP_SPEC_S2C3B_LINES = (
+    "- **S2 code review 2 fixes B (build r212, 2026-12-03).** Fixed the six BUILD #6 findings of the code-review pair r209 and r210 (owner decision 2026-12-02, ruling R-1): S2-R210-F4 (RC-6.2, RC-6.4, DP-13: the release entry point registers `R1B.real_t6_evidence_valid`, which runs `check_t6_table` on the real T6 rows with every typed id bound to the T5 pack index of its own marker; the trait gate hands the T6 rows to `check_trait_table`, so a trait qualifies through an independently valid T4 or T6; a live prompt or pgx entry without its own T6 evidence fails), S2-R210-F5 = S2-R209-F2 (RC-6.2, RC-6.3, DP-9, PGX-3, Q-9: a test or deeper prompt counts a guideline row only, a pgx drug counts a CPIC level A or B row of the entry's own gene only, a proxy or other non-counting design never counts, a blank population and any p-value form on the NFKC text fail the cells), S2-R210-F6 = S2-R209-F3 (RC-6.2, V3: `stage2/annotate.py` copies the panel `route` into `evidence.route` only when present, so an entry without a route is byte-identical, and a non_gwas trait is attributed to published clinical and functional studies and cites `evidence.route`), S2-R210-F7 (RC-6.2, Q-11: `tools/build_panel.py` derives the tier of a non_gwas entry from its group count and refuses a contradicting association), S2-R210-F8 (RC-5.9 iii: an edge-truncated window with no stop base is `no-reference-window` before `normalization-mismatch`, in `tools/evidence.py` and in the S1 reference helper) and S2-R210-F9 (RC-5.7, RC-5.9: the window GTTTC with GT to G and AT to A is `normalization-mismatch`, and the gate fails when the reference comparison is removed). Each finding has its own tests-only red commit (F6 first has a characterization commit, F9 a test that fails on the mutant) and its own green commit.",
+    '- **Pin moves (build r212).** The `V050S2C3A` last-section assertion becomes the second-to-last section, because this record follows it, and the exact-tail assertion is extended by this record; the 1B-B evidence-row message keeps the old words (`has no T4 row`) and adds `and no T6 row`; the S1 reference `rc5_canon` reads the stop base before it reports a reference mismatch. The contract text (docs/rule-changes.md), `data/`, the nine findings and their report bytes, the panel and package versions and the thresholds are unchanged.',
+    "- **Limits (build r212).** The CPIC pair of a pgx entry is bound to the entry's gene; the binding to each drug the claim names waits for the drug registry and the T7 rows of BUILD #7, since an entry names no drug yet. The contract table of RC-6.2 still words the prompt and pgx rows as `a guideline, or CPIC level A or B`; the checkers enforce the stricter reading of DP-9 and PGX-3 (a guideline for a prompt, CPIC level A or B for a pgx drug), and the contract text stays as it is.",
+    '- **Register (build r212).** No accepted-limits row is added.',
+    '- **Exact-tail pin (build r212).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+LOOP_SPEC_S2R7_HEADING = '## v0.5.0 run: S2 BUILD #7 (haplotype caller, pgx assembly)'
+LOOP_SPEC_S2R7_LINES = (
+    "- **S2 BUILD #7 (build r214, 2026-12-04).** Landed: the haplotype caller `stage2/haplotype.py` (pure and offline: from a gene's T7 allele-definition rows, its T8 diplotype-to-phenotype rows and the per-marker calls it derives the PGX-6 gene state and the PGX-5 `pgx` object; an unmeasured, no-call, uninterpretable or unresolved palindromic marker is never read as the reference; the reference haplotype is never named and a T7 row may not name `*1`; the confirmed set is the minimum copy count over the consistent diplotypes; a phenotype term only under PGX-10; a single-marker gene is reported marker by marker and an X marker is counted only) and the `pgx_gene` assembly in `stage2/annotate.py` (one finding per gene in the place of its first marker, the drug prompt with its pairs ordered and capped, `rare_ppv` for a detected rare allele without a ClinVar record, the PGX-21 caveats on every gene result, the refusal of inconsistent tables with exit 2 and no output, and `schema_version` 1.3.0 only for a document with a new type). Each rule has its own tests-only red commit and its own green commit, after one characterization commit. The caller's red commit failed only with a missing-module error, because stage2/haplotype.py did not exist yet; the caller mutants then showed the behavior assertions failing (a marker absent from the calls read as the reference, unphased het/het resolved, a term on a partial result), and the assembly tests failed on the behavior of the annotator before the assembly. No entry is curated, and the nine findings, their report bytes and the annotator output of every existing fixture are unchanged.",
+    "- **Structural choices (build r214).** The defining markers are panel entries of result type `pgx_gene`; an optional panel map `pgx_genes` holds each gene's T7 and T8 rows, its topic id, its CPIC pairs and a `copy_number` flag; the class comes from the gene registry of `tools/prompts.py`, which gains the closed PGX-10 vocabulary `PHENOTYPE_TERMS`. A T8 row names only the non-reference alleles of a diplotype. The allele-definition source id is `cpic-alleles:<gene>`, a typed id that DP-12 does not name yet. The T7 reconciliation cell holds `orientation:same` or `orientation:reverse`, the row's `dbsnp:` record and the row's source id; the license column is `yes` or `no`, and a `no` row refuses the gene. A marker is shown under the allele with the fewest defining markers that contains it. `tools/caveats.py` registers `prompt_scope`, `pgx_limits`, `pgx_population` and `g6pd_scope` with the contract texts. `stage3/run.py` cites `pgx.alleles_detected` instead of the absent call zygosity in the provisional sentence of an assembled gene result; the wording stays until S4.",
+    '- **Pin moves (build r214).** The section-order assertions of `V050S2C3A` and `V050S2C3B` move one place, because this record follows them: the fixes A record becomes the third-to-last section and the fixes B record the second-to-last; the exact-tail assertion is extended by this record. No other existing assertion moves: the characterization pins of the nine-entry document and report and of the annotator output of every fixture are unchanged.',
+    '- **Register (build r214).** No accepted-limits row is added: no pinned clause of the caller or the assembly demands one.',
+    '- **r186-scope clauses (build r214).** Closed: DP-4, PGX-4, PGX-7, PGX-15, PGX-16, PGX-17 and PGX-22, as checks in code on invented rows; the real T7 and T8 tables are the S3 capture. Remaining: DP-12, DP-14, DP-28 and DP-32, because the pack binding of prompt rows and the label scan are checks on T1 rows of the discussion prompts, the new reason codes belong to the reason-code list of docs/panel-curation.md, and the allele of a deeper prompt needs the discussion-prompt assembly.',
+    '- **S2 gates closed (build r214).** S2R7.caller_state_truth_table, S2R7.caller_never_defaults_to_reference, S2R7.caller_pgx11_worked_example, S2R7.caller_phenotype_term_only_under_pgx10, S2R7.caller_single_marker_genes, S2R7.caller_unresolved_palindromic_marker, S2R7.caller_deterministic_order, S2R7.t7_t8_grammar and S2R7.pgx16_drug_order_and_cap (the caller); S2R7.assembly_gene_states_and_identity, S2R7.assembly_matches_the_caller, S2R7.assembly_schema_version, S2R7.assembly_schema_accepts_every_state, S2R7.assembly_rare_ppv_and_pgx_caveats, S2R7.assembly_refuses_bad_tables and S2R7.assembly_renders_and_validates (the assembly); S2R7.char_annotator_outputs_unchanged (characterization).',
+    '- **Exact-tail pin (build r214).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+LOOP_SPEC_S2C4_HEADING = '## v0.5.0 run: S2 code review 3 fixes (BUILD #7 areas)'
+LOOP_SPEC_S2C4_LINES = (
+    '- **S2 code review 3 fixes (fix r218, 2026-12-04).** Fixed the BUILD #7 findings of the code-review pair r215 and r216 under the owner rulings R-4 (fix F1 to F9) and B-1 and B-2 (2026-12-04), resuming the fix r217, which stopped at its first step: S2-R216-F1, S2-R216-F6 = S2-R215-F1, S2-R216-F2, S2-R216-F3, S2-R216-F4, S2-R216-F7, S2-R216-F8 with S2-R215-F2, S2-R216-F5 and S2-R216-F9. Each finding has its own tests-only red commit and its own fix commit, and B-1 and B-2 share one pair. S2-R216-F10 = S2-R215-F3 is rejected as a limit (ruling R-3): no file header changes.',
+    '- **F1 and F6 (PGX-12, PGX-23, DP-25, Q-4).** A gene result never states a reference genotype: a covered_reference gene gets the PGF-03 frame and the validator rejects the word reference in a claim that cites a gene result. No pgx_gene or discussion_prompt finding enters a model request: the skeleton request leaves out the sections `s_pgx` and `s_discussion_prompts`, whose text stays code-owned, full mode refuses a document with a new-type finding before any request or payload print, and `tools/prompt.py` `build_messages` refuses one as well, which covers `tools/harness.py` (B-1).',
+    "- **F2 to F5, F7 and F8 (PGX-4, PGX-5, PGX-10, PGX-15 to PGX-18, PGX-21, PGX-22, DP-5, DP-12, DP-18, Q-9).** A T7 or T8 row of another gene or of none, and a second T7 row for one marker and allele, are errors; the topic, drugs and CPIC pairs of a gene prompt are registry members with the exact registry level A or B, and a repeated pair row is an error; a copy-number-flagged gene is refused before assembly; a new-type section carries every registered caveat its findings carry and the validator rejects one that omits it; the schema holds `phenotype_term` to the closed vocabulary or null, `function_source_id` to a typed id of the guideline kind (`guideline:<id>`, replacing the token `cpic-alleles:<gene>`) and a detected rare gene result to the rare_ppv caveat and note; the annotator copies a discussion prompt's prompt object; T7 identifiers are compared in one exact form, never stripped.",
+    '- **B-2 (owner, 2026-12-04).** The full-mode payload lists the caveat ids of the registry without `NEW_TYPE_CAVEAT_IDS` of tools/caveats.py, so the payload of an existing 1.2.0 document is byte-identical to base 5a50d12 again; the pin compares it with digests computed from a clone of that commit.',
+    '- **Choices (owner, 2026-12-04).** F1 takes the strict reading (no gene result can prove a homozygous reference call at every marker); the allele-definition id is not checked against the guideline registry until S3; a discussion_prompt entry without a prompt object is not refused, because the RC-2 fixtures build such entries, and its document stays schema-invalid with the CLI warning; a pair row of another gene or outside levels A and B is an error.',
+    '- **Pin moves (fix r218).** `S2_SCHEMA_ADDITIONS_SHA256` (the F8 schema additions); the invented positive fixture of `new_type_doc`, whose `function_source_id` was a pair id; the S2R7 test helpers (the typed source id, the registry patch of the invented topic, drugs and pairs, and the retired assembly scenario `copy_number`); `LOOP_SPEC_S2R7_LINES[0]` gains the F9 sentence; the section-order assertions of `V050S2C3A`, `V050S2C3B` and `V050S2R7` move one place, because this record follows them; the exact-tail assertion is extended by this record. The S3F strip list needs no change, because every schema edit is inside the parts it already removes.',
+    '- **Register (fix r218).** No accepted-limits row is added.',
+    '- **Exact-tail pin (fix r218).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
+LOOP_SPEC_S3B8_HEADING = '## v0.5.0 run: S3 BUILD #8 amendments (decisions log)'
+LOOP_SPEC_S3B8_LINES = (
+    "- **Evidence packs (build r224, 2026-12-07).** The three frozen packs this build reads, for the vendor record and the license citation only (hash and URL; no guideline or vendor text enters the repository): the capture pack (762 entries, manifest sha256 7831cd381d84bff9bf4b543eb10bf75d2338895f8cb57f7bec99183a4fb30133), supplement 1 (5 entries, manifest sha256 ee53afbf0c8f3a328400d1ab7a62c54e6ba319e24d3ae44a5cd994738db028a3) and supplement 2 (144 entries, manifest sha256 3e35093618e42ce8a037a9b824fb3e53dd3cb4918609eed6d29bfbd343432fa1). Each was verified before use. This build adds no curated data.",
+    "- **Owner answers of the delta survey r223 (2026-12-07, \"accept all\", binding).** (1) The vendor forward-strand sentence is accepted as the RC-1 (B) source, with its record and review step first. (2) DPYD becomes class `single`, marker by marker, with no phenotype term; (3) the coverage fact (two of twenty-one no-function alleles, HapB3 untested) is a fixed sentence; (2b) SLCO1B1 and ABCG2 take a closed marker label with the source-allele list; (2c) TPMT gets the frame PGF-02u for the unphased-ambiguous genotype. (4) The partner gene of a two-gene recommendation is unknown (CPIC `No Result`), recorded in PGX-3. (5) SERPINA1 PiZ may be a `deeper` prompt and the reviewers may reject it for population; PiS stays excluded. (6) LPA rs10455872 may be a prompt with its topic pinned to the blood test only; rs3798220 is excluded. (7) The six MEFV rows stay `inheritance-unresolved`. (8) TPMT `*2` (rs1800462) is reopened as a defining marker now that (1) holds. (10) Array presence stays `unknown-provisional`. The standing rule for CYP2C19, CYP2C9, ABCG2, NUDT15 and CFTR F508del: include if every contract gate passes; the curation build reports any gate it cannot pass and the marker is then excluded with the reason code.",
+    "- **Owner answers of the survey r221 as they bind this build (2026-12-07).** E-1 accepted. E-4: the CPIC license is accepted as CC0 1.0 for all curated content published by CPIC, on the sentence the owner quoted (decision OD-S3-LIC-1; record sha256 0927a9e9f686fa0e6d59c703c2584b09f49f52ebfe32e948602f2ee27bdf20af), so `license_confirmed` may be `yes` for CPIC rows citing it. E-5: DPYD is included as detection only. E-6: SLCO1B1 is included with a marker-level name. E-8: TPMT is included with rs1800460 and rs1142345. E-9: generic drug names. E-14: G6PD stays excluded. The array search found one vendor statement (forward strand, build GRCh37), recorded as the `doc:` record with the saved page sha256 d84047776a81615a4d23a0007f72a0191a91bd5592096920738bdc951a4203a7. The test-hygiene peak bound moves by owner decision TMP11 option A. E-2, E-3, E-7, E-10 to E-13 and E-15 concern capture and curation and bind the curation build.",
+    "- **Amendments (build r224; no clause is removed).** Item 1: nine reason codes and the decision value `deferred` (r224-D-B). Item 2: the typed ids `guideline:`, `cpic:`, `pharmgkb:` and `refseq:` with the grammars of the code, the T7 and T8 tables, and the RC-1.2 correction that `doc:` is an existing typed id (r224-S-6, r224-C-5). Item 3: the Document records table (T9) and the review step of a `doc:` source (r224-D-A). Item 4: DPYD class `single`, the star name inside a source name, the registered caveat `dpyd_coverage` (EQ-13) and Q-5 \"the three\" (r224-D-D1). Item 5: the closed marker label and the T7 columns `source_allele_name` and `source_alleles` (r224-D-D2). Item 6: the frame PGF-02u (r224-D-D3). Item 7: the partner key of PGX-3 (r224-C-7). Item 8: the test-hygiene peak bound. No curated data, panel file, version literal or safety layer changes.",
+    "- **Order change (decision 2026-12-07).** Build #8 is these amendments with their tooling and records; build #9 is the pharmacogenomics curation (tables T6 to T8 and the panel entries of the included genes); build #10 is the fast-track and carrier rows and the panel rebuild reproducibility. The amendments land before any pharmacogenomics curation.",
+    "- **Pin moves (build r224).** `METHOD_HASH_1BA` (items 1 to 3: Reason codes and Typed ids are method sections); `S2_SCHEMA_ADDITIONS_SHA256` and the allele-field assertion of `DP.schema_1_3_0_structure_and_grammars` (items 5 and 6, edits inside the `pgx` definition only, so the S3F strip list needs no change); `EQ_LINES` and `NEW_TEXTS` (item 4); the PGF frame-id pattern and frame list (item 6); the TMP11 peak bound and its pin name (item 8); the section-order assertions of `V050S2C3A`, `V050S2C3B`, `V050S2R7` and `V050S2C4`, which move one place because this record follows them, and the exact-tail assertion, which is extended by this record. The characterization pins of the nine-entry panel, report and annotator output are unchanged.",
+    "- **Register (build r224).** No accepted-limits row is added: no rule here knowingly leaves a gap.",
+    "- **Exact-tail pin (build r224).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.",
+)
+
+LOOP_SPEC_S3B9_HEADING = '## v0.5.0 run: S3 BUILD #9 PGx curation (decisions log)'
+LOOP_SPEC_S3B9_LINES = (
+    '- **Evidence packs (builds r230 to r232, 2026-12-08).** Every curated cell traces to the three frozen packs, each verified before use: the capture pack (762 entries, manifest sha256 7831cd381d84bff9bf4b543eb10bf75d2338895f8cb57f7bec99183a4fb30133), supplement 1 (5 entries, manifest sha256 ee53afbf0c8f3a328400d1ab7a62c54e6ba319e24d3ae44a5cd994738db028a3) and supplement 2 (144 entries, manifest sha256 3e35093618e42ce8a037a9b824fb3e53dd3cb4918609eed6d29bfbd343432fa1). No guideline or vendor text enters the repository; the staged file records the three digests, the capture times and the build command.',
+    "- **Owner rulings on build r230 (2026-12-08, binding).** D1: the PGx entries are staged in `data/targets.release-pgx.json`, which the shipped build does not read (DP-33); the shipped targets, panel and evidence file and panel_version 0.4.0 are unchanged. D2: the pairs keyed with CYP2D6 or HLA-B are out of T6 and the registries; sertraline stays. D3: with the partner gene at `No Result`, a medicine is named when every recommendation text of the allele's key differs from the normal text (PGX-3, amendment r231-D3). D4: the SLCO1B1 label row carries `No function or Uncertain function`, with the functions of `*5`, `*15`, `*47` and `*40`. D5: the accepted-limits rows AL-060 to AL-064. D6: `owner-declined` for the CYP2D6 and HLA-B rows.",
+    '- **Owner ruling R1 on build r231 (2026-12-08, binding).** A gene-level PGx T1 row (the rsID cell is the gene symbol, category `pgx`, decision `excluded` or `deferred`) may carry `-` in the chromosome cell when the pack holds no gene record, and in the build and effect-allele cells (amendment r232-R1); every marker row keeps all three. The named changes are in `check_chromosomes`, `check_build` and `check_effect_alleles`, with the gates `S3B9R1.*`.',
+    '- **Staged-file design.** `data/targets.release-pgx.json` holds the pgx_gene entries in targets format, the `pgx` tables block (topic id, copy_number flag, pairs, T7, T8, allele_functions), the build inputs of each marker (GRCh37 placement, gnomAD frequency) and the provenance. The tables stay the `pgx` block of the curated evidence file that the release build reads, so the build has no new flag. `merge_staged_pgx` in tools/build_panel.py is the one S4 merge: it appends the entries, sets the block, runs `check_pgx_tables` and changes none of its inputs. The gates `S3B9C.*` check the staged file on every run against the build and the records, `S3B9D1.combined_build_keeps_the_nine_findings` builds the nine shipped entries and the staged ones offline, pins the canonical digest and keeps the nine findings byte-identical, and `S3B9E.staged_end_to_end_through_the_validator` runs an invented raw file through the combined panel, the template report and the validator.',
+    '- **Gene dispositions.** Included and staged (13 defining markers, 15 T7 rows, 28 T8 rows, 33 CPIC pairs at level A or B with a guideline id, 28 drugs, 7 topics): CYP2C19 (`*2`, `*3`, `*17`), CYP2C9 (`*2`, `*3`), TPMT (`*2` at rs1800462, resolved on the alleles route with `doc:vendor-raw-data-strand`; `*3A`, `*3B`, `*3C`), DPYD (`*2A`, `*13`; single, detection only), SLCO1B1 and ABCG2 (marker labels) and NUDT15 (`*3`). Excluded or deferred, with no entry: VKORC1 `drug-not-named`, CYP3A5 `owner-declined` (r221 E-7), G6PD `definition-needs-multiple-markers` (r221 E-14), UGT1A1 `proxy-marker`, CYP2B6 `deferred` (chromosome 19 from its gene record), CYP2D6 and HLA-B `owner-declined` (chromosome `-`, R1).',
+    '- **D3 on the real packs.** Clopidogrel is named for CYP2C19 `*2` and `*3`, because every text of the Intermediate Metabolizer key differs from the normal text, and not for `*17`; voriconazole is named for `*17` and not for `*2` or `*3`.',
+    '- **Pin moves (builds r231 and r232).** `S3B8.partner_key_derivation_reads_the_partner_as_unknown` and `S3B8.partner_key_requires_the_exact_two_genes` (D3); `R1B.targets_bijection_with_included_rows`, `R1B.pool_rows_complete` and `S3B8.t7_t8_sections_have_the_pgx22_columns`; `S2R7F.f3_prompt_ids_are_registry_members`, `RC.rc4_five_row_changes_on_the_shipped_t4`, `RC.rc1_no_change_on_shipped_rows`, `RC.s2_table_pins_per_rule`, `RC.s2_t1_palindromic_rows_pinned`, `RC.s2_t1_x_rows_pinned`, `RC.s2_checkers_accept_strand_resolved` and `RC.s2_rc6_replication_section`; `S3B.curation_release_paragraph_matches_tables`; the register pins `R4B.accepted_limits_rows_append_only`, `R4B.accepted_limits_rows_028_to_030_present`, `R6.accepted_limits_al031_al032_verbatim`, `RC.contract_text_is_final_and_generic` and `RC.s2_last_row_pin_moves`; the section-order assertions of `V050S2C3A`, `V050S2C3B`, `V050S2R7`, `V050S2C4` and `V050S3B8` move one place, and the S3 code review 1 fixes record becomes the second-to-last section, because this record follows it. The characterization pins of the nine-entry panel, report and annotator output are unchanged.',
+    '- **S4 merge item.** After the PGX-20 frames and the DP-33 filter land, S4 merges the staged entries into the shipped targets with `merge_staged_pgx`, rebuilds the panel, names the characterization pin moves (the nine non-PGx findings stay byte-identical) and updates the five count documents.',
+    '- **Register (build r232).** AL-060 to AL-064 are appended (owner ruling D5): DPYD coverage, superset alleles, TPMT unphased, other letters at a multi-allelic marker, and the unknown partner gene.',
+    '- **Exact-tail pin (build r232).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
+LOOP_SPEC_S3B10_HEADING = '## v0.5.0 run: S3 BUILD #10 fast-track and carrier curation (decisions log)'
+LOOP_SPEC_S3B10_LINES = (
+    '- **Evidence packs (build r233, 2026-12-08).** Every curated cell traces to the three frozen packs, each verified with `shasum -a 256 -c MANIFEST.sha256` before use, the digest and the file count compared with the manifest: the capture pack (762 entries, manifest sha256 7831cd381d84bff9bf4b543eb10bf75d2338895f8cb57f7bec99183a4fb30133), supplement 1 (5 entries, ee53afbf0c8f3a328400d1ab7a62c54e6ba319e24d3ae44a5cd994738db028a3) and supplement 2 (144 entries, 3e35093618e42ce8a037a9b824fb3e53dd3cb4918609eed6d29bfbd343432fa1). No guideline or vendor text enters the repository: a guideline record is kept by identifier and hashes only (the class excerpt and the record file), and an inheritance statement is cited by the pack file of the owner-saved page and its sha256.',
+    '- **Owner decisions that bind this build.** r223 answers: 1 (the vendor sentence is accepted as the RC-1 (B) source; the reviewers still judge "every probe"), 5 (SERPINA1 PiZ as a `deeper` prompt on recommendation 1g, the reviewers may reject it for population; PiS stays excluded), 6 (LPA rs10455872 as a prompt whose topic is the blood test only; rs3798220 excluded), 7 (MEFV stays `inheritance-unresolved`), 10 (array presence stays `unknown-provisional`) and the standing rule that CFTR F508del is included only if every contract gate passes; r221 E-3 (HFE H63D stays excluded unless the evidence changes); r230 D1 (a new-type entry is staged, not shipped, until the S4 frames and the DP-33 filter land).',
+    '- **Staged-file design.** `data/targets.release-fast-track.json` holds the two staged discussion_prompt entries (each with its `prompt` object: kind, topic id, basis `guideline`, guideline source ids), an empty `evidence` list (no carrier_status entry passed every gate), the build inputs of each marker (GRCh37 placement and gnomAD frequency) and the provenance. `merge_staged_fast_track` in tools/build_panel.py is the one S4 merge, run after `merge_staged_pgx`: it appends the staged entries and any curated carrier evidence, refuses a shipped or repeated rsID, an unknown key, a wrong type or category, a prompt that fails `check_prompt_entry` (registered gene, topic of the same kind, basis, registered guideline ids) and a carrier without its evidence, and changes none of its inputs. The registries of tools/prompts.py gain the two guideline records (body, title, year, identifier, class excerpt hash and record hash, no text), two topics (`lpa-blood-test` of kind test, `serpina1-independent-test` of kind deeper) and the two discussion_prompt genes. The gates `S3B10A.*` check the file on every run: through the merge, the DP gates and the build; the combined build of the nine shipped, the staged PGx and the staged fast-track entries has the pinned canonical digest 1ce130286211a808b794b38562810573da157d74bfdbb8a8590f39f25819a4e1 and keeps the nine findings byte-identical; the shipped targets, evidence file and panel are byte-identical. `S3B10E` runs invented raw files through the combined panel, the template and the validator, and `S3B10W` scans every prompt sentence of the closed frames (eighteen) with the DP-21 patterns and a forbidden-word list.',
+    "- **Dispositions.** Included and staged: rs10455872 (LPA, kind test, guideline record lpa-acc-aha-2026, the one-time blood test, never a genetic test) and rs28929474 (SERPINA1 PiZ, kind deeper, recommendation 1g of serpina1-alpha1-foundation-2016; the population is symptomatic individuals and the reader's symptoms are unknown, so the report cannot say whether it applies, and the reviewers may reject the row for population). Excluded: rs3798220 `single-study`; rs17580 (PiS) `guideline-not-population`; rs1799945 (HFE H63D) `no-guideline`; rs334 (HBB) and rs113993960 (CFTR) `evidence-not-in-pack`, because the frozen packs hold the VCV-level ClinVar rows only and the per-condition record the pair rule needs is missing (the RC-5 window maps the CFTR record to the deletion D, and NBK1377 and NBK1250 state autosomal recessive); rs33930165 `inheritance-unresolved`; the six MEFV rows `inheritance-unresolved`; rs671 and rs4988235 `ancestry-informative` (spreads 0.2554 and 0.6005); rs762551 `no-independent-confirmation`; and the 25 rows of the S0 carrier batch `evidence-not-in-pack` (no inheritance source for their genes in the packs; rs4987049 is palindromic and its RC-1 (A) passes). No palindromic marker is kept, so the strand resolution table keeps its one row.",
+    '- **Changed rows (named pin moves).** Eight existing T1 rows change: rs10455872 (trait, `single-study`, to the included prompt), rs3798220 (`no-independent-confirmation` to `single-study`), rs28929474 (carrier, `inheritance-unresolved`, to the included prompt), rs1799945 (`palindromic` to the prompt row `no-guideline`), rs334 (`palindromic` to `evidence-not-in-pack`), rs113993960 (`allele-not-mappable` to `evidence-not-in-pack`), rs671 (`single-study` to `ancestry-informative`) and rs4988235 (`no-independent-confirmation` to `ancestry-informative`); 26 T1 rows are added (94 rows).',
+    '- **Pin moves (build r233).** `check_staged_pgx` compares the registry topics of kind drug; `R1B.targets_bijection_with_included_rows` matches the included prompt rows to the staged fast-track entries; `R1B.pool_rows_complete`; `R1B.v030_s1_rows_recorded` and `R1B.v030_s1_replication_recomputed` (RC4_S3_PENDING is deleted, as RC-4.3 says S3 does, and `V030_S1_ROWS` holds the decided claims); `RC.s2_rc4_s3_pending_map_pinned`, `RC.rc4_five_row_changes_on_the_shipped_t4`, `RC.rc1_no_change_on_shipped_rows`, `RC.interaction_matrix_rows`, `RC.s2_table_pins_per_rule`, `RC.s2_t3_outcomes_pinned` (16 T3 rows), `RC.s2_t1_palindromic_rows_pinned` and `RC.s2_rc6_replication_section`; `S3B.curation_release_paragraph_matches_tables` and its contradiction gate (two of ten v0.3.0 rows included, a fast-track growth sentence); the section-order assertions of the earlier records move one place and the S3 BUILD #9 record becomes the second-to-last section. The strand-ambiguous flag leaves rs334 and rs1799945 because the flag marks a palindromic exclusion only. The characterization pins of the nine-entry panel, report and annotator output are unchanged.',
+    '- **S4 merge item.** After the PGX-20 frames and the DP-33 filter land, S4 merges this file too: `merge_staged_fast_track` after `merge_staged_pgx`, then the rebuild; it renders the prompt sentences of the closed frames DPF-01 to DPF-10 (this build produces and scans them but the template still shows the foundation claim), names the characterization pin moves (the nine findings stay byte-identical) and updates the five count documents for the two prompt entries.',
+    '- **Register (build r233).** No accepted-limits row is added without the owner: the gaps this build believes need one are listed with proposed text in the report of the build (the population of recommendation 1g, the unpinned Lp(a) genetic-testing sentence, the VCV-level ClinVar rows, the one vendor sentence for every probe).',
+    '- **Exact-tail pin (build r233).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
+LOOP_SPEC_S3C1_HEADING = '## v0.5.0 run: S3 code review 1 fixes (BUILD #8 areas)'
+LOOP_SPEC_S3C1_LINES = (
+    '- **S3 code review 1 fixes (fix r228, 2026-12-08).** The fifteen findings of the paired code review of build r224 were fixed in one round: A (r228-A, the report validator compares a PGF-02u claim to the exact frame text and its medicines), B (r228-B, the partner key reads a recommendation row only for the declared partner gene at `No Result`), C (r228-C, a registered shared marker accepts only its label, and No function needs the verified function of every carrier), D (r228-D, a single-class gene result never carries a phenotype term), E (r228-E, the `doc:` record gate reads the sources of every T1 row), F (r228-F, the embedded phrase `possible intermediate metabolizer` is matched whole), G (r228-G, one PGF-02u selection rule across PGX-3, PGX-11, PGX-16 and PGX-20), H (r228-H, the T9 prose says what the vendor record supports), I (r228-I, the typed-id text names the prefixes each table accepts), J (r228-J, one exact form of a short star token and a recorded source name), K (r228-K, DP-3 and the title of PGX section C), L (r228-L, the T9 scope is a summary without quotation), M (r228-M, no literal model or role names in the denylist, and American spelling), N (r228-N, the PGF-02u confirmed-set guard is pinned) and O (r228-O, PGX-10 (e) names T8). Each group has its own tests-only red commit and its fix commit; N is tests-only, because the guard was already correct.',
+    '- **Moved assertions (fix r228).** Six existing assertions moved, each with its reason: the five partner-key calls of the derivation gate pass the declared partner (B); the dash source list under the function-term rule now expects `t7-label-function-unknown` (C); the default function term of the label fixture is Uncertain function (C); the exact pin lines of the BUILD #8 record follow the American spelling (M); the genericness helper delegates to a text-level check with no change of behavior (M); and the self-fulfilling excluded-row assertion of the `doc:` record checker is replaced (E). The method-sections hash `METHOD_HASH_1BA` is re-pinned once, because the Typed ids section is a method section (I).',
+    '- **Reviews (2026-12-07 to 2026-12-08).** The paired code review of build r224 (reports r225 and r227 on identical blinded exports; the first attempt of the second reviewer, r226, was replaced after a ticket error) found the fifteen findings. The owner set B and C to HIGH and accepted all fifteen for one fix round. The confirmation review r229 found all fifteen fixed and no new behavior defect, and one test gap: a padded PGF-02u claim was refused by the validator but no gate failed when the comparison stripped the claim. Build r230 closes it with the gate `S3B9.pgf_02u_padded_claim_is_refused`.',
+    '- **T9 owner exception (decision 2026-12-08).** The T9 record keeps the vendor help page title and its URL in docs/panel-curation.md by owner exception to the rule that tracked files stay generic: it is a public vendor documentation page and not an owner-specific value. The reviews treat it as a known accepted deviation.',
+    '- **Pin moves (build r230).** The section-order assertions of `V050S2C3A`, `V050S2C3B`, `V050S2R7` and `V050S2C4` move one place, and the S3 BUILD #8 record becomes the second-to-last section, because this record follows it; the exact-tail assertion is extended by this record.',
+    '- **Register (fix r228).** No accepted-limits row is added.',
+    '- **Exact-tail pin (build r230).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
+# r239: the S3 FIX round 1 record for BUILD #9
+LOOP_SPEC_R239_HEADING = '## v0.5.0 run: S3 FIX round 1 for BUILD #9 (decisions log)'
+LOOP_SPEC_R239_LINES = (
+    '- **Scope (fix r239).** Round 1 of at most 3 for the PGx curation of BUILD #9 (builds r230 to r232), part 1 of 2, from the paired code reviews r235 and r237: F12, F1, F2, F6, F7 and F8 of review r235 and the decision issue D1 of review r237. The fast-track findings of both reviews are part 2.',
+    '- **F12 (HIGH, owner approach).** The caller names an allele or a phenotype term only when every source diplotype compatible with the measured calls agrees on it; otherwise the result takes the unphased-ambiguous path with no term, and medicines only by the PGF-02u rule. Each staged table records `superset_alleles`: CYP2C19 `*4`, `*44` and `*45` carry the `*17` letter, and CYP2C9 `*35`, `*61` and `*92` carry the `*2` letter and `*18` and `*68` the `*3` letter; TPMT and the single-marker genes have none (NUDT15 `*2` has no location in the pack). A superset reading has no recorded term and no actionable medicine, so a detection of one of these letters names neither the shared allele nor a term. PGX-8 and PGX-10 carry the r239-1 amendment and AL-061 states the guarantee.',
+    "- **F1, F2 and F6 (MEDIUM).** F1: `PGX_ACTIONABLE` in tools/prompts.py records the derivation for each T7 allele's result key, and `merge_staged_pgx` refuses a cell that differs from it (r239-2). F2: every text of both exact keys must be a non-blank string, otherwise `actionable_derived` derives nothing (r239-3). F6: a labelled No function row needs every verified carrier in its list (r239-4).",
+    '- **F7 (LOW).** `check_chromosomes` takes the R1 dash only for a gene whose record the pack does not hold; `R1_GENE_RECORDS` pins the twelve CPIC gene records of the main pack.',
+    '- **F8 (MEDIUM).** The texts and pins of AL-061, AL-062 and AL-064 are corrected; no row is added.',
+    "- **D1 (owner ruling on review r237).** The vendor record of T9 does not establish that every probe is on the forward strand of the stated build, so TPMT rs1800462 stays unresolved until a public source states it. Following PGX-7, the marker keeps its T7 rows, is listed in the TPMT table's `unresolved_markers`, has no staged entry or build input and is never read: TPMT `*2` is not callable and every TPMT result is partial with no term, while `*3A`, `*3B` and `*3C` still come from the two other markers. The T1 row is a strand-ambiguous exclusion with the reason `palindromic`, the code `check_strand` requires (PGX-7 names the case `unresolved-strand`; that conflict goes to the owner), and the strand resolution row is removed (r239-7). No accepted-limits row is added for T9 without the owner.",
+    '- **Pin moves (fix r239).** `STAGED_COMBINED_DIGEST` and `S3B10_FT_DIGEST` (the superset map, then D1); `STAGED_PGX_COUNTS` (twelve entries); `STAGED_PGX_NOT_INCLUDED` (rs1800462) with the excluded-marker branch of `check_staged_pgx`; `STAGED_E2E_EXPECT` (TPMT partial); the S3B10 strand-rows pin and its doc case; the S3B9C resolved-marker doc case; `V050_GROWTH`; `AL_061_ROW`, `AL_062_ROW` and `AL_064_ROW`; `RC.s2_t1_palindromic_rows_pinned` and `RC.s2_checkers_accept_strand_resolved`; the section-order assertions of `V050S2C3A`, `V050S2C3B`, `V050S2R7`, `V050S2C4`, `V050S3B8`, `V050S3C1`, `V050S3B9` and `V050S3B10` move one place, because this record follows them. The characterization pins of the nine-entry panel, report and annotator output are unchanged.',
+    '- **Exact-tail pin (fix r239).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
+# r240: the S3 FIX round 1 record for BUILD #10
+LOOP_SPEC_R240_HEADING = '## v0.5.0 run: S3 FIX round 1 for BUILD #10 (decisions log)'
+LOOP_SPEC_R240_LINES = (
+    '- **Scope (fix r240).** Round 1 of at most 3, part 2 of 2, from the paired code reviews r235 and r237 of the fast-track curation of BUILD #10: F3, F4, F5, F9 and F11 of review r235, F1 of review r237 (the same defect as F5), the owner answer C-1 on the reason code of the unresolved TPMT row, and the two carrier candidates reopened by supplement 3 (HBB rs334 and CFTR rs113993960). Every finding was reproduced on the reviewed tip first; each has a red tests-only commit.',
+    '- **F4, F5 and F1 of r237 (MEDIUM).** `merge_staged_fast_track` and `merge_staged_pgx` check every field before they index, hash or publish: the rsID has the exact grammar of the repository (`rs` and ASCII digits, a string), the assayability is `snp` or `indel`, the effect allele is a base for a `snp` and `I` or `D` for an `indel`, the strand is `forward` or `resolved`, and the nested values (prompt object, kind, topic, source ids, evidence fields, tables, rows) have their types. Each refusal is a `ValueError` that names the field and does not print the rejected value. A registered guideline resolves to its own topic (`GUIDELINE_TOPICS`), a PGx table cites the drug topic of its own gene (`DRUG_TOPIC_GENES`), a T7 row lists its medicines once, a PGx entry has exactly its eight keys, and a staged evidence entry has a ClinVar record id and non-blank classification fields (r240-2, r240-3).',
+    '- **F3 (MEDIUM, owner ruling, DP-12).** The T1 sources cell of the two staged prompt rows cites their guideline ids; the r228-I text of the Typed ids section carries an `(amended: r240-1)` sentence and no clause is removed; the typed-id grammar of the R1B checker knows `guideline:` (so a malformed id is refused); `check_staged_fast_track` compares the T1 guideline ids, result type and strand with the staged entry and refuses a missing, extra, unregistered or misplaced guideline id.',
+    '- **F9 and F11 (LOW).** The ALDH2 rationale names the main capture pack for the gnomAD file (the spread 0.2554 is unchanged) and a gate refuses a gnomAD capture file attributed to a supplement; the six MEFV rationales record that NBK1227 is captured in supplement 2 and addresses both inheritance patterns, and the owner decision that leaves the precedence open; the exclusion `inheritance-unresolved` stays (r240-5). The tests are offline, so the existence of each cited pack file was checked against the frozen packs when the records were written.',
+    '- **Owner answers C-1 and C-2 (fix r240).** C-1: `check_strand` accepts the reason `unresolved-strand` only for a pgx row of an included gene whose staged table lists the marker in `unresolved_markers`; every other strand-ambiguous exclusion still needs `palindromic`; the rest of the gate is unchanged. The TPMT rs1800462 row moved to `unresolved-strand`; PGX-7 and the row rationale carry `(amended: r240-6)`; AL-062 names no reason code, so it did not change. C-2: the release sentence of the panel-curation document is inside the PGx-row scope (confirmed).',
+    '- **HBB rs334 (item 7).** Supplement 3 holds VCV 15333 with RCV000016574 (the owner-stated label Hb SS disease, ruling S-1): the missing-record gap is closed and the T2 row (eligible, two stars) stands. RC-1 (A) passes but RC-1 (B) is not met (owner ruling D1: the vendor record does not establish every probe), so the strand stays unresolved and the row is excluded under the closed code `palindromic`, flagged strand-ambiguous, with no strand resolution row (r240-7). The strand gate and the code agree.',
+    '- **CFTR rs113993960 (item 7) is held for an owner decision.** Every curation gate passes for the deletion with supplement 3 (RC-5 identity, RCV000007523 Pathogenic with four stars, autosomal recessive, no strand issue), and the staged entry, its evidence block, the T1, T2 and T5 rows and the end-to-end cases were prepared and tested in a scratch branch. It is not part of this fix because it would be the first staged row of a shipped category: the goal bound of seven included rows per category (`R1B.included_count_within_goal`), the shipped-row counts of the S2 gates (`RC.rc4_five_row_changes_on_the_shipped_t4`, `RC.s2_table_pins_per_rule`, `RC.s2_t3_outcomes_pinned`, `RC.interaction_matrix_rows`) and the shipped bijection of included rows with the targets would each need an exemption for staged rows, and no closed reason code fits an exclusion for the bound. The row, the staged file and the T2 row therefore keep their earlier values.',
+    "- **Pin moves (fix r240).** `METHOD_HASH_1BA` (the Typed ids section is inside the hashed method sections); the anchor of the S3B10B case for a T5 row without the guideline id; `STAGED_PGX_NOT_INCLUDED` (rs1800462 reason) and the rs1800462 assertion of `R239.d1_rs1800462_unresolved_records`; the anchor of the S3B9C resolved-marker case; the S3B10 row of rs334 and the changed-code case of S3B10B (rs334 leaves `S3B10_CHANGED_ROWS`); `RC1_SHIPPED_PALINDROMIC` and `S2C5_PALINDROMIC_ROWS_SHA256` (rs334); the S3B9 invented registry also registers its invented drug topic's gene; the section-order assertions of the earlier v0.5.0 records move one place, because this record follows them. The characterization pins of the nine-entry panel, report and annotator output are unchanged, and the shipped files are byte-identical.",
+    '- **Register (fix r240).** No accepted-limits row is added; the proposed rows are for the owner.',
+    '- **Exact-tail pin (fix r240).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
+# r241: the S3 FIX round 1 record for the CFTR staging (part 3 of 3)
+LOOP_SPEC_R241_HEADING = '## v0.5.0 run: S3 FIX round 1, CFTR staging (decisions log)'
+LOOP_SPEC_R241_LINES = (
+    '- **Scope (fix r241).** Round 1 of at most 3, part 3 of 3: applies the CFTR rs113993960 work that fix r240 held for the owner decision C1. Items: the narrow exemption of the gates that count or compare shipped rows (1), the staged CFTR entry with its curation rows and end-to-end coverage (2), this record (4). No accepted-limits row is added (3). Each item has a red tests-only commit.',
+    '- **Owner answer C1 (option 1).** Stage CFTR rs113993960 as a carrier entry in `data/targets.release-fast-track.json`. The gates that count or compare shipped rows ignore the T1 rows of the entries staged in that file, keyed by that file rsIDs, as the pgx and prompt categories are already exempt; the carrier included-row bound and the shipped-row pins apply again to the merged panel at S4, where the owner decides whether to raise the bound or drop an entry.',
+    '- **Exemption design (item 1).** `staged_exempt_rsids` reads the rsIDs of the staged fast-track file at every run (no second list) and removes any rsID the shipped targets also carry, so a staged entry that is also shipped is refused (`staged-rsid-in-shipped`) and its row counts as a shipped row. `shipped_t1_rows` drops the pgx and prompt categories and the exempt rows; `check_1bb_included_count_within_goal` takes the staged rsIDs; `check_row_bijections` matches the shipped rows to the shipped targets, the pgx rows to the staged PGx file, and the prompt rows and the rows of the staged rsIDs to the staged fast-track file. `RC.rc4_five_row_changes_on_the_shipped_t4`, `RC.s2_table_pins_per_rule` and `RC.s2_t3_outcomes_pinned` read the shipped rows through it. Nothing else of any gate changes: the bound stays seven per category, an included carrier row that is not staged still counts and an eighth shipped carrier is still refused, and a row with a staged-looking category that is not in the staged file is still refused.',
+    '- **CFTR rs113993960 (item 2).** Supplement 3 holds RCV000007523 (Pathogenic, practice guideline, four stars), the RC-5 window normalizes the deletion, NBK1250 states autosomal recessive and a deletion has no strand issue, so every gate passes (owner decision r223). The staged entry (carrier_status, category carrier, effect allele D, assayability indel), its derived evidence block of six keys, its build input (the GRCh37 placement and the genome frequency of the effect allele, as the build rule takes it) and the provenance of supplement 3 are in the staged file; the T1 row moves from excluded `evidence-not-in-pack` to included, T2 is eligible (7105=D/match/P/4), T3 keeps the autosomal recessive row, T5 lists the record. The shipped files, the panel and the nine findings are byte-identical, and the combined build of the shipped nine, the staged PGx entries and the staged fast-track entries keeps the nine findings byte-identical (new canonical digest 8e95727b4c6868664c2c56543c3758af2115ebc2ea9ad6c1fcbefad065a9ef78). HBB rs334 stays excluded under `palindromic` (fix r240).',
+    '- **End-to-end (item 2).** Invented raw file `fixtures/raw.fast-track.cftr.synthetic.txt` through the annotator, the template report and the validator in a temporary combined panel: a detected carrier, two copies, not detected, missing and no-call.',
+    '- **Rare-allele caveat (open owner decision).** The annotator gives an indel effect allele the rarity `unknown` (D-67-2), so a detected F508del call carries no `rare_ppv` caveat although its frequency is rare; the end-to-end pins that behavior and the T1 row says it. Attaching the caveat needs a change in `stage2/annotate.py` and in the rarity pins of `tests/test_interpretation.py`, which this fix may not touch.',
+    '- **S4 merge items (fix r241).** The carrier bound and the shipped-row pins apply again to the merged panel; the owner decides whether to raise the bound or drop an entry. The merged panel has eight included carrier rows against a bound of seven. The owner also decides the rare-allele caveat for an indel effect allele before the staged carrier is merged.',
+    '- **Pin moves (fix r241).** `GOAL_BOUND` is unchanged. The count and bijection gates and the three S2 gates above read the shipped rows through the exemption; the CFTR assertion of `RC.interaction_matrix_rows` (the row is included and staged); `S3B10_FT_COUNTS` (three entries, one evidence entry), `S3B10_FT_DIGEST`, the provenance packs and owner decisions of `S3B10A.staged_file_records_the_packs`, the prompt-only and carrier gates of `S3B10A.staged_entries_pass_the_merge_and_the_dp_gates` and `S3B10A.combined_build_keeps_the_nine_findings`, the prompt set of `S3B10E.staged_end_to_end_through_the_validator` and `S3B10W.every_prompt_sentence_passes_the_wording_lists`, the CFTR row of `S3B10_T1` and the staged-row logic of `check_staged_fast_track` (a staged carrier has an eligible T2 row and an autosomal recessive T3 row, a staged prompt has neither); the release paragraph of the panel-curation document states the S4 merge item once; the section-order assertions of the earlier v0.5.0 records move one place, because this record follows them. The characterization pins of the nine-entry panel, report and annotator output are unchanged.',
+    '- **Register (fix r241).** No accepted-limits row is added. The proposed rows that fix r240 listed are unchanged and stay for the owner: the vendor-record strand limit (HBB and TPMT), the PiZ population limit, the LPA guideline sentence not pinned, and the stale LPA T4 rows; the earlier proposed row for VCV-level rows only is moot because supplement 3 closes that gap.',
+    '- **Exact-tail pin (fix r241).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
+# r243: the S3 close record (the four approved accepted-limits rows, the owner answers and the S4 merge items)
+LOOP_SPEC_R243_HEADING = '## v0.5.0 run: S3 close (decisions log)'
+LOOP_SPEC_R243_LINES = (
+    '- **Scope (close r243).** The S3 close: appends the four owner-approved accepted-limits rows AL-065 to AL-068 and this decisions record. Docs and pins only; no data, schema, stage, tool or script file and no shipped finding changes, and the version literals stay at 0.4.0. The red tests-only commit comes first.',
+    '- **Confirm review r242 (tip ed62113).** Verdict READY_WITH_CHANGES: every finding of the two S3 code reviews is confirmed fixed, and one LOW finding, N1, is new and deferred.',
+    '- **Owner answers (2026-12-08), "accept all".** N1 is deferred to S4 as a template-wording item; AL-065 (PiZ population), AL-066 (Lp(a) guideline sentence not pinned by the pack), AL-067 (stale LPA T4 rows of a closed route) and AL-068 (vendor strand record: TPMT rs1800462 unresolved, HBB rs334 excluded `palindromic`) are approved with the texts of the fix r240 report, item 8. No row is added for the rare-allele caveat (fixed at S4) and none for N1.',
+    '- **S4 merge item (a).** The carrier bound of 7 against 8 included carrier rows once CFTR rs113993960 merges: the owner decides whether to raise the bound or drop an entry.',
+    '- **S4 merge item (b).** The rarity rule must map a deletion effect allele to the record alternate in `release_rarity_class` (`stage2/annotate.py`), moving the two rarity pins in `tests/test_interpretation.py`, before CFTR merges.',
+    '- **S4 merge item (c).** Merge the three staged files into the shipped targets and rebuild the panel after the PGX-20 frames and the DP-33 filter land; the shipped-row pins and counts (README, AGENTS, getting-started, reference-data, owner-checkpoint) move then.',
+    '- **S4 merge item (d).** The template wording for single-marker and coverage states (`new_type_claim`) and the shipped carrier sentence "this report does not diagnose <condition>" (N1).',
+    '- **S4 merge item (e).** The TPMT partial-result caveat wording: the `not_covered` state says the marker was not measured although rs1800462 is unresolved.',
+    '- **S4 merge item (f).** The annotator default `superset_alleles=None`.',
+    '- **S4 merge item (g).** Production R12; version policy 0.5.0 at release verification; the owner checkpoint; the model narrator never receives `pgx_gene` findings (PGX-23).',
+    '- **Register (close r243).** AL-065 to AL-068 are appended after AL-064 with the approved texts, in the seven-column form of the register. The earlier proposal for VCV-level rows only is moot (supplement 3 closes it) and is not appended.',
+    '- **Pin moves (close r243).** The append-only and verbatim register assertions in tests/test_docs_release.py (the four exact-row constants `AL_065_ROW` to `AL_068_ROW`, the appended-rows dictionary, the order and nothing-follows-the-last-row pins now ending at AL-068) and the two register-order pins in tests/test_contracts.py (the last fourteen rows; the S3 rows are nine); the exact-tail assertion of the loop-spec pin and the section-order assertions of the earlier v0.5.0 records move one place, because this record follows them. The characterization pins of the nine-entry panel, report and annotator output are unchanged.',
+    '- **Exact-tail pin (close r243).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
+# r245: the S4 BUILD #11 record (R2, the discussion-prompt frames, prompt_scope and prompt_notice, PGF-03, D-2, D-8)
+LOOP_SPEC_R245_HEADING = '## v0.5.0 run: S4 BUILD #11 (decisions log)'
+LOOP_SPEC_R245_LINES = (
+    '- **Scope (build r245).** Ticket 1 of the S4 plan: the rarity of a deletion (owner answer R2, first), the closed discussion-prompt frames DPF-01 to DPF-10 in `new_type_claim`, `prompt_scope` in every new-type section and the report notice `prompt_notice`, the singular PGF-03 form and the label without a repeated gene (owner D-5), the N1 reading (D-2), D-8 and this record. Each item has a red tests-only commit first. No data, schema, panel or version change; the staged files are unchanged; the nine findings and the nine-entry report are byte-identical.',
+    '- **Owner answers D-1 to D-8 (2026-12-08), "accept all".** D-1: the carrier bound becomes 8 for the carrier group only (its own constant; the trait bound stays 7), applied at the merge. D-2: the shipped carrier sentence stays; its reading is recorded as accepted-limits row AL-069 at the S4 close. D-3: the DP-33 filter is implemented in a later ticket. D-4: a registered TPMT coverage caveat `tpmt_coverage` in a later ticket. D-5: the singular PGF-03 form and no repeated gene segment in a label (this ticket). D-6: the staged files stay byte-identical after the merge as its provenance record. D-7: two paired code reviews; the release verification is reviewed once. D-8: accepted (below).',
+    '- **R2 (item 1).** `release_rarity_class` maps the effect allele `D` to the record alternate when the record has exactly one alternate allele and it is shorter than the reference allele (a sequence-allele record such as reference TCTT and alternate T), and returns `rarity_class(gnomad_af)`. An insertion `I`, a longer alternate, several alternates and the single-letter I/D record shape (equal lengths) stay `unknown`. A detected deletion of a ClinVar pathogenic-group record with a rare frequency now carries `rare_ppv`. None of the nine shipped entries is an indel; the staged CFTR curation text and its pins move with the merge.',
+    '- **Frames (item 2).** A discussion prompt of kind `test` or `deeper` prints the DP-16 frame of its state and zygosity from the topic and guideline registries only: when detected, the core sentence (RC-2 on chromosome X), the question naming the topic, the guideline source sentence and the scope sentence; in every other state, the shipped A7 sentence followed by NS-1. A drug kind, a topic of another kind, an unregistered topic or a guideline that does not support the topic is refused. Production R12 and the PGX-20 frames are later tickets.',
+    '- **Caveat and notice (item 3).** Every new-type section carries `prompt_scope` with `array_limits`, and the validator reports a new-type section without it (R6). `prompt_notice` is registered in `tools/caveats.py` as a report notice, not a caveat id, and is the last Limitations line only when a new-type finding is present; neither reaches a model.',
+    '- **PGF-03 and labels (item 4).** PGX-20 gains the singular PGF-03 form for a gene with one defining marker (amended: r245-D5), which opens "the one defining marker was measured and showed no tested allele" and keeps the plural tail; a new-type label that falls back to the gene prints the gene once.',
+    '- **N1 (D-2).** No code change: the shipped carrier sentence stays byte-identical. The proposed accepted-limits row AL-069 is in the build report and is appended at the S4 close after the owner sees its text.',
+    '- **D-8.** After the merge every ordinary raw file (one without the staged markers) shows nine "not measured" new-type lines by design: two in the Discussion prompts section (`s_discussion_prompts`) and seven in the Pharmacogenomics section (`s_pgx`). The contract has no rule that hides a section whose findings are all missing.',
+    '- **Pin moves (build r245).** `R2E.rarity_effect_allele` and `R67.release_rarity_branch_matrix` gain the sequence-allele rows and keep the I/D-letter rows; `R241.cftr_end_to_end_states` expects the rarity `rare` and `rare_ppv` on a detected call. In tests/test_contracts.py the invented prompts of `new_type_doc`, `DP.every_known_result_type_has_a_section`, `RC.s2_hemizygous_frame` and `RC.s2_x_sex_fixtures` cite a registered topic and guideline, and the expected claims of `DP.dp7_new_sections_render_only_with_a_finding`, `DP.r203_f10_characterization_existing_claims` (with `R203_DETECTED_TEXT`: DPF-04 names the effect allele, and the drug rows lose the repeated gene segment) and the two RC-2 tests are the closed frames. The exact-tail assertion of the loop-spec pin and the section-order assertions of the earlier v0.5.0 records move one place, because this record follows them. The characterization pins of the nine-entry panel, report and annotator output are unchanged.',
+    '- **Exact-tail pin (build r245).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
+# r246: the S4 BUILD #12 record (the PGX gene frames, the gene caveats, the TPMT coverage caveat)
+LOOP_SPEC_R246_HEADING = '## v0.5.0 run: S4 BUILD #12 (decisions log)'
+LOOP_SPEC_R246_LINES = (
+    '- **Scope (build r246).** Ticket 2 of the S4 plan: the PGX gene frames PGF-01 to PGF-06 with the allele statements AS-1 to AS-3 and the drug sentence in `new_type_claim`, the pinned gene caveats (PGX-21, PGX-23), the registered caveat `tpmt_coverage` (owner D-4) and this record. Each item has a red tests-only commit first; the caveat pins of item 2 confirm existing behavior and passed at once. No data, schema, panel or version change; the staged files are unchanged; the nine findings and the nine-entry report are byte-identical.',
+    '- **D-4 (item 3).** Owner answer D-4 (2026-12-08, "accept all"), option 2: `tpmt_coverage` is registered in `tools/caveats.py` (the one place the text is written; the PGX-21 table pins the same text), listed in `NEW_TYPE_CAVEAT_IDS`, attached in `stage2/annotate.py` to every TPMT gene result in every state and to no other gene, carried by the `s_pgx` section and exempt from R12 by whole-text equality as EQ-14. The text is `This result does not read the TPMT rs1800462 marker, because its orientation on this array cannot be established from public records. The TPMT *2 allele is therefore not assessed.` Without the exemption only DPF-N-18 fires (the rsID and the star name hold digits); R1 to R4 read claims, not caveats.',
+    '- **Detected frames (item 1).** A detected gene result is selected in this order: PGF-02u, PGF-02m, PGF-01 (a term printed under PGX-10), PGF-02. `<alleles>` is built from `pgx.alleles_detected` with the closed marker label for a labelled marker, never a source star name. PGF-02 states the closed reason in the order of PGX-10 (a single-marker gene, an incomplete result, an unphased result). AS-1 needs a counted call for every detected marker (on chromosome X, an inferred female), AS-2 the hemizygous call of an inferred male on chromosome X, AS-3 every other call. `<drugs>` are the registry medicines whose `PGX_ACTIONABLE` row marks them actionable for a confirmed allele and whose CPIC pair of the gene is registered, ordered by level then name, four at most and then the registry clause; the drug sentence is omitted when there are none, and no frame other than PGF-02u names a medicine without a confirmed allele. A complete, unambiguous haplotype result with a confirmed allele and no printable term has no closed reason in PGX-20 and is refused; no staged gene can reach it.',
+    '- **Other frames (item 1).** PGF-04 (covered_nocall, covered_uninterpretable), PGF-05a and PGF-05b (not_covered by completeness) and PGF-06 (not_assayable) replace the per-marker A7 sentences printed for a gene. PGF-03, PGF-02m and PGF-02u are unchanged.',
+    '- **Validator (item 4).** The drug sentence is shared by PGF-01, PGF-02 and PGF-02u, so the PGF-02u check in `tools/validate_report.py` reads it as PGF-02u only for a result with no confirmed allele. No other rule changed; production R12 is a later ticket.',
+    '- **Pin moves (build r246).** In tests/test_contracts.py: the drug fixture of `new_type_doc` is a single-marker gene, `R203_DETECTED_TEXT` loses its drug rows to `R203_DRUG_TEXT` and `_r203_detected_claim` drives a drug result by its marker call, the drug rows of `DP.dp7_new_sections_render_only_with_a_finding` are the frames, `S3B8.pgf_02u_requires_empty_confirmed_set` tells PGF-02u by its own sentence, `R245.label_equal_to_the_gene_is_not_repeated` checks a label that differs on the A7 sentence, and `EQ_LINES` and `NEW_TEXTS` gain EQ-14. The exact-tail assertion of the loop-spec pin and the section-order assertions of the earlier v0.5.0 records move one place, because this record follows them; the r245 record becomes the second-to-last section. The characterization pins of the nine-entry panel, report and annotator output are unchanged.',
+    '- **Exact-tail pin (build r246).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
+# r247: the S4 FIX record (the PGF-02m row, the closed reason for a confirmed allele with no term, the one-marker grammar)
+LOOP_SPEC_R247_HEADING = '## v0.5.0 run: S4 FIX r247 (decisions log)'
+LOOP_SPEC_R247_LINES = (
+    '- **Scope (fix r247).** A fix of S4 BUILD #12 before its paired code review, for the four owner answers Q1 to Q4 of the r246 intake: the PGF-02m row (F-1), the closed reason for a confirmed allele with no phenotype term (F-2), the one-marker grammar (F-3) and the TMP11 bound (F-4). Each finding has a tests-only red commit and then the change; it is not a review-finding round.',
+    '- **Owner answers Q1 to Q4 (2026-12-08), "accept all".** Q1: render the reviewed PGX-20 table row of PGF-02m (counts and scope sentence) and move the pins of the shipped text. Q2: add the closed reason "the source table gives no phenotype term for this tested combination" to PGX-20 as an amendment, render it instead of refusing, and add no accepted-limits row. Q3: add singular forms to the frames that print "<measured> of <total> defining markers" when the total is one, as an amendment like r245-D5. Q4: the TMP11 bound may be raised from 42,000,000 to 48,000,000 bytes only if a ticket measures a peak above 42,000,000.',
+    '- **F-1 (Q1).** `new_type_claim` renders PGF-02m exactly as its table row: "<gene>: <measured> of <total> defining markers yielded usable calls. Tested marker alleles were detected, but no named allele can be established from these calls. This statement covers the tested markers only; other alleles and copy-number changes were not assessed." The counts are words of `pgx.measured_count` and `pgx.defining_total`, and both are cited. PGF-02m names no allele, copy count or medicine, and PGF-02u is byte-identical.',
+    '- **F-2 (Q2).** PGX-20 lists the closed reason `the source table gives no phenotype term for this tested combination` (amended: r247-F2). PGF-02 prints it for a complete, unambiguous haplotype result with a confirmed allele and no printable term, which replaces the refusal of r246 (a `ValueError`); a haplotype gene on chromosome X reaches the same reason, because PGX-10 prints no term for it. No staged gene can reach the state (a gate enumerates every combination of per-marker states of CYP2C19, CYP2C9 and TPMT), and an invented haplotype gene whose T8 table has no row does. No accepted-limits row is added.',
+    '- **F-3 (Q3).** PGX-20 gains singular forms for a gene with one defining marker (amended: r247-F3). PGF-01 and PGF-02 open "the one defining marker was measured."; PGF-02m opens "the one defining marker yielded a usable call." and its second sentence ends "from this call."; PGF-04 and PGF-05b open "the one defining marker was measured and showed no tested allele." when it was measured; when `<measured>` is zero PGF-04 opens "the one defining marker was not measured or returned no usable call, so no tested allele was shown." and PGF-05b opens "the one defining marker was not measured, so no tested allele was shown."; PGF-05b drops the clause about at least one other defining marker. Two or more markers keep the plural. PGF-03, PGF-05a, PGF-06 and PGF-02u are unchanged (PGF-02u keeps "one of one" in a gene that cannot reach it).',
+    '- **F-4 (Q4).** The measured TMP11 peak at the tip exceeded 42,000,000 bytes in the build environment (peaks from 41,611,226 to 42,266,365 bytes in repeated runs), so under the pre-approval of Q4 `PEAK_LIVE_BYTES` in tests/test_tmp_hygiene.py is raised to 48,000,000 and its pin `TMP11.peak_bound_moved_to_48_mb_by_ruling_q4_s4_r246_intake` names the ruling; nothing else in that file changes.',
+    '- **Pin moves (fix r247).** In tests/test_contracts.py: the pins of the shipped PGF-02m text (`R203_MARKER_ONLY` and `R246_MARKER_ONLY`) become `r247_marker_only`, the table row filled with the counts of the finding, in `DP.r203_f10_marker_only_pgx_claim_states_detection_only`, `S2R7.assembly_renders_and_validates`, `S3B8.pgf_02u_claim_validator_and_narrator_exclusion` and `R246.selection_order_and_the_term_rules`; the copy-count check of the first ignores "copy-number" in the scope sentence; the pgx stub of `RC.s2_hemizygous_frame` carries both counts; the refusal pins of a confirmed allele with no term (and of a haplotype gene on chromosome X) in `R246.selection_order_and_the_term_rules` become pins of the rendered claim; `R203_DRUG_TEXT` and the oracle `r246_text` (behind `DP.dp7_new_sections_render_only_with_a_finding`, `DP.r203_f10_characterization_existing_claims`, `R246.allele_statements_as2_as3` and `R246.staged_genes_detected_frames_and_labels`) use the singular forms for a total of one.',
+    '- **Exact-tail and section-order pins (fix r247).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, and the section-order assertions of the earlier v0.5.0 records move one place: the r246 record becomes the second-to-last section and the r245 record the third-to-last section.',
+)
+
+# r251: the S4 FIX record (part 1 of the code-review fixes: the notice of every report with a new type, the deletion alternate shapes, the test-only pins)
+LOOP_SPEC_R251_HEADING = '## v0.5.0 run: S4 FIX r251 (decisions log)'
+LOOP_SPEC_R251_LINES = (
+    '- **Scope (fix r251).** Fix round 1 of the paired code review of S4 BUILD #11 and BUILD #12 (reviews r248 and r250), part 1 of 2: the findings F2, F3 and F5 and the test-only pins G1 and G4a. Part 2 (fix r252) owns F1, F4 and the level and phenotype pins. Each item has a tests-only red commit; F2 and F3 then have the change, while F5, G4a and G1 are tests only (production was already correct, and the red evidence is a mutant that survived the suites at the base and is killed by the new gate).',
+    '- **Owner answers (2026-12-09), "accept all".** Every recommended disposition binds: F1 to F5 are fixed, F2 by option A (render the Limitations block, notice last, for any report that holds a new-type finding, template-made or not). The coverage gap of one review is accepted as not checked, and the confirming review runs its own mutants. No accepted-limits row is added.',
+    '- **F2 (DP-23, option A).** `tools/render_report.py` renders the Limitations block, with `prompt_notice` last and once, for every report that holds a `discussion_prompt` or `pgx_gene` finding, however it was written; before, a model-made report (an accepted skeleton narration) had neither the block nor the notice. The Evidence and sources block stays template-only. A report without a new-type finding is byte-identical: the template-made and model-made renders of every committed synthetic document are unchanged, and a model-made report with a new type differs only by the appended block. DP-23 states the rule (amended: r251-F2); no clause is removed. The model never receives the notice or a new-type caveat id.',
+    '- **F3 (R2 shapes).** `release_rarity_class` reads the singular `alternate_allele` only when the plural `alternate_alleles` field is absent; a plural field of another type (a string, a tuple, a null) gives `unknown`, with no fallback. The list must hold exactly one alternate, a non-empty string shorter than a string reference; an empty string alternate is `unknown`. The valid r245 shapes keep their results: a deletion `D` with one shorter alternate takes the gnomAD class, and an insertion, equal lengths, a longer alternate, several alternates, a missing reference and a missing frequency stay `unknown`.',
+    '- **Test-only pins (F5, G4a, G1).** `R251.padded_registered_guideline_id_refused` and `R251.padded_registered_topic_id_refused` refuse a registered guideline or topic id with leading or trailing whitespace, a newline or a lookalike character, never trimming it (the topic gate is checked on its own, with a temporarily registered guideline mapping that is restored). `R251.label_equal_to_the_gene_not_repeated_where_the_segment_is_built` restores a reachable check of owner D-5: on the A7 coverage sentence and the detected prompt core, a new-type label equal to its gene prints the gene once, and a differing label, a trait finding and a carrier finding keep the gene segment.',
+    '- **Pin moves (fix r251).** `R2E.rarity_effect_allele` and `R67.release_rarity_branch_matrix` in tests/test_interpretation.py gain the malformed-shape rows as additive rows; no existing row changes. The F2 gates are new (`R251.model_made_report_with_a_new_type_ends_with_the_notice` and `R251.accepted_skeleton_run_renders_the_final_notice`); `R245.prompt_notice_only_with_a_new_type` and the nine-entry digests are unchanged.',
+    '- **Exact-tail and section-order pins (fix r251).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, and the section-order assertions of the earlier v0.5.0 records move one place: the r247 record becomes the second-to-last section, the r246 record the third-to-last section and the r245 record the fourth-to-last section.',
+)
+
+# r252: the S4 FIX record (part 2 of the code-review fixes: the medicine sentence rule, the chromosome X reason, the test-only pins)
+LOOP_SPEC_R252_HEADING = '## v0.5.0 run: S4 FIX r252 (decisions log)'
+LOOP_SPEC_R252_LINES = (
+    '- **Scope (fix r252).** Fix round 1 of the paired code review of S4 BUILD #11 and BUILD #12 (reviews r248 and r250), part 2 of 2: the findings F1 and F4 and the test-only pins G2 and G3. F1 and F4 each have a tests-only red commit and then the change; G2 and G3 are tests only (production was already correct, and the red evidence is a mutant that survived every suite at the base and is killed by the new gate).',
+    '- **Owner answers (2026-12-09), "accept all".** F1 is fixed: the medicine sentence of a gene claim is compared with `confirmed_drugs`, and none is allowed when none is actionable. F4 is fixed with the exact new closed reason `this report does not interpret phenotype terms for chromosome X`, an amendment of PGX-20. No accepted-limits row is added.',
+    '- **F1 (validator rule; DP-17, PGX-3, PGX-16, PGX-20).** In the `s_pgx` section a claim carries the sentence "Mention this result to your doctor or pharmacist before starting <drugs>." only when it cites exactly one gene result that is detected with a confirmed allele and `confirmed_drugs` of that gene and those alleles is not empty, and then `<drugs>` is exactly `drugs_phrase` of that list. A different, extra, missing or reordered medicine, a padded, repeated, case-changed, Unicode or newline form of the sentence, the sentence for a result with no actionable medicine, and the sentence in a claim that cites two gene results or none are refused with R2, and so is any registered medicine name outside the sentence. The sentence is found in any case, spacing or Unicode form, so an altered sentence is never read as no sentence. A claim of a result with no confirmed allele still refuses every medicine sentence except the exact PGF-02u claim, which is judged by equality as before; every earlier refusal is kept. Each cited finding is checked once. The sentence constant moves to `tools/prompts.py` and the narrator imports it; the medicine derivation is unchanged, no clause of a contract changes, and no production R12 or DP-33 filter is added (BUILD #13).',
+    '- **F4 (PGX-20, amended: r252-F4).** The closed `<reason>` list gains `this report does not interpret phenotype terms for chromosome X`. `_pgx_reason` returns it for a complete, unambiguous haplotype result on chromosome X, after the reasons for the gene class, completeness and phasing and before the no-term reason, which was false there because PGX-10 prints no term on chromosome X whatever the source table holds. The claim stays R12-clean. No staged gene can reach the state (none is a chromosome X haplotype gene); invented genes pin both reasons, one on chromosome X with a T8 term and one on an autosome with no T8 row.',
+    '- **Test-only pins (G2, G3).** `R252.g2_only_a_level_a_or_b_pair_names_a_medicine` registers an invented gene whose pair for one medicine is level C (and others with no pair, another level or another gene) and requires that `confirmed_drugs`, the claim and the validator never name it. `R252.g3_an_uncounted_detected_marker_prints_no_term` gives a complete haplotype result with a term one detected marker whose call is not counted, in each position and for each other zygosity, and requires PGF-02 with AS-3 and no term.',
+    '- **Pin moves (fix r252).** `R246.selection_order_and_the_term_rules` in tests/test_contracts.py expected the no-term reason for a chromosome X result, which is the false statement F4 removes; it now expects the chromosome X reason, and no other assertion of an earlier gate changes. The F1 and F4 gates are new; the nine-entry digests are unchanged.',
+    '- **Exact-tail and section-order pins (fix r252).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, and the section-order assertions of the earlier v0.5.0 records move one place: the r251 record becomes the second-to-last section, the r247 record the third-to-last section, the r246 record the fourth-to-last section and the r245 record the fifth-to-last section.',
+)
+
+# r256: the S4 BUILD #15 record (the privacy fix, the synthetic end-to-end layers, the no-advice proof, TMP11)
+LOOP_SPEC_R256_HEADING = '## v0.5.0 run: S4 BUILD #15 (decisions log)'
+LOOP_SPEC_R256_LINES = (
+    '- **Scope (build r256).** S4 BUILD #15: the privacy fix of the `hash` violation message, the synthetic end-to-end layers of the v0.5.0 plan for every new result kind (the frame layer, the coverage rule, the mixed report, the all-excluded cases, the narration routing table and the release layer), the proof that no new-type text gives dose, switch, stop, diagnosis or supplement advice, and the TMP11 pre-approval. The nine curated findings, the merged panel and the three data files do not change.',
+    '- **Owner answers (2026-12-09, "accept all").** Privacy fix: no violation message that can reach a model repair turn carries a filesystem path. The `hash` message of tools/validate_report.py names the two hashes and not the findings path; every other validator message and the stage-3 messages that reach a repair turn carry rule codes, ids and words only. `R256.repair_turn_carries_no_filesystem_path` runs the full route, local and online, with a model reply that mis-copies the hash and scans every message of every request for the findings path, its directories and the home directory; it failed before the fix. Q1: `assemble_pgx_gene` raises a TypeError for a hand-built panel whose pgx entries lack coordinates, which the shipped panel never reaches; accepted, recorded here, no accepted-limits row. Q2: the dbSNP and gnomAD source labels of the merged panel are fixed at release verification, not in this build. Q3: TMP11 may raise its bound only when this build measures a peak above the current bound; the measured peaks stayed under it, so tests/test_tmp_hygiene.py is unchanged.',
+    '- **Layers.** Frame layer (`R256.frame_layer_claims_are_the_document_frames`, tests/test_contracts.py): an invented panel and three invented raw files (`fixtures/raw.v050.frames*.synthetic.txt`: an unknown sex, an inferred male, an inferred female) render every frame DPF-01 to DPF-10 for both prompt kinds and every PGF frame with AS-1 to AS-3, the singular forms, a labeled marker, a rare allele and the closed reasons; each claim equals an oracle built from the document frames. PGF-06 is reached at the caller seam, because the annotator refuses a copy-number table before assembly; the reason "phasing" is rendered from an edited finding, because no raw construction of the panel reaches a complete, unphased ambiguous result with a confirmed allele; PGF-05b uses an invented gene. Release layer (`R256.release_layer_*`, tests/test_release_panel.py): every committed raw fixture on the shipped merged panel and three new invented fixtures (`raw.v050.release-hom`, `raw.v050.release-named`, `raw.v050.release-missing`): schema 1.3.0, the validator and the notice rule, every new-type claim exactly its closed frame, the r255 golden nine claims, hash pins of the findings and the report, the D-8 nine not-measured lines and the Summary count lines. The mixed report, the table-driven all-excluded cases (groups dropped from the shipped panel) and the narration routing table (`R256.every_route_keeps_new_type_findings_out_of_every_request`, tests/test_interpretation.py) complete the layers.',
+    '- **Coverage table.** `R256_COVERAGE` names, for every fixture and new-type finding, its type, state, frame id and variant; the run must equal it row for row, and its frame ids must equal the frame ids parsed from docs/discussion-prompts.md and docs/pharmacogenomics.md, so a frame id that no fixture exercises, or one that the documents do not list, fails. The uncallable markers are TPMT rs1800462 (never read: `not_covered` whatever the file holds, with `tpmt_coverage`) and `not_assayable`.',
+    '- **Leak-scan design.** Structural: every new-type claim is exactly its closed frame (production R12 and closed-frame equality). Registry scan: every drug display name, topic phrase and guideline source phrase carries no digit and, wrapped in each frame, passes production R12 and the oracle. Rendered scan: every claim, caveat and notice of the new-type sections of every release-layer report passes the oracle and production R12, and a blunt word list outside the pattern machinery hits only whole exact-equality texts (`array_limits` and `prompt_scope`), so the exemption hides no leak. The existing carrier, association and trait sentences, the N1 negation included, are outside R12 by WR-1 and outside this proof.',
+    '- **Accepted, recorded here.** The benchmark harness can request narration for a mixed document it cannot validate. ADJ-B: the medicines of a gene claim derive from the registries, equal to the pairs of the panel for every staged gene. No accepted-limits row is added by this record.',
+    '- **The plan and the repository.** A detected CYP2C9 result renders PGF-02m: the superset alleles of both CYP2C9 markers leave no named allele confirmed, so the named CYP2C9 allele of the plan is not reachable; the named CYP2C19 allele with its term is. PGF-05b is reached by TPMT, whose rs1800462 is counted and never read.',
+    '- **Pin moves (build r256).** No existing assertion moves apart from the loop-spec pins below. `R256_RELEASE_PINS`, `R256_RELEASE_CLAIMS`, `R256_D8_LINES` and `R256_SUMMARY_NEW_TYPE_LINES` are new characterization pins computed at the base of this build.',
+    '- **Exact-tail and section-order pins (build r256).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, and the section-order assertions move one place, because this record follows them: the r255 record becomes the second-to-last section, the r254 record the third-to-last, the r252 record the fourth-to-last, the r251 record the fifth-to-last, the r247 record the sixth-to-last, the r246 record the seventh-to-last and the r245 record the eighth-to-last.',
+)
+
+# r260: the S4 FIX r260 record (F-03, F-02, F-01 and F-10 of the S4 part 2 reviews)
+LOOP_SPEC_R260_HEADING = '## v0.5.0 run: S4 FIX r260 (decisions log)'
+LOOP_SPEC_R260_LINES = (
+    '- **Scope (fix r260).** S4 FIX r260, the second part of fix round 1 for S4 part 2 (the areas of BUILD #12 and BUILD #14): the code review findings F-03, F-02, F-01 and F-10, in that order. The nine curated findings, the nine-entry report, the merged panel, the three data files, the staged files, the schema files, the version literals and the panel version (0.4.0) are unchanged, and no safety layer changes. Each finding has its own tests-only red commit before its fix; the red gates fail for the reason stated, not for an import error.',
+    '- **Owner answers (2026-12-09).** "I am willing to accept them" (the recommendation for each of F-01, F-02, F-03 and F-10): each is fixed as recommended. For F-10 the owner asked the builder to propose the exact Summary text; it is stated below and is shown to the owner at the stage close.',
+    "- **F-03 (PGX-8).** `check_pgx_tables` (tools/build_panel.py) requires a stated `superset_alleles` to be an object whose keys and values are allele-name strings and whose values name an allele of the same table (`{}` is allowed; null, a list, a string, a number, a non-string key or value and an unknown parent are refused). The check runs for every table that states the key, a single-marker gene included, and a haplotype table without the key stays refused as before. Each message names the gene and prints no value; the star-name grammar and the single-marker rule stay with `haplotype.superset_table`. `assemble_pgx_gene` (stage2/annotate.py) refuses a haplotype table whose map is missing or not an object, so a table that never went through the build gate cannot change a finding (a null map gave one confirmed copy and a source phenotype term where the curated map gives none); the refusal reaches the user as the annotator's panel refusal. `call_gene` keeps its default for direct callers. The seven staged tables and the shipped data pass without a data change.",
+    '- **F-02 (PGX-5).** A `pgx_gene` finding must carry its `pgx` object with every field the frames read. `require_pgx` (tools/prompts.py) lists `PGX_FIELDS`: `class`, `defining_markers`, `defining_total`, `measured_count`, `alleles_detected`, `completeness`, `phasing` and `phenotype_term`; the frames read them as follows: PGF-01 and PGF-02 all eight, PGF-02m the two counts and the confirmed alleles, PGF-02u the class, the phasing, the counts, the confirmed alleles and `ambiguous_drugs`, the other frames the counts and the completeness (PGF-06 only the state). A missing, empty or non-object `pgx`, or one that lacks any of the eight, is refused in every state with a ValueError that names the finding once; the fallbacks to the legacy coverage sentence and to the legacy detected sentence are removed, so the validator, which builds its oracle by the same `new_type_claim`, reports an R12 frame error that names the finding, and a hand-edited report cannot validate it. stage3/run.py builds the template report before every route (template, skeleton, full, local, online and printed payloads), so a refused finding ends in exit 1, one message, nothing written, nothing printed and no model call. Characterization: every finding the annotator makes for the shipped panel and for the invented panels, in all six states, carries the eight fields and renders as before.',
+    '- **F-01 (DP-16, DP-17, PGX-16, PGX-20).** `drugs_phrase` joins up to four registry names by ", " with " or " before the last and no serial comma: one name is the name, two are "A or B", three are "A, B or C" and four are "A, B, C or D". With more than four the first four are joined by ", " and the fixed registry clause follows after a space: "A, B, C, D and other medicines in the same guideline". The clause is the registry phrase of PGX-16 and keeps its own "and"; the four names are not alternatives to each other there but the start of an open list, so DP-17 ("or" before the last of the names) is not applied across the clause and the sentence reads as before. DP-16 and PGX-16 are not amended. PGF-01, PGF-02, PGF-02u and the validator\'s frame equality share the one function and move together; the oracle of `R260.f01_*` reads the join rule and the clause from the text of the two contract documents.',
+    '- **F-10 (DP-7, PGX-4).** In a document that holds a finding of a new result type the Summary names what it counts: the total counts findings, the discussion-prompt line counts discussion prompts and the gene line counts pharmacogenomic gene results. Old and new lines of the committed example (the shipped panel on the first synthetic raw file): "nineteen curated markers were examined: eight were measured, eleven were not measured, and zero returned no call or an uninterpretable result." becomes "nineteen findings were examined: eight were measured, eleven were not measured, and zero returned no call or an uninterpretable result."; "two discussion prompt markers were examined: zero were measured, two were not measured, and zero returned no call or an uninterpretable result." becomes "two discussion prompts were examined: zero were measured, two were not measured, and zero returned no call or an uninterpretable result."; "seven pharmacogenomic result markers were examined: zero were measured, seven were not measured, and zero returned no call or an uninterpretable result." becomes "seven pharmacogenomic gene results were examined: zero were measured, seven were not measured, and zero returned no call or an uninterpretable result."; the singular forms read "one finding was examined", "one discussion prompt was examined" and "one pharmacogenomic gene result was examined". The lines of the other types ("six carrier status markers were examined") are unchanged, and a report with no new-type finding keeps every Summary line byte for byte (the nine-entry report). The numbers are words and no new wording enters a pattern list. The README excerpt carries the new total line.',
+    '- **Pin moves (fix r260).** In tests/test_contracts.py: `s2r7_gene_table` states the explicit empty superset map; `DP.every_known_result_type_has_a_section` and the marker-only stub of `RC.s2_hemizygous_frame` carry every pgx field; `RC.s2_hemizygous_frame` pins the RC-2 sentences for the discussion prompt only (a detected gene result renders its PGF frame, whose X rules R246 and R252 pin) and pins the partial stub as refused; the `zeta medicine and other medicine` literals, `R256_DRUGS_PHRASE`, the capecitabine literal and the TPMT PGF-02u literal say "or"; `DP.dp7_new_sections_render_only_with_a_finding` asserts the new Summary nouns. In tests/test_release_panel.py: the three medicine literals of `S3B9E.staged_end_to_end_through_the_validator` and `R256_RELEASE_CLAIMS`, `R256_SUMMARY_NEW_TYPE_LINES`, and `R256_RELEASE_PINS` (two report digests move with F-01, all fifteen with F-10; no document digest moves, and with the old Summary nouns put back every report hashes to the earlier pin). In README.md the report excerpt line.',
+    '- **Exact-tail and section-order pins (fix r260).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, and the section-order assertions move one place, because this record follows them: the r259 record becomes second to last, r256 third, r255 fourth, r254 fifth, r252 sixth, r251 seventh, r247 eighth, r246 ninth, r245 tenth. No accepted-limits row is added.',
+)
+
+# r262: the S4 FIX r262 record (F-11 of the S4 part 2 confirm review)
+LOOP_SPEC_R262_HEADING = '## v0.5.0 run: S4 FIX r262 (decisions log)'
+LOOP_SPEC_R262_LINES = (
+    '- **Scope (fix r262).** S4 FIX r262, fix round 2 of at most 3 for S4 part 2 (the area of F-02 of the r260 fix): the confirm review finding F-11, a wrong-typed field of the `pgx` object that is neither refused before rendering nor refused by the validator. The nine curated findings, the nine-entry report, the merged panel, the three data files, the staged files, the schema files, the version literals and the panel version (0.4.0) are unchanged, and no safety layer changes. The tests-only red commit comes before the fix; its refusal gates fail for the reason stated (the template renders the malformed value and the validator names no field), not for an import error.',
+    '- **Owner answer (2026-12-09).** "Fix" (the recommendation for F-11): the type and value of every PGX-5 field the frames read are checked before any frame is rendered, in the shared frame path and therefore in the validator\'s oracle, and a finding that fails the check is refused with its id (exit 1), in the template and on every route. The annotator never produces such a document (a hand-corrupted findings file is needed), so this is hardening in the family of F-02.',
+    '- **F-11 (PGX-5, PGX-6, PGX-8, PGX-10, PGX-20).** `pgx_field_problems` (tools/prompts.py) returns the names of the fields that fail, and `require_pgx` raises a ValueError that names the finding once and the fields, never a value. The checked fields and their sets: `class` is `haplotype` or `single`; `completeness` is `complete`, `partial` or `none`; `phasing` is `not_needed`, `resolved` or `unphased_ambiguous`; `defining_total` is an integer of at least one and `measured_count` an integer from zero to `defining_total`, and a bool is neither; `alleles_detected` is a list of non-empty strings (a string, a tuple, a null, an object or an empty element is refused); `defining_markers` is a non-empty list of objects, each with a `state` of the six states (`detected`, `covered_reference`, `covered_nocall`, `covered_uninterpretable`, `not_covered`, `not_assayable`), a `zygosity` of the six calls (`hom_ref`, `het`, `hom_alt`, `hemizygous`, `homoplasmic`, `unknown`) and a non-empty `rsid` string; `phenotype_term` is null or a term of `PHENOTYPE_TERMS`; `detected_markers` and `ambiguous_drugs`, when present, are lists of non-empty strings. The sets are the ones of PGX-5, PGX-10 and the findings schema, so no contract text is amended and no set is wider than the schema. Not checked, because no frame reads them: `gene`, `function_source_id`, the other marker fields (`effect_allele`, `allele_name`), the number of markers against `defining_total`, and the agreement of the counts, the completeness and the marker states with each other.',
+    '- **Routes and the validator (F-11).** The check is part of `require_pgx`, which `new_type_claim` calls for every `pgx_gene` finding, so the template, the closed-frame builder of the validator and every route (template, skeleton, full, local, online and the printed payloads) refuse a malformed finding before any frame is built: exit 1, one message that names the finding once, nothing written, nothing printed and no model call, the first refusal of F-05 and F-02 being unchanged. The validator also calls `require_pgx` for every `pgx_gene` finding of the findings document, cited by a claim or not, reports an R12 frame error that names the finding and the fields, and returns before the rules that read the same fields (a null `alleles_detected` made one of them raise). A hand-edited findings document or report therefore cannot validate. Characterization: every `pgx_gene` finding the annotator makes for the shipped panel, the invented frame-layer panel and the staged gene states holds values inside these sets (the gate reads the sets from the schema, not from production) and renders as before, the 511 staged gene states and the release-layer pins included, with no digest moving.',
+    '- **Pin moves (fix r262).** In tests/test_contracts.py, three existing stubs that are not annotator output and that PGX-5 forbids: `r260_full_pgx` carries its one defining marker (a covered reference call, so no claim text moves); the singular loop of `R245.pgf03_singular_for_a_one_marker_gene` sets `measured_count` equal to the edited total; the out-of-vocabulary term case of `R246.selection_order_and_the_term_rules` is a refusal by field name only, where it was rendered with the closed no-term reason. No data file, schema file or fixture changes, and no digest of tests/test_release_panel.py moves.',
+    '- **Exact-tail and section-order pins (fix r262).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, and the section-order assertions move one place, because this record follows them: the r260 record becomes second to last, r259 third, r256 fourth, r255 fifth, r254 sixth, r252 seventh, r251 eighth, r247 ninth, r246 tenth, r245 eleventh. No accepted-limits row is added.',
+)
+
+# r264: the S4 FIX r264 record (F-12 of the S4 part 2 second confirm review)
+LOOP_SPEC_R264_HEADING = '## v0.5.0 run: S4 FIX r264 (decisions log)'
+LOOP_SPEC_R264_LINES = (
+    '- **Scope (fix r264).** S4 FIX r264, fix round 3 of at most 3 for S4 part 2 (the area of F-02 and F-11, the PGX-5 object): the confirm review finding F-12, seven schema 1.3.0 invalid shapes that the template and the validator accepted (an `alleles_detected` item outside the star-allele or marker-label grammar, which is rendered into the claim text; a `detected_markers` item that is not an rsID; an `ambiguous_drugs` item outside the token grammar; a marker `rsid` that is not an rsID; a marker without `effect_allele` or without `allele_name`; a marker with an extra property). The nine curated findings, the nine-entry report, the merged panel, the three data files, the staged files, the schema files, the version literals and the panel version (0.4.0) are unchanged, and no safety layer changes. The tests-only red commit comes before the fix; its gates fail because the template renders the shape or names no failing path, not for an import error.',
+    '- **Owner answer (2026-12-09).** "A" (option A of the second new finding of the r263 confirm review): the checks are derived from the `pgx` definition of schema/findings.schema.json, with a small in-repo checker that needs no jsonschema package, and a test that the checker agrees with jsonschema, where it is installed, on every probe of the reviewers; the next shape is then a schema fact and not a new decision. One last confirm review follows; any further finding goes to the owner (the fix-round limit). The annotator never produces such a document (a hand-corrupted findings file is needed), so this is hardening in the family of F-02 and F-11.',
+    "- **Derivation rule (F-12, PGX-5).** `pgx_schema_problems` (tools/prompts.py) applies the `pgx` definition, and the definitions it references, to the object, to the items of `defining_markers` and to every list item, and returns the paths of the failing places (`defining_markers[0].rsid`, `alleles_detected[1]`, `gene`), in schema order, each once. The schema is READ from schema/findings.schema.json at run time, on first use, not embedded as constants: a constant could drift from the file, and a test shows that the verdict follows a changed schema file. No rule is written per field; a field, a pattern, a bound or a closed set that the schema gains or loses is the checker's verdict at once.",
+    '- **Keywords supported (F-12).** `type` (object, array, string, integer, number, boolean, null; a bool is no number, and 2.0 is an integer to the schema), `enum`, `const`, `pattern` (a search, as jsonschema evaluates it, so the end-of-input construction of the identifier patterns holds), `maxLength`, `minimum`, `maximum`, `minItems`, `uniqueItems`, `items` (one schema), `required`, `properties`, `additionalProperties` (a boolean), `anyOf`, `allOf` and a local definitions reference; `description` is an annotation and constrains nothing. Any other keyword, an unknown type, a reference that is not local or names no definition, or a keyword of a shape the checker does not read, wherever it sits in the definition or in a definition it reaches, makes the checker refuse to start: `SchemaSubsetError`, a RuntimeError and deliberately no ValueError, so that no route turns it into the refusal of a finding and a schema change cannot be ignored silently. `const`, `maximum` and the unimplemented set are exercised on small schemas of the tests, because the definition uses none of them today.',
+    '- **What a refusal says (F-12).** `require_pgx` raises a ValueError that names the finding once and the failing paths (at most twelve, then a count of the rest), never a value. A missing key is named by the path of the key; an extra property is named by the path of its object (`pgx` for the object itself), never by its key, because the key is a value of the file; an object that is not an object is named `pgx`. The r260 wording for an absent frame field stays and is followed by the paths. The template (`ReportRefused`), every route (exit 1, one message, nothing written, nothing printed, no model call) and the validator (an R12 frame error that names the finding and the paths, for a gene finding that no claim cites as well) all reach it through `require_pgx`; the validator needed no change.',
+    '- **Two rules the repository keeps on top of the schema (F-12).** A count is an integer, never a float (the schema calls 2.0 an integer; the frames spell a count as a word), and `measured_count` does not exceed `defining_total` (a cross-field rule the schema cannot state). Both stay from r262 and are named in the agreement test as the only objects refused although the schema accepts them. The three keys that the schema requires and that r262 did not check, `gene`, `detected_markers` and `function_source_id`, and the five keys of a marker, are now checked; the annotator writes all of them (a characterization gate reads this from the schema), so every valid state, the 511 staged gene states and the release-layer pins included, renders and validates as before with no digest moving.',
+    '- **Agreement test (F-12).** `R264.f12_the_template_gate_and_jsonschema_agree_on_every_probe_and_every_valid_state` runs in the schema pass only (skipped with a message where jsonschema is not installed): `require_pgx` and jsonschema, with the `pgx` object validated through the definition of the schema itself, agree on every probe of r261 and r263 and of the builder (at least ninety invalid and fifty valid objects), the only differences being the three named stricter probes. The probes of the builder violate each keyword of the definition at least once (pattern, maxLength, enum, type, minimum, minItems, uniqueItems, required, additionalProperties, allOf and the item type). No production module imports jsonschema; a test reads the imports and blocks the package.',
+    '- **Pin moves (fix r264).** In tests/test_contracts.py, two existing stubs that are not annotator output and that schema 1.3.0 forbids: `r260_full_pgx` carries `gene`, `detected_markers` and `function_source_id` (no claim text moves, because no frame reads them), and the fifth medicine name of the cap case of the PGF-02u gate is renamed because the token grammar has no digit. No data file, schema file or fixture changes, and no digest of tests/test_release_panel.py moves.',
+    '- **Exact-tail and section-order pins (fix r264).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, and the section-order assertions move one place, because this record follows them: the r262 record becomes second to last, r260 third, r259 fourth, r256 fifth, r255 sixth, r254 seventh, r252 eighth, r251 ninth, r247 tenth, r246 eleventh, r245 twelfth. No accepted-limits row is added; the row text proposed in the report is not appended.',
+)
+LOOP_SPEC_R266_HEADING = '## v0.5.0 run: S4 release verification (decisions log)'
+LOOP_SPEC_R266_LINES = (
+    "- **Scope (release verification r266).** S4 release verification, the last build of S4 before the owner's checkpoint: the version policy 0.5.0, the rebuild of the shipped panel with accurate source labels, the plural verb, the TMP11 bound, the three accepted-limits rows, the v0.5.0 owner-checkpoint text and the release-candidate documents. One characterization commit (the `R266C` gates) came first; each of the other items has a tests-only red commit and then the change. The staged files, the nine curated findings and claims, the schema files and every guard are unchanged. No tag, push or publication is made here; the owner does the checkpoint, the merge, the tag and the publication.",
+    '- **Owner answers (2026-12-09).** "Approve all." for items 1 to 5 of the items before the release verification: the three Summary lines, AL-069 to AL-071 with the approved texts, the TMP11 bound of 54,000,000 bytes (the earlier pre-approval Q3 of the S4 BUILD #14 adjacent findings also applies), the status wording "release candidate until the owner tags it" with the version literals and panel_version at 0.5.0 in this ticket only, and the docs-only leftovers, the source labels and the plural verb.',
+    '- **Version policy (item 2).** The package version, `__version__`, `PIPELINE_VERSION` and the `panel_version` of data/targets.release.json, data/targets.release-evidence.json and data/targets.release-panel.json are 0.5.0, and `python -m snp_insights --version` prints `snp-insights 0.5.0`. data/targets.carrier.json, data/targets.traits.json, data/targets.sample.json and data/panel.sample.json are not part of the release panel: they keep `panel_version` 0.1.0 and the characterization gate pins their bytes. The version strings of the mutation list of scripts/loop_mutations.py follow (the script is verification tooling and was not run), DESIGN.md states the version, and every history record keeps 0.4.0. The panel is rebuilt offline with the recipe of the r255 merge (`_staged_combined_build`: the nine-entry base, both staged files, the build inputs of the frozen packs and the same `--retrieved-at` time); `R255.the_three_files_reproduce_from_the_merge_and_the_rebuild` redoes the merge and the rebuild and compares the three files byte for byte. The byte diff from the base, re-run against the base commit, shows only the three `panel_version` lines and the two labels below.',
+    '- **Source labels (item 4).** The build tool takes the label of a source verbatim from `--dbsnp-release` and `--gnomad-release`, so the rebuild helper derives both flags with `r266_merged_label`: the label of the nine curated captures, then one more capture dated by the retrieval date of the staged provenance (2026-12-07) with the count of the staged build inputs (fifteen: the twelve pharmacogenomics entries, the two prompts and the carrier CFTR). Every one of the fifteen has its dbSNP record and its gnomAD record in the capture log of the frozen pack of that date. dbSNP now reads "variation-api-2026-11-11 (3 entries), 2026-11-14 (5 entries), 2026-11-23 (1 entry) and 2026-12-07 (15 entries)" and gnomAD "graphql-2026-11-11 (3 entries), 2026-11-14 (5 entries), 2026-11-23 (1 entry) and 2026-12-07 (15 entries)"; the counts add up to the 24 entries of the panel for each source. `R266.source_labels_count_the_entries_each_source_served` pins both labels and the counts against the panel. The nine-entry base and the all-excluded drop keep the labels of the nine captures, so the nine-entry documents keep their bytes.',
+    '- **Plural verb (item 3).** PGX-20 (amended: r266-PV): a count of one of two or more defining markers reads "one of <total> defining markers was measured" in PGF-01, PGF-02, PGF-04 and PGF-05b and "one of <total> defining markers yielded a usable call" in PGF-02m; zero and every count of two or more keep the plural; the one-marker singular forms of r247, PGF-03, PGF-05a, PGF-06 and PGF-02u are unchanged, and every other word of each frame is kept (the second sentence of PGF-02m keeps "these calls"). The renderer (`pgx_gene_claim`, `pgx_missing_claim` and `new_type_claim` in tools/prompts.py) and the oracle of tests/test_contracts.py (`r266_pv`, applied to the frame table read from the document) move together; production R12 and the closed-frame equality read the same renderer. No nine-entry claim holds a gene result, so the nine curated findings and claims are byte-identical. A hand-built finding with one measured marker in PGF-02u keeps the plural, which the annotator never produces (an unphased ambiguous result needs two detected markers).',
+    '- **TMP11 (item 5).** `PEAK_LIVE_BYTES` moves from 48,000,000 to 54,000,000 bytes under the pre-approval Q3 and the owner answer "Approve all.". Three runs of tests/test_tmp_hygiene.py at the tip before this record measured peaks of 48,187,344, 43,994,579 and 48,187,343 bytes; two of them exceed the old bound. The pin `TMP11.peak_bound_moved_to_54_mb_by_owner_answer_q3_s4_release_verification` replaces the pin of the 48 MB move; nothing else in that file changed.',
+    '- **Accepted-limits rows (item 6).** AL-069 (the negative disclaimer of the two-copy carrier sentence), AL-070 (a Summary claim of an IR built outside the pipeline) and AL-071 (the PGX-5 schema-subset checker) are appended after AL-068, in order, with exactly the approved texts in the seven-column form of the register, severity LOW, dated 2026-12-09. The pins that count or order the rows move with them: `APPENDED_ROWS` and the exact-tail, order and verbatim assertions in tests/test_docs_release.py, the ten loop-spec record assertions that said AL-069 was not yet appended, and the two register-order assertions of tests/test_contracts.py (`RC.contract_text_is_final_and_generic`, `RC.s2_last_row_pin_moves`), where every index from the end moves by three.',
+    '- **Documents (item 7).** README, AGENTS.md, getting-started, reference-data, owner-checkpoint, roadmap and panel-curation state counts and status only: a release candidate until the owner tags it, panel version 0.5.0 and package version 0.5.0, the merged panel of 24 entries and nineteen findings per ordinary file. The line that said the Summary counts "markers" now says it counts findings (a pharmacogenomic gene result counts once). The owner checkpoint states that each new section can read "not measured", that a prompt is a question to bring to a doctor and not advice, that a pharmacogenomic line is about the tested markers only and the TPMT limit, keeps the one-word private report (`ok`, `coverage-poor` or `defect-suspected`, with the commit id and the phrase "report generated and inspected locally", no counts, no rsIDs, no states) and adds the line about wording that reads as advice. The panel-curation digest line and a release-verification bullet record the rebuilt panel.',
+    '- **Pin moves (release verification).** In tests/test_release_panel.py: the version checks of the targets and evidence shapes and the three version-literal gates now read 0.5.0; `REVIEWED_PANEL_SHA256`, `S3B10_SHIPPED_SHA256` (all three files), `S3B10_FT_DIGEST`, `STAGED_COMBINED_DIGEST` and `R67_PANEL_SOURCES` follow the labels and the stamps; the thirty digests of `R256_RELEASE_PINS` moved with the labels and then with the pipeline version, and the R266C gates pass unchanged across both; `R256_RELEASE_CLAIMS` and one report digest moved with the plural verb; the nine-entry base and `r256_drop` restore the labels of the nine captures. In tests/test_contracts.py: the 21 digests of `CHAR9_DIGESTS`, `S2R7_CHAR_DIGESTS`, `S2C5_RAW_SEX_DIGESTS`, `S2R7F_BASE_PAYLOADS` and `S2R7F_R259_PAYLOADS` moved with `provenance.pipeline_version`; with `PIPELINE_VERSION` set back to 0.4.0 every old digest is reproduced, so nothing else moved. In tests/test_docs_release.py: `EXPECTED_VERSION`, `V040_VERSION`, `README_STATUS`, `AGENTS_STATE_HEADING`, `AGENTS_STATE_PARAGRAPH`, the AGENTS roadmap item 2, the README limitation key, the release-wording pins, the roadmap v0.5.0 section (a status block of six blocks) and the register pins above. In tests/test_cli.py: the `--version` text.',
+    '- **Exact-tail and section-order pins (release verification).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, and the section-order assertions move one place, because this record follows them: the r264 record becomes second to last and every earlier record one place further from the end.',
+)
+
+# r268: the S4 FIX r268 record (R267-F1 fixed, R267-F2 accepted)
+LOOP_SPEC_R268_HEADING = '## v0.5.0 run: S4 FIX r268 (decisions log)'
+LOOP_SPEC_R268_LINES = (
+    '- **Scope (fix r268).** S4 FIX r268, the fix of the release verification review r267: finding R267-F1 (the README status wording) and the recorded acceptance of R267-F2. Documents and tests only: no code, no data file, no schema, no version literal and no accepted-limits row changes.',
+    '- **Owner answer (2026-12-10).** "Accept recommendations" for the review r267: R267-F1 is fixed, R267-F2 is accepted.',
+    '- **Sentences changed (R267-F1).** The last bullet of the README limitations list said the panel was "merged for v0.5.0, which is in progress, panel merged, not released." and now says "merged for v0.5.0, which is a release candidate until the owner tags it.", the wording of the README Status section, AGENTS.md and docs/roadmap.md. Two more current-status sentences state the same status with the same phrase, so that every current-status document says "release candidate": docs/getting-started.md ("merged for v0.5.0 (a release candidate until the owner tags it)", was "which the owner has not yet tagged") and the release facts of docs/owner-checkpoint.md ("and v0.5.0 is a release candidate until the owner tags it.", was "and the owner has not yet tagged v0.5.0."). Neither of those two used the older wording; they said "not yet tagged", which is true but not the phrase of the other documents.',
+    '- **Hits classified.** A search of every tracked file for "in progress, panel merged, not released" and "panel merged, not released" found one hit, README.md, the sentence above (current status, fixed). The pattern "has not yet tagged", "not yet tagged", "not released" and "unreleased" found these other places: docs/getting-started.md and docs/owner-checkpoint.md (current status, reworded as above); README.md line 104 and the AGENTS.md roadmap item 2 (current status, true and consistent with release candidate, unchanged because each sits in a document whose status paragraph already says release candidate); a test comment of the r255 pin move in tests/test_docs_release.py (history, unchanged); the history records of this file and docs/panel-curation.md carry none of these phrases. No other document carried the older wording.',
+    '- **New gate.** `R268.current_status_is_a_release_candidate` (tests/test_docs_release.py): in README.md, AGENTS.md, docs/getting-started.md, docs/owner-checkpoint.md and docs/roadmap.md no text contains either older wording, one paragraph that names 0.5.0 also says "release candidate", and no text claims a release, a shipment, a publication or a tag for v0.5.0; the README limitations bullet, the getting-started sentence and the owner-checkpoint sentence are pinned whole. It failed on the base for the README wording and passes on the tip.',
+    '- **R267-F2 (accepted).** The accepted-limits register capitalizes the first letter of each row text, and the approved text of AL-069 to AL-071 was a lowercase list fragment; the rest is identical. The owner accepted this: docs/accepted-limits.md is unchanged.',
+    '- **Pin moves (fix r268).** In tests/test_docs_release.py: `_strip_shipped` also strips the three approved release-candidate sentences (the denylist of release claims in `V030S3.release_wording` and `V030S3G.no_release_claim_in_release_docs` matched "release candidate" in them; every other sentence is still scanned, and the new gate pins the three sentences whole). No other assertion moved; no test pinned the old README sentence itself, only its key phrases.',
+    '- **Exact-tail and section-order pins (fix r268).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, and the section-order assertions move one place, because this record follows them: the r266 record becomes second to last and every earlier record one place further from the end.',
+)
+
+# r259: the S4 FIX r259 record (F-04 to F-09 and L-1 of the S4 part 2 reviews)
+LOOP_SPEC_R259_HEADING = '## v0.5.0 run: S4 FIX r259 (decisions log)'
+LOOP_SPEC_R259_LINES = (
+    '- **Scope (fix r259).** S4 FIX r259, the first part of fix round 1 for S4 part 2 (the areas of BUILD #13): the code review findings F-04 to F-09 and the test gap L-1. The nine curated findings, the merged panel, the three data files, the schema files and the versions do not change, and no contract clause is amended. F-01 to F-03 and F-10 belong to the second part of the round.',
+    '- **Owner answers (2026-12-09).** "I am willing to accept them" (the recommendation for each of F-04 to F-09) and "Accept recommendations" (L-1): each is fixed as recommended. Each finding has its own tests-only red commit before its fix; L-1 is tests only.',
+    '- **L-1 (DP-26, tests only).** `R259.l1_online_route_withholds_real_allele_values` gives a kept existing-type finding invented non-null alleles on both mixed documents: on the full online route, run and printed, neither value is in the first request or the repair turn, and with `--send-alleles` the same document carries both, so the assertion can fail. The mutant that disables the allele redaction branch survived the suite before this test and is killed by it.',
+    '- **F-04 allow-list (DP-25, DP-26).** `model_view` (tools/prompt.py) drops every raw-file header value through `header_free`. The provenance block keeps only `MODEL_PROVENANCE_FIELDS`, in document order: `input_hash` (a hash, still withheld online by `omit_input_hash`), `array_version` (the array the calls come from), `genome_build`, `input_build` and `build_basis` (the coordinates the findings refer to), `strand` (the orientation of every allele), `inferred_sex` (the copy wording on chromosome X), `manifest_row_count` (a count), `generated_at` (a timestamp), `pipeline_version` (a code constant) and `annotation_snapshots` (the curated panel sources the evidence rests on). `converter_version`, a free-text header comment, and any unlisted field are dropped. The array version is a header comment as well: it is sent only when it is a vendor version label (`V` and dotted numbers), else "unknown", and `coverage.source` keeps only the two forms the annotator writes, else `raw file manifest`. The local findings document is unchanged. `R259.f04_raw_header_values_reach_no_request_on_any_route` puts a path-like and a user-name-like value on either header line and runs every route of the routing table; 24 routes leaked before the fix.',
+    '- **F-05 (ADJ-A).** stage3/run.py builds the template report before any printed payload, so a refused finding ends the printed full payload, local and online, with exit 1, one message naming the finding once, nothing printed and nothing written, as on the skeleton print. A document without a refused finding prints as before.',
+    '- **F-06 (PGX-21).** `GENE_CAVEATS` in tools/caveats.py is the one map from each gene-specific caveat to its gene (`g6pd_scope` G6PD, `dpyd_coverage` DPYD, `tpmt_coverage` TPMT). The validator accepts such a caveat in a section only when the section cites a gene result of that gene; otherwise an R6 error names the caveat and the gene. The annotator keeps its own attachment, because stage2 is outside this fix; `R259.f06_gene_caveat_only_beside_a_cited_result_of_its_gene` reads the map from the PGX-21 text and checks that the seam and the annotator agree with it.',
+    '- **F-07 rule (DP-16, DP-24, PGX-20).** `closed_frame_problem` takes the claim citations and requires every field path that the frame builder (`new_type_claim`, through the shared `closed_frame`) cites for the finding; a claim with fewer is an R12 error naming the missing paths, in template, model-made and unlabeled reports. Extra citations keep the earlier rule: another resolving field of the same finding is accepted, and a citation of another finding stays refused.',
+    '- **F-08 rule (DP-23).** `notice_violations` reads every non-blank line after the `## Limitations` heading up to the next heading of level one or two; a deeper heading is a line of the block. The last of those lines must be the rendered notice line, and the notice occurs once in the report.',
+    '- **F-09 rule (DP-21 step 3).** A cited identifier is removed only as a whole token: neither side touches a letter, a digit or a hyphen, and the left side no asterisk, for every kind. DP-21 says "complete occurrences" without naming the boundary characters, so the independent oracle of tests/test_contracts.py is unchanged; `R254.b_production_r12_equals_the_oracle_on_the_wording_corpus` still finds production equal to it on the whole corpus. Amending DP-21 to name the boundary is left to the owner.',
+    '- **Pin moves (fix r259).** `S2R7F.b2_full_payload_of_existing_documents_as_at_base` reproduces its base hashes with the header step as the identity and pins the payload as sent in `S2R7F_R259_PAYLOADS`; `DP.full_payload_has_no_new_type_finding` compares the payload with the document without the new-type findings and without the header values. No other existing assertion moves apart from the loop-spec pins below. No accepted-limits row is added by this record.',
+    '- **Exact-tail and section-order pins (fix r259).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, and the section-order assertions move one place, because this record follows them: the r256 record becomes the second-to-last section, the r255 record the third-to-last, the r254 record the fourth-to-last, the r252 record the fifth-to-last, the r251 record the sixth-to-last, the r247 record the seventh-to-last, the r246 record the eighth-to-last and the r245 record the ninth-to-last.',
+)
+
+# r255: the S4 BUILD #14 record (the merge and the rebuild, the carrier bound, the retired exemption, the pin moves)
+LOOP_SPEC_R255_HEADING = '## v0.5.0 run: S4 BUILD #14 (decisions log)'
+LOOP_SPEC_R255_LINES = (
+    '- **Scope (build r255).** S4 BUILD #14: the merge of the two staged data files into the shipped targets and evidence files and the rebuild of the shipped panel, the carrier bound, the retired staged exemption, the pins and counts that move with the merge, the `superset_alleles` build gate, the clean exit of `stage3/run.py main` for a finding the template refuses (ADJ-A), two clarifying sentences (ADJ-C and DP-16) and the count documents. Characterization first: `R255.nine_findings_and_report_claims_are_pinned` holds the golden hashes of the nine curated findings and of their nine template claims for five synthetic raw files, computed from the shipped nine entries before the merge; it passes unmodified after it.',
+    '- **Owner answers D-1 and D-6 (2026-12-08, "accept all").** D-1: the carrier group has its own bound of 8 (`CARRIER_BOUND` in tests/test_release_panel.py) and the trait bound stays 7 (`GOAL_BOUND`); a deliberate, on-the-record gate change, a bound and not a limit, so no accepted-limits row is added. D-6: `data/targets.release-pgx.json` and `data/targets.release-fast-track.json` stay byte-identical as the provenance record of the merge (`R255.the_staged_files_stay_byte_identical` pins their digests), and the tests build the nine-entry base by dropping the rsIDs of the two staged files from the shipped data. D-8 stands: after the merge every ordinary file shows nine "not measured" new-type lines by design.',
+    '- **Merge order and rebuild command.** `merge_staged_pgx`, then `merge_staged_fast_track` (tools/build_panel.py), applied to the nine-entry base, then the build command of docs/panel-curation.md with the same flags, the same `--retrieved-at` time and source labels, the cache of the nine entries and the build inputs of each staged file. A reviewer reproduces the three data files with `python3.12 -B tests/test_release_panel.py`: `R255.the_three_files_reproduce_from_the_merge_and_the_rebuild` redoes both merges and the offline rebuild from the nine-entry base and compares the three files byte for byte, and the panel has the pinned canonical digest `S3B10_FT_DIGEST`. The rebuilt shipped panel is the combined build of the staged tests: no field differs, so no provenance field differs by design; it differs from the earlier nine-entry panel by the fifteen entries, the `pgx_genes` map and the CPIC source row. No data file was edited by hand.',
+    '- **What the three data files now hold.** 24 entries in merge order: the nine curated entries, the twelve pharmacogenomics markers of seven genes, the two discussion prompts (rs10455872, rs28929474) and the carrier CFTR rs113993960. The evidence file holds the eight carrier evidence entries and the `pgx` tables block; the panel holds the `pgx_genes` map and the CPIC source. `panel_version` and every version literal stay 0.4.0 until the release-verification ticket.',
+    '- **Retired exemption.** `staged_exempt_rsids` and `_staged_fast_track_variants` are removed, and `check_1bb_included_count_within_goal`, `check_row_bijections` and `shipped_t1_rows` take no staged or exempt parameter, so the count gate, the bijection gate and the three S2 gates (`RC.rc4_five_row_changes_on_the_shipped_t4`, `RC.s2_table_pins_per_rule`, `RC.s2_t3_outcomes_pinned`) count and compare CFTR. `shipped_t1_rows` keeps the health and trait categories; the pgx and prompt rows have their own gates and are compared by the bijection against the shipped entries. `R255.a_merged_entry_is_counted_and_compared` and `R255.s2_gates_read_the_merged_rows_through_shipped_t1_rows` show that a merged entry is counted and compared. The six `R241` exemption gates are retired; `R241.cftr_is_exempt_from_the_shipped_row_gates_and_nothing_else_is` becomes `R241.cftr_is_counted_by_the_shipped_row_gates`.',
+    '- **Pin moves (build r255).** In tests/test_release_panel.py: `TARGETS_ALLOWED_KEYS` (the `prompt` object), the top-level keys of `check_evidence_file` (`pgx`), `REVIEWED_PANEL_SHA256` and `S3B10_SHIPPED_SHA256` (the merged files), `R67_PANEL_SOURCES` (the CPIC source), `V030S2.first_eight_entries_unchanged` (the seven curated evidence entries and the ninth entry), `S3B9D1.shipped_release_reads_no_pgx` (now `S3B9D1.shipped_release_holds_the_merged_pgx`), `S3B10A.shipped_files_unchanged_and_the_build_reads_no_fast_track` (two prompt entries), the CFTR T1 text pin (a detected copy carries `rare_ppv`, owner answer R2), the invented TPMT table of `_s3b9_world` (an explicit empty superset map), and the gates that read nine entries (`R2D`, `R211`, `R2E.e2e_no_real_data_markers`, `R67.panel_fields_match_n1_oracle`, `V030S3.*`, `V030S3F`, `V030S3G`, the two combined-build gates) read the nine-entry base. In tests/test_contracts.py: `S2_T1_INCLUDED` (ten), `S2_T3_HEALTH_ROWS` (eight), the included count of `RC.rc4_five_row_changes_on_the_shipped_t4` (ten), the CFTR row of `RC.interaction_matrix_rows` (included and shipped), the nine-entry characterization gates (`CHAR9`, `S2R7`, `RC.s2_raw_sex_outputs_byte_identical`) read the nine-entry base, and the wiring check of the exemption becomes `R255.s2_gates_read_the_merged_rows_through_shipped_t1_rows`. In tests/test_report_readability.py: `_release_doc` reads the nine-entry base. In tests/test_docs_release.py: `AGENTS_STATE_HEADING`, `AGENTS_STATE_PARAGRAPH`, `README_STATUS`, the AGENTS roadmap item 2, the README limitation key, the release-section phrase, `COUNT_WORD` (a compound count word), `_panel_counts` and `_expected_count_phrases` (the prompt and pharmacogenomics counts), and the README and getting-started report excerpts, which are lines of a real report. In docs/panel-curation.md: the T1 rows of the fourteen merged entries, the CFTR rarity text, the multi-allelic note on the twelve merged rows that need it, and the panel digest.',
+    '- **Superset gate (sheet 3(e)).** `check_pgx_tables` requires `superset_alleles` for a haplotype gene (an explicit `{}` is allowed); `call_gene` keeps its default for direct callers. The seven staged tables already carry the key, so no finding changes.',
+    '- **ADJ-A (clean exit).** `stage3/run.py` raises `ReportRefused` (a ValueError subclass) when the template or a frame builder refuses a finding; `main` prints one error line that names the finding id, writes nothing and returns 1, in every mode that renders a template (the template-only run, the skeleton run and its payload print, and the full run with only code-owned findings).',
+    '- **Clarifying notes (no behavior change).** ADJ-C: PGX-20 states the RC-2 sex rule that production applies to AS-1 to AS-3 on chromosome X (amended: r255-ADJC). DP-16 names where `coverage_sentence` now lives (amended: r255-DP16).',
+    '- **ADJ-B and the harness gap (accepted).** The medicines of a gene claim derive from the registries (`PGX_ACTIONABLE`, `CPIC_PAIRS`), not from the pairs of the panel; they are equal for every staged gene. The benchmark harness can request narration for a mixed document it cannot validate. Both are recorded here and are not behavior changes; no accepted-limits row is added by this record.',
+    '- **Exact-tail and section-order pins (build r255).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, and the section-order assertions move one place, because this record follows them: the r254 record becomes the second-to-last section, the r252 record the third-to-last, the r251 record the fourth-to-last, the r247 record the fifth-to-last, the r246 record the sixth-to-last and the r245 record the seventh-to-last.',
+)
+
+# r254: the S4 BUILD #13 record (production R12, closed-frame equality, the notice rule, the DP-33 payload filter)
+LOOP_SPEC_R254_HEADING = '## v0.5.0 run: S4 BUILD #13 (decisions log)'
+LOOP_SPEC_R254_LINES = (
+    '- **Scope (build r254).** S4 BUILD #13: production R12 (DP-21) in tools/validate_report.py for the two new result types only, closed-frame equality (DP-16 step 1), the DP-22 and DP-23 section rules on every report, and the DP-33 narration payload filter on every route (owner decision S4 D-3). Each item has a tests-only red commit and then the change; the nine findings, the nine-entry report bytes, the shipped data and the staged files are unchanged.',
+    '- **Production R12 (DP-21).** `DP_FORBIDDEN_PATTERNS` and `R12_EXACT_EXEMPT` are data constants equal to the pinned blocks, and a test rebuilds the pattern block from the constant and checks its pinned hash. `r12_hits` runs step 0 (NFKC and whitespace collapse), step 2 (the exemption on the normalized text: a caveat or notice only as a whole text registered for its result type and kind, inside a claim only a whole registered phenotype-term sentence), step 3 (the grammar-valid identifiers of the cited findings removed, longest first), step 3a (`R12-NON-ASCII`) and step 4 (the scan). `check` scans every claim and caveat of `s_discussion_prompts` and `s_pgx` in every report and never a section of an existing result type (WR-1). Production gives the hits of the independent oracle of tests/test_contracts.py on an invented corpus of more than fifty sentences and on the r185 corpus, for both result types and each kind.',
+    "- **Closed-frame equality (DP-16 step 1).** The frame builders move unchanged from stage3/run.py to tools/prompts.py, which stage3/run.py imports name by name, so every rendered byte is the same and the validator calls the same `new_type_claim` without an import cycle and without a new module. A claim of a new-type section cites exactly one finding of that section's type and equals its frame; a claim elsewhere that cites a new-type finding is refused, the Summary's counting claims excepted. A free sentence, a reordered frame, an added clause, an unregistered or wrong medicine, a wrong topic, a swapped copy count and a case or spacing change are refused, which closes the recorded risk R-1. The medicine-sentence rule of fix r252 and the exact PGF-02u check stay; for a claim of `s_pgx` both are now redundant with the frame rule and are kept.",
+    '- **Section rules (DP-22, DP-23) and model-made reports.** `prompt_scope` stays required in every new-type section. `notice_violations` checks the rendered report: with a new-type finding the Limitations block ends with `prompt_notice`, once; without one the notice is absent. stage3/run.py runs it after rendering and writes nothing when it fails. R12, the frame rule and the section rules apply to model-made and unlabeled reports exactly as to template reports.',
+    "- **Payload filter (DP-25, DP-33, PGX-23).** `narration_view` in tools/prompt.py is a deep copy without the `discussion_prompt` and `pgx_gene` findings and without a contradiction that cites one; nothing else is removed, and the online route still withholds alleles and the file hash. Full narration, local and online, and the printed payload use it, and the interim refusals (the exit 2 of full mode and the refusal of `build_messages`) are gone. After full narration the template's code-owned sections are restored verbatim, a model claim or section that cites a new-type finding gives way to the template text, a repair turn names no new-type finding, and with nothing left to narrate no model client is called and the full template report is written. The skeleton route was already filtered by construction.",
+    '- **Pin moves (build r254).** In tests/test_contracts.py: `S3B8.phenotype_validator_matches_whole_registered_phrases` expects the closed-frame error for a bare phenotype sentence (its R2 point is unchanged); `R246.pgf01_term_printed_complete_haplotype` validates under the registry the claim was rendered with; `S2R7F.f6_pgx_never_reaches_a_model`, `S2R7F.b1_build_messages_refuses_new_types`, `S3B8.pgf_02u_claim_validator_and_narrator_exclusion` and `R246.no_gene_caveat_reaches_a_model_payload` assert the filtered payload instead of the refusal. The five tests named by DP-25 are in tests/test_interpretation.py, with two more: no model call when nothing is left, and a contradiction that cites a new-type finding. No contract clause is amended, and no accepted-limits row is added.',
+    '- **Exact-tail and section-order pins (build r254).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, and the section-order assertions of the earlier v0.5.0 records move one place: the r252 record becomes the second-to-last section, the r251 record the third-to-last section, the r247 record the fourth-to-last section, the r246 record the fifth-to-last section and the r245 record the sixth-to-last section.',
+)
+
+LOOP_SPEC_S2F_HEADING = '## v0.5.0 run: S2 foundation'
+LOOP_SPEC_S2F_LINES = (
+    '- **S2 foundation (build r198, 2026-11-30).** Landed: the DP-8 refusal (an unknown `result_type` raises in the template and is an R7 error in the validator, and a release finding cited only by the Summary is an R7 error); findings schema 1.3.0 for `discussion_prompt` and `pgx_gene`, with the two-way DP-6 gate and the DP-21 step 3 grammars on the gene, rsID and star-allele fields; the two DP-3 pairs in `tools/build_panel.py` and the checker tables; `tools/prompts.py` with the closed prompt-kind vocabulary, the closed gene registry and empty phrase registries; the sections `s_discussion_prompts` and `s_pgx`, rendered only when a finding of the type exists. The nine-entry document and report are byte-identical and still declare 1.2.0.',
+    '- **B-1 (owner, 2026-11-30; build r197).** Option A: the S3F schema test strips the enumerated S2 additions and compares the rest to its unchanged digest; the additions have their own pin in tests/test_contracts.py.',
+    '- **B-2 (owner, 2026-11-30; build r197).** The rsID pattern is `^rs[0-9]+$` with no maximum length; the gene symbol has maximum length 20 and the star-allele name maximum length 5.',
+    '- **Requirement 4 (build r198).** `tools/build_panel.py` refuses a new-type entry whose gene is not a member of the gene registry of its result type in `tools/prompts.py`, in addition to the grammar; the AL-056 row stays in the register.',
+    '- **r186-scope clauses (build r198).** Closed: DP-2, DP-3 and PGX-2. Remaining for S2 BUILD #4 to #7: DP-4, DP-12, DP-13, DP-14, DP-28, DP-32, PGX-4, PGX-7, PGX-15, PGX-16, PGX-17 and PGX-22.',
+    '- **Deferred (build r198).** The annotator emits `schema_version` 1.3.0 with the `pgx_gene` assembly (BUILD #7) or in S4; no finding of a new type is produced before then.',
+    '- **Exact-tail pin (build r198).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, as for B-4.',
+)
+
+
 def _v050p_loop_spec_part_p():
     """D-P1..D-P7 are appended to docs/loop-spec.md as one section; the earlier bytes are unchanged and nothing
     follows the last line."""
@@ -2515,8 +3349,70 @@ def _v050p_loop_spec_part_p():
              hashlib.sha256(raw[:LOOP_SPEC_PARTP_BASE_BYTES]).hexdigest() == LOOP_SPEC_PARTP_BASE_SHA256)
     tail = raw[LOOP_SPEC_PARTP_BASE_BYTES:].decode("utf-8")
     want = "\n" + LOOP_SPEC_PARTP_HEADING + "\n\n" + "\n".join(LOOP_SPEC_PARTP_LINES) + "\n"
-    _require("the appended Part P record is not exactly the pinned section (a line was removed, changed, "
-             "added or continued): %r" % tail[:200], tail == want)
+    want_s0 = "\n" + LOOP_SPEC_S0_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S0_LINES) + "\n"
+    want_s0r = "\n" + LOOP_SPEC_S0R_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S0R_LINES) + "\n"
+    want_s1c = "\n" + LOOP_SPEC_S1C_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S1C_LINES) + "\n"
+    want_s1r = "\n" + LOOP_SPEC_S1R_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S1R_LINES) + "\n"
+    want_s1d = "\n" + LOOP_SPEC_S1D_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S1D_LINES) + "\n"
+    want_s1n = "\n" + LOOP_SPEC_S1N_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S1N_LINES) + "\n"
+    want_s2f = "\n" + LOOP_SPEC_S2F_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2F_LINES) + "\n"
+    want_s2r4 = "\n" + LOOP_SPEC_S2R4_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2R4_LINES) + "\n"
+    want_s2c1 = "\n" + LOOP_SPEC_S2C1_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2C1_LINES) + "\n"
+    want_s2c2 = "\n" + LOOP_SPEC_S2C2_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2C2_LINES) + "\n"
+    want_s2r5 = "\n" + LOOP_SPEC_S2R5_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2R5_LINES) + "\n"
+    want_s2r6 = "\n" + LOOP_SPEC_S2R6_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2R6_LINES) + "\n"
+    want_s2c3a = "\n" + LOOP_SPEC_S2C3A_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2C3A_LINES) + "\n"
+    want_s2c3b = "\n" + LOOP_SPEC_S2C3B_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2C3B_LINES) + "\n"
+    want_s2r7 = "\n" + LOOP_SPEC_S2R7_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2R7_LINES) + "\n"
+    want_s2c4 = "\n" + LOOP_SPEC_S2C4_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S2C4_LINES) + "\n"
+    want_s3b8 = "\n" + LOOP_SPEC_S3B8_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S3B8_LINES) + "\n"
+    want_s3c1 = "\n" + LOOP_SPEC_S3C1_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S3C1_LINES) + "\n"
+    # pin move r232 item E: the exact-tail assertion is extended by the S3 BUILD #9 record
+    want_s3b9 = "\n" + LOOP_SPEC_S3B9_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S3B9_LINES) + "\n"
+    # pin move r233 item 6: the exact-tail assertion is extended by the S3 BUILD #10 record
+    want_s3b10 = "\n" + LOOP_SPEC_S3B10_HEADING + "\n\n" + "\n".join(LOOP_SPEC_S3B10_LINES) + "\n"
+    # pin move r239: the exact-tail assertion is extended by the S3 FIX round 1 record for BUILD #9
+    want_r239 = "\n" + LOOP_SPEC_R239_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R239_LINES) + "\n"
+    # pin move r240: the exact-tail assertion is extended by the S3 FIX round 1 record for BUILD #10
+    want_r240 = "\n" + LOOP_SPEC_R240_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R240_LINES) + "\n"
+    # pin move r241: the exact-tail assertion is extended by the S3 FIX round 1 record for the CFTR staging
+    want_r241 = "\n" + LOOP_SPEC_R241_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R241_LINES) + "\n"
+    # pin move r243: the exact-tail assertion is extended by the S3 close record
+    want_r243 = "\n" + LOOP_SPEC_R243_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R243_LINES) + "\n"
+    # pin move r245: the exact-tail assertion is extended by the S4 BUILD #11 record
+    want_r245 = "\n" + LOOP_SPEC_R245_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R245_LINES) + "\n"
+    # pin move r246: the exact-tail assertion is extended by the S4 BUILD #12 record
+    want_r246 = "\n" + LOOP_SPEC_R246_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R246_LINES) + "\n"
+    # pin move r247: the exact-tail assertion is extended by the S4 FIX r247 record
+    want_r247 = "\n" + LOOP_SPEC_R247_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R247_LINES) + "\n"
+    # pin move r251: the exact-tail assertion is extended by the S4 FIX r251 record
+    want_r251 = "\n" + LOOP_SPEC_R251_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R251_LINES) + "\n"
+    # pin move r252: the exact-tail assertion is extended by the S4 FIX r252 record
+    want_r252 = "\n" + LOOP_SPEC_R252_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R252_LINES) + "\n"
+    # pin move r254: the exact-tail assertion is extended by the S4 BUILD #13 record
+    want_r254 = "\n" + LOOP_SPEC_R254_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R254_LINES) + "\n"
+    # pin move r255: the exact-tail assertion is extended by the S4 BUILD #14 record
+    want_r255 = "\n" + LOOP_SPEC_R255_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R255_LINES) + "\n"
+    # pin move r256: the exact-tail assertion is extended by the S4 BUILD #15 record
+    want_r256 = "\n" + LOOP_SPEC_R256_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R256_LINES) + "\n"
+    # pin move r259: the exact-tail assertion is extended by the S4 FIX r259 record
+    want_r259 = "\n" + LOOP_SPEC_R259_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R259_LINES) + "\n"
+    # pin move r260: the exact-tail assertion is extended by the S4 FIX r260 record
+    want_r260 = "\n" + LOOP_SPEC_R260_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R260_LINES) + "\n"
+    # pin move r262: the exact-tail assertion is extended by the S4 FIX r262 record
+    want_r262 = "\n" + LOOP_SPEC_R262_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R262_LINES) + "\n"
+    # pin move r264: the exact-tail assertion is extended by the S4 FIX r264 record
+    want_r264 = "\n" + LOOP_SPEC_R264_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R264_LINES) + "\n"
+    # pin move r266: the exact-tail assertion is extended by the S4 release verification record
+    want_r266 = "\n" + LOOP_SPEC_R266_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R266_LINES) + "\n"
+    # pin move r268: the exact-tail assertion is extended by the S4 FIX r268 record
+    want_r268 = "\n" + LOOP_SPEC_R268_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R268_LINES) + "\n"
+    _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes, S1 code review, "
+             "S1 confirm review, S2 foundation, S2 BUILD #4, the two S2 code review 1 fix, the S2 BUILD #5, the S2 BUILD #6, the S2 code review 2 fixes A, the S2 code review 2 fixes B, the S2 BUILD #7 and the S2 code review 3 fixes records, is not exactly the pinned text (a line was removed, "
+             "changed, added or continued): %r" % tail[:200],
+             tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d + want_s1n + want_s2f + want_s2r4 + want_s2c1 + want_s2c2
+             + want_s2r5 + want_s2r6 + want_s2c3a + want_s2c3b + want_s2r7 + want_s2c4 + want_s3b8 + want_s3c1
+             + want_s3b9 + want_s3b10 + want_r239 + want_r240 + want_r241 + want_r243 + want_r245 + want_r246 + want_r247 + want_r251 + want_r252 + want_r254 + want_r255 + want_r256 + want_r259 + want_r260 + want_r262 + want_r264 + want_r266 + want_r268)
     _require("one Part P heading", raw.decode("utf-8").count(LOOP_SPEC_PARTP_HEADING) == 1)
     return True
 
@@ -2931,6 +3827,26 @@ def _da_panel_curation_records_contract():
     return True
 
 
+def _v050s0_loop_spec_s0_section():
+    """D-S0-1..D-S0-4 are one section of docs/loop-spec.md, one line each; the pin above fixes the exact bytes."""
+    text = open(LOOP_SPEC, encoding="utf-8").read()
+    _require("one S0 decisions heading", text.count(LOOP_SPEC_S0_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S0_HEADING):]
+    for line in LOOP_SPEC_S0_LINES:
+        _require("S0 record lacks its line %r" % line[:40], line in section)
+    return True
+
+
+def _v050s0_loop_spec_review_dispositions():
+    """F1-F4 and the approval are one section of docs/loop-spec.md, one line each (bytes pinned above)."""
+    text = open(LOOP_SPEC, encoding="utf-8").read()
+    _require("one S0 review heading", text.count(LOOP_SPEC_S0R_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S0R_HEADING):]
+    for line in LOOP_SPEC_S0R_LINES:
+        _require("S0 review record lacks %r" % line[:40], line in section)
+    return True
+
+
 def _da_loop_spec_s1_record():
     text = open(LOOP_SPEC, encoding="utf-8").read()
     head = "## v0.4.0 run: S1 disease-association contract (decisions log)"
@@ -3167,6 +4083,1209 @@ def _da_fix_frame_bindings_independent():
     return True
 
 
+# v0.5.0 S1 (r187): the discussion-prompt and pharmacogenomics contracts and their loop-spec record.
+V050S1_DP_DOC = os.path.join(DOCS, "discussion-prompts.md")
+V050S1_PGX_DOC = os.path.join(DOCS, "pharmacogenomics.md")
+V050S1_DPF_BLOCK_SHA256 = "4c517eb5b87d40339ab7a9dc1cc79c449fe4c76f650bdd99dc86046d6b26d51d"
+V050S1_MARKERS = {("DP", 21): ("r185-S2", "r185-S4"), ("DP", 22): ("r185-S2",), ("DP", 23): ("r185-S2",),
+                  ("PGX", 14): ("r185-S2",), ("PGX", 20): ("r185-S2", "r185-S3"), ("PGX", 21): ("r185-S2",)}
+
+
+def _v050s1_text(path):
+    _require("%s exists" % os.path.basename(path), os.path.isfile(path))
+    return _read(path)
+
+
+def _v050s1_clause(text, prefix, n):
+    m = re.search(r"\*\*%s-%d " % (prefix, n), text)
+    _require("%s-%d present" % (prefix, n), m)
+    rest = text[m.start():]
+    end = re.search(r"\n(?:\*\*(?:DP|PGX)-\d+ |## )", rest[1:])
+    return rest if end is None else rest[:end.start() + 1]
+
+
+def _v050s1_contract_docs_and_clause_ids():
+    for path, prefix, last in ((V050S1_DP_DOC, "DP", 33), (V050S1_PGX_DOC, "PGX", 24)):
+        _require("%s exists" % os.path.basename(path), os.path.isfile(path))
+        ids = [int(n) for n in re.findall(r"\*\*%s-(\d+) " % prefix, _read(path))]
+        _require("%s clause ids %s-1..%s-%d once each, in order" % (os.path.basename(path), prefix, prefix, last),
+                 ids == list(range(1, last + 1)))
+    return True
+
+
+def _v050s1_r185_markers():
+    docs = {"DP": _v050s1_text(V050S1_DP_DOC), "PGX": _v050s1_text(V050S1_PGX_DOC)}
+    for (prefix, n), marks in V050S1_MARKERS.items():
+        body = _v050s1_clause(docs[prefix], prefix, n)
+        for mark in marks:
+            _require("%s-%d lacks (amended: %s)" % (prefix, n, mark), "(amended: %s)" % mark in body)
+    found = set(re.findall(r"\(amended: (r185-S\d)\)", docs["DP"] + docs["PGX"]))
+    _require("r185 markers are S2, S3 and S4 only", found == {"r185-S2", "r185-S3", "r185-S4"})
+    return True
+
+
+# r191: the PGF-05a text of B-3 as amended by r190-F02 (owner, 2026-11-29)
+V050S1_PGF05A = ("<gene>: none of the defining markers yielded a usable call; at least one defining marker was not "
+                 "measured by this array. That gives no information about whether the tested alleles are present.")
+V050S1_README_SENTENCE = "`tests/test_contracts.py` checks the discussion-prompt and pharmacogenomics contracts."
+
+
+def _v050s1_r186_rulings():
+    """B-1, B-3 and B-5 (owner, 2026-11-29): the README sentence, the PGF-05a text and its marker, and the
+    fifteen r186-scope retags; B-2 and B-4 are fixed by the exact loop-spec record."""
+    dp, pgx = _v050s1_text(V050S1_DP_DOC), _v050s1_text(V050S1_PGX_DOC)
+    pgx20 = " ".join(_v050s1_clause(pgx, "PGX", 20).split())
+    _require("PGF-05a is the B-3 text as amended by r190-F02",
+             "| PGF-05a | not_covered, completeness none | `%s` |" % V050S1_PGF05A in pgx20)
+    _require("PGX-20 carries (amended: r190-F02, r186-B3)", "(amended: r190-F02, r186-B3)" in pgx20)
+    _require("fifteen r186-scope markers", (dp + pgx).count("(amended: r186-scope)") == 15)
+    _require("README names the contract suite in one sentence",
+             " ".join(_read(README).split()).count(V050S1_README_SENTENCE) == 1)
+    for n in range(1, 6):
+        _require("B-%d recorded" % n, any(ln.startswith("- **B-%d (owner, 2026-11-29; build r186).** " % n)
+                                         for ln in LOOP_SPEC_S1C_LINES))
+    return True
+
+
+def _v050s1_dpf_block_hash():
+    m = re.search(r"<!-- dp-forbidden-patterns:begin -->\n(.*?)<!-- dp-forbidden-patterns:end -->",
+                  _v050s1_text(V050S1_DP_DOC), re.S)
+    _require("DPF-N block present", m)
+    _require("DPF-N block hash", hashlib.sha256(m.group(1).encode("utf-8")).hexdigest() == V050S1_DPF_BLOCK_SHA256)
+    return True
+
+
+def _v050s1_loop_spec_s1_section():
+    """Q-1..Q-18, the D1-D6 pointer, S1-SPEC-1..4, the review notes, R12, the Q-4 filter and the later units
+    are one section of docs/loop-spec.md, one line each (the Part P pin fixes the exact bytes)."""
+    text = _read(LOOP_SPEC)
+    _require("one S1 contracts heading", text.count(LOOP_SPEC_S1C_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S1C_HEADING):].splitlines()
+    for line in LOOP_SPEC_S1C_LINES:
+        _require("S1 contracts record lacks %r" % line[:60], line in section)
+    ids = [m.group(1) for m in (re.match(r"- \*\*(Q-\d+) \(owner, 2026-11-29\)\.\*\* ", ln)
+                                for ln in LOOP_SPEC_S1C_LINES) if m]
+    _require("Q-1..Q-18 one line each: %r" % ids, ids == ["Q-%d" % n for n in range(1, 19)])
+    for n in (1, 2, 3, 4):
+        _require("S1-SPEC-%d recorded" % n, any(ln.startswith("- **S1-SPEC-%d " % n) for ln in LOOP_SPEC_S1C_LINES))
+    _require("S1-SPEC-1 lands in the rule-changes build",
+             "lands in the rule-changes build" in next(ln for ln in LOOP_SPEC_S1C_LINES if "S1-SPEC-1 " in ln))
+    return True
+
+
+# v0.5.0 S1 (r188): the rule-change contract (docs/rule-changes.md) and its loop-spec record.
+V050S1R_DOC = os.path.join(DOCS, "rule-changes.md")
+V050S1R_SUBS = {"RC-0": 8, "RC-1": 8, "RC-2": 8, "RC-3": 8, "RC-4": 8, "RC-5": 9, "RC-6": 8}
+V050S1R_MARKERS = {"RC-4.3": "r185-S1", "RC-4.6": "r185-S1", "RC-5.9": "r185-note"}
+V050S1R_RC4_TEXT = (
+    "The exact parser recalculates rows previously dropped only because a positive decimal p-value "
+    "underflowed as a float. In the frozen T4, a64204762 (rs10455872, 6e-22136) becomes counted and "
+    "changes the candidate status from single-study to replicated; a87278698 (rs3798220, 2e-456) "
+    "becomes counted and changes no-counted-evidence to single-study. Rows a93377763, a93518615 and "
+    "a101329191 for rs11591147 also become p-eligible; their group/status result remains replicated "
+    "after overlap clustering. Pin these five expected row changes. All other T4 drops/statuses, all "
+    "nine currently included findings and the rendered nine-entry report remain unchanged. T1 "
+    "inclusion or exclusion changes still require the S3 curation decision.")
+V050S1R_RC4_SHA256 = "7974d988d29f42b1adfa4d4bcfd82bd826a57da4157979b3d21bcd1a0b94e955"
+
+
+def _v050s1r_clause(text, cid):
+    m = re.search(r"\*\*%s " % re.escape(cid), text)
+    _require("%s present" % cid, m)
+    rest = text[m.start():]
+    end = re.search(r"\n(?:\*\*RC-\d+\.\d+ |## )", rest[1:])
+    return rest if end is None else rest[:end.start() + 1]
+
+
+def _v050s1r_doc_and_clause_ids():
+    text = _v050s1_text(V050S1R_DOC)
+    tops = re.findall(r"^## (RC-\d) ", text, re.M)
+    _require("clauses RC-0..RC-6 once each, in order: %r" % tops, tops == ["RC-%d" % n for n in range(7)])
+    for top, last in V050S1R_SUBS.items():
+        subs = re.findall(r"^\*\*(%s\.\d+) " % top, text, re.M)
+        _require("%s sub-clauses %s.1..%s.%d in order: %r" % (top, top, top, last, subs),
+                 subs == ["%s.%d" % (top, n) for n in range(1, last + 1)])
+    _require("the contract names its clause range", text.startswith("# Rule-change contract (clauses RC-0 to RC-6)"))
+    return True
+
+
+def _v050s1r_markers():
+    text = _v050s1_text(V050S1R_DOC)
+    for cid, mark in V050S1R_MARKERS.items():
+        _require("%s lacks (amended: %s)" % (cid, mark), "(amended: %s)" % mark in _v050s1r_clause(text, cid))
+    found = set(re.findall(r"\(amended: (r185-[A-Za-z0-9]+)\)", text))
+    _require("r185 markers are S1 and note only: %r" % found, found == {"r185-S1", "r185-note"})
+    _require("the marker count is three", len(re.findall(r"\(amended: r185-[A-Za-z0-9]+\)", text)) == 3)
+    return True
+
+
+def _v050s1r_rc4_text_hash():
+    text = _v050s1_text(V050S1R_DOC)
+    flat = " ".join(text.split())
+    _require("the RC-4 text pin", hashlib.sha256(V050S1R_RC4_TEXT.encode("utf-8")).hexdigest() == V050S1R_RC4_SHA256)
+    _require("the exact r185-S1 text is in RC-4.3 once", V050S1R_RC4_TEXT in " ".join(_v050s1r_clause(text, "RC-4.3").split())
+             and flat.count(V050S1R_RC4_TEXT) == 1)
+    for rid in ("a64204762", "a87278698", "a93377763", "a93518615", "a101329191"):
+        _require("RC-4.3 names %s" % rid, rid in V050S1R_RC4_TEXT)
+    return True
+
+
+def _v050s1d_loop_spec_code_review_section():
+    """The S1 code-review dispositions are one section of docs/loop-spec.md, one line each (the Part P pin fixes the
+    exact bytes): F01 to F08, S1-CODE-1 and the survivor notes fixed, F09 rejected, the B-3 amendment, the approval."""
+    text = _read(LOOP_SPEC)
+    _require("one S1 code-review heading", text.count(LOOP_SPEC_S1D_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S1D_HEADING):].splitlines()
+    for line in LOOP_SPEC_S1D_LINES:
+        _require("S1 code-review record lacks %r" % line[:60], line in section)
+    for n in range(1, 10):
+        want = "REJECTED" if n == 9 else "FIXED"
+        _require("F%02d recorded %s" % (n, want), any(ln.startswith("- **S1-R190-F%02d " % n) and ("** %s:" % want) in ln
+                                                      for ln in LOOP_SPEC_S1D_LINES))
+    for key in ("S1-CODE-1 ", "Survivor notes ", "B-3 amended ", "Approval "):
+        _require("%s recorded" % key.strip(), any(ln.startswith("- **" + key) for ln in LOOP_SPEC_S1D_LINES))
+    _require("the B-3 amendment carries the new PGF-05a text",
+             any(V050S1_PGF05A in ln for ln in LOOP_SPEC_S1D_LINES if ln.startswith("- **B-3 amended ")))
+    return True
+
+
+# r193 (S1-R192-N01): the DP-21 step 3 identifier-grammar sentence, pinned exactly with its marker.
+V050S1_N01_SENTENCE = ('A cited value counts as an identifier only if the value as stored matches the grammar of its kind: a'
+    'n rsID is `rs[0-9]+` (rs followed by ASCII digits only); a gene symbol is `[A-Z][A-Z0-9-]{0,19}` (on'
+    'e token of ASCII upper-case letters, digits and hyphens that starts with a letter, at most 20 charac'
+    'ters, so TESTG1, HLA-B and MT-RNR1 pass and a multi-word, lower-case or non-ASCII value fails); a st'
+    'ar-allele name is `\\*[0-9]{1,3}[A-Z]?` (an asterisk, one to three ASCII digits and at most one ASCII'
+    ' upper-case letter). A cited value that does not match its grammar is not removed: it stays in the s'
+    'canned text and is scanned by every pattern and by step 3a. S2 constrains these fields of the new-ty'
+    'pe findings to the same grammars in the findings schema (amended: r192-N01).')
+
+
+def _v050s1n_dp21_identifier_grammar():
+    """S1-R192-N01: DP-21 step 3 states the identifier grammar once, marked (amended: r192-N01), and the S1 confirm
+    review disposition is one section of docs/loop-spec.md (the Part P pin fixes the exact bytes)."""
+    dp = _v050s1_text(V050S1_DP_DOC)
+    dp21 = " ".join(_v050s1_clause(dp, "DP", 21).split())
+    _require("DP-21 carries the N01 sentence exactly once", dp21.count(V050S1_N01_SENTENCE) == 1
+             and " ".join(dp.split()).count(V050S1_N01_SENTENCE) == 1)
+    _require("the r192-N01 marker occurs once", dp.count("(amended: r192-N01)") == 1)
+    text = _read(LOOP_SPEC)
+    _require("one S1 confirm-review heading", text.count(LOOP_SPEC_S1N_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S1N_HEADING):].splitlines()
+    for line in LOOP_SPEC_S1N_LINES:
+        _require("S1 confirm-review record lacks %r" % line[:60], line in section)
+    _require("N01 is recorded fixed in FIX round 2", LOOP_SPEC_S1N_LINES[0].startswith(
+        "- **S1-R192-N01 (owner, 2026-11-29; review r192, MEDIUM).** FIXED in FIX round 2"))
+    _require("the S2 schema requirement is recorded", LOOP_SPEC_S1N_LINES[1].startswith("- **S2 schema requirement "))
+    _require("S1-R194-N01 is recorded accepted as AL-056, superseding Q-14 for this limit", LOOP_SPEC_S1N_LINES[3].startswith(
+        "- **S1-R194-N01 (owner, 2026-11-29; review r194, LOW).** ACCEPTED as AL-056:")
+             and "supersedes the S2-only rule of decision Q-14 for this limit" in LOOP_SPEC_S1N_LINES[3])
+    return True
+
+
+def _v050s2f_loop_spec_section():
+    """The S2 foundation record (build r198) is one section of docs/loop-spec.md; it names the closed and the
+    remaining r186-scope clauses, fifteen in all (the Part P pin fixes the exact bytes)."""
+    text = _read(LOOP_SPEC)
+    _require("one S2 foundation heading", text.count(LOOP_SPEC_S2F_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S2F_HEADING):].splitlines()
+    for line in LOOP_SPEC_S2F_LINES:
+        _require("S2 foundation record lacks %r" % line[:60], line in section)
+    scope = next(ln for ln in LOOP_SPEC_S2F_LINES if ln.startswith("- **r186-scope clauses "))
+    closed, remaining = scope.split("Remaining", 1)
+    ids = lambda part: re.findall(r"\b(?:DP|PGX)-\d+\b", part)
+    _require("closed: DP-2, DP-3, PGX-2", ids(closed) == ["DP-2", "DP-3", "PGX-2"])
+    _require("closed and remaining are the fifteen r186-scope clauses", len(ids(closed) + ids(remaining)) == 15
+             and set(ids(closed)) | set(ids(remaining)) == set(re.findall(r"\b(?:DP|PGX)-\d+\b", next(
+                 ln for ln in LOOP_SPEC_S1C_LINES if ln.startswith("- **B-5 ")))))
+    return True
+
+
+def _v050s2r4_loop_spec_section():
+    """The S2 BUILD #4 record (build r200) is one section of docs/loop-spec.md; it closes no r186-scope clause and
+    lists the twelve that remain, the same as the S2 foundation record (the Part P pin fixes the exact bytes)."""
+    text = _read(LOOP_SPEC)
+    _require("one S2 BUILD #4 heading", text.count(LOOP_SPEC_S2R4_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S2R4_HEADING):].splitlines()
+    for line in LOOP_SPEC_S2R4_LINES:
+        _require("S2 BUILD #4 record lacks %r" % line[:60], line in section)
+    scope = next(ln for ln in LOOP_SPEC_S2R4_LINES if ln.startswith("- **r186-scope clauses "))
+    closed, remaining = scope.split("Remaining", 1)
+    ids = lambda part: re.findall(r"\b(?:DP|PGX)-\d+\b", part)
+    first = next(ln for ln in LOOP_SPEC_S2F_LINES if ln.startswith("- **r186-scope clauses ")).split("Remaining", 1)[1]
+    _require("no r186-scope clause is closed by RC-4 and RC-3", "Closed: none" in closed and not ids(closed))
+    _require("the twelve remaining clauses are those of the S2 foundation record", ids(remaining) == ids(first)
+             and len(ids(remaining)) == 12)
+    return True
+
+
+def _v050s2r5_loop_spec_section():
+    """The S2 BUILD #5 record (build r206) is one section of docs/loop-spec.md; it closes no r186-scope clause and
+    lists the twelve that remain, the same as the S2 foundation record (the Part P pin fixes the exact bytes)."""
+    text = _read(LOOP_SPEC)
+    _require("one S2 BUILD #5 heading", text.count(LOOP_SPEC_S2R5_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S2R5_HEADING):].splitlines()
+    for line in LOOP_SPEC_S2R5_LINES:
+        _require("S2 BUILD #5 record lacks %r" % line[:60], line in section)
+    scope = next(ln for ln in LOOP_SPEC_S2R5_LINES if ln.startswith("- **r186-scope clauses "))
+    closed, remaining = scope.split("Remaining", 1)
+    ids = lambda part: re.findall(r"\b(?:DP|PGX)-\d+\b", part)
+    first = next(ln for ln in LOOP_SPEC_S2F_LINES if ln.startswith("- **r186-scope clauses ")).split("Remaining", 1)[1]
+    _require("no r186-scope clause is closed by RC-1 and RC-2", "Closed: none" in closed
+             and ids(closed) == ["DP-28", "PGX-7"] and "need the evidence tables" in closed)
+    _require("the twelve remaining clauses are those of the S2 foundation record", ids(remaining) == ids(first)
+             and len(ids(remaining)) == 12)
+    register = next(ln for ln in LOOP_SPEC_S2R5_LINES if ln.startswith("- **Register "))
+    _require("the record names both supersessions", "AL-058 (RC-1 supersedes AL-014)" in register
+             and "AL-059 (RC-2 supersedes AUTO-1)" in register)
+    return True
+
+
+def _v050s2c3a_loop_spec_section():
+    """The S2 code review 2 fixes A record (build r211) is one section of docs/loop-spec.md; it names the three fixed
+    findings and adds no accepted-limits row (the Part P pin fixes the exact bytes)."""
+    text = _read(LOOP_SPEC)
+    _require("one S2 code review 2 fixes A heading", text.count(LOOP_SPEC_S2C3A_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S2C3A_HEADING):].splitlines()
+    for line in LOOP_SPEC_S2C3A_LINES:
+        _require("S2 code review 2 fixes A record lacks %r" % line[:60], line in section)
+    head = LOOP_SPEC_S2C3A_LINES[0]
+    _require("the three findings are named", all(f in head for f in ("S2-R210-F1", "S2-R210-F2 = S2-R209-F1", "S2-R210-F3")))
+    _require("no accepted-limits row is added", "No accepted-limits row is added" in LOOP_SPEC_S2C3A_LINES[3])
+    _require("the record is followed only by the fixes B, the S2 BUILD #7 and the code review 3 fixes records",
+             [ln for _, ln in _headings(text)][-26:] == [LOOP_SPEC_S2C3A_HEADING, LOOP_SPEC_S2C3B_HEADING,
+                                                        LOOP_SPEC_S2R7_HEADING, LOOP_SPEC_S2C4_HEADING, LOOP_SPEC_S3B8_HEADING,
+                                                        LOOP_SPEC_S3C1_HEADING, LOOP_SPEC_S3B9_HEADING,
+                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING])  # pin move r232 E, r233 item 6, r239, r251, r256
+    return True
+
+
+def _v050s2c3b_loop_spec_section():
+    """The S2 code review 2 fixes B record (build r212) is one section of docs/loop-spec.md; it names the six fixed
+    findings and adds no accepted-limits row (the Part P pin fixes the exact bytes)."""
+    text = _read(LOOP_SPEC)
+    _require("one S2 code review 2 fixes B heading", text.count(LOOP_SPEC_S2C3B_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S2C3B_HEADING):].splitlines()
+    for line in LOOP_SPEC_S2C3B_LINES:
+        _require("S2 code review 2 fixes B record lacks %r" % line[:60], line in section)
+    head = LOOP_SPEC_S2C3B_LINES[0]
+    _require("the six findings are named", all(f in head for f in (
+        "S2-R210-F4", "S2-R210-F5 = S2-R209-F2", "S2-R210-F6 = S2-R209-F3", "S2-R210-F7", "S2-R210-F8", "S2-R210-F9")))
+    _require("no accepted-limits row is added", "No accepted-limits row is added" in LOOP_SPEC_S2C3B_LINES[3])
+    _require("the record is followed only by the S2 BUILD #7 and the code review 3 fixes records",
+             [ln for _, ln in _headings(text)][-25:] == [LOOP_SPEC_S2C3B_HEADING, LOOP_SPEC_S2R7_HEADING,
+                                                        LOOP_SPEC_S2C4_HEADING, LOOP_SPEC_S3B8_HEADING, LOOP_SPEC_S3C1_HEADING,
+                                                        LOOP_SPEC_S3B9_HEADING,
+                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING])  # pin move r232 E, r233 item 6, r239, r251, r256
+    return True
+
+
+def _v050s2r7_loop_spec_section():
+    """The S2 BUILD #7 record (build r214) is one section of docs/loop-spec.md; it closes seven of the eleven
+    r186-scope clauses left after BUILD #6, names the four that remain, adds no accepted-limits row and is the last
+    section (the Part P pin fixes the exact bytes)."""
+    text = _read(LOOP_SPEC)
+    _require("one S2 BUILD #7 heading", text.count(LOOP_SPEC_S2R7_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S2R7_HEADING):].splitlines()
+    for line in LOOP_SPEC_S2R7_LINES:
+        _require("S2 BUILD #7 record lacks %r" % line[:60], line in section)
+    ids = lambda part: list(dict.fromkeys(re.findall(r"\b(?:DP|PGX)-\d+\b", part)))  # noqa: E731
+    scope = next(ln for ln in LOOP_SPEC_S2R7_LINES if ln.startswith("- **r186-scope clauses "))
+    closed, remaining = scope.split("Remaining", 1)
+    before = ids(next(ln for ln in LOOP_SPEC_S2R6_LINES if ln.startswith("- **r186-scope clauses ")).split("Remaining", 1)[1])
+    _require("closed: %r" % ids(closed), ids(closed) == ["DP-4", "PGX-4", "PGX-7", "PGX-15", "PGX-16", "PGX-17", "PGX-22"])
+    _require("remaining: %r" % ids(remaining), ids(remaining) == ["DP-12", "DP-14", "DP-28", "DP-32"])
+    _require("closed and remaining are the eleven left after BUILD #6",
+             sorted(ids(closed) + ids(remaining)) == sorted(before) and len(before) == 11)
+    register = next(ln for ln in LOOP_SPEC_S2R7_LINES if ln.startswith("- **Register "))
+    _require("no accepted-limits row is added", "No accepted-limits row is added" in register)
+    gates = next(ln for ln in LOOP_SPEC_S2R7_LINES if ln.startswith("- **S2 gates closed "))
+    sys.path.insert(0, os.path.join(ROOT, "tests"))
+    import test_contracts
+    named = set(re.findall(r"S2R7\.[a-z0-9_]+", gates))
+    real = {n for n, _ in test_contracts.S2R7_GATES + test_contracts.S2R7_SCHEMA_GATES}
+    _require("the named gates are the S2R7 gates without the reused nine-entry pin: %r" % sorted(real ^ named),
+             named == real - {"S2R7.char_nine_entry_document_and_report_unchanged"})
+    _require("the record explains the missing-module red of the caller (r217-F9)",
+             "failed only with a missing-module error" in LOOP_SPEC_S2R7_LINES[0])
+    _require("the record is followed only by the code review 3 fixes record",
+             [ln for _, ln in _headings(text)][-24:] == [LOOP_SPEC_S2R7_HEADING, LOOP_SPEC_S2C4_HEADING,
+                                                        LOOP_SPEC_S3B8_HEADING, LOOP_SPEC_S3C1_HEADING,
+                                                        LOOP_SPEC_S3B9_HEADING,
+                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING])  # pin move r232 E, r233 item 6, r239, r251, r256
+    return True
+
+
+def _v050s2c4_loop_spec_section():
+    """The S2 code review 3 fixes record (fix r218) is one section of docs/loop-spec.md; it names the nine fixed
+    findings, B-1 and B-2 and the rejected F10, adds no accepted-limits row and is the last section (the Part P pin
+    fixes the exact bytes)."""
+    text = _read(LOOP_SPEC)
+    _require("one S2 code review 3 fixes heading", text.count(LOOP_SPEC_S2C4_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S2C4_HEADING):].splitlines()
+    for line in LOOP_SPEC_S2C4_LINES:
+        _require("S2 code review 3 fixes record lacks %r" % line[:60], line in section)
+    head = LOOP_SPEC_S2C4_LINES[0]
+    _require("the nine findings are named", all(f in head for f in (
+        "S2-R216-F1", "S2-R216-F6 = S2-R215-F1", "S2-R216-F2", "S2-R216-F3", "S2-R216-F4", "S2-R216-F7",
+        "S2-R216-F8 with S2-R215-F2", "S2-R216-F5", "S2-R216-F9")))
+    _require("F10 is recorded as rejected", "S2-R216-F10 = S2-R215-F3 is rejected" in head)
+    _require("B-1 and B-2 are recorded", "(B-1)" in LOOP_SPEC_S2C4_LINES[1] and LOOP_SPEC_S2C4_LINES[3].startswith("- **B-2 "))
+    register = next(ln for ln in LOOP_SPEC_S2C4_LINES if ln.startswith("- **Register "))
+    _require("no accepted-limits row is added", "No accepted-limits row is added" in register)
+    _require("the record is the second-to-last section (the S3 BUILD #8 record follows it)",
+             [ln for _, ln in _headings(text)][-23] == LOOP_SPEC_S2C4_HEADING)  # pin move r232 E, r233 item 6, r239, r240, r241, r243, r245, r246, r251, r252, r254, r255, r256, r259, r260, r262, r264
+    return True
+
+
+def _v050s3b8_loop_spec_section():
+    """The S3 BUILD #8 amendments record (build r224) is the last section of docs/loop-spec.md: the three pack digests,
+    the owner answers, the amendment list with its marker ids and the order change; no model name, machine path or
+    amount; no accepted-limits row (the Part P pin fixes the exact bytes)."""
+    text = _read(LOOP_SPEC)
+    _require("one S3 BUILD #8 heading", text.count(LOOP_SPEC_S3B8_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S3B8_HEADING):].splitlines()
+    for line in LOOP_SPEC_S3B8_LINES:
+        _require("S3 BUILD #8 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_S3B8_LINES)
+    for digest in ("7831cd381d84bff9bf4b543eb10bf75d2338895f8cb57f7bec99183a4fb30133",
+                   "ee53afbf0c8f3a328400d1ab7a62c54e6ba319e24d3ae44a5cd994738db028a3",
+                   "3e35093618e42ce8a037a9b824fb3e53dd3cb4918609eed6d29bfbd343432fa1"):
+        _require("the pack digest %s is recorded" % digest[:8], digest in body)
+    for marker in ("r224-D-B", "r224-S-6", "r224-C-5", "r224-D-A", "r224-D-D1", "r224-D-D2", "r224-D-D3", "r224-C-7"):
+        _require("the amendment list names %s" % marker, marker in body)
+    _require("all ten answers of the delta survey are recorded", all(("(%s)" % n) in body for n in ("1", "2", "3", "4", "5", "6", "7", "8", "10")))
+    _require("the order change names builds 8, 9 and 10", all(("build #%s" % n) in body.lower() for n in ("8", "9", "10")))
+    # r228-M: the denylist is built at run time from fragments, so this test file holds no literal model or role name.
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "$", "EUR", "USD"]:
+        _require("no model name, machine path or amount (%d characters)" % len(banned), banned not in body)
+    _require("the genericness check flags British spelling and a contact address (neutral examples)",
+             _generic_problems_in("The colour is grey.", "example") != []
+             and _generic_problems_in("Write to someone@elsewhere.invalid.", "example") != []
+             and _generic_problems_in("The color is gray. Write to someone@example.com.", "example") == [])
+    record = "\n".join(text[text.index(LOOP_SPEC_S3B8_HEADING):].splitlines())
+    problems = _generic_problems_in(record, "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    _require("no accepted-limits row is added", "No accepted-limits row is added" in body)
+    _require("the record is the second-to-last section (the S3 code review 1 fixes record follows it)",
+             [ln for _, ln in _headings(text)][-22:] == [LOOP_SPEC_S3B8_HEADING, LOOP_SPEC_S3C1_HEADING,
+                                                        LOOP_SPEC_S3B9_HEADING,
+                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING])  # pin move r232 E, r233 item 6, r239, r251, r256
+    return True
+
+
+def _v050s3c1_loop_spec_section():
+    """The S3 code review 1 fixes record (fix r228, written by build r230) is the last section of docs/loop-spec.md: the
+    fifteen findings with their ids, the six moved assertions and the method-hash re-pin, the reviews and the
+    confirmation, the T9 owner exception; no model name, machine path or amount; no accepted-limits row."""
+    text = _read(LOOP_SPEC)
+    _require("one S3 code review 1 fixes heading", text.count(LOOP_SPEC_S3C1_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S3C1_HEADING):].splitlines()
+    for line in LOOP_SPEC_S3C1_LINES:
+        _require("S3 code review 1 fixes record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_S3C1_LINES)
+    for letter in "ABCDEFGHIJKLMNO":
+        _require("finding %s is named with its id" % letter, ("%s (r228-%s, " % (letter, letter)) in body)
+    _require("six moved assertions and the method-hash re-pin", "Six existing assertions moved" in body
+             and "`METHOD_HASH_1BA` is re-pinned once" in body)
+    _require("the reviews and the confirmation", all(w in body for w in ("r225", "r227", "r226", "r229")))
+    _require("the T9 owner exception", "T9 owner exception (decision 2026-12-08)" in body)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    record = "\n".join(text[text.index(LOOP_SPEC_S3C1_HEADING):].splitlines())
+    problems = _generic_problems_in(record, "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    _require("no accepted-limits row is added", "No accepted-limits row is added" in body)
+    # pin move r232 item E: the S3 BUILD #9 record follows this one
+    _require("the record is the second-to-last section (the S3 BUILD #9 record follows it)",
+             [ln for _, ln in _headings(text)][-21:] == [LOOP_SPEC_S3C1_HEADING, LOOP_SPEC_S3B9_HEADING,
+                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING])  # pin move r233 item 6, r239, r251, r256
+    return True
+
+
+def _v050s3b9_loop_spec_section():
+    """The S3 BUILD #9 PGx curation record (builds r230 to r232) is the last section of docs/loop-spec.md: the pack
+    identities, the rulings D1 to D6 and R1, the staged-file design and the one S4 merge, the gene dispositions, the D3
+    outcomes on the real packs, the pin moves, the S4 merge item and the five register rows; no model name, machine
+    path or amount."""
+    text = _read(LOOP_SPEC)
+    _require("one S3 BUILD #9 heading", text.count(LOOP_SPEC_S3B9_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S3B9_HEADING):].splitlines()
+    for line in LOOP_SPEC_S3B9_LINES:
+        _require("S3 BUILD #9 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_S3B9_LINES)
+    for digest in ("7831cd381d84bff9bf4b543eb10bf75d2338895f8cb57f7bec99183a4fb30133",
+                   "ee53afbf0c8f3a328400d1ab7a62c54e6ba319e24d3ae44a5cd994738db028a3",
+                   "3e35093618e42ce8a037a9b824fb3e53dd3cb4918609eed6d29bfbd343432fa1"):
+        _require("the pack digest %s is recorded" % digest[:8], digest in body)
+    for ruling in ("D1:", "D2:", "D3:", "D4:", "D5:", "D6:", "Owner ruling R1", "r231-D3", "r232-R1"):
+        _require("the record names %s" % ruling, ruling in body)
+    for word in ("`merge_staged_pgx`", "`data/targets.release-pgx.json`", "**S4 merge item.**",
+                 "Clopidogrel is named for CYP2C19 `*2` and `*3`", "voriconazole is named for `*17`",
+                 "AL-060 to AL-064 are appended"):
+        _require("the record lacks %r" % word, word in body)
+    for gene in ("CYP2C19", "CYP2C9", "TPMT", "DPYD", "SLCO1B1", "ABCG2", "NUDT15", "VKORC1", "CYP3A5", "G6PD",
+                 "UGT1A1", "CYP2B6", "CYP2D6", "HLA-B"):
+        _require("the disposition of %s is recorded" % gene, gene in LOOP_SPEC_S3B9_LINES[4])
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    record = "\n".join(text[text.index(LOOP_SPEC_S3B9_HEADING):].splitlines())
+    problems = _generic_problems_in(record, "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    # pin move r233 item 6: the S3 BUILD #10 record follows this one
+    # pin move r239: the S3 FIX round 1 record follows both; pin move r240: and the one for BUILD #10 follows those
+    _require("the record is the fourth-to-last section (the S3 BUILD #10, S3 FIX r239 and S3 FIX r240 records follow it)",
+             [ln for _, ln in _headings(text)][-20:] == [LOOP_SPEC_S3B9_HEADING, LOOP_SPEC_S3B10_HEADING,
+                                                       LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING])  # pin move r251, r256
+    return True
+
+
+def _v050s3b10_loop_spec_section():
+    """The S3 BUILD #10 fast-track and carrier curation record (build r233) is the last section of docs/loop-spec.md: the
+    pack identities, the owner decisions that bind the build, the staged-file design and the one S4 merge, every
+    disposition, the changed rows and the pin moves, the S4 merge item and the register line; no model name, machine path
+    or amount."""
+    text = _read(LOOP_SPEC)
+    _require("one S3 BUILD #10 heading", text.count(LOOP_SPEC_S3B10_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S3B10_HEADING):].splitlines()
+    for line in LOOP_SPEC_S3B10_LINES:
+        _require("S3 BUILD #10 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_S3B10_LINES)
+    for digest in ("7831cd381d84bff9bf4b543eb10bf75d2338895f8cb57f7bec99183a4fb30133",
+                   "ee53afbf0c8f3a328400d1ab7a62c54e6ba319e24d3ae44a5cd994738db028a3",
+                   "3e35093618e42ce8a037a9b824fb3e53dd3cb4918609eed6d29bfbd343432fa1",
+                   "1ce130286211a808b794b38562810573da157d74bfdbb8a8590f39f25819a4e1"):
+        _require("the digest %s is recorded" % digest[:8], digest in body)
+    for word in ("r223 answers", "r230 D1", "`merge_staged_fast_track`", "`merge_staged_pgx`",
+                 "`data/targets.release-fast-track.json`", "**S4 merge item.**", "**Changed rows (named pin moves).**",
+                 "`S3B10A.*`", "`S3B10E`", "`S3B10W`", "No accepted-limits row is added without the owner"):
+        _require("the record lacks %r" % word, word in body)
+    for rs in ("rs10455872", "rs28929474", "rs3798220", "rs17580", "rs1799945", "rs334", "rs113993960", "rs33930165",
+               "rs671", "rs4988235", "rs762551", "rs4987049", "MEFV"):
+        _require("the disposition of %s is recorded" % rs, rs in LOOP_SPEC_S3B10_LINES[3] or rs in LOOP_SPEC_S3B10_LINES[4])
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    record = "\n".join(text[text.index(LOOP_SPEC_S3B10_HEADING):].splitlines())
+    problems = _generic_problems_in(record, "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    # pin move r239: the S3 FIX round 1 record follows this one
+    # pin move r240: and the S3 FIX round 1 record for BUILD #10 follows both
+    _require("the record is the third-to-last section", [ln for _, ln in _headings(text)][-19:]  # pin move r243: the S3 close record follows
+             == [LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING])  # pin move r251, r256
+    return True
+
+
+def _r239_loop_spec_section():
+    """r239: the S3 FIX round 1 record for BUILD #9 is the last section of docs/loop-spec.md: the findings and their
+    dispositions, the D1 ruling, the F12 approach and the pin moves; no model name, machine path or amount."""
+    text = _read(LOOP_SPEC)
+    _require("one r239 heading", text.count(LOOP_SPEC_R239_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_R239_HEADING):].splitlines()
+    for line in LOOP_SPEC_R239_LINES:
+        _require("the r239 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_R239_LINES)
+    for word in ("F12", "F1:", "F2:", "F6:", "F7", "F8", "D1 (owner ruling", "`superset_alleles`", "`PGX_ACTIONABLE`",
+                 "`unresolved_markers`", "**Pin moves (fix r239).**", "No accepted-limits row is added for T9"):
+        _require("the r239 record lacks %r" % word, word in body)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    problems = _generic_problems_in("\n".join(section), "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    # pin move r240: the S3 FIX round 1 record for BUILD #10 follows this one
+    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-18:]  # pin move r243
+             == [LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING])  # pin move r251, r256
+    return True
+
+
+def _r240_loop_spec_section():
+    """r240: the S3 FIX round 1 record for BUILD #10 is the last section of docs/loop-spec.md: the findings and their
+    dispositions, the owner answers C-1 and C-2, the HBB outcome, the held CFTR decision and the pin moves; no model name,
+    machine path or amount."""
+    text = _read(LOOP_SPEC)
+    _require("one r240 heading", text.count(LOOP_SPEC_R240_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_R240_HEADING):].splitlines()
+    for line in LOOP_SPEC_R240_LINES:
+        _require("the r240 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_R240_LINES)
+    for word in ("F4, F5", "F3", "F9 and F11", "C-1", "C-2", "HBB rs334", "CFTR rs113993960", "`palindromic`",
+                 "`unresolved-strand`", "`GUIDELINE_TOPICS`", "**Pin moves (fix r240).**", "No accepted-limits row is added"):
+        _require("the r240 record lacks %r" % word, word in body)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    problems = _generic_problems_in("\n".join(section), "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    # pin move r241: the S3 FIX round 1 record for the CFTR staging follows this one
+    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-17:]  # pin move r243
+             == [LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING])  # pin move r251, r256
+    return True
+
+
+def _r241_loop_spec_section():
+    """r241: the S3 FIX round 1 record for the CFTR staging is the last section of docs/loop-spec.md: the owner answer C1,
+    the exemption design, the CFTR entry, the open rare-allele decision, the S4 merge items and the pin moves; no model
+    name, machine path or amount."""
+    text = _read(LOOP_SPEC)
+    _require("one r241 heading", text.count(LOOP_SPEC_R241_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_R241_HEADING):].splitlines()
+    for line in LOOP_SPEC_R241_LINES:
+        _require("the r241 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_R241_LINES)
+    for word in ("Owner answer C1", "staged_exempt_rsids", "shipped_t1_rows", "check_row_bijections", "rs113993960",
+                 "RCV000007523", "7105=D/match/P/4", "8e95727b4c6868664c2c56543c3758af2115ebc2ea9ad6c1fcbefad065a9ef78",
+                 "S4 merge items (fix r241)", "The carrier bound and the shipped-row pins apply again to the merged panel",
+                 "the owner decides whether to raise the bound or drop an entry", "**Pin moves (fix r241).**",
+                 "No accepted-limits row is added", "`rare_ppv`"):
+        _require("the r241 record lacks %r" % word, word in body)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    problems = _generic_problems_in("\n".join(section), "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    # pin move r243: the S3 close record follows this one
+    _require("the record is the second-to-last section (the S3 close record follows it)",
+             [ln for _, ln in _headings(text)][-16:] == [LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING])  # pin move r251, r256
+    return True
+
+
+def _r243_loop_spec_section():
+    """r243: the S3 close record is the last section of docs/loop-spec.md: the confirm-review verdict, the owner answers,
+    the seven S4 merge items (a) to (g), the register and the pin moves; no model name, machine path or amount."""
+    text = _read(LOOP_SPEC)
+    _require("one r243 heading", text.count(LOOP_SPEC_R243_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_R243_HEADING):].splitlines()
+    for line in LOOP_SPEC_R243_LINES:
+        _require("the r243 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_R243_LINES)
+    for word in ("READY_WITH_CHANGES", "every finding of the two S3 code reviews is confirmed fixed",
+                 "one LOW finding, N1, is new and deferred", "N1 is deferred to S4",
+                 "AL-065 (PiZ population)", "AL-066", "AL-067", "AL-068", "approved with the texts of the fix r240 report",
+                 "**S4 merge item (a).**", "The carrier bound of 7 against 8 included carrier rows",
+                 "**S4 merge item (b).**", "`release_rarity_class`", "`tests/test_interpretation.py`",
+                 "**S4 merge item (c).**", "PGX-20 frames and the DP-33 filter",
+                 "**S4 merge item (d).**", "`new_type_claim`", "this report does not diagnose <condition>",
+                 "**S4 merge item (e).**", "`not_covered`", "**S4 merge item (f).**", "`superset_alleles=None`",
+                 "**S4 merge item (g).**", "Production R12", "version policy 0.5.0 at release verification",
+                 "owner checkpoint", "never receives `pgx_gene` findings (PGX-23)",
+                 "No row is added for the rare-allele caveat", "**Register (close r243).**", "**Pin moves (close r243).**"):
+        _require("the r243 record lacks %r" % word, word in body)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    problems = _generic_problems_in("\n".join(section), "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    # pin move r245: the S4 BUILD #11 record follows
+    _require("the record is the second-to-last section",
+             [ln for _, ln in _headings(text)][-15:] == [LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING])  # pin move r251, r256
+    # the four approved rows are in the register in the form the record names
+    for ident in ("AL-065", "AL-066", "AL-067", "AL-068"):
+        _require("the register holds %s once" % ident, _read(LIMITS).count("| %s |" % ident) == 1)
+    return True
+
+
+def _r245_loop_spec_section():
+    """r245: the S4 BUILD #11 record is the last section of docs/loop-spec.md: the owner answers D-1 to D-8, the scope,
+    the pin moves, the AL-069 pointer (its text stays in the build report), D-8 with its sections, and the exact-tail
+    and section-order pin moves; no model name, machine path or amount; AL-069 is not appended to the register."""
+    text = _read(LOOP_SPEC)
+    _require("one r245 heading", text.count(LOOP_SPEC_R245_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_R245_HEADING):].splitlines()
+    for line in LOOP_SPEC_R245_LINES:
+        _require("the r245 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_R245_LINES)
+    for word in ("Owner answers D-1 to D-8", "D-1:", "D-2:", "D-3:", "D-4:", "D-5:", "D-6:", "D-7:", "D-8:",
+                 "**R2 (item 1).**", "`release_rarity_class`", "**Frames (item 2).**", "DPF-01 to DPF-10",
+                 "**Caveat and notice (item 3).**", "`prompt_scope`", "`prompt_notice`", "**PGF-03 and labels (item 4).**",
+                 "(amended: r245-D5)", "**N1 (D-2).**", "AL-069", "is appended at the S4 close",
+                 "nine \"not measured\" new-type lines", "`s_discussion_prompts`", "`s_pgx`",
+                 "**Pin moves (build r245).**", "exact-tail assertion", "section-order assertions"):
+        _require("the r245 record lacks %r" % word, word in body)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    problems = _generic_problems_in("\n".join(section), "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    # pin move r246: the S4 BUILD #12 record follows
+    # pin move r247: the S4 FIX r247 record follows, so the r245 record is the third-to-last section
+    # pin move r251: the S4 FIX r251 record follows, so the r245 record is the fourth-to-last section
+    # pin move r252: the S4 FIX r252 record follows, so the r245 record is the fifth-to-last section
+    # pin move r254: the S4 BUILD #13 record follows, so the r245 record is the sixth-to-last section
+    # pin move r255: the S4 BUILD #14 record follows, so the r245 record is the seventh-to-last section
+    # pin move r256: one place, because the S4 BUILD #15 record follows it
+    _require("the record is the twelfth-to-last section", [ln for _, ln in _headings(text)][-14] == LOOP_SPEC_R245_HEADING)  # pin move r259, r260, r262, r264
+    _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
+    return True
+
+
+def _r246_loop_spec_section():
+    """r246: the S4 BUILD #12 record is the last section of docs/loop-spec.md: the scope, D-4 with its text, the frames and
+    their selection, the validator note, the pin moves and the exact-tail and section-order pin moves; no model name,
+    machine path or amount; AL-069 is still not in the register (rows are appended at the S4 close)."""
+    text = _read(LOOP_SPEC)
+    _require("one r246 heading", text.count(LOOP_SPEC_R246_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_R246_HEADING):].splitlines()
+    for line in LOOP_SPEC_R246_LINES:
+        _require("the r246 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_R246_LINES)
+    for word in ("**D-4 (item 3).**", "`tpmt_coverage`", "EQ-14", "This result does not read the TPMT rs1800462 marker",
+                 "**Detected frames (item 1).**", "PGF-02u, PGF-02m, PGF-01", "AS-1", "AS-2", "AS-3", "`PGX_ACTIONABLE`",
+                 "**Other frames (item 1).**", "PGF-04", "PGF-05a", "PGF-06", "**Validator (item 4).**",
+                 "**Pin moves (build r246).**", "`R203_DRUG_TEXT`", "exact-tail assertion", "section-order assertions",
+                 "second-to-last section"):
+        _require("the r246 record lacks %r" % word, word in body)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    problems = _generic_problems_in("\n".join(section), "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    # pin move r247: the S4 FIX r247 record follows, so the r246 record is the second-to-last section
+    # pin move r251: the S4 FIX r251 record follows, so the r246 record is the third-to-last section
+    _require("the record is the eleventh-to-last section", [ln for _, ln in _headings(text)][-13] == LOOP_SPEC_R246_HEADING)  # pin move r252, r254, r255, r256, r259, r260, r262, r264
+    _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
+    return True
+
+
+def _r247_loop_spec_section():
+    """r247: the S4 FIX record is the last section of docs/loop-spec.md: the scope, the four owner answers, the texts chosen,
+    the pin moves and the exact-tail and section-order pin moves; no model name, machine path or amount; AL-069 is still not
+    in the register and no accepted-limits row is added."""
+    text = _read(LOOP_SPEC)
+    _require("one r247 heading", text.count(LOOP_SPEC_R247_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_R247_HEADING):].splitlines()
+    for line in LOOP_SPEC_R247_LINES:
+        _require("the r247 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_R247_LINES)
+    for word in ("**Owner answers Q1 to Q4 (2026-12-08)", "**F-1 (Q1).**", "yielded usable calls", "**F-2 (Q2).**",
+                 "the source table gives no phenotype term for this tested combination", "(amended: r247-F2)", "**F-3 (Q3).**",
+                 "(amended: r247-F3)", "the one defining marker was measured.", "the one defining marker yielded a usable call.",
+                 "from this call.", "so no tested allele was shown.", "**F-4 (Q4).**", "`PEAK_LIVE_BYTES`", "48,000,000", "**Pin moves (fix r247).**",
+                 "`r247_marker_only`", "exact-tail assertion", "section-order assertions", "second-to-last section",
+                 "third-to-last section"):
+        _require("the r247 record lacks %r" % word, word in body)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    problems = _generic_problems_in("\n".join(section), "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    # pin move r251: the S4 FIX r251 record follows, so the r247 record is the second-to-last section
+    _require("the record is the tenth-to-last section", [ln for _, ln in _headings(text)][-12] == LOOP_SPEC_R247_HEADING)  # pin move r252, r254, r255, r256, r259, r260, r262, r264
+    _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
+    return True
+
+
+def _r251_loop_spec_section():
+    """r251: the S4 FIX record is the last section of docs/loop-spec.md: the scope, the owner answers, the F2 rendering
+    rule, the F3 shapes, the test-only pins, the pin moves and the exact-tail and section-order pin moves; no model name,
+    machine path or amount; AL-069 is still not in the register and no accepted-limits row is added."""
+    text = _read(LOOP_SPEC)
+    _require("one r251 heading", text.count(LOOP_SPEC_R251_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_R251_HEADING):].splitlines()
+    for line in LOOP_SPEC_R251_LINES:
+        _require("the r251 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_R251_LINES)
+    for word in ("**Scope (fix r251).**", "**Owner answers (2026-12-09), \"accept all\".**", "option A", "**F2 (DP-23, option A).**",
+                 "`prompt_notice` last and once", "however it was written", "Evidence and sources block stays template-only",
+                 "byte-identical", "(amended: r251-F2)", "**F3 (R2 shapes).**", "`release_rarity_class`", "no fallback",
+                 "non-empty string", "**Test-only pins (F5, G4a, G1).**", "owner D-5", "**Pin moves (fix r251).**",
+                 "additive rows", "exact-tail assertion", "section-order assertions", "second-to-last section",
+                 "third-to-last section", "fourth-to-last section", "No accepted-limits row is added"):
+        _require("the r251 record lacks %r" % word, word in body)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    problems = _generic_problems_in("\n".join(section), "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    _require("the record is the ninth-to-last section", [ln for _, ln in _headings(text)][-11] == LOOP_SPEC_R251_HEADING)  # pin move r252, r254, r255, r256, r259, r260, r262, r264
+    _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
+    return True
+
+
+def _r252_loop_spec_section():
+    """r252: the S4 FIX record is the last section of docs/loop-spec.md: the scope, the owner answers, the F1 validator
+    rule, the F4 reason, the test-only pins, the pin moves and the exact-tail and section-order pin moves; no model name,
+    machine path or amount; AL-069 is still not in the register and no accepted-limits row is added."""
+    text = _read(LOOP_SPEC)
+    _require("one r252 heading", text.count(LOOP_SPEC_R252_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_R252_HEADING):].splitlines()
+    for line in LOOP_SPEC_R252_LINES:
+        _require("the r252 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_R252_LINES)
+    for word in ("**Scope (fix r252).**", "**Owner answers (2026-12-09), \"accept all\".**", "**F1 (validator rule;",
+                 "`confirmed_drugs`", "`drugs_phrase`", "exactly one gene result", "cites two gene results or none",
+                 "registered medicine name outside the sentence", "exact PGF-02u claim", "Each cited finding is checked once",
+                 "(BUILD #13)", "**F4 (PGX-20, amended: r252-F4).**",
+                 "`this report does not interpret phenotype terms for chromosome X`", "before the no-term reason",
+                 "**Test-only pins (G2, G3).**", "level C", "AS-3", "**Pin moves (fix r252).**",
+                 "`R246.selection_order_and_the_term_rules`", "exact-tail assertion", "section-order assertions",
+                 "second-to-last section", "third-to-last section", "fourth-to-last section", "fifth-to-last section",
+                 "No accepted-limits row is added"):
+        _require("the r252 record lacks %r" % word, word in body)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    problems = _generic_problems_in("\n".join(section), "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    # pin move r254: the S4 BUILD #13 record follows, so the r252 record is the second-to-last section
+    # pin move r255: the S4 BUILD #14 record follows, so the r252 record is the third-to-last section
+    # pin move r256: one place, because the S4 BUILD #15 record follows it
+    _require("the record is the eighth-to-last section", [ln for _, ln in _headings(text)][-10] == LOOP_SPEC_R252_HEADING)  # pin move r259, r260, r262, r264
+    _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
+    return True
+
+
+def _r255_loop_spec_section():
+    """r255: the S4 BUILD #14 record is the last section of docs/loop-spec.md: the scope, the owner answers D-1 and D-6, the
+    merge order and the rebuild command, what the three data files hold, the retired exemption, the pin moves, the gate,
+    ADJ-A, the clarifying notes, ADJ-B and the harness gap, and the exact-tail and section-order pin moves; no model
+    name, machine path or amount; no accepted-limits row."""
+    text = _read(LOOP_SPEC)
+    _require("one r255 heading", text.count(LOOP_SPEC_R255_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_R255_HEADING):].splitlines()
+    for line in LOOP_SPEC_R255_LINES:
+        _require("the r255 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_R255_LINES)
+    for word in ("**Scope (build r255).**", "`R255.nine_findings_and_report_claims_are_pinned`", "D-1", "D-6", "D-8",
+                 "`CARRIER_BOUND`", "`GOAL_BOUND`", "`merge_staged_pgx`", "`merge_staged_fast_track`", "byte for byte",
+                 "`S3B10_FT_DIGEST`", "24 entries", "`staged_exempt_rsids`", "**Pin moves (build r255).**",
+                 "`check_pgx_tables`", "`ReportRefused`", "amended: r255-ADJC", "amended: r255-DP16", "ADJ-B",
+                 "harness", "second-to-last section", "seventh-to-last", "no accepted-limits row is added"):
+        _require("the r255 record lacks %r" % word, word in body)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    problems = _generic_problems_in("\n".join(section), "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    # pin move r256: the S4 BUILD #15 record follows it
+    _require("the record is the sixth-to-last section", [ln for _, ln in _headings(text)][-8] == LOOP_SPEC_R255_HEADING)  # pin move r259, r260, r262, r264
+    _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
+    return True
+
+
+def _r256_loop_spec_section():
+    """r256 item 5: the S4 BUILD #15 record is the last section of docs/loop-spec.md: the scope, the owner answers (the
+    privacy fix, Q1, Q2, Q3), the layers, the coverage table, the leak-scan design, the harness note and ADJ-B, the plan
+    against the repository, the pin moves and the exact-tail and section-order pin moves; no model name, machine path,
+    URL or amount; no accepted-limits row."""
+    text = _read(LOOP_SPEC)
+    _require("one r256 heading", text.count(LOOP_SPEC_R256_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_R256_HEADING):].splitlines()
+    for line in LOOP_SPEC_R256_LINES:
+        _require("the r256 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_R256_LINES)
+    for word in ("**Scope (build r256).**", "`hash`", "`R256.repair_turn_carries_no_filesystem_path`", "Q1", "Q2", "Q3",
+                 "`assemble_pgx_gene`", "TMP11", "`R256_COVERAGE`", "WR-1", "harness", "ADJ-B", "PGF-05b", "PGF-06",
+                 "**Pin moves (build r256).**", "second-to-last section", "eighth-to-last",
+                 "No accepted-limits row is added"):
+        _require("the r256 record lacks %r" % word, word in body)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    problems = _generic_problems_in("\n".join(section), "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    _require("the record is the fifth-to-last section", [ln for _, ln in _headings(text)][-7] == LOOP_SPEC_R256_HEADING)  # pin move r259: the S4 FIX r259 record follows it, r260, r262, r264
+    return True
+
+
+def _r259_loop_spec_section():
+    """r259: the S4 FIX r259 record is the last section of docs/loop-spec.md: the scope, the owner answers, L-1, the F-04
+    allow-list with the reason for each field, the F-05 order, the F-06 seam, the F-07, F-08 and F-09 rules (DP-21 silent on
+    the boundary, the oracle unchanged), the pin moves and the exact-tail and section-order pin moves; no model name,
+    machine path, URL or amount; no accepted-limits row."""
+    text = _read(LOOP_SPEC)
+    _require("one r259 heading", text.count(LOOP_SPEC_R259_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_R259_HEADING):].splitlines()
+    for line in LOOP_SPEC_R259_LINES:
+        _require("the r259 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_R259_LINES)
+    for word in ("**Scope (fix r259).**", "F-04 to F-09", "L-1", "\"I am willing to accept them\"",
+                 "\"Accept recommendations\"", "`R259.l1_online_route_withholds_real_allele_values`", "`--send-alleles`",
+                 "`MODEL_PROVENANCE_FIELDS`", "`converter_version`", "`omit_input_hash`", "`annotation_snapshots`",
+                 "vendor version label", "24 routes", "**F-05 (ADJ-A).**", "`GENE_CAVEATS`", "PGX-21",
+                 "`closed_frame_problem`", "another resolving field of the same finding is accepted", "level one or two",
+                 "whole token", "the independent oracle of tests/test_contracts.py is unchanged",
+                 "`R254.b_production_r12_equals_the_oracle_on_the_wording_corpus`", "**Pin moves (fix r259).**",
+                 "`S2R7F.b2_full_payload_of_existing_documents_as_at_base`", "`S2R7F_R259_PAYLOADS`",
+                 "`DP.full_payload_has_no_new_type_finding`", "second-to-last section", "ninth-to-last",
+                 "No accepted-limits row is added"):
+        _require("the r259 record lacks %r" % word, word in body)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "/home/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    problems = _generic_problems_in("\n".join(section), "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    _require("the record is the fourth-to-last section", [ln for _, ln in _headings(text)][-6] == LOOP_SPEC_R259_HEADING)  # pin move r260, r262, r264
+    return True
+
+
+def _r262_loop_spec_section():
+    """r262: the S4 FIX r262 record is the last section of docs/loop-spec.md: the scope, the owner answer, the F-11 rule with
+    the checked fields and their sets, the routes and the validator, the pin moves and the exact-tail and section-order pin
+    moves; no model name, machine path, URL or amount; no accepted-limits row."""
+    text = _read(LOOP_SPEC)
+    _require("one r262 heading", text.count(LOOP_SPEC_R262_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_R262_HEADING):].splitlines()
+    for line in LOOP_SPEC_R262_LINES:
+        _require("the r262 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_R262_LINES)
+    for word in ("**Scope (fix r262).**", "fix round 2 of at most 3", "\"Fix\"", "`pgx_field_problems`", "`require_pgx`",
+                 "`PHENOTYPE_TERMS`", "`unphased_ambiguous`", "`not_assayable`", "`homoplasmic`", "a bool is neither",
+                 "never a value", "`detected_markers` and `ambiguous_drugs`", "Not checked", "**Pin moves (fix r262).**",
+                 "`r260_full_pgx`", "`R245.pgf03_singular_for_a_one_marker_gene`",
+                 "`R246.selection_order_and_the_term_rules`", "the 511 staged gene states",
+                 "the r260 record becomes second to last", "No accepted-limits row is added"):
+        _require("the r262 record lacks %r" % word, word in body)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "/home/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    problems = _generic_problems_in("\n".join(section), "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-4] == LOOP_SPEC_R262_HEADING)  # pin move r264: the S4 FIX r264 record follows
+    _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
+    return True
+
+
+def _r264_loop_spec_section():
+    """r264: the S4 FIX r264 record is the last section of docs/loop-spec.md: the scope, the owner answer, the derivation rule
+    (the schema read at run time), the keywords supported and the refusal to start, what a refusal says, the two rules the
+    repository keeps, the agreement test, the pin moves and the exact-tail and section-order pin moves; no model name,
+    machine path, URL or amount; no accepted-limits row."""
+    text = _read(LOOP_SPEC)
+    _require("one r264 heading", text.count(LOOP_SPEC_R264_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_R264_HEADING):].splitlines()
+    for line in LOOP_SPEC_R264_LINES:
+        _require("the r264 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_R264_LINES)
+    for word in ("**Scope (fix r264).**", "fix round 3 of at most 3", "\"A\"", "`pgx_schema_problems`", "`require_pgx`",
+                 "READ from schema/findings.schema.json at run time", "**Keywords supported (F-12).**", "`SchemaSubsetError`",
+                 "no ValueError", "`uniqueItems`", "`additionalProperties`", "`anyOf`", "`allOf`", "never by its key",
+                 "at most twelve", "**Two rules the repository keeps on top of the schema (F-12).**", "`measured_count`",
+                 "the 511 staged gene states", "**Agreement test (F-12).**", "jsonschema", "the three named stricter probes",
+                 "No production module imports jsonschema", "**Pin moves (fix r264).**", "`r260_full_pgx`",
+                 "the r262 record becomes second to last", "No accepted-limits row is added"):
+        _require("the r264 record lacks %r" % word, word in body)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "/home/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    problems = _generic_problems_in("\n".join(section), "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-3] == LOOP_SPEC_R264_HEADING)  # pin move r266: the release verification record follows
+    _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
+    return True
+
+
+def _r266_loop_spec_section():
+    """r266: the S4 release verification record is the last section of docs/loop-spec.md: the scope, the owner answers, the
+    version policy and how the panel was rebuilt, the label derivation, the plural verb, the TMP11 move with the measured
+    peaks, the rows appended, the pin moves and the exact-tail and section-order pin moves; no model name, machine path, URL
+    or amount; no claim that anything is released."""
+    text = _read(LOOP_SPEC)
+    _require("one r266 heading", text.count(LOOP_SPEC_R266_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_R266_HEADING):].splitlines()
+    for line in LOOP_SPEC_R266_LINES:
+        _require("the r266 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_R266_LINES)
+    for word in ("**Scope (release verification r266).**", "\"Approve all.\"", "**Version policy (item 2).**", "`PIPELINE_VERSION`",
+                 "`_staged_combined_build`", "byte diff from the base", "**Source labels (item 4).**", "`r266_merged_label`",
+                 "(15 entries)", "**Plural verb (item 3).**", "r266-PV", "**TMP11 (item 5).**", "48,187,344", "43,994,579",
+                 "48,187,343", "54,000,000", "**Accepted-limits rows (item 6).**", "AL-069", "AL-070", "AL-071",
+                 "**Documents (item 7).**", "**Pin moves (release verification).**", "`CHAR9_DIGESTS`",
+                 "the r264 record becomes second to last"):
+        _require("the r266 record lacks %r" % word, word in body)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "/home/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    _require("the record claims no release (the status is a release candidate until the owner tags)",
+             not re.search(r"\b(?:is|was|has been|have been|are|were) (?:released|published|tagged)\b", body))
+    problems = _generic_problems_in("\n".join(section), "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-2] == LOOP_SPEC_R266_HEADING)  # pin move r268: the S4 FIX r268 record follows
+    return True
+
+
+# r268: the current v0.5.0 status is a release candidate until the owner tags it, in every current-status document
+R268_STATUS_DOCS = (("README.md", README), ("AGENTS.md", AGENTS), ("docs/getting-started.md", GETTING_STARTED),
+                    ("docs/owner-checkpoint.md", CHECKPOINT), ("docs/roadmap.md", os.path.join(DOCS, "roadmap.md")))
+R268_OLD_WORDINGS = ("in progress, panel merged, not released", "panel merged, not released")
+R268_README_LIMITATION = "merged for v0.5.0, which is a release candidate until the owner tags it."
+R268_APPROVED_SENTENCES = (
+    R268_README_LIMITATION,
+    "(a release candidate until the owner tags it)",
+    "and v0.5.0 is a release candidate until the owner tags it.",
+)
+R268_RELEASED_CLAIM = re.compile(
+    r"\b(?:version |v)?0\.5\.0\b[^.\n]{0,40}\b(?:is|was|has been|have been|are|were)\s+(?:now\s+)?(?:released|shipped|published|tagged)\b"
+    r"|\b(?:version |v)?0\.5\.0\s+(?:shipped|released)\b", re.I)
+
+
+def _r268_current_status_wording():
+    """r268 (R267-F1): no current-status sentence of README.md, AGENTS.md, docs/getting-started.md, docs/owner-checkpoint.md
+    or docs/roadmap.md uses the older wording ("in progress, panel merged, not released"), each of them states the v0.5.0
+    status as a release candidate until the owner tags it, and none of them says v0.5.0 is released, shipped, published or
+    tagged. The README limitations bullet carries the approved sentence."""
+    _require("the gate covers exactly the five current-status documents",
+             [name for name, _ in R268_STATUS_DOCS] == ["README.md", "AGENTS.md", "docs/getting-started.md",
+                                                       "docs/owner-checkpoint.md", "docs/roadmap.md"])
+    _require("the gate checks both older wordings",
+             R268_OLD_WORDINGS == ("in progress, panel merged, not released", "panel merged, not released"))
+    for name, path in R268_STATUS_DOCS:
+        text = _read(path)
+        flat = _flat(text).lower()
+        for old in R268_OLD_WORDINGS:
+            _require("%s states the v0.5.0 status in the older wording %r" % (name, old), old not in flat)
+        paragraphs = [_flat(p).lower() for p in re.split(r"\n\s*\n", text)]
+        _require("%s names no paragraph that is both about 0.5.0 and a release candidate" % name,
+                 any("release candidate" in p and "0.5.0" in p for p in paragraphs))
+        claim = R268_RELEASED_CLAIM.search(_flat(text))
+        _require("%s says v0.5.0 is released or shipped: %r" % (name, claim and claim.group(0)), claim is None)
+    limitations = _flat(_section(_read(README), "Known limitations (v0.5.0)"))
+    _require("the README limitations bullet carries the approved status sentence", R268_README_LIMITATION in limitations)
+    for (name, path), sentence in zip((R268_STATUS_DOCS[0], R268_STATUS_DOCS[2], R268_STATUS_DOCS[3]), R268_APPROVED_SENTENCES):
+        _require("%s carries the approved status sentence %r" % (name, sentence), sentence in _flat(_read(path)))
+    return True
+
+
+def _r268_loop_spec_section():
+    """r268: the S4 FIX r268 record is the last section of docs/loop-spec.md: the scope, the owner answer, the sentences
+    changed, the hits classified as current status or history, the new gate, the acceptance of R267-F2, the pin moves and
+    the exact-tail and section-order pin moves; no model name, machine path, URL or amount; no claim that anything is
+    released."""
+    text = _read(LOOP_SPEC)
+    _require("one r268 heading", text.count(LOOP_SPEC_R268_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_R268_HEADING):].splitlines()
+    for line in LOOP_SPEC_R268_LINES:
+        _require("the r268 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_R268_LINES)
+    for word in ("**Scope (fix r268).**", "\"Accept recommendations\"", "R267-F1", "R267-F2", "**Sentences changed (R267-F1).**",
+                 "in progress, panel merged, not released", "**Hits classified.**", "history",
+                 "`R268.current_status_is_a_release_candidate`", "**R267-F2 (accepted).**", "capitalizes the first letter",
+                 "docs/accepted-limits.md is unchanged", "**Pin moves (fix r268).**", "`_strip_shipped`",
+                 "the r266 record becomes second to last"):
+        _require("the r268 record lacks %r" % word, word in body)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "/home/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    _require("the record claims no release (the status is a release candidate until the owner tags)",
+             not re.search(r"\b(?:is|was|has been|have been|are|were) (?:released|published|tagged)\b", body))
+    problems = _generic_problems_in("\n".join(section), "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    _require("the record is the last section", [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_R268_HEADING)
+    return True
+
+
+def _r260_loop_spec_section():
+    """r260: the S4 FIX r260 record is the last section of docs/loop-spec.md: the scope, the owner answers, the F-03, F-02,
+    F-01 and F-10 rules with the exact Summary lines, the pin moves and the exact-tail and section-order pin moves; no
+    model name, machine path, URL or amount; no accepted-limits row."""
+    text = _read(LOOP_SPEC)
+    _require("one r260 heading", text.count(LOOP_SPEC_R260_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_R260_HEADING):].splitlines()
+    for line in LOOP_SPEC_R260_LINES:
+        _require("the r260 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_R260_LINES)
+    for word in ("**Scope (fix r260).**", "F-03, F-02, F-01 and F-10", "\"I am willing to accept them\"",
+                 "`check_pgx_tables`", "`assemble_pgx_gene`", "`require_pgx`", "`PGX_FIELDS`", "`phenotype_term`",
+                 "no serial comma", "A, B, C, D and other medicines in the same guideline", "DP-16 and PGX-16 are not amended",
+                 "nineteen curated markers were examined", "nineteen findings were examined",
+                 "two discussion prompts were examined", "seven pharmacogenomic gene results were examined",
+                 "one pharmacogenomic gene result was examined", "**Pin moves (fix r260).**", "`R256_RELEASE_PINS`",
+                 "`R256_SUMMARY_NEW_TYPE_LINES`", "the r259 record becomes second to last", "No accepted-limits row is added"):
+        _require("the r260 record lacks %r" % word, word in body)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "/home/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    problems = _generic_problems_in("\n".join(section), "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    _require("the record is the third-to-last section", [ln for _, ln in _headings(text)][-5] == LOOP_SPEC_R260_HEADING)  # pin move r262, r264
+    _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
+    return True
+
+
+def _r255_clarifying_sentences():
+    """r255 item 9: the two clarifying sentences (no behavior change): PGX-20 states the RC-2 sex rule that production applies
+    to AS-1 to AS-3 on chromosome X, and DP-16 names where `coverage_sentence` lives now."""
+    pgx = _flat(_read(os.path.join(DOCS, "pharmacogenomics.md")))
+    for phrase in ("On chromosome X production applies the RC-2 sex rule to AS-1 to AS-3",
+                   "a copy count (AS-1) only for an inferred female",
+                   "the single-copy statement (AS-2) only for an inferred male",
+                   "any other inferred sex gives the neutral AS-3", "(amended: r255-ADJC)"):
+        _require("PGX-20 lacks %r" % phrase, phrase in pgx)
+    dp = _flat(_read(os.path.join(DOCS, "discussion-prompts.md")))
+    for phrase in ("The function `coverage_sentence` now lives in tools/prompts.py (stage3/run.py imports it)",
+                   "its text is unchanged (amended: r255-DP16)"):
+        _require("DP-16 lacks %r" % phrase, phrase in dp)
+    import importlib
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    _require("coverage_sentence is defined in tools/prompts.py", hasattr(importlib.import_module("prompts"), "coverage_sentence"))
+    return True
+
+
+def _r254_loop_spec_section():
+    """r254: the S4 BUILD #13 record is the last section of docs/loop-spec.md: the scope, production R12, closed-frame
+    equality and the shared frame code path, the section rules and model-made reports, the payload filter, the pin moves
+    and the exact-tail and section-order pin moves; no model name, machine path or amount; no accepted-limits row."""
+    text = _read(LOOP_SPEC)
+    _require("one r254 heading", text.count(LOOP_SPEC_R254_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_R254_HEADING):].splitlines()
+    for line in LOOP_SPEC_R254_LINES:
+        _require("the r254 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_R254_LINES)
+    for word in ("**Scope (build r254).**", "**Production R12 (DP-21).**", "`DP_FORBIDDEN_PATTERNS`", "`R12_EXACT_EXEMPT`",
+                 "`r12_hits`", "WR-1", "**Closed-frame equality (DP-16 step 1).**", "tools/prompts.py", "without an import cycle",
+                 "risk R-1", "redundant with the frame rule", "`notice_violations`", "model-made and unlabeled reports",
+                 "**Payload filter (DP-25, DP-33, PGX-23).**", "`narration_view`", "no model client is called",
+                 "**Pin moves (build r254).**", "`S2R7F.b1_build_messages_refuses_new_types`", "exact-tail assertion",
+                 "section-order assertions", "second-to-last section", "sixth-to-last section",
+                 "no accepted-limits row is added"):
+        _require("the r254 record lacks %r" % word, word in body)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"))]
+    for banned in names + ["/Users/", "/private/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    problems = _generic_problems_in("\n".join(section), "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    # pin move r255: the S4 BUILD #14 record follows, so the r254 record is the second-to-last section
+    # pin move r256: one place, because the S4 BUILD #15 record follows it
+    _require("the record is the seventh-to-last section", [ln for _, ln in _headings(text)][-9] == LOOP_SPEC_R254_HEADING)  # pin move r259, r260, r262, r264
+    _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
+    return True
+
+
+def _v050s2r6_loop_spec_section():
+    """The S2 BUILD #6 record (build r208) is one section of docs/loop-spec.md; it closes DP-13 and lists the eleven
+    r186-scope clauses that remain for BUILD #7 (the Part P pin fixes the exact bytes)."""
+    text = _read(LOOP_SPEC)
+    _require("one S2 BUILD #6 heading", text.count(LOOP_SPEC_S2R6_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S2R6_HEADING):].splitlines()
+    for line in LOOP_SPEC_S2R6_LINES:
+        _require("S2 BUILD #6 record lacks %r" % line[:60], line in section)
+    scope = next(ln for ln in LOOP_SPEC_S2R6_LINES if ln.startswith("- **r186-scope clauses "))
+    closed, remaining = scope.split("Remaining", 1)
+    ids = lambda part: re.findall(r"\b(?:DP|PGX)-\d+\b", part)
+    first = next(ln for ln in LOOP_SPEC_S2F_LINES if ln.startswith("- **r186-scope clauses ")).split("Remaining", 1)[1]
+    _require("DP-13 is the one clause closed: %r" % ids(closed), ids(closed) == ["DP-13"])
+    _require("the eleven remaining clauses are the twelve of the S2 foundation record without DP-13",
+             ids(remaining) == [i for i in ids(first) if i != "DP-13"] and len(ids(remaining)) == 11)
+    register = next(ln for ln in LOOP_SPEC_S2R6_LINES if ln.startswith("- **Register "))
+    _require("no accepted-limits row is added", "No accepted-limits row is added" in register)
+    moves = next(ln for ln in LOOP_SPEC_S2R6_LINES if ln.startswith("- **Pin moves "))
+    _require("the pin moves name the T-1 bound and the schema pin", "30 MB to 36 MB" in moves and "S2_SCHEMA_ADDITIONS_SHA256" in moves)
+    return True
+
+
+def _v050s1r_loop_spec_section():
+    """The S1 rule-changes record is one section of docs/loop-spec.md, one line each (the Part P pin fixes the
+    exact bytes)."""
+    text = _read(LOOP_SPEC)
+    _require("one S1 rule-changes heading", text.count(LOOP_SPEC_S1R_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_S1R_HEADING):].splitlines()
+    for line in LOOP_SPEC_S1R_LINES:
+        _require("S1 rule-changes record lacks %r" % line[:60], line in section)
+    for key in ("S1-SPEC-1 landed", "RC-5 flank", "Q-8 applied", "Q-10 applied", "Q-14 applied", "Q-18 applied",
+                "S2 build order"):
+        _require("%s recorded" % key, any(ln.startswith("- **%s" % key) for ln in LOOP_SPEC_S1R_LINES))
+    order = next(ln for ln in LOOP_SPEC_S1R_LINES if ln.startswith("- **S2 build order"))
+    where = [order.find(p) for p in ("DP-8 foundation", "RC-4 with RC-3", "RC-1 with RC-2", "RC-5 with RC-6",
+                                     "haplotype caller")]
+    _require("S2 build order is DP-8, RC-4+RC-3, RC-1+RC-2, RC-5+RC-6, caller: %r" % where,
+             all(w >= 0 for w in where) and where == sorted(where))
+    _require("the thresholds are recorded as owner-accepted proposals",
+             "0.15 (band), 0.10 (agreement) and 0.30 (complement)" in " ".join(LOOP_SPEC_S1R_LINES)
+             and "owner-accepted proposals" in " ".join(LOOP_SPEC_S1R_LINES))
+    return True
+
+
+# v0.5.0 S3 FIX r239 (round 1 for BUILD #9): the register and contract texts of the review r235 and r237 findings.
+PGX_DOC = os.path.join(DOCS, "pharmacogenomics.md")
+
+
+def _al_row(ident):
+    return next(ln for ln in _read(LIMITS).splitlines() if ln.startswith("| %s |" % ident))
+
+
+def _pgx_clause(ident, following):
+    body = _read(PGX_DOC)
+    start = body.index("**%s " % ident)
+    return body[start:body.index("**%s " % following, start)]
+
+
+def _r239_f12_texts():
+    """r239 item 1 (F12): AL-061 and PGX-8 say what the caller guarantees: an allele or a term only when every
+    consistent reading, superset readings included, agrees on it."""
+    row = _al_row("AL-061")
+    for phrase in ("never names the shared allele", "never a phenotype term",
+                   "only when every consistent reading agrees on it", "`superset_alleles`"):
+        _require("AL-061 says %r" % phrase, phrase in row)
+    _require("AL-061 no longer promises the simplest name", "reported under that simplest name" not in row)
+    pgx8 = _pgx_clause("PGX-8", "PGX-9")
+    _require("PGX-8 carries the r239-1 amendment on superset alleles",
+             "(amended: r239-1)" in pgx8 and "`superset_alleles`" in pgx8
+             and "agrees on it" in _flat(pgx8))
+    pgx10 = _pgx_clause("PGX-10", "PGX-11")
+    _require("PGX-10 (d) counts the superset readings (amended: r239-1)",
+             "(amended: r239-1)" in pgx10 and "superset" in pgx10)
+    return True
+
+
+def _r239_f8_al064():
+    """r239 item 6 (F8): AL-064 states the exact partner comparison: only the `No Result` keys are read, a decisive
+    comparison names the medicine even when other keys depend on the partner, and the withholding cases."""
+    row = _al_row("AL-064")
+    for phrase in ("the report uses no key that assumes a partner result",
+                   "even when other keys of the medicine depend on the partner's result",
+                   "either key has no usable text", "the normal key has more than one text"):
+        _require("AL-064 says %r" % phrase, phrase in row)
+    _require("AL-064 no longer says every partner-dependent medicine is withheld",
+             "a medicine whose texts depend on the partner's result is not named" not in row)
+    return True
+
+
+def _r239_d1_texts():
+    """r239 item 7 (owner ruling D1): AL-062 describes the TPMT readings with rs1800462 unresolved, and T9 says what
+    the vendor record supports and that every-probe coverage is not established (no quotation)."""
+    row = _al_row("AL-062")
+    for phrase in ("rs1800462", "unresolved", "every TPMT result is partial", "`*2/*3A`", "no tested allele"):
+        _require("AL-062 says %r" % phrase, phrase in row)
+    body = _read(CURATION)
+    start = body.index("### T9 Document records table")
+    t9 = body[start:body.index("\n## ", start)]
+    flat = _flat(t9)
+    _require("T9 carries the r239-7 amendment", "(amended: r239-7)" in t9)
+    _require("T9 says every-probe coverage is not established",
+             "does not establish that every probe is on the forward strand of the stated build" in flat)
+    _require("T9 says no marker is resolved by the record", "rs1800462 stays unresolved" in flat)
+    return True
+
+
+R239_GATES = [
+    ("R239.F12_al061_and_pgx8_state_the_guarantee", _r239_f12_texts),
+    ("R239.D1_al062_and_t9_state_the_ruling", _r239_d1_texts),
+    ("R239.loop_spec_fix_record", _r239_loop_spec_section),
+    ("R240.loop_spec_fix_record", _r240_loop_spec_section),
+    ("R241.loop_spec_fix_record", _r241_loop_spec_section),
+    ("R243.loop_spec_close_record", _r243_loop_spec_section),
+    ("R245.loop_spec_build11_record", _r245_loop_spec_section),
+    ("R246.loop_spec_build12_record", _r246_loop_spec_section),
+    ("R247.loop_spec_fix_record", _r247_loop_spec_section),
+    ("R251.loop_spec_fix_record", _r251_loop_spec_section),
+    ("R252.loop_spec_fix_record", _r252_loop_spec_section),
+    ("R254.loop_spec_build_record", _r254_loop_spec_section),
+    ("R255.loop_spec_build_record", _r255_loop_spec_section),
+    ("R255.clarifying_sentences", _r255_clarifying_sentences),
+    ("R256.loop_spec_build_record", _r256_loop_spec_section),
+    ("R259.loop_spec_fix_record", _r259_loop_spec_section),
+    ("R260.loop_spec_fix_record", _r260_loop_spec_section),
+    ("R262.loop_spec_fix_record", _r262_loop_spec_section),
+    ("R264.loop_spec_fix_record", _r264_loop_spec_section),
+    ("R266.loop_spec_release_record", _r266_loop_spec_section),
+    ("R268.loop_spec_fix_record", _r268_loop_spec_section),
+    ("R239.F8_al064_states_the_partner_comparison", _r239_f8_al064),
+    ("R268.current_status_is_a_release_candidate", _r268_current_status_wording),
+]
+
+
 def run(check):
     def attempt(name, fn):
         try:
@@ -3255,6 +5374,8 @@ def run(check):
     attempt("V050P.roadmap_v050_section", _v050p_roadmap_v050_section)
     attempt("V050P.roadmap_later_section", _v050p_roadmap_later_section)
     attempt("V050P.loop_spec_part_p", _v050p_loop_spec_part_p)
+    attempt("V050S0.loop_spec_s0_section", _v050s0_loop_spec_s0_section)
+    attempt("V050S0.loop_spec_review_dispositions", _v050s0_loop_spec_review_dispositions)
     attempt("V030S3.accepted_limits_rows", _v030s3_accepted_limits_rows)
     attempt("V030S3F.docs_excerpt_reflects_equal_reference_sentence",
             _v030s3f_excerpt_reflects_equal_reference_sentence)
@@ -3283,6 +5404,31 @@ def run(check):
     attempt("DA.fix_lf1_r160_cases_rejected_as_report_text", _da_fix_r160_cases_rejected_as_report_text)
     attempt("DA.fix_s10_frame_bindings_independent", _da_fix_frame_bindings_independent)
     attempt("DA.fix_lf1_compatibility_forms_normalized", _da_fix_lf1_compatibility_forms)
+    attempt("V050S1.contract_docs_exist_with_clause_ids", _v050s1_contract_docs_and_clause_ids)
+    attempt("V050S1.r185_markers_present", _v050s1_r185_markers)
+    attempt("V050S1.dpf_pattern_block_hash", _v050s1_dpf_block_hash)
+    attempt("V050S1.r186_rulings_recorded", _v050s1_r186_rulings)
+    attempt("V050S1.loop_spec_s1_contracts_section", _v050s1_loop_spec_s1_section)
+    attempt("V050S1R.rule_changes_doc_exists_with_clause_ids", _v050s1r_doc_and_clause_ids)
+    attempt("V050S1R.r185_markers_present", _v050s1r_markers)
+    attempt("V050S1R.rc4_text_exact_and_hashed", _v050s1r_rc4_text_hash)
+    attempt("V050S1R.loop_spec_s1_rule_changes_section", _v050s1r_loop_spec_section)
+    attempt("V050S1D.loop_spec_s1_code_review_section", _v050s1d_loop_spec_code_review_section)
+    attempt("V050S1N.dp21_identifier_grammar_and_record", _v050s1n_dp21_identifier_grammar)
+    attempt("V050S2F.loop_spec_s2_foundation_record", _v050s2f_loop_spec_section)
+    attempt("V050S2R4.loop_spec_s2_build4_record", _v050s2r4_loop_spec_section)
+    attempt("V050S2R5.loop_spec_s2_build5_record", _v050s2r5_loop_spec_section)
+    attempt("V050S2R6.loop_spec_s2_build6_record", _v050s2r6_loop_spec_section)
+    attempt("V050S2C3A.loop_spec_s2_code_review2_fixes_a_record", _v050s2c3a_loop_spec_section)
+    attempt("V050S2C3B.loop_spec_s2_code_review2_fixes_b_record", _v050s2c3b_loop_spec_section)
+    attempt("V050S2R7.loop_spec_s2_build7_record", _v050s2r7_loop_spec_section)
+    attempt("V050S2C4.loop_spec_s2_code_review3_fixes_record", _v050s2c4_loop_spec_section)
+    attempt("V050S3B8.loop_spec_s3_build8_amendments_record", _v050s3b8_loop_spec_section)
+    attempt("V050S3C1.loop_spec_s3_code_review1_fixes_record", _v050s3c1_loop_spec_section)
+    attempt("V050S3B9.loop_spec_s3_build9_pgx_curation_record", _v050s3b9_loop_spec_section)
+    attempt("V050S3B10.loop_spec_s3_build10_fast_track_record", _v050s3b10_loop_spec_section)
+    for name, fn in R239_GATES:
+        attempt(name, fn)
 
 
 def main():

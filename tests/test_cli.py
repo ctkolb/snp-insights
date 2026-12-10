@@ -28,7 +28,7 @@ RAW = os.path.join(FIX, "raw.sample.txt")
 PANEL = os.path.join(DATA, "panel.sample.json")
 DOC = os.path.join(ROOT, "docs", "owner-checkpoint.md")
 RELEASE_PANEL = "data/targets.release-panel.json"
-SUBCOMMANDS = ("fetch", "build-panel", "check-raw", "annotate", "narrate", "run")
+SUBCOMMANDS = ("fetch", "build-panel", "check-raw", "annotate", "narrate", "run", "suggest-targets")
 OUTPUTS = ("findings.json", "report.md", "report.ir.json", "report.run.json")
 
 
@@ -217,6 +217,25 @@ def run(check):
                 return False
         return True
     attempt("S4.forward_verbatim", s4_forward_verbatim)
+
+    def s0_suggest_targets_forwards_verbatim():
+        d = tempfile.mkdtemp()
+        args = ["--cache", d, "--min-stars", "2", "--condition-contains", "x",
+                "-o", os.path.join(d, "draft.json")]
+        record = []
+        mod, orig = _patch_main("suggest_targets", ret=0, record=record)
+        try:
+            code, _, _ = _invoke(["suggest-targets"] + args)
+        finally:
+            mod.main = orig
+        return code == 0 and record == [args]
+    attempt("S0.suggest_targets_forwards_verbatim", s0_suggest_targets_forwards_verbatim)
+
+    def s0_suggest_targets_is_in_the_integrity_check():
+        cli = _cli()
+        module = cli._tool_module(cli._SUBCOMMAND_MODULES["suggest-targets"])
+        return cli._within_root(module.__file__) and "suggest_targets" in cli._repo_module_names()
+    attempt("S0.suggest_targets_is_in_the_integrity_check", s0_suggest_targets_is_in_the_integrity_check)
 
     def s4_forward_verbatim_run():
         d = tempfile.mkdtemp()
@@ -750,7 +769,7 @@ def run(check):
         env["PYTHONPATH"] = ROOT + os.pathsep + env.get("PYTHONPATH", "")
         proc = subprocess.run([sys.executable, "-m", "snp_insights", "--version"],
                               cwd=d, capture_output=True, text=True, env=env)
-        return proc.returncode == 0 and proc.stdout.strip() == "snp-insights 0.4.0"
+        return proc.returncode == 0 and proc.stdout.strip() == "snp-insights 0.5.0"
     attempt("S4.cwd_independent", s4_cwd_independent)
 
     # --- S4.build_panel_stdout_mode -------------------------------------

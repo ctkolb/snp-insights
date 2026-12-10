@@ -27,6 +27,7 @@ _SUBCOMMAND_MODULES = {
     "check-raw": "check_raw",
     "annotate": "annotate",
     "narrate": "run",
+    "suggest-targets": "suggest_targets",
 }
 
 _SUBCOMMAND_HELP = [
@@ -36,6 +37,7 @@ _SUBCOMMAND_HELP = [
     ("annotate", "annotate a raw file into findings.json"),
     ("narrate", "synthesize a report from findings.json"),
     ("run", "annotate then narrate (local by default)"),
+    ("suggest-targets", "list draft candidate variants from cached ClinVar data"),
 ]
 
 _SUBCOMMANDS = tuple(name for name, _ in _SUBCOMMAND_HELP)
@@ -117,6 +119,14 @@ def _tool_module(name):
     if not path or not _within_root(path):
         raise _ToolIntegrityError(name, path or "<no __file__>")
     return module
+
+
+def _symlinked(paths):
+    return [p for p in paths if os.path.islink(p)]
+
+
+def _existing(paths):
+    return [p for p in paths if os.path.lexists(p)]
 
 
 def _usage():
@@ -231,14 +241,14 @@ def _run_pipeline_body(raw, panel, out_dir, force, forwarded, after):
               file=sys.stderr)
         return 1
 
-    for p in paths.values():
-        if os.path.islink(p):
-            print("snp-insights run: refusing to write through a symlink: %s" % p,
-                  file=sys.stderr)
-            return 1
+    linked = _symlinked(paths.values())
+    if linked:
+        print("snp-insights run: refusing to write through a symlink: %s" % linked[0],
+              file=sys.stderr)
+        return 1
 
     if not force:
-        existing = [p for p in paths.values() if os.path.lexists(p)]
+        existing = _existing(paths.values())
         if existing:
             print("snp-insights run: refusing to overwrite existing output in "
                   "%s (use --force):" % out_dir, file=sys.stderr)
@@ -280,6 +290,46 @@ def _run_pipeline_body(raw, panel, out_dir, force, forwarded, after):
         return 1
 
 
+def _suggest_refusal(out, force):
+    """Why `suggest-targets` may not write OUT, or None. The same guard as `run`:
+    no symlink, no clobber, no write inside the checkout, without --force."""
+    if _symlinked([out]):
+        return "refusing to write through a symlink: %s" % out
+    if os.path.isdir(out):
+        return "the output path is a directory: %s" % out
+    if not force:
+        if _existing([out]):
+            return "refusing to overwrite existing output (use --force): %s" % out
+        if _within_root(out):
+            return ("refusing to write inside the repository checkout (use --force): %s" % out)
+    return None
+
+
+def _run_suggest(args):
+    try:
+        module = _tool_module(_SUBCOMMAND_MODULES["suggest-targets"])
+    except _ToolIntegrityError as exc:
+        print(_integrity_message(exc), file=sys.stderr)
+        return 1
+    ns = module.parse_args(list(args))  # the tool's own parser; exits 0 or 2 itself
+    old_umask = os.umask(0o077)
+    try:
+        if ns.out:
+            refusal = _suggest_refusal(ns.out, ns.force)
+            if refusal:
+                print("snp-insights suggest-targets: " + refusal, file=sys.stderr)
+                return 1
+            try:
+                os.makedirs(os.path.dirname(os.path.abspath(ns.out)), exist_ok=True)
+            except OSError as exc:
+                print("snp-insights suggest-targets: cannot create the output directory: %s"
+                      % exc.strerror, file=sys.stderr)
+                return 1
+        return _call(module, args)
+    finally:
+        os.umask(old_umask)
+
+
 def main(argv=None):
     if argv is None:
         argv = sys.argv[1:]
@@ -294,6 +344,8 @@ def main(argv=None):
     if first == "--version":
         print("snp-insights " + __version__)
         return 0
+    if first == "suggest-targets":
+        return _run_suggest(argv[1:])
     if first in _SUBCOMMAND_MODULES:
         return _run_tool(first, argv[1:])
     if first == "run":

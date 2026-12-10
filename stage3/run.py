@@ -36,8 +36,19 @@ sys.path.insert(0, os.path.join(_HERE, "..", "tools"))
 import llm  # noqa: E402
 import prompt  # noqa: E402
 import validate_report  # noqa: E402
-from caveats import STATE_CAVEAT  # noqa: E402
+from caveats import CAVEAT_REGISTRY, STATE_CAVEAT  # noqa: E402
 from render_report import render  # noqa: E402
+from prompts import (GUIDELINE_TOPICS, GUIDELINES, PGX_DRUG_SENTENCE, PHENOTYPE_TERMS, PROMPT_KINDS, TOPICS,  # noqa: E402
+                     confirmed_drugs, drugs_phrase, pgf_02u_text, words)
+# DP-16, PGX-20 (r254 item 1 d): the closed frames and the claim sentences they reuse live in tools/prompts.py, so the
+# template here and the validator's closed-frame equality build a frame by one code path.
+from prompts import (  # noqa: E402,F401
+    _citation, _label, _gene_seg, GNOMAD_VARIANT_URL, finding_reference_allele, reference_claim_provable,
+    coverage_sentence, _detected_core, _tier_clinvar, _detected_citations, _plain_citations, _x_detected_core,
+    DP_QUESTION, DP_SOURCE, DP_SCOPE, DP_NS1, DP_FRAME_KINDS, prompt_registry_text, _prompt_detected_core,
+    discussion_prompt_claim, PGX_SCOPE, PGX_MARKER_ONLY, PGX_MARKER_ONLY_ONE, AS_HEMIZYGOUS, AS_UNCOUNTED,
+    PGX_REASONS, PGX_FIELDS, _pgx_alleles, _pgx_term_printed, _pgx_allele_statement, _pgx_reason, pgx_gene_claim,
+    pgx_missing_claim, new_type_claim)
 
 SECTION_ORDER = [
     ("detected", "Detected variants"),
@@ -103,6 +114,8 @@ def required_caveats(findings_cited):
             keys.add(STATE_CAVEAT[f["state"]])
         if f.get("call", {}).get("strand") == "ambiguous":
             keys.add("strand_ambiguous")
+        if f.get("call", {}).get("strand") == "resolved":
+            keys.add("strand_resolved")  # RC-1.2: orientation set from public data, not from the array
         rarity = f.get("confidence", {}).get("array_reliability", {}).get("rarity_class")
         if rarity in ("rare", "ultra_rare") and f["state"] == "detected":
             keys.add("rare_ppv")
@@ -112,12 +125,6 @@ def required_caveats(findings_cited):
 # --- readable claim wording (ticket 4A-1; C-1/C-3 + ADDENDUM A-3/A-4/A-7) ----
 # Numbers are always words so validator rule R1 holds; every sentence cites the
 # finding fields it uses so rule 7 holds. Nothing here is model-authored.
-NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven",
-                "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen",
-                "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
-TENS_WORDS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy",
-              "eighty", "ninety"]
-
 TIER_WORDS = {
     "established": "established",
     "replicated": "replicated",
@@ -130,10 +137,17 @@ TIER_WORDS = {
 RESULT_TYPE_SECTIONS = (
     ("carrier_status", "Health-related: carrier status", "s_carrier_status"),
     ("risk_association", "Health-related: associations", "s_associations"),
+    # DP-7: the two new result types, after the associations and before the traits.
+    # A section renders only when a finding of its type exists.
+    ("discussion_prompt", "Discussion prompts", "s_discussion_prompts"),
+    ("pgx_gene", "Pharmacogenomics", "s_pgx"),
     ("trait", "Traits", "s_traits"),
 )
 RESULT_TYPE_LABELS = {"carrier_status": "carrier status", "risk_association": "association",
-                      "trait": "trait"}
+                      "discussion_prompt": "discussion prompt",
+                      "pgx_gene": "pharmacogenomic result", "trait": "trait"}
+# The result types of the discussion-prompt and pharmacogenomics contracts (DP-3).
+NEW_RESULT_TYPES = ("discussion_prompt", "pgx_gene")
 MEASURED_STATES = ("detected", "covered_reference")
 NOT_MEASURED_STATES = ("not_covered", "not_assayable")
 NOCALL_STATES = ("covered_nocall", "covered_uninterpretable")
@@ -141,71 +155,8 @@ NOCALL_STATES = ("covered_nocall", "covered_uninterpretable")
 STATE_ORDER = ("detected", "covered_reference", "covered_nocall",
                "covered_uninterpretable", "not_covered", "not_assayable")
 # Sections whose claims are never model-narrated (the skeleton keeps their text).
-NON_STATE_SECTIONS = ("s_summary",)
-
-
-def words(n):
-    """Spell a non-negative integer in English (no digits appear in claim text)."""
-    if n < 20:
-        return NUMBER_WORDS[n]
-    if n < 100:
-        tens, ones = divmod(n, 10)
-        return TENS_WORDS[tens] + (f"-{NUMBER_WORDS[ones]}" if ones else "")
-    if n < 1000:
-        hundreds, rest = divmod(n, 100)
-        return NUMBER_WORDS[hundreds] + " hundred" + (f" {words(rest)}" if rest else "")
-    thousands, rest = divmod(n, 1000)
-    return words(thousands) + " thousand" + (f" {words(rest)}" if rest else "")
-
-
-def _citation(finding_id, field_path):
-    return {"finding_id": finding_id, "field_path": field_path}
-
-
-def _label(f):
-    return f.get("condition") or f.get("rsid") or f.get("gene") or "locus"
-
-
-def _gene_seg(f):
-    gene = f.get("gene")
-    return f" ({gene})" if gene else ""
-
-
-GNOMAD_VARIANT_URL = "https://gnomad.broadinstitute.org/variant/"
-
-
-def finding_reference_allele(f):
-    """The reference allele as recorded in the finding's own code-built gnomAD link, or None.
-
-    The findings schema carries no reference allele; tools/references.py builds the gnomAD
-    link from the panel's chromosome, position and reference allele, so the link for this
-    finding's own locus is the code-owned record of it.
-    """
-    prefix = f"{GNOMAD_VARIANT_URL}{f.get('chromosome')}-{f.get('position')}-"
-    for ref in f.get("references") or ():
-        url = ref.get("url") if isinstance(ref, dict) else None
-        if ref.get("source") == "gnomAD" and isinstance(url, str) and url.startswith(prefix):
-            allele = url[len(prefix):].split("-", 1)[0]
-            if allele in ("A", "C", "G", "T"):
-                return allele
-    return None
-
-
-def reference_claim_provable(f):
-    """True when a covered_reference finding may say both copies match the reference.
-
-    A legacy finding (no effect allele) is classified against its single reference allele,
-    so its hom_ref call is the reference genotype. A release finding counts zero effect
-    copies, which may include a declared non-effect alternate: it is the reference genotype
-    only when both called alleles are the recorded reference allele.
-    """
-    if f.get("effect_allele_is_reference") is True:
-        return False
-    if not f.get("effect_allele"):
-        return True
-    reference = finding_reference_allele(f)
-    call = f.get("call") or {}
-    return reference is not None and call.get("allele1") == reference == call.get("allele2")
+# PGX-23, DP-25 (r217-F6): the two new-type sections are code-owned and never sent to a model.
+NON_STATE_SECTIONS = ("s_summary", "s_discussion_prompts", "s_pgx")
 
 
 def reference_claim_violations(findings, ir):
@@ -232,67 +183,6 @@ def check_report(findings_path, report, findings):
     return list(errors) + reference_claim_violations(findings, report), info
 
 
-def coverage_sentence(f):
-    """A7 exact wording for covered_reference and the four missing-call states."""
-    label, gene, state = _label(f), _gene_seg(f), f["state"]
-    if state == "covered_nocall":
-        return (f"{label}{gene}: this position is on the array, but the array returned no call, "
-                f"so no genotype is available.")
-    if state == "covered_uninterpretable":
-        # Cause-neutral (R151-F6): the call may be out of the declared allele set, a
-        # duplicate-row conflict, or a sex-chromosome contradiction.
-        return (f"{label}{gene}: this position was measured, but the call could not be "
-                f"interpreted, so no genotype is given.")
-    if state == "not_covered":
-        return (f"{label}{gene}: this marker was not measured by this array. That gives no "
-                f"information about whether the effect allele is present.")
-    if state == "not_assayable":
-        return f"{label}{gene}: this locus cannot be assessed from array data."
-    if state == "covered_reference":
-        if not reference_claim_provable(f):
-            # Zero effect copies, but the genotype is not shown to be two reference alleles:
-            # the effect allele is the reference allele, a copy is a declared non-effect
-            # alternate, or the reference allele is not in the finding (G-1, R151-F1).
-            return f"{label}{gene}: no copy of the effect allele was found in the genotype at this position."
-        return (f"{label}{gene}: both copies match the reference at this position; the effect "
-                f"allele was not found in the genotype.")
-    return f"{label}{gene}: this result cannot be interpreted from array data."
-
-
-def _detected_core(f):
-    """C-1 + A-4 core sentence for a detected call, by zygosity and result type."""
-    label, gene = _label(f), _gene_seg(f)
-    result_type = f.get("result_type")
-    zygosity = (f.get("call") or {}).get("zygosity")
-    allele = f.get("effect_allele")
-    condition = f.get("condition") or label
-    one = "one copy of the effect allele was detected"
-    two = "two copies of the effect allele were detected"
-    if allele:
-        one = f"one copy of the effect allele {allele} was detected"
-        two = f"two copies of the effect allele {allele} were detected"
-    if zygosity == "het":
-        if result_type == "carrier_status":
-            return (f"{label}{gene}: {one} (carrier status for {condition}; one copy is not the "
-                    f"condition itself).")
-        return f"{label}{gene}: {one}."
-    if zygosity == "hom_alt":
-        if result_type == "carrier_status":
-            return (f"{label}{gene}: {two} (carrier status refers to one copy; this report does "
-                    f"not diagnose {condition}).")
-        return f"{label}{gene}: {two}."
-    # any other detected zygosity (hemizygous, homoplasmic, unknown): neutral
-    return (f"{label}{gene}: the effect allele was detected; this report does not interpret the "
-            f"number of copies for this call.")
-
-
-def _tier_clinvar(f):
-    """The ClinVar block behind a tier; a trait's tier never comes from ClinVar (P-5)."""
-    if f.get("result_type") == "trait":
-        return None
-    return (f.get("evidence") or {}).get("clinvar")
-
-
 def evidence_clause(f):
     """A3 wording for the evidence tier, attributed to its source."""
     evidence = f.get("evidence") or {}
@@ -310,6 +200,8 @@ def evidence_clause(f):
         return "No evidence tier is recorded for this marker."
     tier = TIER_WORDS.get(association, association)
     if f.get("result_type") == "trait":
+        if evidence.get("route") == "non_gwas":  # RC-6.2: the non-GWAS route says so
+            return f"Evidence tier: {tier}, from published clinical and functional studies."
         return f"Evidence tier: {tier}, from the GWAS Catalog association count."
     return f"Evidence tier: {tier}."
 
@@ -323,36 +215,24 @@ def association_sentence(f):
     return f"This is an association with {condition}; this report does not diagnose the condition."
 
 
-def _detected_citations(f):
-    paths = ["state", "call.zygosity", "result_type"]
-    if f.get("effect_allele"):
-        paths.append("effect_allele")
-    if f.get("condition") is not None:
-        paths.append("condition")
-    evidence = f.get("evidence") or {}
-    if evidence.get("association") is not None:
-        paths.append("evidence.association")
-    clinvar = _tier_clinvar(f)
-    if clinvar:
-        for key in ("significance", "review_stars", "review_status_text"):
-            if key in clinvar:
-                paths.append(f"evidence.clinvar.{key}")
-    return [_citation(f["finding_id"], p) for p in paths]
+class ReportRefused(ValueError):
+    """r255 (ADJ-A): the template or a frame builder refuses a finding. `main` prints the one message (it names the finding
+    id), writes nothing and exits 1. A ValueError subclass, so every caller that caught the refusal still does."""
 
 
-def _plain_citations(f):
-    paths = ["state"]
-    for key in ("condition", "rsid", "gene"):
-        if f.get(key) is not None:
-            paths.append(key)
-    if f.get("effect_allele"):
-        paths.append("effect_allele")
-    if f.get("state") == "covered_reference" and f.get("effect_allele_is_reference") is True:
-        paths.append("effect_allele_is_reference")
-    return [_citation(f["finding_id"], p) for p in paths]
-
-
-def readable_claim(f):
+def readable_claim(f, inferred_sex=None):
+    if f.get("result_type") in NEW_RESULT_TYPES:
+        try:
+            return new_type_claim(f, inferred_sex)
+        except ReportRefused:
+            raise
+        except (ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
+            fid = f.get("finding_id")
+            if isinstance(exc, ValueError) and repr(fid) in str(exc):
+                raise ReportRefused(str(exc)) from None
+            detail = str(exc) if isinstance(exc, ValueError) else "a field the frame needs is missing or malformed (%s)" \
+                % type(exc).__name__
+            raise ReportRefused(f"finding {fid!r} ({f.get('result_type')}): {detail}") from None
     if f["state"] == "detected":
         text = _detected_core(f) + " " + evidence_clause(f)
         if f.get("result_type") in ("risk_association", "trait"):
@@ -364,11 +244,20 @@ def readable_claim(f):
     return {"claim_id": "cl_" + f["finding_id"][2:], "text": text, "citations": citations}
 
 
-def _count_claim(group, claim_id, label):
+# F-10 (r260): in a document that holds a finding of a new result type, a Summary count says what it counts: the total
+# counts findings, and the two new types count discussion prompts and gene results (a gene result stands for several
+# defining markers, so "markers" would misstate the unit). A document without one keeps "curated marker" and
+# "<label> marker" byte for byte.
+NEW_TYPE_COUNT_NOUNS = {"discussion_prompt": "discussion prompt", "pgx_gene": "pharmacogenomic gene result", None: "finding"}
+
+
+def _count_claim(group, claim_id, label, singular=None):
     measured = sum(1 for f in group if f["state"] in MEASURED_STATES)
     not_measured = sum(1 for f in group if f["state"] in NOT_MEASURED_STATES)
     nocall = sum(1 for f in group if f["state"] in NOCALL_STATES)
-    noun = (f"{label} marker" if label else "curated marker") + ("" if len(group) == 1 else "s")
+    if singular is None:
+        singular = f"{label} marker" if label else "curated marker"
+    noun = singular + ("" if len(group) == 1 else "s")
     verb = "was" if len(group) == 1 else "were"
     text = (f"{words(len(group))} {noun} {verb} examined: {words(measured)} "
             f"{'was' if measured == 1 else 'were'} measured, {words(not_measured)} "
@@ -381,13 +270,15 @@ def _count_claim(group, claim_id, label):
 def _summary_section(findings):
     fs = findings["findings"]
     claims = []
+    new_type = any(f.get("result_type") in NEW_RESULT_TYPES for f in fs)
     for result_type, _title, _sid in RESULT_TYPE_SECTIONS:
         group = [f for f in fs if f.get("result_type") == result_type]
         if group:
+            noun = NEW_TYPE_COUNT_NOUNS[result_type] if new_type and result_type in NEW_RESULT_TYPES else None
             claims.append(_count_claim(group, f"cl_summary_{result_type}",
-                                       RESULT_TYPE_LABELS[result_type]))
+                                       RESULT_TYPE_LABELS[result_type], noun))
     if fs:
-        claims.append(_count_claim(fs, "cl_summary_total", None))
+        claims.append(_count_claim(fs, "cl_summary_total", None, NEW_TYPE_COUNT_NOUNS[None] if new_type else None))
     provenance = findings.get("provenance") or {}
     version, build = provenance.get("array_version"), provenance.get("genome_build")
     # The array version is carried verbatim in each finding's coverage.source, so
@@ -463,9 +354,20 @@ def _contradiction_sections(findings):
     return sections
 
 
+def refuse_unknown_result_types(fs):
+    """DP-8 (C-34): a finding whose result_type has no report section is refused, never
+    skipped. The Summary's all-findings citation does not count as a section."""
+    known = {result_type for result_type, _title, _sid in RESULT_TYPE_SECTIONS}
+    for f in fs:
+        if "result_type" in f and f["result_type"] not in known:
+            raise ReportRefused(f"finding {f.get('finding_id')!r} has result_type "
+                                f"{f['result_type']!r}, which has no report section")
+
+
 def _release_sections(findings):
     """Result type first, state second (C-2): no section mixes result types."""
     fs = findings["findings"]
+    refuse_unknown_result_types(fs)
     order = {state: i for i, state in enumerate(STATE_ORDER)}
     sections = [_summary_section(findings)]
     for result_type, title, section_id in RESULT_TYPE_SECTIONS:
@@ -473,11 +375,18 @@ def _release_sections(findings):
         if not group:
             continue
         group = sorted(group, key=lambda f: order.get(f["state"], len(order)))
+        caveat_ids = required_caveats(group)
+        if result_type in NEW_RESULT_TYPES:
+            # PGX-21, DP-22 (r217-F7): a new-type section carries every registered caveat its findings carry, and
+            # always prompt_scope (r245 item 3).
+            by_text = {text: key for key, text in CAVEAT_REGISTRY.items()}
+            caveat_ids = sorted(set(caveat_ids) | {"prompt_scope"} | {by_text[c] for f in group for c in f.get("caveats", ())
+                                                                    if c in by_text})
         sections.append({
             "section_id": section_id,
             "title": title,
-            "claims": [readable_claim(f) for f in group],
-            "caveat_ids": required_caveats(group),
+            "claims": [readable_claim(f, (findings.get("provenance") or {}).get("inferred_sex")) for f in group],
+            "caveat_ids": caveat_ids,
         })
     sections += _legacy_sections([f for f in fs if "result_type" not in f])
     sections += _contradiction_sections(findings)
@@ -610,15 +519,71 @@ def revert_invalid(ir, fallback, errors):
     return len(bad)
 
 
-def parse_and_check(text, findings_path, findings):
+def parse_and_check(text, findings_path, findings, restore=False):
     try:
         report = json.loads(text)
     except (json.JSONDecodeError, TypeError) as exc:
         return None, [("json", f"unparseable JSON: {exc}")]
     if isinstance(report, dict):
         report.pop("generated_by", None)  # only code labels a report as template-made
+        if restore:
+            restore_code_owned(report, findings)
     errors, _ = check_report(findings_path, report, findings)
     return report, errors
+
+
+def restore_code_owned(report, findings):
+    """DP-25, DP-33 (S4): after full narration of the filtered payload, put back what the model never saw. Every model
+    section with the id of a new-type section is dropped, every model claim that cites a new-type finding is removed
+    (the template text of that finding is in the restored section), and a new-type finding listed as omitted is
+    unlisted; then the template's code-owned sections (s_discussion_prompts, s_pgx and the section of a contradiction
+    that cites a new-type finding) are inserted verbatim, in template order, before the first model section that the
+    template places after them. A document without a new-type finding is left untouched. Returns the number of model
+    claims removed."""
+    removed = prompt.new_type_ids(findings)
+    if not removed or not isinstance(report.get("sections"), list):
+        return 0
+    template = template_ir(findings, report.get("findings_hash", ""))
+    owned_ids = set(validate_report.NEW_TYPE_SECTIONS.values())
+    owned_ids |= {"s_" + c["contradiction_id"] for c in findings.get("contradictions", [])
+                  if set(c.get("finding_ids") or ()) & removed}
+    owned = [s for s in template["sections"] if s["section_id"] in owned_ids]
+    dropped = 0
+    sections = []
+    for section in report["sections"]:
+        if not isinstance(section, dict) or section.get("section_id") in owned_ids:
+            continue
+        claims = section.get("claims")
+        if isinstance(claims, list):
+            kept = [cl for cl in claims if not (isinstance(cl, dict) and any(
+                isinstance(c, dict) and c.get("finding_id") in removed for c in cl.get("citations") or ()))]
+            dropped += len(claims) - len(kept)
+            section["claims"] = kept
+        sections.append(section)
+    order = [s["section_id"] for s in template["sections"]]
+    for section in owned:
+        later = set(order[order.index(section["section_id"]) + 1:])
+        at = next((i for i, s in enumerate(sections) if s.get("section_id") in later), len(sections))
+        sections.insert(at, copy.deepcopy(section))
+    report["sections"] = sections
+    if isinstance(report.get("omitted_findings"), list):
+        report["omitted_findings"] = [o for o in report["omitted_findings"]
+                                      if not (isinstance(o, dict) and o.get("finding_id") in removed)]
+    return dropped
+
+
+def narratable_violations(findings, errors):
+    """DP-25: a repair request goes back to the model, so a violation that names a new-type finding, its claim, its
+    gene or its section is reported without those names."""
+    names = set()
+    for f in findings.get("findings", []):
+        if f.get("finding_id") in prompt.new_type_ids(findings):
+            names |= {f["finding_id"], f["finding_id"][2:]}
+            names |= {v for v in (f.get("gene"), f.get("rsid")) if isinstance(v, str) and v}
+    names |= set(validate_report.NEW_TYPE_SECTIONS.values()) | set(validate_report.NEW_TYPE_SECTIONS)
+    return [(code, msg) if not any(n in str(msg) for n in names)
+            else (code, "a code-owned section failed validation; do not write discussion-prompt or "
+                        "pharmacogenomic text") for code, msg in errors]
 
 
 MAX_VIOLATIONS_SHOWN = 20
@@ -646,7 +611,8 @@ def run_skeleton(findings, findings_path, findings_hash, args, chat_kwargs):
     prose_used = fell_back = 0
     accepted = None
 
-    for _ in range(args.attempts):
+    # DP-25 (S4): with no claim left to narrate (every claim is code-owned) no model client is called.
+    for _ in range(args.attempts if fallback or not prompt.new_type_ids(findings) else 0):
         attempts_used += 1
         candidate = copy.deepcopy(base_ir)
         try:
@@ -694,7 +660,16 @@ def main(argv=None):
     ap.add_argument("--send-alleles", action="store_true", help="online: include raw alleles (not recommended)")
     ap.add_argument("--keep-input-hash", action="store_true", help="online: include the raw file hash (not recommended)")
     args = ap.parse_args(argv)
+    try:
+        return _run_main(args)
+    except ReportRefused as exc:
+        # r255 (ADJ-A): a finding the template refuses is one message and exit 1 in every mode; nothing is written
+        # (the output files are written after the report is built)
+        print(f"error: the report cannot be written: {exc}", file=sys.stderr)
+        return 1
 
+
+def _run_main(args):
     with open(args.findings) as fh:
         findings = json.load(fh)
     findings_hash = sha256_file(args.findings)
@@ -703,10 +678,20 @@ def main(argv=None):
     redact_alleles = online and not args.send_alleles
     omit_input_hash = online and not args.keep_input_hash
 
+    # DP-25, DP-33, PGX-23 (S4): every model payload is built from the filtered copy of the document (no discussion-prompt
+    # or pharmacogenomic finding); the code-owned sections are restored after narration; nothing left, no model call.
+    narratable = bool(prompt.narration_view(findings).get("findings"))
+    # F-05 (r259, ADJ-A), F-02 (r260): a finding the template refuses is refused first on every route (ReportRefused: exit
+    # 1, the finding named once, nothing printed or written, no model call), before the full routes filter the new-type
+    # findings out and before any request is sent.
+    template_ir(findings, findings_hash)
     if args.print_payload:
         if args.mode == "skeleton":
             ir, _ = build_skeleton(findings, findings_hash)
             msgs = skeleton_prompt(findings, ir, findings_hash)
+        elif not narratable and prompt.new_type_ids(findings):
+            print("nothing to narrate: every finding is code-owned, so no model payload is built", file=sys.stderr)
+            return 0
         else:
             msgs = prompt.build_messages(findings, findings_hash,
                                          redact_alleles=redact_alleles, omit_input_hash=omit_input_hash)
@@ -738,6 +723,15 @@ def main(argv=None):
         if args.mode == "skeleton":
             report, attempts_used, attempt_violations, used_fallback, prose_used, fell_back = \
                 run_skeleton(findings, args.findings, findings_hash, args, chat_kwargs)
+        elif not narratable and prompt.new_type_ids(findings):
+            # DP-25: only code-owned findings: the template report, and no model client is called.
+            report = template_ir(findings, findings_hash)
+            errors, _ = validate_report.check(args.findings, report, findings=findings)
+            if errors:
+                print("template IR failed validation (bug):", file=sys.stderr)
+                print_template_violations(errors)
+                return 1
+            attempts_used, attempt_violations, used_fallback = 0, [], True
         else:
             messages = prompt.build_messages(findings, findings_hash,
                                              redact_alleles=redact_alleles, omit_input_hash=omit_input_hash)
@@ -745,6 +739,13 @@ def main(argv=None):
                 run_full(findings, args.findings, findings_hash, args, messages, chat_kwargs)
 
     markdown = render(findings, report)
+    notice_errors = validate_report.notice_violations(findings, markdown)
+    if notice_errors:
+        # DP-23 (S4): the Limitations notice rule is checked on the rendered report, however it was written; a failure is a
+        # bug, and nothing is written.
+        print("rendered report failed the notice rule (bug):", file=sys.stderr)
+        print_template_violations(notice_errors)
+        return 1
     base_out = os.path.splitext(args.out)[0]
     ir_path = base_out + ".ir.json"
     run_path = base_out + ".run.json"
@@ -789,14 +790,14 @@ def run_full(findings, findings_path, findings_hash, args, messages, chat_kwargs
         except Exception as exc:  # noqa: BLE001
             attempt_violations.append([f"request: {exc}"])
             break
-        candidate, errors = parse_and_check(raw, findings_path, findings)
+        candidate, errors = parse_and_check(raw, findings_path, findings, restore=True)
         attempt_violations.append([c for c, _ in errors])
         if candidate is not None and not errors:
             report = candidate
             break
         messages = messages + [
             {"role": "assistant", "content": raw},
-            {"role": "user", "content": prompt.repair_message(errors)},
+            {"role": "user", "content": prompt.repair_message(narratable_violations(findings, errors))},
         ]
     if report is None:
         report = template_ir(findings, findings_hash)

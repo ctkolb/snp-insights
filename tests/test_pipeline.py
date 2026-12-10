@@ -31,6 +31,8 @@ import test_guard  # noqa: E402
 import test_evidence  # noqa: E402
 import test_category  # noqa: E402
 import test_cli  # noqa: E402
+import test_suggest_targets  # noqa: E402
+import test_contracts  # noqa: E402
 import test_interpretation  # noqa: E402
 import test_release_panel  # noqa: E402
 import test_report_readability  # noqa: E402
@@ -375,6 +377,14 @@ def main():
     test_evidence.run(check)
     test_category.run(check)
     test_cli.run(check)
+    test_suggest_targets.run(check)
+    # F3 (r180): the candidate-finder suite must run here so CI covers it; its own check names
+    # must therefore be in the pipeline's pass list.
+    check("S0.F3_finder_suite_runs_in_the_pipeline", "S0.module_has_no_network_imports" in PASSED)
+    test_contracts.run(check)
+    # v0.5.0 S1 (r187): the contract suite must run here so CI covers it; a pipeline check fails if
+    # the wiring is removed.
+    check("DP.contracts_suite_runs_in_the_pipeline", "DP.module_has_no_network_imports" in PASSED)
     test_interpretation.run(check)
     test_release_panel.run(check)
     test_report_readability.run(check)

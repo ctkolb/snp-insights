@@ -1,0 +1,17 @@
+#Invented synthetic raw data for pharmacogenomic gene-caller tests; not a real person.
+#Data was collected using AncestryDNA array version: TESTARRAY-1
+#Data is formatted using AncestryDNA converter version: TESTCONVERTER-1
+#Genetic data is provided below as five TAB delimited columns.
+#using human reference build 37.1 coordinates.
+rsid	chromosome	position	allele1	allele2
+rs9000801	10	9000801	A	G
+rs9000802	10	9000802	A	G
+rs9000803	10	9000803	G	G
+rs9000804	10	9000804	A	A
+rs9000805	10	9000805	0	0
+rs9000806	10	9000806	A	C
+rs9000808	10	9000808	G	G
+rs9000809	10	9000809	A	T
+rs9000810	10	9000810	A	G
+rs9000811	X	9000811	A	G
+rs9000812	X	9000812	G	G

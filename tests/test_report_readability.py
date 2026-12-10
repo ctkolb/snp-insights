@@ -96,8 +96,21 @@ def _doc_from(rows, variants, build="37.1"):
         return annotate.build_findings(raw, _panel(*variants), {})
 
 
+def _nine_entry_release_panel():
+    """The shipped release panel without the rsIDs of the two staged files, the pgx block and the CPIC source (D-6, r255):
+    these gates read documents of the nine curated entries (no new-type finding)."""
+    panel = _load(RELEASE_PANEL)
+    drop = set()
+    for name in ("targets.release-pgx.json", "targets.release-fast-track.json"):
+        drop |= {v["rsid"] for v in _load(os.path.join(DATA, name))["variants"]}
+    panel["variants"] = [v for v in panel["variants"] if v["rsid"] not in drop]
+    panel.pop("pgx_genes", None)
+    panel["sources"] = [x for x in panel["sources"] if x.get("source") != "CPIC"]
+    return panel
+
+
 def _release_doc(name):
-    return annotate.build_findings(os.path.join(FIX, name), _load(RELEASE_PANEL),
+    return annotate.build_findings(os.path.join(FIX, name), _nine_entry_release_panel(),
                                    annotate.load_aliases(ALIASES))
 
 
@@ -524,6 +537,32 @@ def _run_behavior(attempt):
                  "not a count of independent studies." in hfe)
         return True
     attempt("R4A.evidence_clause_clinvar_review_level", evidence_clause_clinvar_review_level)
+
+    def evidence_clause_non_gwas_route():
+        # RC-6.2 (S2 BUILD #6): a trait finding on the non-GWAS route says so; an absent or `gwas` route keeps the
+        # GWAS Catalog clause, so no existing report changes.
+        doc = _release_doc("raw.release.synthetic.txt")
+        gwas = "Evidence tier: replicated, from the GWAS Catalog association count."
+        new = "Evidence tier: replicated, from published clinical and functional studies."
+        ir, errors = _report(doc)
+        _require(f"unexpected validation errors: {errors}", not errors)
+        before = [t for t in _texts(ir, "s_traits").values() if gwas in t]
+        _require("the control report has a GWAS clause", before)
+        routed = json.loads(json.dumps(doc))
+        for f in routed["findings"]:
+            if f.get("result_type") == "trait":
+                f["evidence"]["route"] = "non_gwas"
+        ir, errors = _report(routed)
+        _require(f"unexpected validation errors: {errors}", not errors)
+        texts = list(_texts(ir, "s_traits").values())
+        _require(f"the route clause is missing: {texts}", any(new in t for t in texts) and not any(gwas in t for t in texts))
+        for f in routed["findings"]:
+            if f.get("result_type") == "trait":
+                f["evidence"]["route"] = "gwas"
+        ir, errors = _report(routed)
+        _require("the gwas route keeps the GWAS clause", not errors and any(gwas in t for t in _texts(ir, "s_traits").values()))
+        return True
+    attempt("R4A.evidence_clause_non_gwas_route", evidence_clause_non_gwas_route)
 
     def risk_association_all_zygosities_have_association_sentence():
         fs, n = [], 1

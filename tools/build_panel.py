@@ -34,17 +34,29 @@ import argparse
 import gzip
 import json
 import os
+import re
 import sys
 from collections import defaultdict
 
 import evidence
+import prompts
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "stage2"))
+import haplotype  # noqa: E402  (the pure T7/T8 grammar and caller of stage2; no I/O)
 
 
 # Ticket 2D: the result_type vocabulary and the only allowed (category,
 # result_type) pairs (INV-06). Shared with tests/test_release_panel.py's checkers.
-RESULT_TYPES = ("trait", "carrier_status", "risk_association")
+RESULT_TYPES = ("trait", "carrier_status", "risk_association", "discussion_prompt", "pgx_gene")
 VALID_RESULT_PAIRS = (("trait", "trait"), ("carrier", "carrier_status"),
-                      ("carrier", "risk_association"))
+                      ("carrier", "risk_association"),
+                      # DP-3: the two new pairs, and no other.
+                      ("prompt", "discussion_prompt"), ("pgx", "pgx_gene"))
+CATEGORIES = tuple(dict.fromkeys(c for c, _rt in VALID_RESULT_PAIRS))
+# DP-3/DP-5: the result types whose evidence is a named guideline or a CPIC pair, never a tier.
+NEW_RESULT_TYPES = ("discussion_prompt", "pgx_gene")
+# The categories of the new pairs; an entry of one always declares its result_type.
+NEW_CATEGORIES = tuple(c for c, rt in VALID_RESULT_PAIRS if rt in NEW_RESULT_TYPES)
 
 
 def open_any(path):
@@ -329,7 +341,373 @@ def assoc_from_gwas(n):
     return evidence.gwas_tier(n)
 
 
-def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, snpedia=None, merges=None, aliases=None, curated=None):
+def refuse_draft(targets):
+    """A targets file carrying a top-level `draft` marker is a candidate list for review
+    (see tools/suggest_targets.py), not a curated file: refuse it until a person removes
+    the marker. The refusal is the key's presence, whatever its value."""
+    if "draft" in targets:
+        raise ValueError("the targets file is marked draft (a candidate list for review); a person "
+                         "must curate it and remove the draft marker before build-panel will use it")
+
+
+# RC-1.2 (v0.5.0 S2 BUILD #5): the strand of a release-format entry. `ambiguous` is never built; `resolved` marks a
+# palindromic marker whose orientation the curation document resolved (its evidence side and data side are checked
+# against the strand resolution table of docs/panel-curation.md, which the build does not read); the build refuses
+# what it can see: a non-SNP, a chromosome outside 1 to 22, a disease association, a pair that is not palindromic
+# or that does not hold the effect allele, or no dbSNP record.
+ENTRY_STRANDS = ("forward", "resolved")
+_AUTOSOMES = tuple(str(n) for n in range(1, 23))
+_PALINDROMIC_PAIRS = (frozenset("AT"), frozenset("CG"))
+
+
+def refuse_entry_route(t, label):
+    """RC-6.2: the optional evidence route of a trait entry. `route` is `gwas` or `non_gwas`; `non_gwas` carries the
+    number of independent non-GWAS groups of the T6 checker as `non_gwas_groups`; nothing else carries it."""
+    route, groups = t.get("route"), t.get("non_gwas_groups")
+    if route is None:
+        if "route" in t or "non_gwas_groups" in t:
+            raise ValueError(f"{label}: route and non_gwas_groups need a route of 'gwas' or 'non_gwas'")
+        return
+    if route not in evidence.ROUTES:
+        raise ValueError(f"route {route!r} of {label} is not 'gwas' or 'non_gwas'")
+    if t.get("category") != "trait" or t.get("result_type") != "trait":
+        raise ValueError(f"the {route} route of {label} is for a trait entry")
+    if route == "non_gwas":
+        if isinstance(groups, bool) or not isinstance(groups, int) or groups < 0:
+            raise ValueError(f"the non_gwas route of {label} needs a non_gwas_groups count of zero or more")
+    elif "non_gwas_groups" in t:
+        raise ValueError(f"non_gwas_groups of {label} belongs to the non_gwas route")
+
+
+def refuse_entry_strand(t, v, label):
+    strand = t.get("strand", "forward")
+    if strand not in ENTRY_STRANDS:
+        raise ValueError(f"strand {strand!r} of {label} is not 'forward' or 'resolved'")
+    # S2 FIX r211 F3 (RC-1.2, RC-1.3, Q-8): the pair the entry reads at its dbSNP placement (the reference letter with
+    # the alternate the entry reads) decides; a palindromic pair builds only as `resolved`, whose evidence side and
+    # data side the curation checker verifies in the Strand resolution table.
+    read_pair = frozenset((v.get("reference_allele"), v.get("alternate_allele")))
+    if strand == "forward" and read_pair in _PALINDROMIC_PAIRS:
+        raise ValueError(f"palindromic placement {'/'.join(sorted(read_pair))} of {label} builds only with strand "
+                         f"'resolved' and a strand resolution row recording both RC-1 gates, not 'forward'")
+    if strand == "resolved":
+        ref, alts = v.get("reference_allele"), v.get("alternate_alleles") or []
+        pair = frozenset((ref, alts[0])) if ref and len(alts) == 1 else None
+        if (t.get("assayability") != "snp" or t.get("result_type") == "disease_association"
+                or v.get("chromosome") not in _AUTOSOMES or pair not in _PALINDROMIC_PAIRS
+                or t.get("effect_allele") not in pair):
+            raise ValueError(f"resolved strand of {label} requires a palindromic SNP on chromosome 1 to 22 whose "
+                             f"dbSNP alleles hold the effect allele")
+
+
+def _check_superset_map(gene, value, defs):
+    """F-03 (PGX-8): the superset map of a PGx table is an object of allele-name strings; each value names an allele of
+    the same table (`defs`). `{}` is allowed. The messages name the gene and never print the offending value."""
+    if not isinstance(value, dict):
+        raise ValueError(f"{gene}: superset_alleles must be an object (an explicit empty object is allowed)")
+    for name, base in value.items():
+        if not isinstance(name, str) or not isinstance(base, str):
+            raise ValueError(f"{gene}: superset_alleles maps allele-name strings to allele-name strings")
+        if base not in defs:
+            raise ValueError(f"{gene}: a superset allele names a parent that is not an allele of this table")
+
+
+def check_pgx_tables(pgx, target_list):
+    """docs/pharmacogenomics.md PGX-22, PGX-2, PGX-3, PGX-13 (build r230): the curated PGx tables file against the
+    release targets, so a curation error fails at build time. `pgx` is {"genes": {gene: table}}; a table holds
+    `topic_id`, `copy_number`, `pairs`, `t7`, `t8`, `allele_functions`, `superset_alleles` (r239-1; required for a haplotype gene, r255, an explicit `{}` is allowed) and, optionally,
+    `unresolved_markers` (r239-7: defining markers with no entry, PGX-7).
+    Every pgx_gene entry's gene has a table and every table has entries; the T7 rows pass the table reader (grammar,
+    orientation tokens, license, label and source-name rules, verified carrier functions); the entries are exactly the
+    T7 markers that are not unresolved, with the T7 letters; a single-class gene has no T8 row and its markers are independent; every pair, topic
+    and actionable drug is a registered one of this gene. Raises ValueError with curated public values only."""
+    genes = (pgx or {}).get("genes")
+    if not isinstance(genes, dict):
+        raise ValueError("the PGx tables file has no genes map")
+    entries = {}
+    for t in target_list:
+        if t.get("result_type") == "pgx_gene":
+            entries.setdefault(t.get("gene"), []).append(t)
+    for gene in entries:
+        if gene not in genes:
+            raise ValueError(f"the pgx_gene entries of {gene}: the gene has no table in the PGx tables file")
+    for gene, table in genes.items():
+        if gene not in entries:
+            raise ValueError(f"the PGx table of {gene} has no pgx_gene entry")
+        if not prompts.gene_in_registry(gene, "pgx_gene"):
+            raise ValueError(f"{gene} is not in the pgx_gene gene registry")
+        if not isinstance(table, dict):
+            raise ValueError(f"{gene}: the PGx table must be a JSON object")
+        for key, name in (("t7", "T7"), ("t8", "T8"), ("pairs", "pairs")):
+            rows = table.get(key)
+            if rows is not None and (not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows)):
+                raise ValueError(f"{gene}: the {name} rows must be a list of objects")
+        if table.get("copy_number") is not False:
+            raise ValueError(f"{gene}: a copy-number or hybrid-allele gene is out of scope (copy_number must be false)")
+        cls = prompts.GENE_REGISTRY["pgx_gene"][gene]
+        try:
+            markers, defs, letters, _source = haplotype.allele_table(gene, table.get("t7") or [],
+                                                                      table.get("allele_functions"))
+            if cls == "single" and table.get("t8"):
+                raise ValueError(f"{gene}: a single-marker gene has no T8 row (PGX-13)")
+            # r255 (sheet 3(e), F12): a haplotype gene states its superset map (an explicit `{}` is allowed), so a table that
+            # forgets it is refused here and not called as if no source allele carries the tested letters plus untested ones
+            if cls == "haplotype" and "superset_alleles" not in table:
+                raise ValueError(f"{gene}: a haplotype gene table states superset_alleles (an explicit empty map is allowed)")
+            # r260 (F-03): a stated map is an object of allele-name strings whose values name an allele of the same table
+            # (null, a list or a string is not an empty map); the messages name the gene and print no value
+            if "superset_alleles" in table:
+                _check_superset_map(gene, table["superset_alleles"], defs)
+            # the caller's own checks of the class and the T8 rows, on no calls
+            haplotype.call_gene(gene, cls, table.get("t7") or [], {}, table.get("t8") or [],
+                                allele_functions=table.get("allele_functions"),
+                                superset_alleles=table.get("superset_alleles"),
+                                unresolved_markers=table.get("unresolved_markers"))
+            # r239-7 (PGX-7): an unresolved palindromic defining marker has no entry
+            unresolved = haplotype.unresolved_table(gene, markers, table.get("unresolved_markers"))
+        except ValueError as exc:
+            raise ValueError(f"PGx table of {gene}: {exc}") from None
+        rsids = [t.get("rsid") for t in entries[gene]]
+        if sorted(rsids) != sorted(m for m in markers if m not in unresolved) or len(set(rsids)) != len(rsids):
+            raise ValueError(f"{gene}: the pgx_gene entries are not the T7 defining markers")
+        for t in entries[gene]:
+            if t.get("effect_allele") != letters[t["rsid"]]:
+                raise ValueError(f"{gene} {t['rsid']}: the entry effect allele differs from T7")
+        topic_id = table.get("topic_id")
+        topic = prompts.TOPICS.get(topic_id) if isinstance(topic_id, str) else None
+        if not isinstance(topic, dict) or topic.get("kind") != "drug":
+            raise ValueError(f"{gene}: the topic of the table is not a registered drug topic")
+        seen = set()
+        for p in table.get("pairs") or []:
+            source, drug, level = p.get("source_id"), p.get("drug"), p.get("level")
+            if (source in seen or source != f"cpic:{gene.lower()}-{drug}" or drug not in prompts.DRUGS
+                    or level not in haplotype.CPIC_LEVELS
+                    or prompts.CPIC_PAIRS.get(source) != {"gene": gene, "drug": drug, "level": level}):
+                raise ValueError(f"{gene}: the pair {source} is not a registered CPIC level A or B pair of this gene")
+            seen.add(source)
+        paired = {p["drug"] for p in table.get("pairs") or []}
+        for row in table.get("t7") or []:
+            drugs = row.get("actionable_drugs")
+            listed = [] if drugs == "-" else str(drugs).split(",")
+            if len(set(listed)) != len(listed):
+                raise ValueError(f"{gene} {row.get('rsid')}: a T7 row lists unique actionable drugs only (a medicine "
+                                 f"is repeated)")
+            for drug in listed:
+                if drug not in prompts.DRUGS or drug not in paired:
+                    raise ValueError(f"{gene} {row.get('rsid')}: actionable drug {drug!r} is not a registered drug "
+                                     f"of a pair of this gene")
+
+
+STAGED_ENTRY_KEYS = ("rsid", "gene", "condition", "category", "result_type", "effect_allele", "assayability", "strand")
+_STAGED_ALLELES = {"snp": ("A", "C", "G", "T"), "indel": ("I", "D")}
+_STAGED_EVIDENCE_RECORD_RE = re.compile(r"clinvar:rcv:RCV[0-9]{9}")
+
+
+def _check_staged_rsid(entry, what):
+    """r240 item 3 (review findings Sol F5, Luna F1): the `rsid` of a staged entry has the exact identifier grammar of
+    the repository (`rs` and ASCII digits, no padding, no newline, a string). The refusal names the field and does not
+    print the rejected value. Runs before the value is hashed or compared."""
+    if "rsid" in entry and not prompts.identifier_ok("rsid", entry["rsid"]):
+        raise ValueError(f"{what} has an invalid rsID in its rsid field (rs and digits only)")
+
+
+def _check_staged_entry_fields(entry):
+    """r240 item 3: the assayability, effect allele and strand of a staged entry, after its keys are known to be
+    present. The effect allele is a base for `snp` and `I` or `D` for `indel`; the strand is `forward` or `resolved`.
+    Refusals name the field, never print the rejected value."""
+    label = entry["rsid"]
+    assay = entry["assayability"]
+    if not isinstance(assay, str) or assay not in _STAGED_ALLELES:
+        raise ValueError(f"{label}: the assayability of a staged entry is 'snp' or 'indel'")
+    allele = entry["effect_allele"]
+    if not isinstance(allele, str) or allele not in _STAGED_ALLELES[assay]:
+        raise ValueError(f"{label}: the effect allele of a staged entry is not valid for its assayability")
+    strand = entry["strand"]
+    if not isinstance(strand, str) or strand not in ENTRY_STRANDS:
+        raise ValueError(f"{label}: the strand of a staged entry is 'forward' or 'resolved'")
+
+
+STAGED_PGX_KEYS = ("note", "variants", "pgx", "build_inputs", "provenance")
+
+
+def merge_staged_pgx(targets, evidence_file, staged):
+    """Owner ruling D1 (build r231): the one S4 merge of the staged PGx data file. The staged file holds the curated
+    pgx_gene entries (`variants`, targets format), their tables (`pgx`, the block this build reads from the curated
+    evidence file), the per-marker build inputs and the provenance; the shipped release build does not read it (DP-33).
+    Returns new (targets, evidence file) objects: the staged entries appended after the release entries, and the staged
+    tables as the evidence file's `pgx` block, checked against the merged entries and the registries
+    (`check_pgx_tables`). The inputs are not changed. Raises ValueError with curated public values only."""
+    if not isinstance(staged, dict) or not isinstance(targets, dict) or not isinstance(evidence_file, dict):
+        raise ValueError("the staged PGx file, the targets and the evidence file must be JSON objects")
+    unknown = sorted(set(staged) - set(STAGED_PGX_KEYS))
+    if unknown:
+        raise ValueError(f"the staged PGx file has unknown keys: {', '.join(unknown)}")
+    entries = staged.get("variants")
+    if not isinstance(entries, list) or not entries:
+        raise ValueError("the staged PGx file has no entries")
+    pgx = staged.get("pgx")
+    if not isinstance(pgx, dict) or not isinstance(pgx.get("genes"), dict):
+        raise ValueError("the staged PGx file has no pgx tables block with a genes map")
+    if "pgx" in evidence_file:
+        raise ValueError("the evidence file already has a pgx block")
+    shipped = {v.get("rsid") for v in targets.get("variants") or []}
+    for e in entries:
+        if not isinstance(e, dict) or e.get("result_type") != "pgx_gene" or e.get("category") != "pgx":
+            raise ValueError("a staged entry is not a pgx_gene entry of category pgx")
+        _check_staged_rsid(e, "a staged PGx entry")
+        unknown = sorted(str(k) for k in set(e) - set(STAGED_ENTRY_KEYS))
+        if unknown:
+            raise ValueError(f"{e.get('rsid')}: unknown entry key: {', '.join(unknown)}")
+        if any(k not in e for k in STAGED_ENTRY_KEYS):
+            raise ValueError(f"{e.get('rsid')}: a staged PGx entry has exactly the keys {', '.join(STAGED_ENTRY_KEYS)}")
+        _check_staged_entry_fields(e)
+        if e.get("rsid") in shipped:
+            raise ValueError(f"{e.get('rsid')} is already in the release targets")
+    merged_targets = json.loads(json.dumps(targets))
+    merged_targets["variants"] = merged_targets.get("variants", []) + json.loads(json.dumps(entries))
+    merged_evidence = json.loads(json.dumps(evidence_file))
+    merged_evidence["pgx"] = json.loads(json.dumps(pgx))
+    check_pgx_tables(merged_evidence["pgx"], merged_targets["variants"])
+    # r240 item 3 (review finding Sol F5): a table cites the drug topic of its own gene only
+    for gene, table in merged_evidence["pgx"]["genes"].items():
+        if prompts.DRUG_TOPIC_GENES.get(table.get("topic_id")) != gene:
+            raise ValueError(f"{gene}: the drug topic of the table does not match the gene (topic does not match)")
+    # r239 item 2 (review finding F1, PGX-3): a medicine is actionable for an allele only when the curated derivation
+    # for that allele's result key supports it (tools/prompts.py PGX_ACTIONABLE); the gene-level pair is not enough
+    for gene, table in merged_evidence["pgx"]["genes"].items():
+        for row in table.get("t7") or []:
+            key = (gene, row.get("rsid"), row.get("allele_name"))
+            cell = row.get("actionable_drugs")
+            drugs = () if cell == "-" else tuple(str(cell).split(","))
+            if key not in prompts.PGX_ACTIONABLE or prompts.PGX_ACTIONABLE[key] != drugs:
+                raise ValueError(f"{gene} {row.get('rsid')} {row.get('allele_name')}: the actionable drugs differ from "
+                                 f"the actionable recommendation recorded for this allele's result key")
+    return merged_targets, merged_evidence
+
+
+STAGED_FAST_TRACK_KEYS = ("note", "variants", "evidence", "build_inputs", "provenance")
+FAST_TRACK_TYPES = {"discussion_prompt": "prompt", "carrier_status": "carrier"}
+FAST_TRACK_ENTRY_KEYS = STAGED_ENTRY_KEYS
+PROMPT_OBJECT_KEYS = ("kind", "topic_id", "basis", "source_ids")
+FAST_TRACK_EVIDENCE_KEYS = ("rsid", "condition", "clinvar_record", "significance", "review_status", "review_stars")
+
+
+def check_prompt_entry(e):
+    """DP-2, DP-5, DP-9, DP-12, DP-18 on one staged discussion_prompt entry (build r233): its gene is in the prompt gene
+    registry, its `prompt` object has exactly the keys kind, topic_id, basis and source_ids, the kind is a discussion-
+    prompt kind (`test` or `deeper`), the topic is registered with that same kind, the basis is `guideline`, and every
+    source id is `guideline:<id>` of a registered guideline record. Raises ValueError with curated public values only."""
+    label = e.get("rsid")
+    if not prompts.gene_in_registry(e.get("gene"), "discussion_prompt"):
+        raise ValueError(f"gene {e.get('gene')!r} of {label} is not in the discussion_prompt gene registry")
+    obj = e.get("prompt")
+    if not isinstance(obj, dict) or sorted(obj) != sorted(PROMPT_OBJECT_KEYS):
+        raise ValueError(f"{label}: a discussion_prompt entry has a prompt object with exactly the keys "
+                         f"{', '.join(PROMPT_OBJECT_KEYS)}")
+    kind = obj.get("kind")
+    if not isinstance(kind, str) or kind not in prompts.PROMPT_KINDS or prompts.PROMPT_KINDS[kind] != "discussion_prompt":
+        raise ValueError(f"{label}: the prompt kind is not a discussion_prompt kind")
+    topic_id = obj.get("topic_id")
+    topic = prompts.TOPICS.get(topic_id) if isinstance(topic_id, str) else None
+    if not isinstance(topic, dict):
+        raise ValueError(f"{label}: the topic of the prompt is not a registered topic")
+    if topic.get("kind") != kind:
+        raise ValueError(f"{label}: the topic {topic_id!r} is a {topic.get('kind')!r} topic, not {kind!r}")
+    if obj.get("basis") != "guideline":
+        raise ValueError(f"{label}: the basis of a {kind} prompt is 'guideline'")
+    ids = obj.get("source_ids")
+    if not isinstance(ids, list) or not ids:
+        raise ValueError(f"{label}: a prompt cites at least one distinct guideline id")
+    for sid in ids:
+        if not isinstance(sid, str) or not sid.startswith("guideline:") or sid[len("guideline:"):] not in prompts.GUIDELINES:
+            raise ValueError(f"{label}: a source id of the prompt is not a registered guideline id")
+        # r240 item 2 (review finding Sol F4): the guideline must support this prompt's own topic
+        if prompts.GUIDELINE_TOPICS.get(sid[len("guideline:"):]) != topic_id:
+            raise ValueError(f"{label}: the guideline does not match the prompt topic")
+    if len(set(ids)) != len(ids):
+        raise ValueError(f"{label}: a prompt cites at least one distinct guideline id")
+
+
+def merge_staged_fast_track(targets, evidence_file, staged):
+    """Owner ruling D1 (build r233, like `merge_staged_pgx`): the one S4 merge of the staged fast-track file. The file
+    holds the curated discussion_prompt entries and any carrier_status entry that passed every curation gate
+    (`variants`, targets format, a prompt entry with its `prompt` object), the curated ClinVar evidence entry of each
+    carrier (`evidence`, the shape of `data/targets.release-evidence.json`), the per-marker build inputs and the
+    provenance; the shipped release build does not read it (DP-33). Returns new (targets, evidence file) objects: the
+    staged entries appended after the targets already there, the staged evidence appended to the `entries` of the
+    evidence file. The inputs are not changed. Refused: a non-object input, an unknown key, no entry, an entry that is
+    not a discussion_prompt of category prompt or a carrier_status of category carrier, an unknown entry key, a repeated
+    or already shipped rsID, a prompt entry that fails `check_prompt_entry`, a carrier without its evidence entry (or
+    evidence without its carrier, or for a shipped rsID). Raises ValueError with curated public values only."""
+    if not isinstance(staged, dict) or not isinstance(targets, dict) or not isinstance(evidence_file, dict):
+        raise ValueError("the staged fast-track file, the targets and the evidence file must be JSON objects")
+    unknown = sorted(set(staged) - set(STAGED_FAST_TRACK_KEYS))
+    if unknown:
+        raise ValueError(f"the staged fast-track file has unknown keys: {', '.join(unknown)}")
+    entries, evidence = staged.get("variants"), staged.get("evidence")
+    if not isinstance(entries, list) or not entries:
+        raise ValueError("the staged fast-track file has no entries")
+    if not isinstance(evidence, list):
+        raise ValueError("the staged fast-track file has no evidence list")
+    shipped = {v.get("rsid") for v in targets.get("variants") or []}
+    seen = set()
+    for e in entries:
+        result_type = e.get("result_type") if isinstance(e, dict) else None
+        if (not isinstance(result_type, str) or result_type not in FAST_TRACK_TYPES
+                or FAST_TRACK_TYPES[result_type] != e.get("category")):
+            raise ValueError("a staged entry is not a discussion_prompt entry of category prompt or a carrier_status "
+                             "entry of category carrier")
+        _check_staged_rsid(e, "a staged fast-track entry")
+        label = e.get("rsid")
+        extra = sorted(set(e) - set(FAST_TRACK_ENTRY_KEYS) - {"prompt"})
+        if extra or any(k not in e for k in FAST_TRACK_ENTRY_KEYS):
+            raise ValueError(f"{label}: a staged entry has exactly the keys {', '.join(FAST_TRACK_ENTRY_KEYS)}"
+                             f"{' and prompt' if e['result_type'] == 'discussion_prompt' else ''}")
+        _check_staged_entry_fields(e)
+        if label in shipped:
+            raise ValueError(f"{label} is already in the release targets")
+        if label in seen:
+            raise ValueError(f"{label} is repeated in the staged fast-track file")
+        seen.add(label)
+        if e["result_type"] == "discussion_prompt":
+            check_prompt_entry(e)
+        elif "prompt" in e:
+            raise ValueError(f"{label}: a carrier_status entry has no prompt object")
+    carriers = {e["rsid"]: e for e in entries if e["result_type"] == "carrier_status"}
+    have = {x.get("rsid") for x in (evidence_file.get("entries") or [])}
+    ev_ids = []
+    for x in evidence:
+        if not isinstance(x, dict) or sorted(str(k) for k in x) != sorted(FAST_TRACK_EVIDENCE_KEYS):
+            raise ValueError(f"a staged evidence entry has exactly the keys {', '.join(FAST_TRACK_EVIDENCE_KEYS)}")
+        _check_staged_rsid(x, "a staged evidence entry")
+        rs = x["rsid"]
+        ev_ids.append(rs)
+        if rs not in carriers:
+            raise ValueError(f"the staged evidence for {rs} has no staged carrier_status entry")
+        if rs in have:
+            raise ValueError(f"the evidence file already has an entry for {rs}")
+        if x["condition"] != carriers[rs]["condition"]:
+            raise ValueError(f"the staged evidence condition of {rs} differs from its entry")
+        stars = x["review_stars"]
+        if isinstance(stars, bool) or not isinstance(stars, int) or not 0 <= stars <= 4:
+            raise ValueError(f"the review stars of the staged evidence for {rs} are an integer from 0 to 4")
+        for key in ("significance", "review_status"):
+            if not isinstance(x[key], str) or not x[key].strip():
+                raise ValueError(f"the {key} of the staged evidence for {rs} is a non-blank string")
+        if not isinstance(x["clinvar_record"], str) or _STAGED_EVIDENCE_RECORD_RE.fullmatch(x["clinvar_record"]) is None:
+            raise ValueError(f"the clinvar_record of the staged evidence for {rs} is clinvar:rcv:RCV and nine digits")
+    if sorted(ev_ids) != sorted(carriers) or len(set(ev_ids)) != len(ev_ids):
+        raise ValueError("every staged carrier_status entry has exactly one staged evidence entry")
+    merged_targets = json.loads(json.dumps(targets))
+    merged_targets["variants"] = merged_targets.get("variants", []) + json.loads(json.dumps(entries))
+    merged_evidence = json.loads(json.dumps(evidence_file))
+    merged_evidence["entries"] = list(merged_evidence.get("entries") or []) + json.loads(json.dumps(evidence))
+    return merged_targets, merged_evidence
+
+
+def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, snpedia=None, merges=None, aliases=None, curated=None,
+          pgx=None):
+    refuse_draft(targets)
     clinvar = clinvar or {}
     gnomad = gnomad or {}
     gwas = gwas or {}
@@ -341,10 +719,16 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
     release_format = any("result_type" in t for t in target_list)
     for t in target_list:
         category = t.get("category")
-        if category is not None and category not in ("carrier", "trait"):
+        if category is not None and category not in CATEGORIES:
             label = t.get("rsid") or t.get("gene")
             raise ValueError(f"invalid category {category!r} for {label}")
         result_type = t.get("result_type")
+        if "result_type" not in t and category in NEW_CATEGORIES:
+            # DP-3/AL-056: the legacy missing-key path is for the three historical
+            # categories only; a new category must declare its paired result type, so
+            # the pair and gene-registry checks below always run for it.
+            label = t.get("rsid") or t.get("gene")
+            raise ValueError(f"category {category!r} of {label} requires its result_type")
         if "result_type" in t:
             label = t.get("rsid") or t.get("gene")
             if result_type not in RESULT_TYPES:
@@ -352,11 +736,23 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
             if (category, result_type) not in VALID_RESULT_PAIRS:
                 raise ValueError(
                     f"invalid (category, result_type) pair ({category!r}, {result_type!r}) for {label}")
+            if result_type in NEW_RESULT_TYPES:
+                # S2 requirement 4 (AL-056): the cited gene is a member of the closed gene
+                # registry of its type, not only a string that matches the gene-symbol grammar.
+                if not prompts.gene_in_registry(t.get("gene"), result_type):
+                    raise ValueError(f"gene {t.get('gene')!r} of {label} is not in the {result_type} "
+                                     f"gene registry")
+                if t.get("association") not in (None, "none"):
+                    raise ValueError(f"{label}: a {result_type} entry has no association tier")
     # A-2: a release-format file (an entry declares result_type) with a carrier
     # entry refuses to build without the curated evidence file. Data-free message.
     if not has_curated and release_format \
             and any(t.get("category") == "carrier" for t in target_list):
         raise ValueError("release-format targets with a carrier entry require --curated-evidence")
+    # r230 item 1: with the curated PGx tables the tables are checked against the entries (the CLI refuses pgx_gene
+    # entries without them; the annotator refuses entries whose gene has no table).
+    if pgx is not None:
+        check_pgx_tables(pgx, target_list)
     if has_curated:
         by_rsid = {t.get("rsid"): t for t in target_list if t.get("rsid")}
         for t in target_list:
@@ -395,6 +791,11 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
             else:
                 v["alternate_allele"] = rec["alternate_allele"] if rec else None
 
+        if "result_type" in t:
+            refuse_entry_strand(t, v, rsid or t.get("gene"))
+        refuse_entry_route(t, rsid or t.get("gene"))
+        v.pop("non_gwas_groups", None)  # the count feeds the tier only; the panel keeps the route
+
         entry = curated.get(rsid) if rsid else None
         if entry is not None:
             cv = {"significance": entry["significance"], "review_stars": entry["review_stars"],
@@ -402,7 +803,8 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
                   "source_version": f"curated {entry['clinvar_record']}"}
             cv_matched = True
         else:
-            cv = clinvar.get(rsid) if rsid else None
+            # r230 item 1: a pgx_gene marker carries no ClinVar block; the gene result's evidence is CPIC (DP-5 item 4)
+            cv = clinvar.get(rsid) if rsid and t.get("result_type") != "pgx_gene" else None
             cv_matched = bool(cv and not (release_format and t.get("category") == "trait")
                               and cv.get("phenotype") and t.get("condition")
                               and evidence.condition_matches(cv.get("phenotype"), t.get("condition"), aliases))
@@ -420,7 +822,18 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
                   f"possible strand mismatch", file=sys.stderr)
 
         assoc = t.get("association")
-        if not assoc:
+        if t.get("result_type") in NEW_RESULT_TYPES:
+            assoc = "none"  # DP-5 item 4: no tier word for the new types
+        elif t.get("route") == "non_gwas":
+            # RC-6.2, Q-11: the tier of a non-GWAS entry is the one its checked group count derives; an asserted
+            # tier is validated against it, never an override (one group is single_study, whatever the target says)
+            derived = evidence.derive_association("trait", None, None, False, t.get("result_type"),
+                                                  "non_gwas", t.get("non_gwas_groups"))
+            if assoc and assoc != derived:
+                raise ValueError(f"association {assoc!r} of {rsid or v.get('gene')} contradicts the tier {derived!r} that its "
+                                 f"{t.get('non_gwas_groups')} non_gwas group(s) derive; drop the association or fix the count")
+            assoc = derived
+        elif not assoc:
             # gwas is either {rsid: int} (legacy, used as is) or
             # {rsid: [(study, trait)]}; the pair form counts matching studies.
             g = gwas.get(rsid) if rsid else None
@@ -430,14 +843,15 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
                 n = g
             category = t.get("category")
             # 'none' means assessed with no known link; 'unknown' means not assessed.
-            assoc = evidence.derive_association(category, cv, n, cv_matched, t.get("result_type"))
+            assoc = evidence.derive_association(category, cv, n, cv_matched, t.get("result_type"),
+                                                 t.get("route"), t.get("non_gwas_groups"))
             if category is None:
                 print(f"  warning: {rsid or v.get('gene')}: no category; derived association "
                       f"with the legacy rule", file=sys.stderr)
         v["association"] = assoc
         variants.append(v)
 
-    return {
+    panel = {
         "panel_version": targets.get("panel_version", "0.1.0"),
         "genome_build": targets.get("genome_build", "GRCh37"),
         "strand": targets.get("strand", "forward"),
@@ -445,6 +859,9 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
         "merges": merges,
         "variants": variants,
     }
+    if pgx is not None:
+        panel["pgx_genes"] = pgx["genes"]  # the map stage2/annotate.py reads (PGX-4, PGX-22)
+    return panel
 
 
 def main(argv=None):
@@ -470,11 +887,25 @@ def main(argv=None):
 
     with open(args.targets) as fh:
         targets = json.load(fh)
+    try:
+        refuse_draft(targets)
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 1
 
     curated = None
+    pgx = None
     if args.curated_evidence:
         with open(args.curated_evidence) as fh:
-            curated = {e["rsid"]: e for e in json.load(fh).get("entries", [])}
+            evidence_file = json.load(fh)
+        curated = {e["rsid"]: e for e in evidence_file.get("entries", [])}
+        # r230 item 1: the curated PGx tables are the `pgx` block of the curated evidence file ({"release": label,
+        # "genes": {gene: table}}), read with the same flag, so the build keeps one curated input per release.
+        pgx = evidence_file.get("pgx")
+    if pgx is None and any(v.get("result_type") == "pgx_gene" for v in targets["variants"]):
+        print("release-format targets with a pgx_gene entry require the pgx block of the curated evidence file "
+              "(--curated-evidence)", file=sys.stderr)
+        return 1
 
     if args.cache:
         def resolve(explicit, *names):
@@ -516,10 +947,14 @@ def main(argv=None):
         sources.append(snap("GWAS Catalog", args.gwas_release, "free (EMBL-EBI)"))
     if args.snpedia:
         sources.append(snap("SNPedia", args.snpedia_release, "CC BY-NC-SA 3.0"))
+    if pgx is not None:
+        # PGX-17, owner decision OD-S3-LIC-1: CPIC curated content under CC0 1.0
+        sources.append(snap("CPIC", str(pgx.get("release")), "CC0 1.0 (CPIC curated content)"))
 
     try:
         panel = build(targets, sources, clinvar=clinvar, gnomad=gnomad, dbsnp=dbsnp,
-                      gwas=gwas, snpedia=snpedia, merges=merges, aliases=aliases, curated=curated)
+                      gwas=gwas, snpedia=snpedia, merges=merges, aliases=aliases, curated=curated,
+                      pgx=pgx)
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 1

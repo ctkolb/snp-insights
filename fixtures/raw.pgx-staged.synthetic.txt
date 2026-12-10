@@ -1,0 +1,18 @@
+#Invented synthetic raw data for the staged PGx end-to-end tests; not a real person.
+#Data was collected using AncestryDNA array version: TESTARRAY-1
+#Data is formatted using AncestryDNA converter version: TESTCONVERTER-1
+#Genetic data is provided below as five TAB delimited columns.
+#using human reference build 37.1 coordinates.
+rsid	chromosome	position	allele1	allele2
+rs4244285	10	96541616	0	0
+rs4986893	10	96540410	G	G
+rs12248560	10	96521657	C	C
+rs1799853	10	96702047	C	C
+rs1057910	10	96741053	A	A
+rs1800462	6	18143955	C	C
+rs1800460	6	18139228	C	T
+rs1142345	6	18130918	T	C
+rs3918290	1	97915614	C	T
+rs55886062	1	97981343	A	A
+rs4149056	12	21331549	T	C
+rs2231142	4	89052323	A	C
