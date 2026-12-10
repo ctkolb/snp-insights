@@ -3191,13 +3191,14 @@ def _rc_text_is_final_and_generic():
     # pin move (RC-0.5, Q-14, S2 BUILD #5): AL-058 (RC-1) and AL-059 (RC-2) follow AL-057
     # pin move r232 item D (owner ruling D5): AL-060 to AL-064, the five S3 rows, follow AL-059
     # pin move r243 (owner answer "accept all"): AL-065 to AL-068 (S3 close) follow AL-064; nine S3 rows
+    # pin move r266 item 6 (owner answer "Approve all."): AL-069 to AL-071 (S4) follow AL-068, so every index from the end moves by three
     _require("the register ends at AL-056 (the only S1 row, owner-accepted S1-R194-N01), then AL-057 to AL-059 (S2), "
-             "then AL-060 to AL-068 (S3): %r" % rows[-14:],
-             [r[0] for r in rows[-14:]] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+             "then AL-060 to AL-068 (S3), then AL-069 to AL-071 (S4): %r" % rows[-17:],
+             [r[0] for r in rows[-17:]] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
                                            "AL-060", "AL-061", "AL-062", "AL-063", "AL-064",
-                                           "AL-065", "AL-066", "AL-067", "AL-068"]
-             and rows[-13][1] == "S1" and [r[1] for r in rows[-12:-9]] == ["S2", "S2", "S2"]
-             and [r[1] for r in rows[-9:]] == ["S3"] * 9)
+                                           "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071"]
+             and rows[-16][1] == "S1" and [r[1] for r in rows[-15:-12]] == ["S2", "S2", "S2"]
+             and [r[1] for r in rows[-12:-3]] == ["S3"] * 9 and [r[1] for r in rows[-3:]] == ["S4"] * 3)
     _require("Q-8 fallback sentence present", "no palindromic entry without a public data-side forward-strand statement" in _flat(text))
     return True
 
@@ -3664,11 +3665,12 @@ def _s2_last_row_pin_moves():
     # pin move (RC-0.5, S2 BUILD #5): the register now ends at AL-059
     # pin move r232 item D (owner ruling D5): AL-060 to AL-064 (S3) follow the three S2 rows
     # pin move r243: AL-065 to AL-068 follow AL-064, so the three S2 rows sit four places further from the end
-    _require("the register is in order and ends AL-055 to AL-059, then AL-060 to AL-068: %r" % ids[-14:],
-             ids == sorted(ids) and ids[-14:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+    # pin move r266 item 6: AL-069 to AL-071 (S4) follow AL-068, so the three S2 rows sit three places further from the end
+    _require("the register is in order and ends AL-055 to AL-059, then AL-060 to AL-068, then AL-069 to AL-071: %r" % ids[-17:],
+             ids == sorted(ids) and ids[-17:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
                                                   "AL-060", "AL-061", "AL-062", "AL-063", "AL-064",
-                                                  "AL-065", "AL-066", "AL-067", "AL-068"])
-    for row, rule, old in ((rows[-12], "RC-4", "AL-021 and AL-048"), (rows[-11], "RC-1", "AL-014"), (rows[-10], "RC-2", "AUTO-1")):
+                                                  "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071"])
+    for row, rule, old in ((rows[-15], "RC-4", "AL-021 and AL-048"), (rows[-14], "RC-1", "AL-014"), (rows[-13], "RC-2", "AUTO-1")):
         cells = [c.strip() for c in row.strip().strip("|").split("|")]
         _require("%s has the seven cells of the register: %d" % (cells[0], len(cells)), len(cells) == 7)
         _require("%s is the S2 row of %s, naming %s" % (cells[0], rule, old), cells[1] == "S2"

@@ -556,7 +556,8 @@ def _accepted_limits_rows_append_only():
     appended = raw[LIMITS_BASE_BYTES:].decode("utf-8").split("\n")
     appended = [l for l in appended if l.strip()]
     # pin move r243: AL-065 to AL-068 (owner answer "accept all") extend the appended rows
-    _require("only the approved rows AL-014..AL-068 were appended",
+    # pin move r266 item 6: AL-069 to AL-071 (owner answer "Approve all.") extend them again
+    _require("only the approved rows AL-014..AL-071 were appended",
              [l[2:8] for l in appended]
              == sorted(NEW_ROW_SHA256) + sorted(CLOSURE_ROWS) + sorted(APPENDED_ROWS))
     return True
@@ -1879,6 +1880,18 @@ AL_068_ROW = (
 )
 
 
+# pin move r266 item 6 (owner answer "Approve all.", 2026-12-09): the release verification appends AL-069 to AL-071; the row texts are
+# those of the decision file of the S4 code review, in the seven-column form of the register, severity LOW, dated 2026-12-09
+AL_069_ROW = (
+    '| AL-069 | S4 | The shipped carrier sentence for two copies of a carrier entry\'s effect allele reads "(carrier status refers to one copy; this report does not diagnose <condition>)" (reproduced for CFTR rs113993960, confirm review r242, finding N1). It is a negative disclaimer, the repository\'s intended safety wording, and agrees with the Limitations line "no result is a diagnosis". The DP-21 diagnosis pattern (DPF-N-01) and R12 apply to the two new result types only (WR-1, DP-30), so the existing carrier, association and trait templates keep their negation unchanged. | LOW | Owner decision D-2 (2026-12-08): keep the shipped sentence and record the reading; a rewording would move every two-copy carrier claim and the DP-30 byte identity of the nine findings. | 2026-12-09 | The wording rules are extended to the existing result types, a reviewer reads a negative disclaimer as diagnosis wording, or the carrier template is reworded. |'
+)
+AL_070_ROW = (
+    '| AL-070 | S4 | In a report IR built outside the pipeline, a claim of the Summary section that cites a discussion-prompt or pharmacogenomic finding is neither compared with a closed frame nor scanned by R12; the pipeline removes every model-written claim that cites such a finding before validation, and the template Summary claims are code-built counts. | LOW | Owner decision (2026-12-09): accepted. | 2026-12-09 | A route lets a model-written Summary claim reach validation, or the Summary is built from free text. |'
+)
+AL_071_ROW = (
+    '| AL-071 | S4 | The PGX-5 shape check is a checker for the subset of JSON Schema that the `pgx` definition of schema 1.3.0 uses (type, enum, const, pattern, maxLength, minimum, maximum, minItems, uniqueItems, items, required, properties, additionalProperties, anyOf, allOf, local $ref). A schema change that adds another keyword to that definition stops the template, the routes and the validator with a SchemaSubsetError (a loud error, not a refusal of a finding) until the checker implements it; it is never ignored. The check covers the shape and the values of the object, not the agreement of `pgx.gene` with the gene of the finding. Two rules are stricter than the schema by design: a count is an integer, never a float, and `measured_count` does not exceed `defining_total`. A hand-edited findings document is outside the supported inputs; this is hardening scope, not a data-integrity guarantee. | LOW | Owner decision (2026-12-09, option A). | 2026-12-09 | The `pgx` definition gains a keyword, or jsonschema becomes a required dependency. |'
+)
+
 APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-033": AL_033_ROW,
                  "AL-034": AL_034_ROW,
@@ -1917,7 +1930,11 @@ APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-065": AL_065_ROW,
                  "AL-066": AL_066_ROW,
                  "AL-067": AL_067_ROW,
-                 "AL-068": AL_068_ROW}
+                 "AL-068": AL_068_ROW,
+                 # pin move r266 item 6: the release verification appends AL-069 to AL-071 after AL-068
+                 "AL-069": AL_069_ROW,
+                 "AL-070": AL_070_ROW,
+                 "AL-071": AL_071_ROW}
 NARRATION_NOT_VERIFIED = "not verified against a live model"
 FAILURE_EXAMPLE = (
     "template IR failed validation (bug):",
@@ -2046,24 +2063,26 @@ def _r6_template_failure_example_is_real():
 def _r6_accepted_limits_al031_al032_verbatim():
     text = _read(LIMITS)
     found = _rows(text, set(APPENDED_ROWS))
-    _require("AL-031..AL-068 all present", sorted(found) == sorted(APPENDED_ROWS))
+    _require("AL-031..AL-071 all present", sorted(found) == sorted(APPENDED_ROWS))
     for rid, row in APPENDED_ROWS.items():
         _require("%s differs from the approved text" % rid, found[rid] == row)
         _require("%s appears once" % rid, text.count(row) == 1)
     order = [l[2:8] for l in text.split("\n") if re.match(r"\| AL-\d{3} \|", l)]
     tail = len(APPENDED_ROWS)
-    _require("AL-031 starts the appended rows, which end the register in order at AL-068",
+    _require("AL-031 starts the appended rows, which end the register in order at AL-071",
              order == sorted(order) and order[-tail:] == sorted(APPENDED_ROWS)
              and order[-tail:][:2] == ["AL-031", "AL-032"])
     _require("AL-030 sits directly before AL-031", order[-tail - 1] == "AL-030")
     # pin move (RC-0.5, Q-14, S2 BUILD #5): AL-058 (RC-1) and AL-059 (RC-2) follow AL-057
     # pin move r232 item D (owner ruling D5): AL-060 to AL-064 (S3) follow AL-059
     # pin move r243: AL-065 to AL-068 (the S3 close) follow AL-064
-    _require("AL-055 to AL-068 end the register in order (RC-0.5, Q-14, ruling D5, r243)",
-             order[-14:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+    # pin move r266 item 6: AL-069 to AL-071 (S4) follow AL-068
+    _require("AL-055 to AL-071 end the register in order (RC-0.5, Q-14, ruling D5, r243, r266)",
+             order[-17:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
                              "AL-060", "AL-061", "AL-062", "AL-063", "AL-064",
-                             "AL-065", "AL-066", "AL-067", "AL-068"])
-    _require("nothing follows the AL-068 row", text.endswith(AL_068_ROW + "\n"))
+                             "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071"])
+    _require("AL-068 is followed by AL-069 to AL-071 and nothing follows the AL-071 row",
+             AL_068_ROW + "\n" + AL_069_ROW + "\n" + AL_070_ROW + "\n" + AL_071_ROW + "\n" == text[text.index(AL_068_ROW):])
     return True
 
 
@@ -4664,7 +4683,7 @@ def _r245_loop_spec_section():
     # pin move r255: the S4 BUILD #14 record follows, so the r245 record is the seventh-to-last section
     # pin move r256: one place, because the S4 BUILD #15 record follows it
     _require("the record is the twelfth-to-last section", [ln for _, ln in _headings(text)][-12] == LOOP_SPEC_R245_HEADING)  # pin move r259, r260, r262, r264
-    _require("AL-069 is not appended to the register before the S4 close", "| AL-069 |" not in _read(LIMITS))
+    _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
 
@@ -4692,7 +4711,7 @@ def _r246_loop_spec_section():
     # pin move r247: the S4 FIX r247 record follows, so the r246 record is the second-to-last section
     # pin move r251: the S4 FIX r251 record follows, so the r246 record is the third-to-last section
     _require("the record is the eleventh-to-last section", [ln for _, ln in _headings(text)][-11] == LOOP_SPEC_R246_HEADING)  # pin move r252, r254, r255, r256, r259, r260, r262, r264
-    _require("AL-069 is not appended to the register before the S4 close", "| AL-069 |" not in _read(LIMITS))
+    _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
 
@@ -4720,7 +4739,7 @@ def _r247_loop_spec_section():
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r251: the S4 FIX r251 record follows, so the r247 record is the second-to-last section
     _require("the record is the tenth-to-last section", [ln for _, ln in _headings(text)][-10] == LOOP_SPEC_R247_HEADING)  # pin move r252, r254, r255, r256, r259, r260, r262, r264
-    _require("AL-069 is not appended to the register before the S4 close", "| AL-069 |" not in _read(LIMITS))
+    _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
 
@@ -4747,7 +4766,7 @@ def _r251_loop_spec_section():
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     _require("the record is the ninth-to-last section", [ln for _, ln in _headings(text)][-9] == LOOP_SPEC_R251_HEADING)  # pin move r252, r254, r255, r256, r259, r260, r262, r264
-    _require("AL-069 is not appended to the register before the S4 close", "| AL-069 |" not in _read(LIMITS))
+    _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
 
@@ -4780,7 +4799,7 @@ def _r252_loop_spec_section():
     # pin move r255: the S4 BUILD #14 record follows, so the r252 record is the third-to-last section
     # pin move r256: one place, because the S4 BUILD #15 record follows it
     _require("the record is the eighth-to-last section", [ln for _, ln in _headings(text)][-8] == LOOP_SPEC_R252_HEADING)  # pin move r259, r260, r262, r264
-    _require("AL-069 is not appended to the register before the S4 close", "| AL-069 |" not in _read(LIMITS))
+    _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
 
@@ -4808,7 +4827,7 @@ def _r255_loop_spec_section():
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r256: the S4 BUILD #15 record follows it
     _require("the record is the sixth-to-last section", [ln for _, ln in _headings(text)][-6] == LOOP_SPEC_R255_HEADING)  # pin move r259, r260, r262, r264
-    _require("AL-069 is not appended to the register before the S4 close", "| AL-069 |" not in _read(LIMITS))
+    _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
 
@@ -4891,7 +4910,7 @@ def _r262_loop_spec_section():
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-2] == LOOP_SPEC_R262_HEADING)  # pin move r264: the S4 FIX r264 record follows
-    _require("AL-069 is not appended to the register before the S4 close", "| AL-069 |" not in _read(LIMITS))
+    _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
 
@@ -4920,7 +4939,7 @@ def _r264_loop_spec_section():
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     _require("the record is the last section", [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_R264_HEADING)
-    _require("AL-069 is not appended to the register before the S4 close", "| AL-069 |" not in _read(LIMITS))
+    _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
 
@@ -4948,7 +4967,7 @@ def _r260_loop_spec_section():
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     _require("the record is the third-to-last section", [ln for _, ln in _headings(text)][-3] == LOOP_SPEC_R260_HEADING)  # pin move r262, r264
-    _require("AL-069 is not appended to the register before the S4 close", "| AL-069 |" not in _read(LIMITS))
+    _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
 
@@ -4997,7 +5016,7 @@ def _r254_loop_spec_section():
     # pin move r255: the S4 BUILD #14 record follows, so the r254 record is the second-to-last section
     # pin move r256: one place, because the S4 BUILD #15 record follows it
     _require("the record is the seventh-to-last section", [ln for _, ln in _headings(text)][-7] == LOOP_SPEC_R254_HEADING)  # pin move r259, r260, r262, r264
-    _require("AL-069 is not appended to the register before the S4 close", "| AL-069 |" not in _read(LIMITS))
+    _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
 
