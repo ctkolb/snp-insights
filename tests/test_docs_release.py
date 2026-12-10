@@ -5026,6 +5026,9 @@ def _r268_current_status_wording():
     or docs/roadmap.md uses the older wording ("in progress, panel merged, not released"), each of them states the v0.5.0
     status as a release candidate until the owner tags it, and none of them says v0.5.0 is released, shipped, published or
     tagged. The README limitations bullet carries the approved sentence."""
+    _require("the gate covers exactly the five current-status documents",
+             [name for name, _ in R268_STATUS_DOCS] == ["README.md", "AGENTS.md", "docs/getting-started.md",
+                                                       "docs/owner-checkpoint.md", "docs/roadmap.md"])
     for name, path in R268_STATUS_DOCS:
         text = _read(path)
         flat = _flat(text).lower()
