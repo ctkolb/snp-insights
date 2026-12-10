@@ -5,7 +5,7 @@
   "sources": [
     {
       "source": "dbSNP",
-      "release": "variation-api-2026-11-11 (3 entries), 2026-11-14 (5 entries) and 2026-11-23 (1 entry)",
+      "release": "variation-api-2026-11-11 (3 entries), 2026-11-14 (5 entries), 2026-11-23 (1 entry) and 2026-12-07 (15 entries)",
       "retrieved_at": "2026-11-23T19:22:03Z",
       "license": "public domain (NCBI)"
     },
@@ -17,7 +17,7 @@
     },
     {
       "source": "gnomAD",
-      "release": "graphql-2026-11-11 (3 entries), 2026-11-14 (5 entries) and 2026-11-23 (1 entry)",
+      "release": "graphql-2026-11-11 (3 entries), 2026-11-14 (5 entries), 2026-11-23 (1 entry) and 2026-12-07 (15 entries)",
       "retrieved_at": "2026-11-23T19:22:03Z",
       "license": "free (Broad)"
     },
