@@ -5029,6 +5029,8 @@ def _r268_current_status_wording():
     _require("the gate covers exactly the five current-status documents",
              [name for name, _ in R268_STATUS_DOCS] == ["README.md", "AGENTS.md", "docs/getting-started.md",
                                                        "docs/owner-checkpoint.md", "docs/roadmap.md"])
+    _require("the gate checks both older wordings",
+             R268_OLD_WORDINGS == ("in progress, panel merged, not released", "panel merged, not released"))
     for name, path in R268_STATUS_DOCS:
         text = _read(path)
         flat = _flat(text).lower()
