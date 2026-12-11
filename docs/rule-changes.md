@@ -283,12 +283,12 @@ stays uninterpretable. The sex inference can be wrong (few X calls, mosaic): whe
 `inferred_sex` is `unknown` the wording is neutral and a hemizygous claim is never
 produced. No claim depends on a sex word. The amendment changes one clause, the
 conflicting-evidence clause of the inference: a Y call together with a heterozygous X
-call anywhere in the file used to infer `unknown`; now, with at least one Y call, the
-file infers `unknown` only when it has at least 20 X calls and more than 5% of them are
-heterozygous (the threshold the inference already uses when the file has no Y call), or
-when it has fewer than 20 X calls and any one of them is heterozygous (the conservative
-rule stays for a small file). A file with no Y call is unchanged. Otherwise the file
-infers `male`. The reason: real male files carry a few heterozygous X calls (genotyping
+call anywhere in the file used to infer `unknown`. With at least one Y call, the file
+infers `unknown` in either case: it has at least 20 X calls and more than 5% are
+heterozygous, or it has fewer than 20 X calls and at least one is heterozygous. A file
+with a Y call that meets neither conflict condition infers `male`. A file with no Y call
+is unchanged. The 5% threshold is the same one the inference already uses in the no-Y
+branch. The reason: real male files carry a few heterozygous X calls (genotyping
 noise at an X probe), and the old clause turned them into `unknown`, so a clearly male
 file lost its hemizygous reading for an X marker. No clause is removed; the safeguard
 stays: a file that is not clearly male, such as a female-like file with a few spurious Y

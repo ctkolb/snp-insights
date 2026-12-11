@@ -2605,12 +2605,23 @@ def _r270_sex_inference_amendment_text():
     rc23, rc24 = _flat(_rc_sub(text, "RC-2.3")), _flat(_rc_sub(text, "RC-2.4"))
     for cid, body in (("RC-2.3", rc23), ("RC-2.4", rc24)):
         _require("%s carries (amended: r270-SX)" % cid, "(amended: r270-SX)" in body)
-    for phrase in ("at least 20 X calls", "more than 5%", "fewer than 20 X calls", "any one of them is heterozygous",
+    # pin move r274 (S1-R273-F2): "any one of them is heterozygous" becomes "at least one is heterozygous", because the
+    # amended passage now states both conflict conditions under one positive-Y sentence; the meaning is unchanged
+    for phrase in ("at least 20 X calls", "more than 5%", "fewer than 20 X calls", "at least one is heterozygous",
                    "A file with no Y call is unchanged", "real male files carry a few heterozygous X calls",
                    "No clause is removed", "never makes an X call hemizygous", "a hemizygous claim is never"):
         _require("RC-2.3 lacks %r" % phrase, phrase in rc23)
-    for phrase in ("0, 1, 5 and 60 heterozygous", "20-call edge", "spurious Y calls", "keep their results"):
+    # r274 (R271-F1): the exact boundary sentence, so wording that moves the 20-call edge cannot pass
+    for phrase in ("0, 1, 5 and 60 heterozygous", "20-call edge", "spurious Y calls", "keep their results",
+                   "20 X calls with 1 heterozygous is male, with 2 is unknown"):
         _require("RC-2.4 lacks %r" % phrase, phrase in rc24)
+    # r274 (S1-R273-F2): the amended RC-2.3 passage states the positive-Y rule with both conflict conditions first,
+    # then the male fallback, then the unchanged no-Y sentence, then the shared 5% threshold sentence, in this order
+    passage = ("With at least one Y call, the file infers `unknown` in either case: it has at least 20 X calls and more than 5% "
+               "are heterozygous, or it has fewer than 20 X calls and at least one is heterozygous. A file with a Y call that "
+               "meets neither conflict condition infers `male`. A file with no Y call is unchanged. The 5% threshold is the "
+               "same one the inference already uses in the no-Y branch.")
+    _require("RC-2.3 carries the amended passage verbatim, once", rc23.count(passage) == 1)
     return True
 
 
