@@ -3318,6 +3318,18 @@ LOOP_SPEC_R270_LINES = (
     '- **Exact-tail and section-order pins (build r270).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, and the section-order assertions move one place, because this record follows them: the r268 record becomes second to last and every earlier record one place further from the end.',
 )
 
+# r274: the v0.5.1 S1 FIX r274 record (brief revision 2 and the accepted boundary observation, issue 23)
+LOOP_SPEC_R274_HEADING = '## v0.5.1 run: S1 FIX r274 (decisions log)'
+LOOP_SPEC_R274_LINES = (
+    '- **Scope (fix r274).** S1 FIX r274, fix round 1 of at most 3 for issue 23, after the two code reviews of the build r270 (findings R271-F1, S1-R273-F1 and S1-R273-F2). No rule, no production code, no data file and no shipped finding changes; the owner accepted all four dispositions.',
+    '- **Brief revision 2 (2026-12-11).** The owner confirmed this clarification of the brief: "The shipped panel entries, findings, report claim text and pinned golden outputs remain byte-identical. The Provenance line may display a different inferred-sex value for inputs whose inference changes under D1." It restates the byte-stability priority of the brief and changes no code (S1-R273-F1).',
+    "- **Accepted boundary observation (2026-12-11).** Both reviewers observed that with one Y call and a heterozygous X call at a probe other than the assayed marker, the X marker's Stage 3 claim text is neutral at 19 X calls and reads as a single-copy statement at 20 and 21 X calls, because the file then infers `male` under D1. With the heterozygous call at the marker itself, the finding records `hemizygous` and the unchanged allele-agreement guard keeps the discussion-prompt text neutral. The owner accepted this as the intended behavior of the approved D1 rule, and no accepted-limits row is added: docs/accepted-limits.md is unchanged.",
+    '- **R271-F1 (fixed).** The RC-2.4 phrase assertions of `R270.rc2_sex_inference_amendment_text` now pin the exact boundary sentence "20 X calls with 1 heterozygous is male, with 2 is unknown". RC-2.4 already carried that sentence, so the stronger assertion cannot fail on the tip and has no red commit; the mutants of this fix are its evidence.',
+    '- **S1-R273-F2 (fixed).** The sentence of the earlier section that said the 19/20-call edges go through the real annotation path is replaced by "The named edge tests exercise raw parsing and sex inference directly. Separate tests exercise the real annotation path for the end-to-end male-like and never-hemizygous examples.", and its exact-text pin moves with it; that sentence and the D1 summary of the same section are the only edits to the earlier section. RC-2.3 and the D1 summary state the positive-Y rule with both conflict conditions first, then the male fallback, then the unchanged no-Y sentence, then the shared 5% threshold sentence. The meaning is unchanged.',
+    '- **Pin moves (fix r274).** In tests/test_contracts.py, `R270.rc2_sex_inference_amendment_text` replaces the phrase "any one of them is heterozygous" by "at least one is heterozygous" (the reordered passage says it that way) and pins the reordered RC-2.3 passage whole. In tests/test_docs_release.py, the pins of the earlier section move with their text and `R270.loop_spec_sex_inference_record` also pins the corrected sentence and the D1 summary order.',
+    '- **Exact-tail and section-order pins (fix r274).** The exact-tail assertion of the loop-spec pin in tests/test_docs_release.py is extended by this section and stays exact, and the section-order assertions move one place, because this record follows them: the r270 record becomes second to last and every earlier record one place further from the end. `R274.loop_spec_fix_record` gates this record.',
+)
+
 # r259: the S4 FIX r259 record (F-04 to F-09 and L-1 of the S4 part 2 reviews)
 LOOP_SPEC_R259_HEADING = '## v0.5.0 run: S4 FIX r259 (decisions log)'
 LOOP_SPEC_R259_LINES = (
@@ -3442,12 +3454,14 @@ def _v050p_loop_spec_part_p():
     want_r268 = "\n" + LOOP_SPEC_R268_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R268_LINES) + "\n"
     # pin move r270: the exact-tail assertion is extended by the v0.5.1 S1 sex inference record
     want_r270 = "\n" + LOOP_SPEC_R270_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R270_LINES) + "\n"
+    # pin move r274: the exact-tail assertion is extended by the v0.5.1 S1 FIX r274 record
+    want_r274 = "\n" + LOOP_SPEC_R274_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R274_LINES) + "\n"
     _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes, S1 code review, "
              "S1 confirm review, S2 foundation, S2 BUILD #4, the two S2 code review 1 fix, the S2 BUILD #5, the S2 BUILD #6, the S2 code review 2 fixes A, the S2 code review 2 fixes B, the S2 BUILD #7 and the S2 code review 3 fixes records, is not exactly the pinned text (a line was removed, "
              "changed, added or continued): %r" % tail[:200],
              tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d + want_s1n + want_s2f + want_s2r4 + want_s2c1 + want_s2c2
              + want_s2r5 + want_s2r6 + want_s2c3a + want_s2c3b + want_s2r7 + want_s2c4 + want_s3b8 + want_s3c1
-             + want_s3b9 + want_s3b10 + want_r239 + want_r240 + want_r241 + want_r243 + want_r245 + want_r246 + want_r247 + want_r251 + want_r252 + want_r254 + want_r255 + want_r256 + want_r259 + want_r260 + want_r262 + want_r264 + want_r266 + want_r268 + want_r270)
+             + want_s3b9 + want_s3b10 + want_r239 + want_r240 + want_r241 + want_r243 + want_r245 + want_r246 + want_r247 + want_r251 + want_r252 + want_r254 + want_r255 + want_r256 + want_r259 + want_r260 + want_r262 + want_r264 + want_r266 + want_r268 + want_r270 + want_r274)
     _require("one Part P heading", raw.decode("utf-8").count(LOOP_SPEC_PARTP_HEADING) == 1)
     return True
 
@@ -4387,10 +4401,10 @@ def _v050s2c3a_loop_spec_section():
     _require("the three findings are named", all(f in head for f in ("S2-R210-F1", "S2-R210-F2 = S2-R209-F1", "S2-R210-F3")))
     _require("no accepted-limits row is added", "No accepted-limits row is added" in LOOP_SPEC_S2C3A_LINES[3])
     _require("the record is followed only by the fixes B, the S2 BUILD #7 and the code review 3 fixes records",
-             [ln for _, ln in _headings(text)][-27:] == [LOOP_SPEC_S2C3A_HEADING, LOOP_SPEC_S2C3B_HEADING,
+             [ln for _, ln in _headings(text)][-28:] == [LOOP_SPEC_S2C3A_HEADING, LOOP_SPEC_S2C3B_HEADING,
                                                         LOOP_SPEC_S2R7_HEADING, LOOP_SPEC_S2C4_HEADING, LOOP_SPEC_S3B8_HEADING,
                                                         LOOP_SPEC_S3C1_HEADING, LOOP_SPEC_S3B9_HEADING,
-                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING])  # pin move r232 E, r233 item 6, r239, r251, r256
+                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING])  # pin move r232 E, r233 item 6, r239, r251, r256
     return True
 
 
@@ -4407,10 +4421,10 @@ def _v050s2c3b_loop_spec_section():
         "S2-R210-F4", "S2-R210-F5 = S2-R209-F2", "S2-R210-F6 = S2-R209-F3", "S2-R210-F7", "S2-R210-F8", "S2-R210-F9")))
     _require("no accepted-limits row is added", "No accepted-limits row is added" in LOOP_SPEC_S2C3B_LINES[3])
     _require("the record is followed only by the S2 BUILD #7 and the code review 3 fixes records",
-             [ln for _, ln in _headings(text)][-26:] == [LOOP_SPEC_S2C3B_HEADING, LOOP_SPEC_S2R7_HEADING,
+             [ln for _, ln in _headings(text)][-27:] == [LOOP_SPEC_S2C3B_HEADING, LOOP_SPEC_S2R7_HEADING,
                                                         LOOP_SPEC_S2C4_HEADING, LOOP_SPEC_S3B8_HEADING, LOOP_SPEC_S3C1_HEADING,
                                                         LOOP_SPEC_S3B9_HEADING,
-                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING])  # pin move r232 E, r233 item 6, r239, r251, r256
+                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING])  # pin move r232 E, r233 item 6, r239, r251, r256
     return True
 
 
@@ -4443,10 +4457,10 @@ def _v050s2r7_loop_spec_section():
     _require("the record explains the missing-module red of the caller (r217-F9)",
              "failed only with a missing-module error" in LOOP_SPEC_S2R7_LINES[0])
     _require("the record is followed only by the code review 3 fixes record",
-             [ln for _, ln in _headings(text)][-25:] == [LOOP_SPEC_S2R7_HEADING, LOOP_SPEC_S2C4_HEADING,
+             [ln for _, ln in _headings(text)][-26:] == [LOOP_SPEC_S2R7_HEADING, LOOP_SPEC_S2C4_HEADING,
                                                         LOOP_SPEC_S3B8_HEADING, LOOP_SPEC_S3C1_HEADING,
                                                         LOOP_SPEC_S3B9_HEADING,
-                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING])  # pin move r232 E, r233 item 6, r239, r251, r256
+                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING])  # pin move r232 E, r233 item 6, r239, r251, r256
     return True
 
 
@@ -4468,7 +4482,7 @@ def _v050s2c4_loop_spec_section():
     register = next(ln for ln in LOOP_SPEC_S2C4_LINES if ln.startswith("- **Register "))
     _require("no accepted-limits row is added", "No accepted-limits row is added" in register)
     _require("the record is the second-to-last section (the S3 BUILD #8 record follows it)",
-             [ln for _, ln in _headings(text)][-24] == LOOP_SPEC_S2C4_HEADING)  # pin move r232 E, r233 item 6, r239, r240, r241, r243, r245, r246, r251, r252, r254, r255, r256, r259, r260, r262, r264
+             [ln for _, ln in _headings(text)][-25] == LOOP_SPEC_S2C4_HEADING)  # pin move r232 E, r233 item 6, r239, r240, r241, r243, r245, r246, r251, r252, r254, r255, r256, r259, r260, r262, r264
     return True
 
 
@@ -4503,9 +4517,9 @@ def _v050s3b8_loop_spec_section():
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     _require("no accepted-limits row is added", "No accepted-limits row is added" in body)
     _require("the record is the second-to-last section (the S3 code review 1 fixes record follows it)",
-             [ln for _, ln in _headings(text)][-23:] == [LOOP_SPEC_S3B8_HEADING, LOOP_SPEC_S3C1_HEADING,
+             [ln for _, ln in _headings(text)][-24:] == [LOOP_SPEC_S3B8_HEADING, LOOP_SPEC_S3C1_HEADING,
                                                         LOOP_SPEC_S3B9_HEADING,
-                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING])  # pin move r232 E, r233 item 6, r239, r251, r256
+                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING])  # pin move r232 E, r233 item 6, r239, r251, r256
     return True
 
 
@@ -4534,8 +4548,8 @@ def _v050s3c1_loop_spec_section():
     _require("no accepted-limits row is added", "No accepted-limits row is added" in body)
     # pin move r232 item E: the S3 BUILD #9 record follows this one
     _require("the record is the second-to-last section (the S3 BUILD #9 record follows it)",
-             [ln for _, ln in _headings(text)][-22:] == [LOOP_SPEC_S3C1_HEADING, LOOP_SPEC_S3B9_HEADING,
-                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING])  # pin move r233 item 6, r239, r251, r256
+             [ln for _, ln in _headings(text)][-23:] == [LOOP_SPEC_S3C1_HEADING, LOOP_SPEC_S3B9_HEADING,
+                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING])  # pin move r233 item 6, r239, r251, r256
     return True
 
 
@@ -4572,8 +4586,8 @@ def _v050s3b9_loop_spec_section():
     # pin move r233 item 6: the S3 BUILD #10 record follows this one
     # pin move r239: the S3 FIX round 1 record follows both; pin move r240: and the one for BUILD #10 follows those
     _require("the record is the fourth-to-last section (the S3 BUILD #10, S3 FIX r239 and S3 FIX r240 records follow it)",
-             [ln for _, ln in _headings(text)][-21:] == [LOOP_SPEC_S3B9_HEADING, LOOP_SPEC_S3B10_HEADING,
-                                                       LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING])  # pin move r251, r256
+             [ln for _, ln in _headings(text)][-22:] == [LOOP_SPEC_S3B9_HEADING, LOOP_SPEC_S3B10_HEADING,
+                                                       LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING])  # pin move r251, r256
     return True
 
 
@@ -4608,8 +4622,8 @@ def _v050s3b10_loop_spec_section():
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r239: the S3 FIX round 1 record follows this one
     # pin move r240: and the S3 FIX round 1 record for BUILD #10 follows both
-    _require("the record is the third-to-last section", [ln for _, ln in _headings(text)][-20:]  # pin move r243: the S3 close record follows
-             == [LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING])  # pin move r251, r256
+    _require("the record is the third-to-last section", [ln for _, ln in _headings(text)][-21:]  # pin move r243: the S3 close record follows
+             == [LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING])  # pin move r251, r256
     return True
 
 
@@ -4631,8 +4645,8 @@ def _r239_loop_spec_section():
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r240: the S3 FIX round 1 record for BUILD #10 follows this one
-    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-19:]  # pin move r243
-             == [LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING])  # pin move r251, r256
+    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-20:]  # pin move r243
+             == [LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING])  # pin move r251, r256
     return True
 
 
@@ -4655,8 +4669,8 @@ def _r240_loop_spec_section():
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r241: the S3 FIX round 1 record for the CFTR staging follows this one
-    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-18:]  # pin move r243
-             == [LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING])  # pin move r251, r256
+    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-19:]  # pin move r243
+             == [LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING])  # pin move r251, r256
     return True
 
 
@@ -4683,7 +4697,7 @@ def _r241_loop_spec_section():
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r243: the S3 close record follows this one
     _require("the record is the second-to-last section (the S3 close record follows it)",
-             [ln for _, ln in _headings(text)][-17:] == [LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING])  # pin move r251, r256
+             [ln for _, ln in _headings(text)][-18:] == [LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING])  # pin move r251, r256
     return True
 
 
@@ -4715,7 +4729,7 @@ def _r243_loop_spec_section():
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r245: the S4 BUILD #11 record follows
     _require("the record is the second-to-last section",
-             [ln for _, ln in _headings(text)][-16:] == [LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING])  # pin move r251, r256
+             [ln for _, ln in _headings(text)][-17:] == [LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING])  # pin move r251, r256
     # the four approved rows are in the register in the form the record names
     for ident in ("AL-065", "AL-066", "AL-067", "AL-068"):
         _require("the register holds %s once" % ident, _read(LIMITS).count("| %s |" % ident) == 1)
@@ -4751,7 +4765,7 @@ def _r245_loop_spec_section():
     # pin move r254: the S4 BUILD #13 record follows, so the r245 record is the sixth-to-last section
     # pin move r255: the S4 BUILD #14 record follows, so the r245 record is the seventh-to-last section
     # pin move r256: one place, because the S4 BUILD #15 record follows it
-    _require("the record is the twelfth-to-last section", [ln for _, ln in _headings(text)][-15] == LOOP_SPEC_R245_HEADING)  # pin move r259, r260, r262, r264
+    _require("the record is the twelfth-to-last section", [ln for _, ln in _headings(text)][-16] == LOOP_SPEC_R245_HEADING)  # pin move r259, r260, r262, r264
     _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
@@ -4779,7 +4793,7 @@ def _r246_loop_spec_section():
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r247: the S4 FIX r247 record follows, so the r246 record is the second-to-last section
     # pin move r251: the S4 FIX r251 record follows, so the r246 record is the third-to-last section
-    _require("the record is the eleventh-to-last section", [ln for _, ln in _headings(text)][-14] == LOOP_SPEC_R246_HEADING)  # pin move r252, r254, r255, r256, r259, r260, r262, r264
+    _require("the record is the eleventh-to-last section", [ln for _, ln in _headings(text)][-15] == LOOP_SPEC_R246_HEADING)  # pin move r252, r254, r255, r256, r259, r260, r262, r264
     _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
@@ -4807,7 +4821,7 @@ def _r247_loop_spec_section():
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r251: the S4 FIX r251 record follows, so the r247 record is the second-to-last section
-    _require("the record is the tenth-to-last section", [ln for _, ln in _headings(text)][-13] == LOOP_SPEC_R247_HEADING)  # pin move r252, r254, r255, r256, r259, r260, r262, r264
+    _require("the record is the tenth-to-last section", [ln for _, ln in _headings(text)][-14] == LOOP_SPEC_R247_HEADING)  # pin move r252, r254, r255, r256, r259, r260, r262, r264
     _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
@@ -4834,7 +4848,7 @@ def _r251_loop_spec_section():
         _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the ninth-to-last section", [ln for _, ln in _headings(text)][-12] == LOOP_SPEC_R251_HEADING)  # pin move r252, r254, r255, r256, r259, r260, r262, r264
+    _require("the record is the ninth-to-last section", [ln for _, ln in _headings(text)][-13] == LOOP_SPEC_R251_HEADING)  # pin move r252, r254, r255, r256, r259, r260, r262, r264
     _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
@@ -4867,7 +4881,7 @@ def _r252_loop_spec_section():
     # pin move r254: the S4 BUILD #13 record follows, so the r252 record is the second-to-last section
     # pin move r255: the S4 BUILD #14 record follows, so the r252 record is the third-to-last section
     # pin move r256: one place, because the S4 BUILD #15 record follows it
-    _require("the record is the eighth-to-last section", [ln for _, ln in _headings(text)][-11] == LOOP_SPEC_R252_HEADING)  # pin move r259, r260, r262, r264
+    _require("the record is the eighth-to-last section", [ln for _, ln in _headings(text)][-12] == LOOP_SPEC_R252_HEADING)  # pin move r259, r260, r262, r264
     _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
@@ -4895,7 +4909,7 @@ def _r255_loop_spec_section():
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r256: the S4 BUILD #15 record follows it
-    _require("the record is the sixth-to-last section", [ln for _, ln in _headings(text)][-9] == LOOP_SPEC_R255_HEADING)  # pin move r259, r260, r262, r264
+    _require("the record is the sixth-to-last section", [ln for _, ln in _headings(text)][-10] == LOOP_SPEC_R255_HEADING)  # pin move r259, r260, r262, r264
     _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
@@ -4921,7 +4935,7 @@ def _r256_loop_spec_section():
         _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the fifth-to-last section", [ln for _, ln in _headings(text)][-8] == LOOP_SPEC_R256_HEADING)  # pin move r259: the S4 FIX r259 record follows it, r260, r262, r264
+    _require("the record is the fifth-to-last section", [ln for _, ln in _headings(text)][-9] == LOOP_SPEC_R256_HEADING)  # pin move r259: the S4 FIX r259 record follows it, r260, r262, r264
     return True
 
 
@@ -4952,7 +4966,7 @@ def _r259_loop_spec_section():
         _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the fourth-to-last section", [ln for _, ln in _headings(text)][-7] == LOOP_SPEC_R259_HEADING)  # pin move r260, r262, r264
+    _require("the record is the fourth-to-last section", [ln for _, ln in _headings(text)][-8] == LOOP_SPEC_R259_HEADING)  # pin move r260, r262, r264
     return True
 
 
@@ -4978,7 +4992,7 @@ def _r262_loop_spec_section():
         _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-5] == LOOP_SPEC_R262_HEADING)  # pin move r264: the S4 FIX r264 record follows
+    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-6] == LOOP_SPEC_R262_HEADING)  # pin move r264: the S4 FIX r264 record follows
     _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
@@ -5007,7 +5021,7 @@ def _r264_loop_spec_section():
         _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-4] == LOOP_SPEC_R264_HEADING)  # pin move r266: the release verification record follows
+    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-5] == LOOP_SPEC_R264_HEADING)  # pin move r266: the release verification record follows
     _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
@@ -5037,7 +5051,7 @@ def _r266_loop_spec_section():
              not re.search(r"\b(?:is|was|has been|have been|are|were) (?:released|published|tagged)\b", body))
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-3] == LOOP_SPEC_R266_HEADING)  # pin move r268: the S4 FIX r268 record follows
+    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-4] == LOOP_SPEC_R266_HEADING)  # pin move r268: the S4 FIX r268 record follows
     return True
 
 
@@ -5107,7 +5121,7 @@ def _r268_loop_spec_section():
              not re.search(r"\b(?:is|was|has been|have been|are|were) (?:released|published|tagged)\b", body))
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-2] == LOOP_SPEC_R268_HEADING)  # pin move r270: the v0.5.1 S1 record follows
+    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-3] == LOOP_SPEC_R268_HEADING)  # pin move r270: the v0.5.1 S1 record follows
     return True
 
 
@@ -5153,7 +5167,43 @@ def _r270_loop_spec_section():
              not re.search(r"\b(?:is|was|has been|have been|are|were) (?:released|published|tagged)\b", body))
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the last section", [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_R270_HEADING)
+    _require("the record is the last section", [ln for _, ln in _headings(text)][-2] == LOOP_SPEC_R270_HEADING)
+    return True
+
+
+def _r274_loop_spec_section():
+    """r274: the v0.5.1 S1 FIX r274 record is the last section of docs/loop-spec.md: the scope, the owner's brief
+    revision 2 (dated 2026-12-11) with its clarification quoted whole, the accepted boundary observation with its
+    evidence and "no accepted-limits row", the two findings, the pin moves and the exact-tail and section-order moves;
+    no model name, machine path, URL or amount; no claim that anything is released."""
+    text = _read(LOOP_SPEC)
+    _require("one r274 heading", text.count(LOOP_SPEC_R274_HEADING) == 1)
+    section = text[text.index(LOOP_SPEC_R274_HEADING):].splitlines()
+    for line in LOOP_SPEC_R274_LINES:
+        _require("the r274 record lacks %r" % line[:60], line in section)
+    body = "\n".join(LOOP_SPEC_R274_LINES)
+    clarification = ("\"The shipped panel entries, findings, report claim text and pinned golden outputs remain byte-identical. "
+                     "The Provenance line may display a different inferred-sex value for inputs whose inference changes under D1.\"")
+    _require("brief revision 2 is dated 2026-12-11 and quotes the owner's clarification whole",
+             "**Brief revision 2 (2026-12-11).** The owner confirmed this clarification of the brief: " + clarification in body)
+    _require("the accepted boundary observation is dated and records the evidence, the owner's acceptance and the register",
+             "**Accepted boundary observation (2026-12-11).**" in body and "neutral at 19 X calls" in body
+             and "single-copy statement at 20 and 21 X calls" in body and "allele-agreement guard" in body
+             and "Both reviewers observed" in body and "no accepted-limits row is added" in body
+             and "docs/accepted-limits.md is unchanged" in body)
+    for word in ("**Scope (fix r274).**", "**R271-F1 (fixed).**", "**S1-R273-F2 (fixed).**", "**Pin moves (fix r274).**",
+                 "20 X calls with 1 heterozygous is male, with 2 is unknown", "`R274.loop_spec_fix_record`",
+                 "the r270 record becomes second to last"):
+        _require("the r274 record lacks %r" % word, word in body)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"),
+                                           ("Fa", "ble"), ("Ha", "iku"), ("GP", "T-"), ("Co", "dex"))]
+    for banned in names + ["/Users/", "/private/", "/home/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    _require("the record claims no release (the status is a release candidate until the owner tags)",
+             not re.search(r"\b(?:is|was|has been|have been|are|were) (?:released|published|tagged)\b", body))
+    problems = _generic_problems_in("\n".join(section), "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    _require("the record is the last section", [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_R274_HEADING)
     return True
 
 
@@ -5180,7 +5230,7 @@ def _r260_loop_spec_section():
         _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the third-to-last section", [ln for _, ln in _headings(text)][-6] == LOOP_SPEC_R260_HEADING)  # pin move r262, r264
+    _require("the record is the third-to-last section", [ln for _, ln in _headings(text)][-7] == LOOP_SPEC_R260_HEADING)  # pin move r262, r264
     _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
@@ -5229,7 +5279,7 @@ def _r254_loop_spec_section():
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r255: the S4 BUILD #14 record follows, so the r254 record is the second-to-last section
     # pin move r256: one place, because the S4 BUILD #15 record follows it
-    _require("the record is the seventh-to-last section", [ln for _, ln in _headings(text)][-10] == LOOP_SPEC_R254_HEADING)  # pin move r259, r260, r262, r264
+    _require("the record is the seventh-to-last section", [ln for _, ln in _headings(text)][-11] == LOOP_SPEC_R254_HEADING)  # pin move r259, r260, r262, r264
     _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
@@ -5363,6 +5413,7 @@ R239_GATES = [
     ("R266.loop_spec_release_record", _r266_loop_spec_section),
     ("R268.loop_spec_fix_record", _r268_loop_spec_section),
     ("R270.loop_spec_sex_inference_record", _r270_loop_spec_section),
+    ("R274.loop_spec_fix_record", _r274_loop_spec_section),
     ("R239.F8_al064_states_the_partner_comparison", _r239_f8_al064),
     ("R268.current_status_is_a_release_candidate", _r268_current_status_wording),
 ]
