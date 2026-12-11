@@ -12682,7 +12682,8 @@ def r276_refusal(h, gene, defs, table):
 def _r276_superset_table_refusals():
     h = importlib.import_module("haplotype")
     gene = "TESTG1"
-    defs = {"*2": frozenset({"M1"}), "*3": frozenset({"M2"})}
+    label = "the rs9000009 variant"  # a T7 allele named by a closed marker label: a T7 allele, but not a star name
+    defs = {"*2": frozenset({"M1"}), "*3": frozenset({"M2"}), label: frozenset({"M3"})}
     bad_keys = [("a marker string", "*7" + R276_MARKER), ("the marker alone", R276_MARKER), ("an empty string", ""),
                 ("a non-string key", (R276_MARKER, 3)), ("a T7 allele", "*2"), ("the reference star", "*1")]
     for label, key in bad_keys:
@@ -12695,7 +12696,8 @@ def _r276_superset_table_refusals():
             _require("%s: the message does not print the key: %s" % (label, msg), key not in msg)
     # a bad base: the key is a valid source star name, the base is not a star-named T7 allele
     bad_bases = [("a marker string", R276_MARKER), ("a star name outside T7", "*9"), ("an empty string", ""),
-                 ("a non-string base", (R276_MARKER, 3)), ("a list", [R276_MARKER]), ("the reference star", "*1")]
+                 ("a non-string base", (R276_MARKER, 3)), ("a list", [R276_MARKER]), ("the reference star", "*1"),
+                 ("a T7 label that is not a star name", label)]
     for label, base in bad_bases:
         msg = r276_refusal(h, gene, defs, {"*68": base})
         _require("%s: the message names the gene: %s" % (label, msg), gene in msg)
