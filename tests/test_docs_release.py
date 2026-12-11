@@ -3395,6 +3395,20 @@ LOOP_SPEC_R276_LINES = (
     '- **Pins (build r278).** `R4B.readme_testing_section_complete` (every test file named, the schema extra, the standalone examples) does not quote the old sentence and passes unchanged, and so does `V050S1.r186_rulings_recorded`, whose pin of the README contract-suite sentence stays true because that sentence is kept word for word. `R278.readme_testing_entry_points` pins the new text exactly and checks it against the repository: the pipeline suite imports and calls each file the README says it calls, does not import `tests/test_result_block.py`, and the workflow carries the pipeline and guard commands and no mention of the result-block suite.',
     '- **Pin moves (build r278).** In tests/test_docs_release.py only: the exact-tail assertion of the loop-spec pin gains this subsection, because it is part of the section record of r276 and the lines of that record grow; no section-order assertion moves, because the subsection has level three under the existing section. `R278.loop_spec_d2_record` gates this record. No existing pin moves, loosens or is deleted: the README sentence the older pins quote is kept.',
     '- **Register (build r278).** No accepted-limits row is added.',
+    '',
+    '### D6 (issue 28, build r279)',
+    '',
+    '- **Scope (build r279).** S2 BUILD r279, definition of done D6 of the brief (issue 28), the fourth of the chores of issues 24 to 28, one fix round at most. The TMP11 check of tests/test_tmp_hygiene.py (`test_guard_standalone`) and nothing else in a script, schema, data file or document of the project. The bound `PEAK_LIVE_BYTES` (54,000,000 bytes) and its pin `TMP11.peak_bound_moved_to_54_mb_by_owner_answer_q3_s4_release_verification` are unchanged: the bound is an owner decision (TMP11).',
+    "- **Diagnosis: what is counted (build r279).** `scripts/tmp_audit.py run --sample-peak` starts a thread that, every half second, sums the size of every file under the measured parent (`_total_bytes`: lstat sizes, no symbolic link followed) and keeps the largest sum; the first sample is taken at once and no sample is taken after the child ends. It counts everything under the parent, not only what the child made. The TMP11 parent is a fresh empty directory made for that check, and the child's temp directory is that parent, so an unrelated entry in the surrounding system temp directory is outside the measure.",
+    '- **Diagnosis: numbers (build r279).** Method: a saved script runs the TMP11 child under the audit in a scratch copy of the base tree, with an absolute scratch temp directory, in the foreground, with every `GIT_*` variable of the host unset. Five runs with nothing else beside the parent: 48,927,383, 49,505,956, 49,505,957, 39,456,823 and 50,672,225 bytes (spread 11,215,402). Five runs with a deliberate neighbor beside the parent (one 40 MB file and 3000 small files, not owned by the child): 46,321,083, 49,505,957, 45,206,507, 50,292,222 and 49,768,102 bytes (spread 5,085,715). The two ranges overlap: a neighbor beside the parent changes nothing. Three runs with the same neighbor inside the parent before the run: 89,508,957, 89,836,617 and 89,509,042 bytes, about 40 MB more, as the audit counts everything under its parent.',
+    '- **Cause (build r279).** The numbers support the sampler and not the neighbors. The largest live set of the guard suite is short (fixtures are built and released in turn), the sample falls every half second, and a sample that lands before the largest set reads less: the stable readings of 49.5 MB and 50.7 MB are samples near the true peak, and 39.5 to 46 MB are samples that missed it. The spread of 35 to 49 MB seen earlier on one tree is that timing, plus the growth of the tracked tree that the suite copies.',
+    "- **Outcome A, isolate (build r279).** One change, in tests/test_tmp_hygiene.py only; scripts/tmp_audit.py, scripts/runtmp.py and every other script are untouched. `LIVE_TRACKER_SRC` is prepended to the child program `GUARD_CHILD_SRC`. It reads the live bytes of the measured parent (the same lstat rule as the audit) before every outermost call of `os.remove`, `os.unlink` and `shutil.rmtree`, and once at the end of the child, and keeps the largest reading. Bytes only leave the parent through a removal, so the largest reading is the peak of the live set and does not depend on a timer; `shutil.rmtree` and the owned run root remove files through `os.unlink`. The child reports it as `live_peak_bytes` in its `STATS` line. The audit's sampled peak and its existing checks stay as they were.",
+    "- **After the change (build r279).** At the commit of the change, three runs with nothing beside the parent read 50,736,692 bytes every time (spread 0) while the sampled peaks of the same runs were 49,568,793, 49,568,708 and 49,568,893 bytes. Three runs with the neighbor beside the parent (one 40 MB file and 3000 small files) read 50,736,692 bytes every time (spread 0) as well, so the figure is the same with and without a neighbor; the sampled peaks of those runs were 50,736,692, 49,568,893 and 50,736,692 bytes. The exact peak is about 3.3 million bytes under the bound of 54,000,000 bytes. Lowering the bound is the owner's decision: the exact peak is stable, so a bound closer to it would no longer fail on noise, and this is a recommendation only.",
+    '- **Tests (build r279).** Red first, as its own tests-only commit: `TMP11.live_peak_reported_by_the_child` and `TMP11.live_peak_bytes_bounded` in `test_guard_standalone` failed on the base child, which reports no live peak (186 existing checks passed, 2 failed). Then the change, and a focused check group `test_live_peak_tracker` that runs a small child under the audit: `TMP11.live_peak_exact[remove]`, `[unlink]`, `[rmtree]` and `[exit]` (three files of 10 MB are live, so the peak is exactly 30,000,000 bytes whichever call removes them and when none does), `TMP11.live_peak_never_below_the_sampled_peak[...]` for each, `TMP11.live_peak_ignores_a_neighbor_beside_the_parent` (a 20 MB neighbor beside the parent leaves the figure unchanged) and `TMP11.live_peak_counts_what_is_inside_the_parent` (an entry of 7 MB inside the parent adds exactly 7,000,000 bytes).',
+    '- **Mutants (build r279).** The isolation reverted (the child reports 0), the measure counting a neighbor again (the directory above the parent), the `os.remove` hook dropped, the `os.unlink` hook dropped, the final reading dropped and the new test made vacuous (10-byte files) are killed. Two are equivalent by argument: the `shutil.rmtree` hook (rmtree unlinks through the hooked `os.unlink`) and the depth guard (it saves reading the tree for every inner unlink; the maximum is the same).',
+    '- **Limits (build r279).** The figure is the largest live set read at a removal or at the end. A file made smaller in place, or a tree moved out of the parent by rename, is not read; the guard suite does neither. A child process that writes into the parent (the guard suite starts git) is counted at the next reading because its bytes stay until removed.',
+    '- **Pin moves (build r279).** In tests/test_docs_release.py only: the exact-tail assertion of the loop-spec pin gains this subsection, because it is part of the section record of r276 and the lines of that record grow; no section-order assertion moves, because the subsection has level three under the existing section. `R279.loop_spec_d6_record` gates this record. No existing pin moves, loosens or is deleted. The TMP11 bound pin is unchanged.',
+    '- **Register (build r279).** The bound is unchanged (owner decision TMP11). No accepted-limits row is added.',
 )
 
 # r259: the S4 FIX r259 record (F-04 to F-09 and L-1 of the S4 part 2 reviews)
@@ -5340,6 +5354,41 @@ def _r277_loop_spec_d4_section():
     return True
 
 
+def _r279_loop_spec_d6_section():
+    """r279: the D6 subsection (issue 28) follows the D2 subsection in the v0.5.1 S2 follow-ups section of
+    docs/loop-spec.md: the scope, what the audit counts, the measured numbers, the cause, outcome A, the numbers after the
+    change, the tests, the mutants, the limits, the pin moves and the register; a level-three subsection, so no level-two
+    heading moves; the bound is stated unchanged; no model name, machine path, URL or currency amount."""
+    text = _read(LOOP_SPEC)
+    heading = "### D6 (issue 28, build r279)"
+    _require("one r279 subsection heading", text.count(heading) == 1)
+    _require("the D6 subsection follows the D2 subsection",
+             text.index("### D2 (issue 24, build r278)") < text.index(heading))
+    body = "\n".join(text[text.index(heading):].splitlines())
+    for word in ("**Scope (build r279).**", "**Diagnosis: what is counted (build r279).**",
+                 "**Diagnosis: numbers (build r279).**", "**Cause (build r279).**", "**Outcome A, isolate (build r279).**",
+                 "**After the change (build r279).**", "**Tests (build r279).**", "**Mutants (build r279).**",
+                 "**Limits (build r279).**", "**Pin moves (build r279).**", "**Register (build r279).**",
+                 "`LIVE_TRACKER_SRC`", "`live_peak_bytes`", "`TMP11.live_peak_exact[remove]`",
+                 "`TMP11.peak_bound_moved_to_54_mb_by_owner_answer_q3_s4_release_verification`",
+                 "`R279.loop_spec_d6_record`", "The bound is unchanged (owner decision TMP11)",
+                 "No accepted-limits row is added"):
+        _require("the r279 record lacks %r" % word, word in body)
+    for old_line in [ln for ln in LOOP_SPEC_R276_LINES if ln.startswith(("- **", "### D2", "### D4", "### D5"))]:
+        _require("the r276 section pin keeps %r" % old_line[:40], old_line in text)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"),
+                                           ("Fa", "ble"), ("Ha", "iku"), ("GP", "T-"), ("Co", "dex"))]
+    for banned in names + ["/Users/", "/private/", "/home/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    _require("the record claims no release (the status is a release candidate until the owner tags)",
+             not re.search(r"\b(?:is|was|has been|have been|are|were) (?:released|published|tagged)\b", body))
+    problems = _generic_problems_in(body, "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    _require("the section stays the last level-two section",
+             [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_R276_HEADING)
+    return True
+
+
 def _r278_loop_spec_d2_section():
     """r278: the D2 subsection (issue 24) follows the D4 subsection in the v0.5.1 S2 follow-ups section of
     docs/loop-spec.md: the scope, the old statement, the per-file evidence in words, the new statement, the pins, the pin
@@ -5582,6 +5631,7 @@ R239_GATES = [
     ("R276.loop_spec_followups_record", _r276_loop_spec_section),
     ("R277.loop_spec_d4_record", _r277_loop_spec_d4_section),
     ("R278.loop_spec_d2_record", _r278_loop_spec_d2_section),
+    ("R279.loop_spec_d6_record", _r279_loop_spec_d6_section),
     ("R239.F8_al064_states_the_partner_comparison", _r239_f8_al064),
     ("R268.current_status_is_a_release_candidate", _r268_current_status_wording),
 ]

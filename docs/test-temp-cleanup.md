@@ -83,6 +83,13 @@ count is the metric: it fell from 41 to 1 when the full fixtures started from
 one shared template, and the check fails above 14. The number of fixture
 directories the suite builds is recorded only; it did not change.
 
+The peak is reported twice. The audit's `--sample-peak` is a timed sample (every
+half second) of everything under the measured parent, so it varies from run to
+run with where a sample lands. The child also reports its exact live peak, read
+before every removal and once at the end, which does not vary; both are bounded
+by the same limit. A neighbor beside the measured parent is never counted; an
+entry inside it is.
+
 ## Known limits
 
 - A `stale` root means only that the process that created it has ended. A
