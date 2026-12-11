@@ -506,6 +506,38 @@ def _readme_testing_section_complete():
     return True
 
 
+def _readme_testing_entry_points():
+    """r278 (issue 24): the README Testing section states, per test file, which entry point runs it, and the statement
+    matches the repository: the pipeline suite calls every other test file except the result-block suite, and the CI
+    workflow runs the pipeline suite and the privacy guard and no other test file."""
+    sec = _flat(_section(_read(README), "Testing"))
+    for phrase in (
+        "`tests/test_suggest_targets.py` (the candidate finder, on synthetic ClinVar-format files) is called by "
+        "`tests/test_pipeline.py` too. " + V050S1_README_SENTENCE + " It is also called by `tests/test_pipeline.py`.",
+        "`tests/test_tmp_hygiene.py`: temporary-directory hygiene (owned run root, leak audit, interruption, "
+        "list-only sweep); also called by `tests/test_pipeline.py`.",
+        "`tests/test_result_block.py` checks the build-loop result-block validator. It is the one test file that "
+        "`tests/test_pipeline.py` does not call, so run it by hand with `python -B tests/test_result_block.py`. "
+        "The CI workflow runs `tests/test_pipeline.py` and the privacy guard (`python scripts/guard.py --full`), "
+        "so CI does not run `tests/test_result_block.py`.",
+    ):
+        _require("README Testing lacks %r" % phrase[:60], phrase in sec)
+    _require("the old sentence is gone", "runs separately" not in sec and "run separately" not in sec)
+    pipeline = _read(os.path.join(ROOT, "tests", "test_pipeline.py"))
+    others = sorted(n[:-3] for n in os.listdir(os.path.join(ROOT, "tests"))
+                    if re.fullmatch(r"test_[a-z_]+\.py", n) and n not in ("test_pipeline.py", "test_result_block.py"))
+    for mod in others:
+        _require("the pipeline suite imports %s" % mod, re.search(r"^import %s\b" % mod, pipeline, re.M) is not None)
+        _require("the pipeline suite runs %s" % mod, "%s.run(check)" % mod in pipeline)
+    _require("the pipeline suite does not import the result-block suite", "test_result_block" not in pipeline)
+    ci = _read(os.path.join(ROOT, ".github", "workflows", "ci.yml"))
+    _require("CI runs the pipeline suite", "run: python tests/test_pipeline.py" in ci)
+    _require("CI runs the privacy guard", "scripts/guard.py" in ci and '"--full"' in ci)
+    _require("CI names no other test file", sorted(set(re.findall(r"tests/test_[a-z_]+\.py", ci)))
+             == ["tests/test_pipeline.py"])
+    return True
+
+
 # ------------------------------------------------------------ AGENTS.md gates
 
 def _agents_md_current_state():
@@ -5298,6 +5330,7 @@ def _r277_loop_spec_d4_section():
     return True
 
 
+
 def _r260_loop_spec_section():
     """r260: the S4 FIX r260 record is the last section of docs/loop-spec.md: the scope, the owner answers, the F-03, F-02,
     F-01 and F-10 rules with the exact Summary lines, the pin moves and the exact-tail and section-order pin moves; no
@@ -5533,6 +5566,7 @@ def run(check):
     attempt("R4B.runtime_dependencies_empty", _runtime_dependencies_empty)
     attempt("R4B.readme_status_exact", _readme_status_exact)
     attempt("R4B.readme_testing_section_complete", _readme_testing_section_complete)
+    attempt("R278.readme_testing_entry_points", _readme_testing_entry_points)
     attempt("R4B.agents_md_current_state", _agents_md_current_state)
     attempt("R4B.accepted_limits_rows_append_only", _accepted_limits_rows_append_only)
     attempt("R4B.release_doc_status_section", _release_doc_status_section)

@@ -364,12 +364,18 @@ suites are `tests/test_release_panel.py` (the panel record and its data),
 `tests/test_interpretation.py` (call interpretation),
 `tests/test_report_readability.py` (the template report) and
 `tests/test_docs_release.py` (this README, the two guides, AGENTS.md and the
-accepted-limits register). `tests/test_result_block.py` checks the build-loop
-result-block validator and runs separately, as does `tests/test_suggest_targets.py`
-(the candidate finder, on synthetic ClinVar-format files). `tests/test_contracts.py`
-checks the discussion-prompt and pharmacogenomics contracts.
+accepted-limits register). `tests/test_suggest_targets.py` (the candidate finder, on
+synthetic ClinVar-format files) is called by `tests/test_pipeline.py` too.
+`tests/test_contracts.py` checks the discussion-prompt and pharmacogenomics contracts.
+It is also called by `tests/test_pipeline.py`.
 
-- `tests/test_tmp_hygiene.py`: temporary-directory hygiene (owned run root, leak audit, interruption, list-only sweep).
+- `tests/test_tmp_hygiene.py`: temporary-directory hygiene (owned run root, leak audit, interruption, list-only sweep); also called by `tests/test_pipeline.py`.
+
+`tests/test_result_block.py` checks the build-loop result-block validator. It is the
+one test file that `tests/test_pipeline.py` does not call, so run it by hand with
+`python -B tests/test_result_block.py`. The CI workflow runs `tests/test_pipeline.py`
+and the privacy guard (`python scripts/guard.py --full`), so CI does not run
+`tests/test_result_block.py`.
 
 Installing the optional `jsonschema` package (the `schema` extra) enables the
 schema-validation passes; the suite runs without it. Each file also runs
