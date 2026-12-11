@@ -3385,6 +3385,16 @@ LOOP_SPEC_R276_LINES = (
     '- **Pins (build r277).** No test pinned the branch: no assertion reads its text or reaches it, so no pin is removed or reduced. The 511-state pins, the release-layer pins and the golden hashes pass unchanged.',
     '- **Pin moves (build r277).** In tests/test_docs_release.py only: the exact-tail assertion of the loop-spec pin gains this subsection, because it is part of the section record of r276 and the lines of that record grow; no section-order assertion moves, because the subsection has level three under the existing section. The message of the `R270.loop_spec_sex_inference_record` assertion now says third-to-last instead of last (text only, the assertion is unchanged). `R277.loop_spec_d4_record` gates this record.',
     '- **Register (build r277).** No accepted-limits row is added.',
+    '',
+    '### D2 (issue 24, build r278)',
+    '',
+    '- **Scope (build r278).** S2 BUILD r278, definition of done D2 of the brief (issue 24), the third of the chores of issues 24 to 28. The Testing section of README.md and the pins that gate it. No code, test logic, workflow, data file, schema file or accepted-limits row changes.',
+    '- **Old statement.** The README said that `tests/test_result_block.py` "runs separately, as does `tests/test_suggest_targets.py`". The second half was wrong: the pipeline suite imports and calls the candidate-finder suite.',
+    '- **Evidence (build r278).** Read from the repository at the base commit, one classification per file: (a) called by `tests/test_pipeline.py` (imported and run with `run(check)`), (b) run by its own CI step, (c) run only by hand or by the verification entry point of the build loop. `tests/test_pipeline.py` itself is (b): the CI job `test` runs it on two Python versions. `tests/test_guard.py`, `tests/test_evidence.py`, `tests/test_category.py`, `tests/test_cli.py`, `tests/test_suggest_targets.py`, `tests/test_contracts.py`, `tests/test_interpretation.py`, `tests/test_release_panel.py`, `tests/test_report_readability.py`, `tests/test_docs_release.py` and `tests/test_tmp_hygiene.py` are all (a); `tests/test_suggest_targets.py` and `tests/test_contracts.py` carry a pipeline check that fails if the wiring is removed, and every one of the eleven also runs standalone. `tests/test_result_block.py` is (c): the pipeline does not import it, no workflow step or hook names it, and the only other mention is the layout list of AGENTS.md. `scripts/guard.py --full` is (b), the CI job `privacy-guard`, and also run by hand; the pipeline tests the guard but does not run it over the repository. The workflow runs the pipeline suite, the guard, a secret scan and a workflow lint, and no other test file.',
+    '- **New statement.** The README names `tests/test_suggest_targets.py` and `tests/test_contracts.py` as also called by the pipeline suite (the contract-suite sentence itself is unchanged), says the temporary-directory suite is also called by it, and says `tests/test_result_block.py` is the one test file the pipeline does not call, run by hand with `python -B tests/test_result_block.py`, and that CI runs the pipeline suite and the privacy guard, so CI does not run it. No other document makes the wrong statement (searched by file name and by the words "runs separately" across the repository).',
+    '- **Pins (build r278).** `R4B.readme_testing_section_complete` (every test file named, the schema extra, the standalone examples) does not quote the old sentence and passes unchanged, and so does `V050S1.r186_rulings_recorded`, whose pin of the README contract-suite sentence stays true because that sentence is kept word for word. `R278.readme_testing_entry_points` pins the new text exactly and checks it against the repository: the pipeline suite imports and calls each file the README says it calls, does not import `tests/test_result_block.py`, and the workflow carries the pipeline and guard commands and no mention of the result-block suite.',
+    '- **Pin moves (build r278).** In tests/test_docs_release.py only: the exact-tail assertion of the loop-spec pin gains this subsection, because it is part of the section record of r276 and the lines of that record grow; no section-order assertion moves, because the subsection has level three under the existing section. `R278.loop_spec_d2_record` gates this record. No existing pin moves, loosens or is deleted: the README sentence the older pins quote is kept.',
+    '- **Register (build r278).** No accepted-limits row is added.',
 )
 
 # r259: the S4 FIX r259 record (F-04 to F-09 and L-1 of the S4 part 2 reviews)
@@ -5330,6 +5340,37 @@ def _r277_loop_spec_d4_section():
     return True
 
 
+def _r278_loop_spec_d2_section():
+    """r278: the D2 subsection (issue 24) follows the D4 subsection in the v0.5.1 S2 follow-ups section of
+    docs/loop-spec.md: the scope, the old statement, the per-file evidence in words, the new statement, the pins, the pin
+    moves and the register; a level-three subsection, so no level-two heading moves; no model name, machine path, URL or
+    amount."""
+    text = _read(LOOP_SPEC)
+    heading = "### D2 (issue 24, build r278)"
+    _require("one r278 subsection heading", text.count(heading) == 1)
+    _require("the D2 subsection follows the D4 subsection",
+             text.index("### D4 (issue 26, build r277)") < text.index(heading))
+    section = text[text.index(heading):].splitlines()
+    body = "\n".join(section)
+    for word in ("**Scope (build r278).**", "**Old statement.**", "**Evidence (build r278).**", "**New statement.**",
+                 "**Pins (build r278).**", "**Pin moves (build r278).**", "**Register (build r278).**",
+                 "`tests/test_result_block.py`", "`tests/test_suggest_targets.py`", "`scripts/guard.py --full`",
+                 "`R278.readme_testing_entry_points`", "`R278.loop_spec_d2_record`", "No accepted-limits row is added"):
+        _require("the r278 record lacks %r" % word, word in body)
+    for old_line in [ln for ln in LOOP_SPEC_R276_LINES if ln.startswith(("- **", "### D2", "### D4", "### D5"))]:
+        _require("the r276 section pin keeps %r" % old_line[:40], old_line in text)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"),
+                                           ("Fa", "ble"), ("Ha", "iku"), ("GP", "T-"), ("Co", "dex"))]
+    for banned in names + ["/Users/", "/private/", "/home/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    _require("the record claims no release (the status is a release candidate until the owner tags)",
+             not re.search(r"\b(?:is|was|has been|have been|are|were) (?:released|published|tagged)\b", body))
+    problems = _generic_problems_in(body, "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    _require("the section stays the last level-two section",
+             [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_R276_HEADING)
+    return True
+
 
 def _r260_loop_spec_section():
     """r260: the S4 FIX r260 record is the last section of docs/loop-spec.md: the scope, the owner answers, the F-03, F-02,
@@ -5540,6 +5581,7 @@ R239_GATES = [
     ("R274.loop_spec_fix_record", _r274_loop_spec_section),
     ("R276.loop_spec_followups_record", _r276_loop_spec_section),
     ("R277.loop_spec_d4_record", _r277_loop_spec_d4_section),
+    ("R278.loop_spec_d2_record", _r278_loop_spec_d2_section),
     ("R239.F8_al064_states_the_partner_comparison", _r239_f8_al064),
     ("R268.current_status_is_a_release_candidate", _r268_current_status_wording),
 ]
