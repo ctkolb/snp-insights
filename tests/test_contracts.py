@@ -9214,6 +9214,8 @@ def run(check):
             attempt(name, fn)
     for name, fn in R264_GATES:
         attempt(name, fn)
+    for name, fn in R276_GATES:
+        attempt(name, fn)
 
 
 # =============================================================================
@@ -12644,6 +12646,82 @@ def _r264_f12_no_jsonschema_in_the_check():
             pass
         else:
             raise GateError("a malformed object was accepted with the package blocked")
+    return True
+
+
+# =============================================================================
+# v0.5.1 S2 BUILD r276 (issue 27, D5): the refusals of `haplotype.superset_table` for a bad superset key and a bad base name
+# the FIELD and the gene and never print the key, the base or any part of them (a malformed table must not echo its content
+# into a log). Which inputs are refused, the exception type and every other message stay as they were. Invented inputs only.
+# =============================================================================
+R276_GATES = []
+
+
+def r276_gate(name):
+    def register(fn):
+        R276_GATES.append((name, fn))
+        return fn
+    return register
+
+
+R276_MARKER = "Zq9-key-marker"
+
+
+def r276_refusal(h, gene, defs, table):
+    """The ValueError text `superset_table` raises for `table`; fails the gate when it raises another type or none."""
+    try:
+        h.superset_table(gene, "haplotype", defs, table)
+    except ValueError as exc:
+        return str(exc)
+    except Exception as exc:  # noqa: BLE001
+        raise GateError("%r: raised %s instead of a ValueError" % (table, type(exc).__name__))
+    raise GateError("the table %r was accepted" % (table,))
+
+
+@r276_gate("R276.superset_table_refusals_name_the_field_not_the_key")
+def _r276_superset_table_refusals():
+    h = importlib.import_module("haplotype")
+    gene = "TESTG1"
+    defs = {"*2": frozenset({"M1"}), "*3": frozenset({"M2"})}
+    bad_keys = [("a marker string", "*7" + R276_MARKER), ("the marker alone", R276_MARKER), ("an empty string", ""),
+                ("a non-string key", (R276_MARKER, 3)), ("a T7 allele", "*2"), ("the reference star", "*1")]
+    for label, key in bad_keys:
+        msg = r276_refusal(h, gene, defs, {key: "*2"})
+        _require("%s: the message names the gene: %s" % (label, msg), gene in msg)
+        _require("%s: the message names the field: %s" % (label, msg), "superset allele" in msg)
+        _require("%s: the message does not print the key's repr: %s" % (label, msg), repr(key) not in msg)
+        _require("%s: the message does not print the marker: %s" % (label, msg), R276_MARKER not in msg)
+        if isinstance(key, str) and key:
+            _require("%s: the message does not print the key: %s" % (label, msg), key not in msg)
+    # a bad base: the key is a valid source star name, the base is not a star-named T7 allele
+    bad_bases = [("a marker string", R276_MARKER), ("a star name outside T7", "*9"), ("an empty string", ""),
+                 ("a non-string base", (R276_MARKER, 3)), ("a list", [R276_MARKER]), ("the reference star", "*1")]
+    for label, base in bad_bases:
+        msg = r276_refusal(h, gene, defs, {"*68": base})
+        _require("%s: the message names the gene: %s" % (label, msg), gene in msg)
+        _require("%s: the message names the field: %s" % (label, msg), "superset alleles" in msg)
+        _require("%s: the message does not print the key: %s" % (label, msg), "*68" not in msg)
+        _require("%s: the message does not print the base's repr: %s" % (label, msg), repr(base) not in msg)
+        _require("%s: the message does not print the marker: %s" % (label, msg), R276_MARKER not in msg)
+        if isinstance(base, str) and base:
+            _require("%s: the message does not print the base: %s" % (label, msg), base not in msg)
+    # the set of refused inputs is unchanged: a valid map still returns the map (a copy), None gives an empty map
+    valid = {"*35": "*2", "*68": "*3", "*61A": "*2"}
+    got = h.superset_table(gene, "haplotype", defs, valid)
+    _require("a valid map is returned as it is", got == valid and got is not valid)
+    _require("a missing map is empty", h.superset_table(gene, "haplotype", defs, None) == {})
+    _require("an empty map is empty", h.superset_table(gene, "haplotype", defs, {}) == {})
+    # the two other refusals keep their wording
+    for table in ("not a map", [("*35", "*2")]):
+        msg = r276_refusal(h, gene, defs, table)
+        _require("the non-map refusal is unchanged: %s" % msg, msg == "%s: the superset alleles are not a map" % gene)
+    try:
+        h.superset_table(gene, "single", defs, {"*35": "*2"})
+    except ValueError as exc:
+        _require("the single-marker refusal is unchanged: %s" % exc,
+                 str(exc) == "%s: a single-marker gene has no superset allele (PGX-13)" % gene)
+    else:
+        raise GateError("a single-marker gene accepted a superset allele")
     return True
 
 
