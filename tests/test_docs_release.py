@@ -3342,6 +3342,17 @@ LOOP_SPEC_R276_LINES = (
     '- **Search (build r276).** No test, document or tool quotes either old message. The tests that feed `call_gene` a bad superset map catch `ValueError` without reading its text, so no pin outside the files named here moves.',
     '- **Pin moves (build r276).** In tests/test_docs_release.py only: the exact-tail assertion of the loop-spec pin gains this section; each section-order assertion of an earlier record moves one place from the end and its heading list ends with this section; the last-section assertion of the r274 record becomes second to last, because this record follows it. `R276.loop_spec_followups_record` gates this record. The later S2 records are appended to this section.',
     '- **Register (build r276).** No accepted-limits row is added.',
+    '',
+    '### D4 (issue 26, build r277)',
+    '',
+    '- **Scope (build r277).** S2 BUILD r277, definition of done D4 of the brief (issue 26), the second of the chores of issues 24 to 28. One function, `new_type_claim` in tools/prompts.py, and one branch of it. No data file, schema file, rendered byte, other function or accepted-limits row changes.',
+    '- **Old behavior.** The detected block of `new_type_claim` held a sub-branch for a `pgx_gene` finding with no `zygosity` in its call: it dropped the `call.zygosity` citation and cited `pgx.alleles_detected` instead (the provisional citation of the S2 BUILD #7 record). The branch could not be entered.',
+    '- **Proof (build r277).** By the earlier returns: `require_pgx` runs first for every `pgx_gene` finding, so a finding without its full `pgx` object is refused; a detected `pgx_gene` finding then returns at the PGF-02u text, at the PGF-02m claim (no confirmed allele) or at `pgx_gene_claim` (a confirmed allele), all before the generic detected block. By measurement: in a scratch copy the branch recorded its entry and raised, and the suites that render claims (pipeline, contracts, release panel, release documents, command line, guard, suggest-targets and the others that import the renderer) and the schema pass of the pipeline and contract suites gave the same results as before; the branch was never entered.',
+    '- **Removal.** The sub-branch and its comment are removed. The detected block returns its core text and `_detected_citations(f)` as before. Nothing else in the function or the file changes.',
+    '- **Byte identity.** A scratch script renders `new_type_claim` for 2133 findings and sexes (the 511 staged gene states and every other `pgx_gene` and `discussion_prompt` finding of the staged, fast-track, invented-gene and frame fixtures, each with no, male and female inferred sex) and compares the claim dicts (text and citations), or the refusal, as canonical JSON. The digest is identical before and after the removal. A deliberate change of one reachable claim text changes the digest and fails existing pins of the contract and pipeline suites, so the comparison can fail.',
+    '- **Pins (build r277).** No test pinned the branch: no assertion reads its text or reaches it, so no pin is removed or reduced. The 511-state pins, the release-layer pins and the golden hashes pass unchanged.',
+    '- **Pin moves (build r277).** In tests/test_docs_release.py only: the exact-tail assertion of the loop-spec pin gains this subsection, because it is part of the section record of r276 and the lines of that record grow; no section-order assertion moves, because the subsection has level three under the existing section. The message of the `R270.loop_spec_sex_inference_record` assertion now says third-to-last instead of last (text only, the assertion is unchanged). `R277.loop_spec_d4_record` gates this record.',
+    '- **Register (build r277).** No accepted-limits row is added.',
 )
 
 # r259: the S4 FIX r259 record (F-04 to F-09 and L-1 of the S4 part 2 reviews)
@@ -5183,7 +5194,7 @@ def _r270_loop_spec_section():
              not re.search(r"\b(?:is|was|has been|have been|are|were) (?:released|published|tagged)\b", body))
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the last section", [ln for _, ln in _headings(text)][-3] == LOOP_SPEC_R270_HEADING)
+    _require("the record is the third-to-last section", [ln for _, ln in _headings(text)][-3] == LOOP_SPEC_R270_HEADING)
     return True
 
 
@@ -5252,6 +5263,38 @@ def _r276_loop_spec_section():
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     _require("the record is the last section", [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_R276_HEADING)
+    return True
+
+
+def _r277_loop_spec_d4_section():
+    """r277: the D4 subsection (issue 26) closes the v0.5.1 S2 follow-ups section of docs/loop-spec.md after D5: the
+    scope, the old behavior, the proof, the removal, the byte identity, the pins, the pin moves and the register; it is
+    a level-three subsection, so no level-two heading moves; no model name, machine path, URL or amount."""
+    text = _read(LOOP_SPEC)
+    heading = "### D4 (issue 26, build r277)"
+    _require("one r277 subsection heading", text.count(heading) == 1)
+    _require("the D4 subsection follows the D5 subsection",
+             text.index("### D5 (issue 27, build r276)") < text.index(heading))
+    section = text[text.index(heading):].splitlines()
+    body = "\n".join(section)
+    for word in ("**Scope (build r277).**", "**Old behavior.**", "**Proof (build r277).**", "**Removal.**",
+                 "**Byte identity.**", "**Pins (build r277).**", "**Pin moves (build r277).**",
+                 "**Register (build r277).**", "`new_type_claim`", "tools/prompts.py", "`require_pgx`",
+                 "`pgx_gene_claim`", "PGF-02u", "PGF-02m", "identical before and after", "`R277.loop_spec_d4_record`",
+                 "No accepted-limits row is added"):
+        _require("the r277 record lacks %r" % word, word in body)
+    for old_line in [ln for ln in LOOP_SPEC_R276_LINES if ln.startswith(("- **", "### D4", "### D5"))]:
+        _require("the r276 section pin keeps %r" % old_line[:40], old_line in text)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"),
+                                           ("Fa", "ble"), ("Ha", "iku"), ("GP", "T-"), ("Co", "dex"))]
+    for banned in names + ["/Users/", "/private/", "/home/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    _require("the record claims no release (the status is a release candidate until the owner tags)",
+             not re.search(r"\b(?:is|was|has been|have been|are|were) (?:released|published|tagged)\b", body))
+    problems = _generic_problems_in(body, "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    _require("the section stays the last level-two section",
+             [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_R276_HEADING)
     return True
 
 
@@ -5463,6 +5506,7 @@ R239_GATES = [
     ("R270.loop_spec_sex_inference_record", _r270_loop_spec_section),
     ("R274.loop_spec_fix_record", _r274_loop_spec_section),
     ("R276.loop_spec_followups_record", _r276_loop_spec_section),
+    ("R277.loop_spec_d4_record", _r277_loop_spec_d4_section),
     ("R239.F8_al064_states_the_partner_comparison", _r239_f8_al064),
     ("R268.current_status_is_a_release_candidate", _r268_current_status_wording),
 ]
