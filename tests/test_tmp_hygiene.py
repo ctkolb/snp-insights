@@ -985,6 +985,13 @@ def test_guard_standalone(check):
     # the same tree ranged from 35 to 48 MB and one fresh-clone run measured 48.16 MB, above 48 MB
     check("TMP11.peak_bound_moved_to_54_mb_by_owner_answer_q3_s4_release_verification (was 48 MB; 2026-12-09)",
           PEAK_LIVE_BYTES == 54 * 1000 * 1000)
+    # r279 (D6, issue 28): the sampled peak above is a timed sample (0.5 s) of the measured parent and varies from run to
+    # run; the child also reports the exact live peak, taken before every removal, which does not vary.
+    live = stats.get("live_peak_bytes")
+    check("TMP11.live_peak_reported_by_the_child", isinstance(live, int) and live > 0)
+    live = live if isinstance(live, int) else 10 ** 12
+    check("TMP11.live_peak_bytes_bounded (peak %s)" % live if live > PEAK_LIVE_BYTES else
+          "TMP11.live_peak_bytes_bounded", live <= PEAK_LIVE_BYTES)
     copies = stats.get("copies", 10 ** 6)
     check("TMP11.full_copies_bounded (copies %s)" % copies if copies > MAX_FULL_COPIES else
           "TMP11.full_copies_bounded", copies <= MAX_FULL_COPIES)
