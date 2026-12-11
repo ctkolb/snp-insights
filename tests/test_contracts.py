@@ -2585,14 +2585,32 @@ def _rc_r185_markers():
             cid = "%s.%d" % (top, n)
             for mark in markers(_rc_sub(text, cid)):
                 found.setdefault(mark, set()).add(cid)
-    _require("r185-S1 marks exactly RC-4.3 and RC-4.6, r185-note exactly RC-5.9, r190-F05 exactly RC-5.2: %r" % found,
+    # pin move r270: the marker r270-SX (the sex inference amendment, issue 23) marks exactly RC-2.3 and RC-2.4
+    _require("r185-S1 marks exactly RC-4.3 and RC-4.6, r185-note exactly RC-5.9, r190-F05 exactly RC-5.2, r270-SX "
+             "exactly RC-2.3 and RC-2.4: %r" % found,
              found == {"r185-S1": {"RC-4.3", "RC-4.6"}, "r185-note": {"RC-5.9"}, "r190-F05": {"RC-5.2"},
-                       "r194-N01": {"RC-0.5"}})
+                       "r194-N01": {"RC-0.5"}, "r270-SX": {"RC-2.3", "RC-2.4"}})
     _require("the document carries no other review marker",
-             markers(text) == {"r185-S1", "r185-note", "r190-F05", "r194-N01"})
+             markers(text) == {"r185-S1", "r185-note", "r190-F05", "r194-N01", "r270-SX"})
     _require("RC-1.2 records the thresholds as owner-accepted proposals (Q-18)",
              "owner accepted as proposals" in _flat(_rc_sub(text, "RC-1.2"))
              and "(Q-18)" in _flat(_rc_sub(text, "RC-1.2")))
+    return True
+
+
+def _r270_sex_inference_amendment_text():
+    """r270 (issue 23): RC-2.3 and RC-2.4 carry the amendment marker and the new rule's numbers, and keep the
+    clauses they amended (the safeguard that a file that is not clearly male never makes an X call hemizygous)."""
+    text = _rc_text()
+    rc23, rc24 = _flat(_rc_sub(text, "RC-2.3")), _flat(_rc_sub(text, "RC-2.4"))
+    for cid, body in (("RC-2.3", rc23), ("RC-2.4", rc24)):
+        _require("%s carries (amended: r270-SX)" % cid, "(amended: r270-SX)" in body)
+    for phrase in ("at least 20 X calls", "more than 5%", "fewer than 20 X calls", "any one of them is heterozygous",
+                   "A file with no Y call is unchanged", "real male files carry a few heterozygous X calls",
+                   "No clause is removed", "never makes an X call hemizygous", "a hemizygous claim is never"):
+        _require("RC-2.3 lacks %r" % phrase, phrase in rc23)
+    for phrase in ("0, 1, 5 and 60 heterozygous", "20-call edge", "spurious Y calls", "keep their results"):
+        _require("RC-2.4 lacks %r" % phrase, phrase in rc24)
     return True
 
 
@@ -4483,11 +4501,14 @@ def _s2_rc2_x_sex_fixtures():
         _require("female-like hom_alt: two copies, got %r" % claim, doc["provenance"]["inferred_sex"] == "female" and claim == RC2_TWO + RC2_DP_TAIL)
         # S2 FIX r211 F1: the sex inference itself. A Y call together with any heterozygous X call anywhere in the
         # file is conflicting evidence and infers `unknown`; every non-conflicting file keeps its earlier inference.
+        # pin move r270 (RC-2.3, RC-2.4, amended r270-SX): with a Y call the conflict is material only from 20 X calls
+        # with more than 5% heterozygous, or, below 20 X calls, with any heterozygous X call; the row of 41 X calls with
+        # one heterozygous call (2.4%) moved from "unknown" to "male".
         def _sex(calls):
             return annotate.infer_sex({"rows": {"rs%d" % (9000900 + i): {"chromosome": c, "allele1": a, "allele2": b}
                                                 for i, (c, a, b) in enumerate(calls)}})
         hom_x, het_x, y = ("X", "A", "A"), ("X", "A", "G"), ("Y", "T", "T")
-        for calls, want in (([y, het_x], "unknown"), ([y] + [hom_x] * 40 + [het_x], "unknown"),
+        for calls, want in (([y, het_x], "unknown"), ([y] + [hom_x] * 40 + [het_x], "male"),
                             ([y, hom_x], "male"), ([y], "male"), ([y, ("X", "A", "0")], "male"),
                             ([hom_x] * 19 + [het_x], "male"), ([hom_x] * 18 + [het_x] * 2, "female"),
                             ([het_x], "female"), ([hom_x], "unknown"), ([], "unknown"),
@@ -9113,6 +9134,7 @@ def run(check):
     attempt("DP.r203_f9_phrase_scan_on_nfkc_text", _r203_f9_phrase_scan_on_nfkc_text)
     attempt("DP.r203_f10_characterization_existing_claims", _r203_f10_characterization_existing_claims)
     attempt("DP.r203_f10_marker_only_pgx_claim_states_detection_only", _r203_f10_marker_only_pgx_claim_states_detection_only)
+    attempt("R270.rc2_sex_inference_amendment_text", _r270_sex_inference_amendment_text)
     try:
         import jsonschema  # noqa: F401
     except ImportError:

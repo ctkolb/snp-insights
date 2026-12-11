@@ -278,15 +278,32 @@ heterozygous X result states only the count. Enforcement: NEW-CHECK (S1: the con
 text is pinned; S2: the checker exception), CODE (S2: the new hemizygous frame in
 `stage3/run.py`).
 
-**RC-2.3 Limits.** Y, PAR and MT stay out. A call at a Y probe in an inferred female
+**RC-2.3 Limits (amended: r270-SX).** Y, PAR and MT stay out. A call at a Y probe in an inferred female
 stays uninterpretable. The sex inference can be wrong (few X calls, mosaic): when
 `inferred_sex` is `unknown` the wording is neutral and a hemizygous claim is never
-produced. No claim depends on a sex word. Enforcement: NEW-CHECK (S2).
+produced. No claim depends on a sex word. The amendment changes one clause, the
+conflicting-evidence clause of the inference: a Y call together with a heterozygous X
+call anywhere in the file used to infer `unknown`; now, with at least one Y call, the
+file infers `unknown` only when it has at least 20 X calls and more than 5% of them are
+heterozygous (the threshold the inference already uses when the file has no Y call), or
+when it has fewer than 20 X calls and any one of them is heterozygous (the conservative
+rule stays for a small file). A file with no Y call is unchanged. Otherwise the file
+infers `male`. The reason: real male files carry a few heterozygous X calls (genotyping
+noise at an X probe), and the old clause turned them into `unknown`, so a clearly male
+file lost its hemizygous reading for an X marker. No clause is removed; the safeguard
+stays: a file that is not clearly male, such as a female-like file with a few spurious Y
+calls, never makes an X call hemizygous. Enforcement: NEW-CHECK (S2).
 
-**RC-2.4 Fixtures.** An invented X marker with a male-like file (hemizygous), a
-female-like file (het, hom_alt), an unknown-sex file (too few X calls) and a conflicting
-file, each in the detected, not_covered and no_call states; a Y marker still excluded; an
-X carrier entry still rejected. Enforcement: NEW-CHECK (S2).
+**RC-2.4 Fixtures (amended: r270-SX).** An invented X marker with a male-like file
+(hemizygous), a female-like file (het, hom_alt), an unknown-sex file (too few X calls) and
+a conflicting file, each in the detected, not_covered and no_call states; a Y marker still
+excluded; an X carrier entry still rejected. The amendment adds invented files for the
+new rule: with Y calls and 2000 X calls, 0, 1, 5 and 60 heterozygous X calls read male and
+400 read unknown; a file with no Y call and 400 of 2000 heterozygous reads female; the
+20-call edge (20 X calls with 1 heterozygous is male, with 2 is unknown, 19 with 1 is
+unknown, 20 with 0 is male); and a female-like file with a few spurious Y calls stays
+unknown. The conflicting fixtures of the small files keep their results. Enforcement:
+NEW-CHECK (S2).
 
 **RC-2.5 Red-first shape.** Tests that require acceptance of an X `discussion_prompt` row
 fail on the base (AUTO-1 rejects it); tests that require rejection of an X `trait` row
