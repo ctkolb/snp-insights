@@ -996,13 +996,7 @@ def new_type_claim(f, inferred_sex=None):
         return pgx_missing_claim(f)  # PGF-04, PGF-05a, PGF-05b, PGF-06 (r246 item 1)
     if f["state"] == "detected":
         core = _x_detected_core(f, inferred_sex) if f.get("chromosome") == "X" else _detected_core(f)
-        citations = _detected_citations(f)
-        if f.get("result_type") == "pgx_gene" and "zygosity" not in (f.get("call") or {}):
-            # S2 BUILD #7: an assembled gene result has no single call, so the provisional text cites the confirmed
-            # alleles it rests on instead of a call zygosity (the S4 frames replace this text).
-            citations = [c for c in citations if c["field_path"] != "call.zygosity"] + \
-                [_citation(f["finding_id"], "pgx.alleles_detected")]
-        return {"claim_id": "cl_" + f["finding_id"][2:], "text": core, "citations": citations}
+        return {"claim_id": "cl_" + f["finding_id"][2:], "text": core, "citations": _detected_citations(f)}
     if f["state"] == "covered_reference" and f.get("result_type") == "pgx_gene":
         # PGX-12, PGF-03 (r217-F1): none of the tested alleles, never a reference genotype for the gene. A gene with
         # one defining marker uses the singular form (PGX-20, amended: r245-D5).
