@@ -5802,6 +5802,9 @@ def _r281_tests_ascii_scan_semantics():
         message = linked("link-cache", lambda r: os.symlink("../outside", os.path.join(r, "tests", "__pycache__")))
         _require("the real check refuses a symlinked directory named __pycache__",
                  message is not None and "tests/__pycache__" in message)
+        message = linked("link-name", lambda r: os.symlink("../outside", os.path.join(r, "tests", "link-\u00e9")))
+        _require("the refusal for a link with a non-ASCII name spells the name with an escape",
+                 message is not None and "tests/link-\\xe9" in message)
         message = linked("link-file", lambda r: os.symlink("../outside/hidden.py", os.path.join(r, "tests", "link.py")))
         _require("the real check still reads a symlinked .py file",
                  message is not None and "tests/link.py:1 U+00E9" in message)
