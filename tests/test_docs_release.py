@@ -5769,6 +5769,38 @@ def _r281_tests_ascii_scan_semantics():
         message = refusal(os.path.join(tmp, "gone"))
         _require("the real check refuses a tree that lacks a known file",
                  message is not None and "finds test_guard.py" in message)
+        # r286 (S2-D3-1): a source reachable under tests/ only through a symlinked directory is never read by the
+        # walk, so the check refuses every symlinked directory (it does not follow one); a symlinked file is read
+        hidden = b"# literal: \xc3\xa9\n"
+
+        def linked(name, setup, extra=None):
+            case = os.path.join(tmp, name)
+            make(case, extra=dict({"outside/hidden.py": hidden}, **(extra or {})))
+            setup(case)
+            return refusal(case)
+
+        message = linked("link-bad", lambda r: os.symlink("../outside", os.path.join(r, "tests", "linked")))
+        _require("the real check refuses a non-ASCII source behind a symlinked directory of tests/",
+                 message is not None and "tests/linked" in message)
+        message = linked("link-ascii", lambda r: os.symlink("../outside", os.path.join(r, "tests", "linked")),
+                         {"outside/hidden.py": clean})
+        _require("the real check refuses a symlinked directory that holds only ASCII",
+                 message is not None and "tests/linked" in message)
+        message = linked("link-deep", lambda r: os.symlink("../../outside", os.path.join(r, "tests", "sub", "linked")),
+                         {"tests/sub/ok.py": clean})
+        _require("the real check refuses a symlinked directory below a subdirectory",
+                 message is not None and "tests/sub/linked" in message)
+        message = linked("link-loop", lambda r: os.symlink("..", os.path.join(r, "tests", "loop")))
+        _require("the real check refuses a symlinked directory that loops back",
+                 message is not None and "tests/loop" in message)
+        message = linked("link-cache", lambda r: os.symlink("../outside", os.path.join(r, "tests", "__pycache__")))
+        _require("the real check refuses a symlinked directory named __pycache__",
+                 message is not None and "tests/__pycache__" in message)
+        message = linked("link-file", lambda r: os.symlink("../outside/hidden.py", os.path.join(r, "tests", "link.py")))
+        _require("the real check still reads a symlinked .py file",
+                 message is not None and "tests/link.py:1 U+00E9" in message)
+        message = linked("link-none", lambda r: None)
+        _require("a tree with a directory outside tests/ and no link passes the real check", message is None)
     return True
 
 
