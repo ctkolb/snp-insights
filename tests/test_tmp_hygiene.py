@@ -52,8 +52,10 @@ PENDING_ACTIVATION = set()
 # 40 MB neighbor beside the parent left the peaks unchanged; the same neighbor inside the parent added 40 MB). The
 # spread of 39.5 to 50.7 MB over five runs on one tree is therefore only whether a sample landed near the instant of the
 # largest live set. The child now also reports the exact live peak (LIVE_TRACKER_SRC: the live bytes of the parent,
-# taken before every removal and once at the end): 50,672,225 bytes in every run, with or without a neighbor. That
-# figure is bounded by PEAK_LIVE_BYTES too. The bound itself is the owner's decision (TMP11) and is unchanged.
+# taken before every removal and once at the end): the same figure in every run of one tree, with or without a neighbor
+# (about 50.7 MB at the commit of the change; it moves with the tracked tree the suite copies, and by a few hundred
+# bytes from one clone to another). That figure is bounded by PEAK_LIVE_BYTES too. The bound itself is the owner's
+# decision (TMP11) and is unchanged.
 PEAK_LIVE_BYTES = 54 * 1000 * 1000
 MAX_FULL_COPIES = 14
 
