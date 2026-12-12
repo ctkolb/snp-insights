@@ -3409,6 +3409,18 @@ LOOP_SPEC_R276_LINES = (
     '- **Limits (build r279).** The figure is the largest live set read at a removal or at the end. A file made smaller in place, or a tree moved out of the parent by rename, is not read; the guard suite does neither. A child process that writes into the parent (the guard suite starts git) is counted at the next reading because its bytes stay until removed.',
     '- **Pin moves (build r279).** In tests/test_docs_release.py only: the exact-tail assertion of the loop-spec pin gains this subsection, because it is part of the section record of r276 and the lines of that record grow; no section-order assertion moves, because the subsection has level three under the existing section. `R279.loop_spec_d6_record` gates this record. No existing pin moves, loosens or is deleted. The TMP11 bound pin is unchanged.',
     '- **Register (build r279).** The bound is unchanged (owner decision TMP11). No accepted-limits row is added.',
+    '',
+    '### D3 (issue 25, build r281)',
+    '',
+    '- **Scope (build r281).** S2 BUILD r281, definition of done D3 of the brief (issue 25), the last of the chores of issues 24 to 28. The spelling of literal non-ASCII characters in five test files, and a gate against new ones. No production code, data file, schema file, workflow, script or other document is touched, and no test value, count or assertion changes.',
+    '- **Old state (build r281).** At the base, 45 lines of the test sources held a literal non-ASCII character (80 characters in all): tests/test_contracts.py 25 lines (1224 to 1286, 3179, 3330, 5336, 5337, 7421, 10227 to 10259, 10368 to 10382), tests/test_docs_release.py 14 lines (118 to 126, 563, 2681 to 2831, 4018, 4019, 4165, 4166), tests/test_guard.py 3 lines (498, 939, 1663), tests/test_result_block.py 2 lines (741, 746) and tests/test_release_panel.py 1 line (10327). The other eight test files were ASCII. Most are deliberate inputs (confusable letters of other scripts, full-width forms, a line separator, a zero-width space, a combining accent, a non-ASCII digit); some are dashes inside quoted document text. A confusable letter in a source file looks like its ASCII twin, which is the reason to spell it.',
+    '- **Conversion rules (build r281).** Every one of the 50 tokens was a plain string literal: none was in a comment, a docstring, a raw string, a bytes literal, an f-string or a name. Each non-ASCII character became a four-digit lower-case `\\u` escape in place, so the string value is the same; the Latin-1 range characters that were written literally (an accented letter, a superscript two) are converted as well. No comment is reworded and no docstring changes. A scratch script works on tokens and refuses any token that is not a plain string literal.',
+    '- **Identity proof (build r281).** For every `tests/*.py` (13 files) the dump of `ast.parse(source)` at the base is compared with the dump at the tip; the default dump holds no line number, so it covers every string and bytes value, every name and every statement, and a comment or the spelling of a literal is invisible to it. Result: all 13 equal. Eight files are untouched; four converted files are equal to the base as they stand; for tests/test_docs_release.py, which also gains the gate and this record, the comparison strips exactly the added names and tuple elements from the tip, and the dump is equal (and the dump of the conversion commit is equal to the dump of the gate commit before it). The script and its per-file hashes are in the report of the build.',
+    '- **Gate (build r281).** `R281.tests_are_ascii` in tests/test_docs_release.py reads the bytes of every `*.py` under tests/ found by a directory walk (not `git ls-files`: a new file is covered before it is staged, and a source archive without git is covered), requires the walk to find the thirteen known files by name, and fails with the file, the line and the code point in the form U+XXXX for every non-ASCII character; the character itself is never printed, and a byte that is not UTF-8 is reported as `invalid-utf8 0xNN`. `R281.tests_ascii_scan_semantics` tests the scan on synthetic bytes: the first byte, the last byte, a long ASCII prefix, a character above the BMP, the first non-ASCII code point, a Latin-1 code point, a byte order mark, a line separator (only LF breaks a line), invalid UTF-8, exact exceptions only, and a refusal for a bad file in each position of a tree. Red first, as its own tests-only commit: `R281.tests_are_ascii` failed on the base with the 45 lines listed (80 characters).',
+    '- **Allowed exception (build r281).** None. `TESTS_ASCII_EXCEPTIONS` is an empty mapping of exact (file, line, code point) triples to a stated reason; a check pins it empty, and a triple never exempts another line, another code point or another file. Conversion was possible everywhere.',
+    '- **Mutants (build r281).** For the gate only: the walk finding no file, the check skipping a file, the comparison allowing a non-ASCII byte (inverted, and the limit raised to 0xFF), the scan reading part of each file, the exception matcher widened to a whole file, the exception mapping widened and the refusal not raised are each killed by the checks above (see the report for the rows and the rerun commands).',
+    '- **Pin moves (build r281).** In tests/test_docs_release.py only: the exact-tail assertion of the loop-spec pin gains this subsection, because it is part of the section record of r276 and the lines of that record grow; no section-order assertion moves, because the subsection has level three under the existing section. `R281.loop_spec_d3_record` gates this record. The seventeen string literals of that file that held a non-ASCII character are respelled with equal values; no existing pin or assertion moves, loosens or is deleted.',
+    '- **Register (build r281).** No accepted-limits row is added.',
 )
 
 # r259: the S4 FIX r259 record (F-04 to F-09 and L-1 of the S4 part 2 reviews)
@@ -5719,6 +5731,40 @@ def _r281_tests_ascii_scan_semantics():
     return True
 
 
+def _r281_loop_spec_d3_section():
+    """r281: the D3 subsection (issue 25) follows the D6 subsection in the v0.5.1 S2 follow-ups section of
+    docs/loop-spec.md: the scope, the old state, the conversion rules, the identity proof, the gate, the exception
+    (none), the mutants, the pin moves and the register; a level-three subsection, so no level-two heading moves;
+    no model name, machine path, URL or currency amount."""
+    text = _read(LOOP_SPEC)
+    heading = "### D3 (issue 25, build r281)"
+    _require("one r281 subsection heading", text.count(heading) == 1)
+    _require("the D3 subsection follows the D6 subsection",
+             text.index("### D6 (issue 28, build r279)") < text.index(heading))
+    body = "\n".join(text[text.index(heading):].splitlines())
+    for word in ("**Scope (build r281).**", "**Old state (build r281).**", "**Conversion rules (build r281).**",
+                 "**Identity proof (build r281).**", "**Gate (build r281).**", "**Allowed exception (build r281).**",
+                 "**Mutants (build r281).**", "**Pin moves (build r281).**", "**Register (build r281).**",
+                 "45 lines", "`R281.tests_are_ascii`", "`R281.tests_ascii_scan_semantics`", "`R281.loop_spec_d3_record`",
+                 "`TESTS_ASCII_EXCEPTIONS`", "ast.parse(source)", "None. `TESTS_ASCII_EXCEPTIONS`",
+                 "No accepted-limits row is added"):
+        _require("the r281 record lacks %r" % word, word in body)
+    for old_line in [ln for ln in LOOP_SPEC_R276_LINES if ln.startswith(("- **", "### D2", "### D4", "### D5", "### D6"))
+                     and "(build r281)" not in ln and "### D3" not in ln]:
+        _require("the r276 section pin keeps %r" % old_line[:40], old_line in text)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"),
+                                           ("Fa", "ble"), ("Ha", "iku"), ("GP", "T-"), ("Co", "dex"))]
+    for banned in names + ["/Users/", "/private/", "/home/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    _require("the record claims no release (the status is a release candidate until the owner tags)",
+             not re.search(r"\b(?:is|was|has been|have been|are|were) (?:released|published|tagged)\b", body))
+    problems = _generic_problems_in(body, "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    _require("the section stays the last level-two section",
+             [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_R276_HEADING)
+    return True
+
+
 R239_GATES = [
     ("R239.F12_al061_and_pgx8_state_the_guarantee", _r239_f12_texts),
     ("R239.D1_al062_and_t9_state_the_ruling", _r239_d1_texts),
@@ -5749,6 +5795,7 @@ R239_GATES = [
     ("R279.loop_spec_d6_record", _r279_loop_spec_d6_section),
     ("R281.tests_are_ascii", _r281_tests_are_ascii),
     ("R281.tests_ascii_scan_semantics", _r281_tests_ascii_scan_semantics),
+    ("R281.loop_spec_d3_record", _r281_loop_spec_d3_section),
     ("R239.F8_al064_states_the_partner_comparison", _r239_f8_al064),
     ("R268.current_status_is_a_release_candidate", _r268_current_status_wording),
 ]
