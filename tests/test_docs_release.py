@@ -5604,6 +5604,121 @@ def _r239_d1_texts():
     return True
 
 
+# r281 (issue 25, D3): every test source is ASCII. A literal non-ASCII character in a test is invisible in review
+# (a confusable letter looks like its ASCII twin), so an intentional input is spelled with a \u escape and the
+# gate fails on any literal one. The scan reads bytes and never prints the character: a finding is
+# "file:line U+XXXX" (or "invalid-utf8 0xNN" for a byte that is not UTF-8).
+TESTS_DIR = os.path.join(ROOT, "tests")
+TESTS_ASCII_KNOWN = ("test_category.py", "test_cli.py", "test_contracts.py", "test_docs_release.py", "test_evidence.py",
+                     "test_guard.py", "test_interpretation.py", "test_pipeline.py", "test_release_panel.py",
+                     "test_report_readability.py", "test_result_block.py", "test_suggest_targets.py",
+                     "test_tmp_hygiene.py")
+# (file, line, label) -> the stated reason a literal non-ASCII character cannot be converted. None is allowed.
+TESTS_ASCII_EXCEPTIONS = {}
+
+
+def _non_ascii_findings(name, data, exceptions=None):
+    """Every non-ASCII character of the bytes `data` as "name:line U+XXXX"; only an exact (name, line, label)
+    exception is skipped. Lines are counted by LF only."""
+    exceptions = TESTS_ASCII_EXCEPTIONS if exceptions is None else exceptions
+    found = []
+    for number, line in enumerate(data.decode("utf-8", "surrogateescape").split("\n"), 1):
+        if line.isascii():
+            continue
+        for ch in line:
+            code = ord(ch)
+            if code < 128:
+                continue
+            label = "invalid-utf8 0x%02X" % (code - 0xDC00) if 0xDC80 <= code <= 0xDCFF else "U+%04X" % code
+            if (name, number, label) in exceptions:
+                continue
+            found.append("%s:%d %s" % (name, number, label))
+    return found
+
+
+def _tests_py_files():
+    """The repository-relative path of every .py file under tests/ (a directory walk, so a new file is covered
+    before it is staged and without git)."""
+    out = []
+    for base, dirs, files in os.walk(TESTS_DIR):
+        dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+        for f in sorted(files):
+            if f.endswith(".py"):
+                out.append(os.path.relpath(os.path.join(base, f), ROOT).replace(os.sep, "/"))
+    return out
+
+
+def _tests_ascii_check(rels, read):
+    findings = []
+    for rel in rels:
+        findings.extend(_non_ascii_findings(rel, read(rel)))
+    _require("a literal non-ASCII character is in a test source; write it as a \\u escape (%d: %s)"
+             % (len(findings), "; ".join(findings)), not findings)
+
+
+def _read_bytes(rel):
+    with open(os.path.join(ROOT, rel), "rb") as fh:
+        return fh.read()
+
+
+def _r281_tests_are_ascii():
+    """r281: no test source holds a literal non-ASCII character (no exception is allowed)."""
+    rels = _tests_py_files()
+    for known in TESTS_ASCII_KNOWN:
+        _require("the walk of tests/ finds %s" % known, "tests/" + known in rels)
+    _tests_ascii_check(rels, _read_bytes)
+    return True
+
+
+def _r281_tests_ascii_scan_semantics():
+    """r281: the scan itself, on synthetic bytes (built with escapes, so this file stays ASCII)."""
+    def scan(data, exceptions=None):
+        return _non_ascii_findings("f.py", data, {} if exceptions is None else exceptions)
+
+    long_prefix = b"a = 1\n" * 20000
+    cases = (
+        ("ASCII only (including 0x7f)", b"x = 1\n\x7f\n", []),
+        ("the first byte of the file", b"\xc3\xa9\nx\n", ["f.py:1 U+00E9"]),
+        ("the last byte of the file, no final newline", b"a\nb\nc\xe2\x80\x94", ["f.py:3 U+2014"]),
+        ("after a long ASCII prefix (the whole file is read)", long_prefix + b"\xe2\x80\x94", ["f.py:20001 U+2014"]),
+        ("two on one line, in order", b"\xd0\xbe\xd0\xb5\n", ["f.py:1 U+043E", "f.py:1 U+0435"]),
+        ("a character above the BMP", "\U0001f600\n".encode("utf-8"), ["f.py:1 U+1F600"]),
+        ("the first non-ASCII code point", b"\xc2\x80", ["f.py:1 U+0080"]),
+        ("a Latin-1 code point is not allowed", b"\xc3\xa9", ["f.py:1 U+00E9"]),
+        ("a byte order mark", b"\xef\xbb\xbfx = 1\n", ["f.py:1 U+FEFF"]),
+        ("a line separator is not a line break, only LF is", b"a\xe2\x80\xa8b\nc\xc3\xa9\n",
+         ["f.py:1 U+2028", "f.py:2 U+00E9"]),
+        ("a byte that is not UTF-8", b"a\n\xff\n", ["f.py:2 invalid-utf8 0xFF"]),
+    )
+    for label, data, want in cases:
+        got = scan(data)
+        _require("%s: %r" % (label, got), got == want)
+        _require("%s: a finding holds no non-ASCII character" % label, all(f.isascii() for f in got))
+    both = b"\xc3\xa9\n\xc3\xa9\xd0\xbe\n"
+    _require("an exact exception skips only that character",
+             scan(both, {("f.py", 1, "U+00E9"): "stated reason"}) == ["f.py:2 U+00E9", "f.py:2 U+043E"])
+    _require("an exception for the same line is not an exception for another code point",
+             scan(b"\xc3\xa9\xd0\xbe\n", {("f.py", 1, "U+00E9"): "stated reason"}) == ["f.py:1 U+043E"])
+    _require("an exception for another file is not honored",
+             scan(b"\xc3\xa9\n", {("g.py", 1, "U+00E9"): "stated reason"}) == ["f.py:1 U+00E9"])
+    _require("no exception is allowed", TESTS_ASCII_EXCEPTIONS == {})
+    # the check raises for a bad file in any position, names it without printing the character, and passes a clean tree
+    clean = b"x = 1\n"
+    bad = b"y = '\xd0\xbe'\n"
+    for order in ((bad, clean, clean), (clean, bad, clean), (clean, clean, bad)):
+        tree = {"tests/t%d.py" % i: data for i, data in enumerate(order)}
+        try:
+            _tests_ascii_check(sorted(tree), tree.__getitem__)
+        except _Gate as exc:
+            message = str(exc)
+            _require("the refusal names the file, line and code point: %s" % message, "U+043E" in message)
+            _require("the refusal holds no non-ASCII character", message.isascii())
+        else:
+            raise _Gate("a tree with a literal non-ASCII character was accepted: %r" % (order,))
+    _tests_ascii_check(["tests/a.py", "tests/b.py"], {"tests/a.py": clean, "tests/b.py": clean}.__getitem__)
+    return True
+
+
 R239_GATES = [
     ("R239.F12_al061_and_pgx8_state_the_guarantee", _r239_f12_texts),
     ("R239.D1_al062_and_t9_state_the_ruling", _r239_d1_texts),
@@ -5632,6 +5747,8 @@ R239_GATES = [
     ("R277.loop_spec_d4_record", _r277_loop_spec_d4_section),
     ("R278.loop_spec_d2_record", _r278_loop_spec_d2_section),
     ("R279.loop_spec_d6_record", _r279_loop_spec_d6_section),
+    ("R281.tests_are_ascii", _r281_tests_are_ascii),
+    ("R281.tests_ascii_scan_semantics", _r281_tests_ascii_scan_semantics),
     ("R239.F8_al064_states_the_partner_comparison", _r239_f8_al064),
     ("R268.current_status_is_a_release_candidate", _r268_current_status_wording),
 ]
