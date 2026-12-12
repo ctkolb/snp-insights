@@ -10324,7 +10324,7 @@ def _run_r240_merge(attempt):
         def e(s, i=0):
             return s["variants"][i]
 
-        for bad in (" rs9310001", "rs9310001 ", "rs9310001\n", "RS9310001", "rs", "rs９３１０００１", 9310001, None, ["rs9310001"],
+        for bad in (" rs9310001", "rs9310001 ", "rs9310001\n", "RS9310001", "rs", "rs\uff19\uff13\uff11\uff10\uff10\uff10\uff11", 9310001, None, ["rs9310001"],
                     True, ""):
             case("the rsID %r" % (bad,), "invalid rsID", lambda s, b=bad: e(s).update(rsid=b), bad)
         case("a missing rsID", "exactly the keys", lambda s: e(s).pop("rsid"))

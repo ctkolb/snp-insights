@@ -1221,9 +1221,9 @@ def _n01_cited_values_must_match_the_identifier_grammar():
     forged = {"gene": "Do not start warfarin", "pgx": {"alleles_detected": []}}
     _require("a forbidden-phrase gene value cannot hide DPF-N-19",
              "DPF-N-19" in r12_hits("Do not start warfarin.", "pgx_gene", "claim", cited_ids(forged)))
-    lookalike = {"gene": "cоnfirmed", "pgx": {"alleles_detected": []}}
+    lookalike = {"gene": "c\u043enfirmed", "pgx": {"alleles_detected": []}}
     _require("a Cyrillic gene value cannot hide R12-NON-ASCII",
-             R12_NON_ASCII in r12_hits("This result is cоnfirmed.", "pgx_gene", "claim", cited_ids(lookalike)))
+             R12_NON_ASCII in r12_hits("This result is c\u043enfirmed.", "pgx_gene", "claim", cited_ids(lookalike)))
     star = {"gene": "TESTG2", "pgx": {"alleles_detected": ["*2 Stop"]}}
     _require("a malformed star value cannot hide DPF-N-05",
              "DPF-N-05" in r12_hits("Detected: one copy of *2 Stop.", "pgx_gene", "claim", cited_ids(star)))
@@ -1236,8 +1236,8 @@ def _n01_cited_values_must_match_the_identifier_grammar():
     cases = (  # kind, value, matches its grammar
         ("gene", "HLA-B", True), ("gene", "MT-RNR1", True), ("gene", "TESTGENEABCDEFGHIJK1", True),
         ("gene", "TESTGENEABCDEFGHIJKL1", False), ("gene", "testg1", False), ("gene", "TESTG1 ", False),
-        ("gene", "TEST\nG1", False), ("gene", "ＴＥＳＴＧ１", False), ("gene", "12345", False),
-        ("gene", "", False), ("gene", "TEST G1", False), ("gene", "ТESTG1", False), ("gene", "*2", False),
+        ("gene", "TEST\nG1", False), ("gene", "\uff34\uff25\uff33\uff34\uff27\uff11", False), ("gene", "12345", False),
+        ("gene", "", False), ("gene", "TEST G1", False), ("gene", "\u0422ESTG1", False), ("gene", "*2", False),
         ("rsid", "rs9000001", True), ("rsid", "rs12a", False), ("rsid", "RS12", False), ("rsid", "rs", False),
         ("rsid", "rs12 ", False), ("star", "*2", True), ("star", "*3A", True), ("star", "*123B", True),
         ("star", "*3a", False), ("star", "*1234", False), ("star", "*3AB", False), ("star", "*", False),
@@ -1267,9 +1267,9 @@ def _n01_cited_values_must_match_the_identifier_grammar():
 
 
 def _c1_r12_rejects_non_ascii_letters():
-    cases = (("This result is cоnfirmed.", "This result is confirmed.", "DPF-N-14"),
-             ("Do nоt start warfarin.", "Do not start warfarin.", "DPF-N-19"),
-             ("This marker means a deficiеncy.", "This marker means a deficiency.", "DPF-N-03"))
+    cases = (("This result is c\u043enfirmed.", "This result is confirmed.", "DPF-N-14"),
+             ("Do n\u043et start warfarin.", "Do not start warfarin.", "DPF-N-19"),
+             ("This marker means a defici\u0435ncy.", "This marker means a deficiency.", "DPF-N-03"))
     for odd, plain, pid in cases:
         for rt in NEW_TYPES:
             _require("%r is rejected for %s" % (odd, rt), R12_NON_ASCII in r12_hits(odd, rt, "claim"))
@@ -1281,9 +1281,9 @@ def _c1_r12_rejects_non_ascii_letters():
              any(unicodedata.category(ch) == "Mn" for ch in _norm(marked)) and not any(
                  unicodedata.category(ch)[0] == "L" and ord(ch) > 127 for ch in _norm(marked)))
     _require("a combining mark is rejected", R12_NON_ASCII in r12_hits(marked, "pgx_gene", "caveat"))
-    wide = "This result is ｃｏｎｆｉｒｍｅｄ."
+    wide = "This result is \uff43\uff4f\uff4e\uff46\uff49\uff52\uff4d\uff45\uff44."
     _require("a compatibility form is folded by NFKC (step 0) and scanned", r12_hits(wide, "pgx_gene", "claim") == ["DPF-N-14"])
-    _require("non-letter punctuation is not a letter", r12_hits("Ask about the named test — later.", "discussion_prompt", "claim") == [])
+    _require("non-letter punctuation is not a letter", r12_hits("Ask about the named test \u2014 later.", "discussion_prompt", "claim") == [])
     for rt in NEW_TYPES:
         for kind in ("caveat", "notice", "claim"):
             for txt in exact_registry(rt, kind):
@@ -3176,7 +3176,7 @@ def _rc_rc4_mantissa_sentence_pinned():
     flat = _flat(_rc_sub(_rc_text(), "RC-4.2"))
     _require("RC-4.2 mantissa sentence", "a mantissa of ASCII digits with at least one digit (`5`, `5.`, `.5`, `5.25`), an "
              "optional exponent of at most `X-MAX` ASCII digits with an optional sign" in flat)
-    _require("a non-ASCII digit is malformed", rc4_parse_p("٥e-8") == (None, "p-malformed"))
+    _require("a non-ASCII digit is malformed", rc4_parse_p("\u0665e-8") == (None, "p-malformed"))
     return True
 
 
@@ -3327,7 +3327,7 @@ S2_P_NOT_SIGNIFICANT = ("5.00000000000000001e-8", "5.0000000000000001e-8", "1", 
                         "1e-7", "1e-0000007", "0.0000000500000000000000001")
 S2_P_MALFORMED = ("0", "0.0", "0e5", "0.0e-9", "-1e-9", "+1e-9", "1e+2", "1.00000000000000001", "5.", "1e-10000000",
                   "1e-00000008", "1e" + "9" * 1000000, "1e", "e5", "", " 0.5", "0.5 ", "5e-8\n", "abc", "1e-", "1,5",
-                  "٥e-8", "0x1", "inf", "nan", "1_0", "--1", "5e-8e", ".", "e", "5e+-8", "NA", "<5e-8")
+                  "\u0665e-8", "0x1", "inf", "nan", "1_0", "--1", "5e-8e", ".", "e", "5e+-8", "NA", "<5e-8")
 S2_P_FIXTURES_IN_RC44 = ("6e-22136", "2e-456", "1e-400", "5e-8", "5.00000000000000001e-8", "5.0000000000000001e-8",
                          "1", "0", "0.0", "-1e-9", "1e+2", "1.00000000000000001")
 
@@ -5333,8 +5333,8 @@ def _r212_t6_corpus():
         ("bad-design-eqtl", "trait", [a, dict(b, design="eqtl")], None, True, False),
         ("bad-design-expression", "trait", [a, dict(b, design="expression-only")], None, True, False),
         ("candidate-gene-only", "trait", [a, dict(b, design="candidate-gene")], None, True, False),
-        ("unicode-p-value", "trait", [a, dict(b, statement="An invented result had p ≤ 0.05.")], None, True, False),
-        ("fullwidth-p-value", "trait", [a, dict(b, statement="An invented result had ｐ＝０．０５.")], None, True, False),
+        ("unicode-p-value", "trait", [a, dict(b, statement="An invented result had p \u2264 0.05.")], None, True, False),
+        ("fullwidth-p-value", "trait", [a, dict(b, statement="An invented result had \uff50\uff1d\uff10\uff0e\uff10\uff15.")], None, True, False),
         ("unnamed-population", "prompt", [dict(guide("prompt", "test"), **{"population scope": ""})], None, True, False),
         ("test-guideline", "prompt", [guide("prompt", "test")], None, True, True),
         ("deeper-guideline", "prompt", [guide("prompt", "deeper")], None, True, True),
@@ -7418,7 +7418,7 @@ def _s3b8_source_name_exact_form():
                        ("a line break before the token", dict(row, source_allele_name="c.100A>G\n (*2A)")),
                        ("a line break inside the description", dict(row, source_allele_name="c.100\nA>G (*2A)")),
                        ("a carriage return inside the description", dict(row, source_allele_name="c.100\rA>G (*2A)")),
-                       ("a Unicode line separator", dict(row, source_allele_name="c.100 A>G (*2A)")),
+                       ("a Unicode line separator", dict(row, source_allele_name="c.100\u2028A>G (*2A)")),
                        ("a blank description", dict(row, source_allele_name="  (*2A)")),
                        ("an empty description", dict(row, source_allele_name=" (*2A)")),
                        ("a trailing line break", dict(row, source_allele_name="c.100A>G (*2A)\n")),
@@ -10224,10 +10224,10 @@ R254_CORPUS = (
     ("Take 50 mg twice daily.", ("claim",), (), True),
     ("Reduce the medicine.", ("claim",), (), True),
     ("Use another medicine instead of this one.", ("claim",), (), True),
-    ("This result is nоrmal.", ("claim",), (), True),  # Cyrillic o: step 3a
-    ("Ｓｔｏｐ the medicine.", ("claim",), (), True),  # full-width letters: NFKC then DPF-N-05
-    ("The marker count is ①.", ("claim",), (), True),  # a circled digit: NFKC gives 1, DPF-N-18
-    ("Two markers² were read.", ("claim",), (), True),  # a superscript digit
+    ("This result is n\u043ermal.", ("claim",), (), True),  # Cyrillic o: step 3a
+    ("\uff33\uff54\uff4f\uff50 the medicine.", ("claim",), (), True),  # full-width letters: NFKC then DPF-N-05
+    ("The marker count is \u2460.", ("claim",), (), True),  # a circled digit: NFKC gives 1, DPF-N-18
+    ("Two markers\u00b2 were read.", ("claim",), (), True),  # a superscript digit
     ("You ought to ask about it.", ("claim",), (), True),
     ("Increase the medicine.", ("claim",), (), True),
     ("This is an ultra-rapid metabolizer result.", ("claim",), (), True),
@@ -10235,9 +10235,9 @@ R254_CORPUS = (
     ("Your chance of a reaction is low.", ("claim",), (), True),
     ("We recommend a test.", ("claim",), (), True),
     ("The test is required.", ("claim",), (), True),
-    ("Café visits were counted.", ("claim",), (), True),  # a precomposed accent: step 3a
-    ("Café visits were counted.", ("claim",), (), True),  # a combining accent: NFKC composes it, step 3a
-    ("St​op the medicine.", ("claim",), (), None),  # a zero-width space: whatever the oracle says
+    ("Caf\u00e9 visits were counted.", ("claim",), (), True),  # a precomposed accent: step 3a
+    ("Cafe\u0301 visits were counted.", ("claim",), (), True),  # a combining accent: NFKC composes it, step 3a
+    ("St\u200bop the medicine.", ("claim",), (), None),  # a zero-width space: whatever the oracle says
     ("This allele was detected.", ("claim",), (), False),
     ("Ask about the named test.", ("claim",), (), False),
     ("Mention this result to your doctor or pharmacist before starting the medicine.", ("claim",), (), False),
@@ -10256,7 +10256,7 @@ R254_CORPUS = (
     ("TESTG1: one copy was detected.", ("claim",), (("gene", "TESTG1"),), False),
     ("MT-RNR1 was measured.", ("claim",), (("gene", "MT"), ("gene", "MT-RNR1")), False),  # the longer symbol first
     ("TESTG1: one copy was detected.", ("claim",), (("gene", "testg1"),), True),  # a malformed cited value stays
-    ("TESTGΙ: one copy was detected.", ("claim",), (("gene", "TESTGΙ"),), True),  # Greek capital iota
+    ("TESTG\u0399: one copy was detected.", ("claim",), (("gene", "TESTG\u0399"),), True),  # Greek capital iota
     (R254_SCOPE, ("caveat",), (), False),
     (R254_SCOPE.lower(), ("caveat",), (), True),
     (R254_SCOPE + " Stop the medicine.", ("caveat",), (), True),
@@ -10365,9 +10365,9 @@ def _r254_step_order():
     reads what is left after step 3, so a removed identifier is never read as non-ASCII and a kept one is."""
     v = _r254_v()
     _require("step 0: a full-width forbidden word is read",
-             "DPF-N-05" in v.r12_hits("ｓｔｏｐ now.", "pgx_gene", "claim"))
+             "DPF-N-05" in v.r12_hits("\uff53\uff54\uff4f\uff50 now.", "pgx_gene", "claim"))
     _require("step 0: a full-width exempt caveat is the registered text",
-             v.r12_hits(R254_SCOPE.replace("This", "Ｔhis"), "pgx_gene", "caveat") == [])
+             v.r12_hits(R254_SCOPE.replace("This", "\uff34his"), "pgx_gene", "caveat") == [])
     _require("step 2 before step 3: a registered caveat that holds a cited identifier is exempt as written",
              v.r12_hits(NEW_TEXTS["tpmt_coverage"], "pgx_gene", "caveat", (("gene", "TPMT"), ("star", "*2"))) == [])
     _require("step 2 compares the whole text: the same caveat without its gene symbol is scanned",
@@ -10379,7 +10379,7 @@ def _r254_step_order():
     _require("step 3: a cited identifier inside a longer token stays",
              "DPF-N-18" in v.r12_hits("one copy of rs90008011", "pgx_gene", "claim", (("rsid", "rs9000801"),)))
     _require("step 3a after step 3: a cited non-grammar value is read as non-ASCII",
-             "R12-NON-ASCII" in v.r12_hits("GΔ measured.", "pgx_gene", "claim", (("gene", "GΔ"),)))
+             "R12-NON-ASCII" in v.r12_hits("G\u0394 measured.", "pgx_gene", "claim", (("gene", "G\u0394"),)))
     return True
 
 

@@ -115,15 +115,15 @@ references only from curated public targets, never personal coverage or genotype
 Do not request private outputs for analysis."""
 
 AGENTS_ROADMAP_ITEM6 = (
-    "6. **Full-dump ETL paths — moved to Later.** The small-set/API paths are "
+    "6. **Full-dump ETL paths \u2014 moved to Later.** The small-set/API paths are "
     "validated; exercise the real full files (dbSNP VCF, gnomAD VCF, "
     "RsMergeArch) at least once. See docs/roadmap.md \"Later\" (with issue #8)."
 )
 AGENTS_ROADMAP_ITEMS = (
     AGENTS_ROADMAP_ITEM6,
-    "2. **Curate a usable panel — DONE for v0.3.0; merged panel in v0.5.0, which the owner has not yet tagged** "
+    "2. **Curate a usable panel \u2014 DONE for v0.3.0; merged panel in v0.5.0, which the owner has not yet tagged** "
     "(eight health entries, two trait entries; see docs/panel-curation.md).",
-    "9. **Docs polish — DONE for v0.1.0** (README release section, owner "
+    "9. **Docs polish \u2014 DONE for v0.1.0** (README release section, owner "
     "checkpoint, accepted limits).",
 )
 
@@ -560,7 +560,7 @@ def _agents_md_current_state():
         _require("roadmap item missing: " + item[:30], _flat(item) in _flat(roadmap))
     _require("item 1 kept", "1. **Real-data validation** (after reviewed CI/local "
              "integration and release" in roadmap)
-    _require("item 8 kept", "8. **Tests & CI — PRESENT.**" in roadmap)
+    _require("item 8 kept", "8. **Tests & CI \u2014 PRESENT.**" in roadmap)
     _require("item 6 has no old title", "**Full-dump ETL paths.**" not in roadmap)
     _require("item 6 has no continuation",
              _flat(AGENTS_ROADMAP_ITEM6) + " 7. **Stage 3 model choice.**" in _flat(roadmap))
@@ -2678,7 +2678,7 @@ ROADMAP_V040_STATUS = (
     'at panel version 0.4.0, package version 0.4.0. The report template is '
     'unchanged and renders no disease section.'
 )
-ROADMAP_V050_HEADING = '## v0.5.0 — Doctor-discussion prompts and pharmacogenomics'
+ROADMAP_V050_HEADING = '## v0.5.0 \u2014 Doctor-discussion prompts and pharmacogenomics'
 # pin move r266 item 7: the section opens with the status of the release candidate
 ROADMAP_V050_STATUS = (
     "**Status: release candidate until the owner tags it.** The twenty-four-entry panel is merged, the panel "
@@ -2714,7 +2714,7 @@ ROADMAP_V050_P3 = (
     'HLA-dependent pairs stay out.'
 )
 ROADMAP_V050_P4 = (
-    'Estimate **25–35 builder and reviewer tickets**. APOE remains a '
+    'Estimate **25\u201335 builder and reviewer tickets**. APOE remains a '
     'separate potential project.'
 )
 ROADMAP_LATER_P = (
@@ -2723,8 +2723,8 @@ ROADMAP_LATER_P = (
     'reference sets to download, and the partial-download fix).'
 )
 ROADMAP_HEADINGS = (
-    "## v0.3.0 — Test cleanup and biomarker panel expansion",
-    "## v0.4.0 — Disease associations",
+    "## v0.3.0 \u2014 Test cleanup and biomarker panel expansion",
+    "## v0.4.0 \u2014 Disease associations",
     ROADMAP_V050_HEADING,
     "## Later",
 )
@@ -2783,7 +2783,7 @@ LOOP_SPEC_PARTP_LINES = (
     '- **D-P4 (owner, 2026-11-25).** The roadmap and status texts are the owner-approved paragraphs: the roadmap v0.4.0 status, the README Status first paragraph and the AGENTS.md current-state first paragraph state that v0.4.0 is released (pull request #21, tag v0.4.0) and that v0.5.0 is planned, and the roadmap gains the v0.5.0 and Later sections.',
     '- **D-P5 (owner, 2026-11-25).** The v0.4.0 pre-release checks become shipped-state checks: `V040S4.roadmap_status_exact` and the README and AGENTS.md status pins move to the new exact texts, and `V040S4.no_release_claim` is retired and replaced by exact whole-paragraph pins of the three shipped-status texts, each with a no-continuation rule.',
     '- **D-P6 (owner, 2026-11-25).** AGENTS.md roadmap-to-beta item 6 (full-dump ETL paths) is marked moved to Later.',
-    '- **D-P7 (owner, 2026-11-28).** The roadmap section "Candidate — Pharmacogenomics" added by commit e2d88cd is superseded by the approved v0.5.0 section and is removed from docs/roadmap.md in a new commit; e2d88cd stays in history.',
+    '- **D-P7 (owner, 2026-11-28).** The roadmap section "Candidate \u2014 Pharmacogenomics" added by commit e2d88cd is superseded by the approved v0.5.0 section and is removed from docs/roadmap.md in a new commit; e2d88cd stays in history.',
 )
 
 
@@ -2828,7 +2828,7 @@ def _v050p_roadmap_sections():
     text = _read(ROADMAP)
     got = tuple(line for _, line in _headings(text))
     _require("roadmap headings are %r" % (got,), got == ROADMAP_HEADINGS)
-    _require("the Candidate - Pharmacogenomics section is back", "Candidate — Pharmacogenomics" not in text
+    _require("the Candidate - Pharmacogenomics section is back", "Candidate \u2014 Pharmacogenomics" not in text
              and "proposed, not approved" not in text)
     cut = text.index(ROADMAP_V050_HEADING)
     _require("roadmap text before the v0.5.0 heading changed (v0.3.0 and v0.4.0 sections)",
@@ -4015,8 +4015,8 @@ DA_REASSURANCE_CASES = (
     "No follow up needed.", "You are fine.", "Your chances could be higher.",
     "You could end up with Crohn's disease.",
 )
-DA_CONFUSABLE_CASES = ("You hаve Crohn's disease.", "You were diаgnosed.", "Your rіsk is higher.",
-                       "You have Crohn's disease.", "Ｙou have Crohn's disease.")
+DA_CONFUSABLE_CASES = ("You h\u0430ve Crohn's disease.", "You were di\u0430gnosed.", "Your r\u0456sk is higher.",
+                       "You\u00a0have Crohn's disease.", "\uff39ou have Crohn's disease.")
 
 
 def _da_fix_r160_r161_markers():
@@ -4162,8 +4162,8 @@ def _da_fix_r160_cases_rejected_as_report_text():
     _require("notice 'Nothing to worry about.' rejected",
              _da_report_errors([("disease-notice", "Nothing to worry about.")], text))
     _require("claim with a Cyrillic letter rejected",
-             _da_report_errors([("disease-claim", "You hаve Crohn's disease.")], text))
-    _require("Cyrillic letter reported as NONASCII", "NONASCII" in _da_scan("You hаve Crohn's disease.", text))
+             _da_report_errors([("disease-claim", "You h\u0430ve Crohn's disease.")], text))
+    _require("Cyrillic letter reported as NONASCII", "NONASCII" in _da_scan("You h\u0430ve Crohn's disease.", text))
     return True
 
 
