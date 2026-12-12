@@ -11936,5 +11936,111 @@ def _r266_source_labels():
     return True
 
 
+# =============================================================================
+# v0.5.1 S3 release verification (r292) item 1: CHARACTERIZATION. The release verification changes only the version stamps
+# (package, pipeline, panel_version of the three release data files). Unlike R266C these gates normalize NOTHING else: the
+# three release data files are pinned by their bytes with only `panel_version` removed (so the source labels, the sources
+# and every entry are pinned), and every release-layer findings document, rendered report and report claim is pinned with
+# only the pipeline version (the `provenance.pipeline_version` field, the `- Pipeline:` line) replaced. The seven other
+# data files and the two staged files stay pinned by their bytes in R266C_UNCHANGED_DATA. They pass on the base and must
+# pass unmodified after the change.
+# =============================================================================
+R292C_STAMP_ONLY_DATA = {
+    'data/targets.release.json': 'c9805abe733958f4f3f4abdf6d29c61921ad177c69195a05165ef252bfa75926',
+    'data/targets.release-evidence.json': '400e9f1a35e2e49d7bc0e8ba40b0977f20b80e97c091ae986ddacf67aadf9aa1',
+    'data/targets.release-panel.json': 'f57299d5afeb598eb2cd7ad3f942c84f04d3ff2b18a034c7dbf49abecee13a88',
+}
+R292C_FIXTURES = {
+    'raw.fast-track.cftr.synthetic.txt': ('a2af5c1e9afb996bf4fcb09bd3e6919f22243d22007df797c3aa52e85530508e',
+      'f9d55c9011b6d978a52e0831cc63a6e474826f5366f27690247962b4c113d270',
+      '09c34543632e92c76025f2f0856c9b3019659fd3b48a21091587263c059d7334'),
+    'raw.fast-track.states.synthetic.txt': ('3acc9f336dc34153dfd7e831578ef1cba51c9851e9c35ef0ee2f0c585823af27',
+      'd20cdafa6785d037dcf737e88d7954076795495c1f37d5a9556827e2d52cb06a',
+      '75dde14664f62a8e1c2ff3e8bb32d984500441646b50fe0230abaaf750532dcc'),
+    'raw.fast-track.synthetic.txt': ('f4aea24ede05ae065ad8220b49b4e586a24d87a2234cc31f95475c4b5b908a77',
+      'cc51fdc98c42e298d6ef4680bbd53fe506096a209762a78d4973e429c9ac7fd5',
+      'f5fd7895e315817ab990d1b359e47ef36c937781885af915137608cfdc42de32'),
+    'raw.pgx-staged.synthetic.txt': ('c6999af60db57679d70603e033f434ee2ecf1064f330f1992f815f16355ed8cb',
+      '4923e289ca0c05e052315a10bab3ad2eec663fc3b98f37b2624d0fd53e76b031',
+      'c2ed67f46aea275c13e8bb7a3042d2ce177d82fbf2ea2d9e7d5aa8506b6f09db'),
+    'raw.pgx.synthetic.txt': ('87fd0c25ca423631aed2684fb0ebec07cb3ca78de818dd57877e19a29e6e8113',
+      'eee562a258b5b614d7afb8133f3308911ecdfdd7756796749d7a3f6f41fe306f',
+      'd81cb7f386ae266f0f140ad535074d3d2d34a97013387238af66b2588e175054'),
+    'raw.release.synthetic.states.txt': ('d49328d4f61f05c681df50d01f8f2ac291ffe3f9a834e5a93d635c2d37753188',
+      '99427b35576c1b0d0e9b16f9537a4435f0953b177549785377dcd5b84e6a1504',
+      '1240ac1639e2deb992e16bfd2c098183f6fb66f3fb72167b34c8411045faf6f5'),
+    'raw.release.synthetic.txt': ('66b71999c91efcba6254b468f9ddc147b4be08f7b6f6f1842156b4159a7a53dc',
+      '61ba58f626bbb7fc7079c95a8a5ff0e5c61ffa62f1da3203aab0619126fb8117',
+      'aceaec3e67ec6b8aa94d0ee7cf566547e6d8920b680d450deddcbfee37168716'),
+    'raw.sample.txt': ('7fff02e96d3e0197e24fb36f8e764018b2232aace4a55f3fbfbba9741dd31341',
+      '226ef82305da134ce9158693b4e14c04aaa9fbc92f935e3b17f801573d6aa69c',
+      'ffc6e1682df8a68a03bbb4cf165ee09b07821bdb0e110dd090ff00b364b12b0d'),
+    'raw.sex.txt': ('eefb7a20bc37261063b0d8eb5dea60ebf068192eb5fe4bc0b0174112c4280478',
+      'a48f0d701add7d5ffd4b775f82bcd14fa6013aafd0311607ca425eb41d8887f6',
+      '389598c448d1de2ba32ba4ea123ed849642fb77332f8ef5481e9c5cb0450c59a'),
+    'raw.v050.frames-female.synthetic.txt': ('0f4168c27941aeaf3a4acb6a70f810047885a1c60f22775ef41d0c6c8a45dbbc',
+      '15ab5cc696ab8a29c44697ca644ad73cc98e5e53e3742bb58bdeeb5c2b3ed4d5',
+      'd81cb7f386ae266f0f140ad535074d3d2d34a97013387238af66b2588e175054'),
+    'raw.v050.frames-male.synthetic.txt': ('cf6175948700bf86f4783af2c9a80b1cf2a72fab72230c9d24ccd6d52e57e493',
+      '8f5d7ce559ad881952af84a363674901675be2456a21e217f467bdea341263f2',
+      'd81cb7f386ae266f0f140ad535074d3d2d34a97013387238af66b2588e175054'),
+    'raw.v050.frames.synthetic.txt': ('307dcf9150879b2dc110732e854cde1dc11f7cd8d9d522a4707411e417bfbf89',
+      '1af0bc89a0f6b6368176ad8108cd78a406a19ff6ce4f66659d8de30d01803af0',
+      'd81cb7f386ae266f0f140ad535074d3d2d34a97013387238af66b2588e175054'),
+    'raw.v050.release-hom.synthetic.txt': ('7deed7eca5331fbaca13499429a27ff666db29890a4289a33eccd8ada4daf121',
+      '51f2255446a38aae75bb5c9b9f8d7f8140e474ded3961e41f4f0d17a2606b9f6',
+      'bc8db2f495a192c24d56e4b0864d52bc57bea1c6cf6e232eff864b02dd64721a'),
+    'raw.v050.release-missing.synthetic.txt': ('9c4e1727942f231f507c2567bd06653966d19cd3a4302f19dc0c97f316bd06f7',
+      '36053de1b24407ca99337c235c254664b8c9757821aca87319c9877c0829367e',
+      '216b86004cc979d9d13089c3cb698444e83d099f397cdad6863248ae3d7257cb'),
+    'raw.v050.release-named.synthetic.txt': ('4db9b1070c044dd2d92692c5a83e49a738b02a51cbf059d9c5dc70636aa31da7',
+      'ccb45aa8412fbd5a1ea7ad8d9406d82ae592bd53e07122d237bdf89f51c7b817',
+      'e42d0f04a8626337ff3944a5fa4f2c2465657cf32200b5cd1fabefbe103a0abe'),
+}
+
+
+def r292c_data_without_stamp(rel):
+    obj = _v030_read_json(rel)
+    obj.pop("panel_version", None)
+    return _r255_dump(obj)
+
+
+def r292c_normal_markdown(md):
+    return re.sub(r"^- Pipeline: \S+, generated", "- Pipeline: <version>, generated", md, flags=re.M)
+
+
+def r292c_normal_document(doc):
+    doc = json.loads(json.dumps(doc))
+    doc["provenance"]["pipeline_version"] = "<version>"
+    return doc
+
+
+@r256r_gate("R292C.the_three_release_data_files_differ_from_their_bytes_only_in_panel_version")
+def _r292c_data_bytes():
+    _require("the staged files and the other data files stay pinned by bytes (R266C)",
+             set(R266C_UNCHANGED_DATA) >= {"data/targets.release-pgx.json", "data/targets.release-fast-track.json"})
+    for rel, want in R292C_STAMP_ONLY_DATA.items():
+        _require("%s: bytes differ outside panel_version" % rel, r266c_sha(r292c_data_without_stamp(rel)) == want)
+        raw = _r255_file_bytes(rel)
+        _require("%s: the file is its own two-space JSON dump" % rel, _r255_dump(json.loads(raw)) == raw)
+    _require("the panel_version of the three files is one string",
+             len({_v030_read_json(rel)["panel_version"] for rel in R292C_STAMP_ONLY_DATA}) == 1)
+    return True
+
+
+@r256r_gate("R292C.release_layer_documents_reports_and_claims_differ_only_in_the_pipeline_version")
+def _r292c_release_layer():
+    docs = _r256_release_cache()
+    _require("every raw fixture is pinned: %r" % sorted(set(docs) ^ set(R292C_FIXTURES)), set(docs) == set(R292C_FIXTURES))
+    for fixture, (doc, ir, md, _e, _n) in docs.items():
+        got = (r266c_sha(json.dumps(r292c_normal_document(doc), sort_keys=True)),
+               r266c_sha(r292c_normal_markdown(md)),
+               r266c_sha(json.dumps([[s["section_id"], c["claim_id"], c["text"], c["citations"]]
+                                     for s in ir["sections"] for c in s["claims"]], sort_keys=True)))
+        _require("%s: document, report or claims differ beyond the pipeline version: %r" % (fixture, got),
+                 got == R292C_FIXTURES[fixture])
+    return True
+
+
 if __name__ == "__main__":
     sys.exit(main())
