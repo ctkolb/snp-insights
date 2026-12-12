@@ -5620,7 +5620,6 @@ def _r239_d1_texts():
 # (a confusable letter looks like its ASCII twin), so an intentional input is spelled with a \u escape and the
 # gate fails on any literal one. The scan reads bytes and never prints the character: a finding is
 # "file:line U+XXXX" (or "invalid-utf8 0xNN" for a byte that is not UTF-8).
-TESTS_DIR = os.path.join(ROOT, "tests")
 TESTS_ASCII_KNOWN = ("test_category.py", "test_cli.py", "test_contracts.py", "test_docs_release.py", "test_evidence.py",
                      "test_guard.py", "test_interpretation.py", "test_pipeline.py", "test_release_panel.py",
                      "test_report_readability.py", "test_result_block.py", "test_suggest_targets.py",
@@ -5648,15 +5647,15 @@ def _non_ascii_findings(name, data, exceptions=None):
     return found
 
 
-def _tests_py_files():
-    """The repository-relative path of every .py file under tests/ (a directory walk, so a new file is covered
-    before it is staged and without git)."""
+def _tests_py_files(root=ROOT):
+    """The path (relative to `root`) of every .py file under root/tests (a directory walk, so a new file is
+    covered before it is staged and without git)."""
     out = []
-    for base, dirs, files in os.walk(TESTS_DIR):
+    for base, dirs, files in os.walk(os.path.join(root, "tests")):
         dirs[:] = sorted(d for d in dirs if d != "__pycache__")
         for f in sorted(files):
             if f.endswith(".py"):
-                out.append(os.path.relpath(os.path.join(base, f), ROOT).replace(os.sep, "/"))
+                out.append(os.path.relpath(os.path.join(base, f), root).replace(os.sep, "/"))
     return out
 
 
@@ -5668,17 +5667,18 @@ def _tests_ascii_check(rels, read):
              % (len(findings), "; ".join(findings)), not findings)
 
 
-def _read_bytes(rel):
-    with open(os.path.join(ROOT, rel), "rb") as fh:
+def _read_bytes(rel, root=ROOT):
+    with open(os.path.join(root, rel), "rb") as fh:
         return fh.read()
 
 
-def _r281_tests_are_ascii():
-    """r281: no test source holds a literal non-ASCII character (no exception is allowed)."""
-    rels = _tests_py_files()
+def _r281_tests_are_ascii(root=ROOT):
+    """r281: no test source holds a literal non-ASCII character (no exception is allowed). `root` is the
+    repository root; the semantics check below runs this same function on temporary trees."""
+    rels = _tests_py_files(root)
     for known in TESTS_ASCII_KNOWN:
         _require("the walk of tests/ finds %s" % known, "tests/" + known in rels)
-    _tests_ascii_check(rels, _read_bytes)
+    _tests_ascii_check(rels, lambda rel: _read_bytes(rel, root))
     return True
 
 
@@ -5728,6 +5728,47 @@ def _r281_tests_ascii_scan_semantics():
         else:
             raise _Gate("a tree with a literal non-ASCII character was accepted: %r" % (order,))
     _tests_ascii_check(["tests/a.py", "tests/b.py"], {"tests/a.py": clean, "tests/b.py": clean}.__getitem__)
+    # the whole real check (walk, floor, read from disk, scan) on temporary trees: a bad character after a long
+    # ASCII prefix in each known file name in turn, a file below a subdirectory, and a known file that is missing
+    prefix = b"x = 1\n" * 3000
+
+    def make(root, extra=None, missing=None, bad_name=None):
+        os.makedirs(os.path.join(root, "tests"))
+        for name in TESTS_ASCII_KNOWN:
+            if name == missing:
+                continue
+            with open(os.path.join(root, "tests", name), "wb") as fh:
+                fh.write(prefix + bad if name == bad_name else clean)
+        for rel, data in (extra or {}).items():
+            os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+            with open(os.path.join(root, rel), "wb") as fh:
+                fh.write(data)
+
+    def refusal(root):
+        try:
+            _r281_tests_are_ascii(root)
+        except _Gate as exc:
+            _require("the refusal on a temporary tree holds no non-ASCII character", str(exc).isascii())
+            return str(exc)
+        return None
+
+    with tempfile.TemporaryDirectory() as tmp:
+        make(os.path.join(tmp, "clean"))
+        _require("a clean temporary tree passes the real check", refusal(os.path.join(tmp, "clean")) is None)
+        for i, name in enumerate(TESTS_ASCII_KNOWN):
+            case = os.path.join(tmp, "bad%d" % i)
+            make(case, bad_name=name)
+            message = refusal(case)
+            _require("the real check refuses a bad character in tests/%s (after a long prefix)" % name,
+                     message is not None and "tests/%s:3001 U+043E" % name in message)
+        make(os.path.join(tmp, "sub"), extra={"tests/sub/deep.py": bad})
+        message = refusal(os.path.join(tmp, "sub"))
+        _require("the real check refuses a bad file below a subdirectory",
+                 message is not None and "tests/sub/deep.py:1 U+043E" in message)
+        make(os.path.join(tmp, "gone"), missing="test_guard.py")
+        message = refusal(os.path.join(tmp, "gone"))
+        _require("the real check refuses a tree that lacks a known file",
+                 message is not None and "finds test_guard.py" in message)
     return True
 
 
