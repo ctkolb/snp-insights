@@ -5848,6 +5848,112 @@ def _r281_loop_spec_d3_section():
     return True
 
 
+R291_DOC = os.path.join(DOCS, "test-temp-cleanup.md")
+R291_TMP_HYGIENE = os.path.join(ROOT, "tests", "test_tmp_hygiene.py")
+R291_SENTENCES = (
+    "The child also reports the largest total it read before each outermost call of `os.remove`, `os.unlink` or "
+    "`shutil.rmtree`, and once at the end.",
+    "This is a sampled lower bound of the live peak: renames and replacements out of the parent, truncation, and "
+    "file-system changes made by a subprocess can remove bytes between two readings, so the reported value may "
+    "understate the live peak.",
+    "Both figures are lower bounds of the live peak, and both are bounded by the same limit.",
+    "A neighbor beside the measured parent is never counted; an entry inside it is.",
+)
+R291_OLD_PHRASES = ("exact live peak", "does not vary")
+R291_BULLET = "- **Fix r291 (S2-X-1).**"
+
+
+def _r291_comment_blocks(src):
+    """Contiguous runs of comment lines of a Python source: (first line number, normalized text), by tokenize."""
+    import tokenize
+    rows = {}
+    for tok in tokenize.generate_tokens(io.StringIO(src).readline):
+        if tok.type == tokenize.COMMENT:
+            rows[tok.start[0]] = tok.string.lstrip("#").strip()
+    blocks, run = [], []
+    for row in sorted(rows):
+        if run and row != run[-1] + 1:
+            blocks.append(run)
+            run = []
+        run.append(row)
+    if run:
+        blocks.append(run)
+    return [(r[0], r[-1], " ".join(" ".join(rows[i] for i in r).split())) for r in blocks]
+
+
+def _r291_wording_problems(doc_text, src_text):
+    """Problems with the wording of the TMP11 live peak: the doc paragraph and the comments of the test file."""
+    problems = []
+    paras = [" ".join(p.split()) for p in doc_text.split("\n\n") if p.strip().startswith("The peak is reported twice")]
+    if len(paras) != 1:
+        problems.append("the doc has %d paragraphs that start 'The peak is reported twice'" % len(paras))
+    para = paras[0] if paras else ""
+    for sentence in R291_SENTENCES:
+        if sentence not in para:
+            problems.append("the doc paragraph lacks the sentence %r" % sentence[:40])
+    for phrase in R291_OLD_PHRASES:
+        if phrase in para.lower():
+            problems.append("the doc paragraph still says %r" % phrase)
+    blocks = _r291_comment_blocks(src_text)
+    for first, last, text in blocks:
+        for phrase in R291_OLD_PHRASES:
+            if phrase in text.lower():
+                problems.append("a comment (lines %d to %d) still says %r" % (first, last, phrase))
+    lines = src_text.splitlines()
+    for anchor in ("PEAK_LIVE_BYTES = ", "LIVE_TRACKER_SRC = "):
+        rows = [i + 1 for i, ln in enumerate(lines) if ln.startswith(anchor)]
+        if len(rows) != 1:
+            problems.append("%d lines start with %r" % (len(rows), anchor))
+            continue
+        above = [text for first, last, text in blocks if last == rows[0] - 1]
+        if not above:
+            problems.append("no comment sits directly above %r" % anchor)
+        elif "sampled lower bound" not in above[0] or "understate" not in above[0]:
+            problems.append("the comment above %r does not say 'sampled lower bound' and 'understate'" % anchor)
+    return problems
+
+
+def _r291_tmp11_peak_wording():
+    """r291 (S2-X-1): the child's live peak is a sampled lower bound, not an exact figure. The doc paragraph and the
+    comments of tests/test_tmp_hygiene.py say so; the earlier words are gone; the loop-spec D6 subsection carries the
+    fix bullet. The pure function is also run on synthetic texts, so a weakened scan is noticed."""
+    doc = _read(R291_DOC)
+    src = _read(R291_TMP_HYGIENE)
+    problems = _r291_wording_problems(doc, src)
+    _require("the TMP11 peak wording: %s" % "; ".join(problems), not problems)
+    # the pure function on synthetic texts
+    good_doc = "A.\n\n" + " ".join(("The peak is reported twice.",) + R291_SENTENCES).replace(". ", ".\n") + "\n\nB.\n"
+    good_src = ("# a sampled lower bound that may understate\nPEAK_LIVE_BYTES = 1\n"
+                "# a sampled lower bound; it may understate\n# the live peak\nLIVE_TRACKER_SRC = r\'\'\'x\'\'\'\n")
+    _require("synthetic clean texts are accepted", not _r291_wording_problems(good_doc, good_src))
+    _require("synthetic: the old phrase in the doc is refused",
+             _r291_wording_problems(good_doc.replace("understate the live peak", "does not vary"), good_src)
+             and _r291_wording_problems(good_doc + "The peak is reported twice, the exact live peak.\n", good_src))
+    _require("synthetic: a missing sentence is refused",
+             _r291_wording_problems(good_doc.replace("is never counted", "is counted"), good_src))
+    _require("synthetic: the old phrase in a comment is refused, also across two lines",
+             _r291_wording_problems(good_doc, good_src + "# the exact live peak\n")
+             and _r291_wording_problems(good_doc, good_src + "# the exact live\n# peak\n")
+             and _r291_wording_problems(good_doc, good_src + "x = 1  # which does not vary\n"))
+    _require("synthetic: a comment above an anchor without the words is refused",
+             _r291_wording_problems(good_doc, good_src.replace("sampled lower bound that may understate",
+                                                                "a figure"))
+             and _r291_wording_problems(good_doc, good_src.replace("a sampled lower bound; it may understate",
+                                                                    "a figure")))
+    # the loop-spec D6 subsection carries the fix bullet, after the Register bullet of r279 and before the next subsection
+    spec = _read(LOOP_SPEC)
+    start = spec.index("### D6 (issue 28, build r279)")
+    end = spec.index("\n### ", start + 1)
+    sub = spec[start:end]
+    _require("the D6 subsection has one Fix r291 bullet, after the Register bullet",
+             sub.count(R291_BULLET) == 1 and sub.index("**Register (build r279).**") < sub.index(R291_BULLET))
+    bullet = [ln for ln in sub.splitlines() if ln.startswith(R291_BULLET)][0]
+    for word in ("sampled lower bound", "S2-X-1", "exact", "does not vary", "synthetic", "no undercount",
+                 "bound is unchanged"):
+        _require("the Fix r291 bullet lacks %r" % word, word in bullet)
+    return True
+
+
 R239_GATES = [
     ("R239.F12_al061_and_pgx8_state_the_guarantee", _r239_f12_texts),
     ("R239.D1_al062_and_t9_state_the_ruling", _r239_d1_texts),
@@ -5879,6 +5985,7 @@ R239_GATES = [
     ("R281.tests_are_ascii", _r281_tests_are_ascii),
     ("R281.tests_ascii_scan_semantics", _r281_tests_ascii_scan_semantics),
     ("R281.loop_spec_d3_record", _r281_loop_spec_d3_section),
+    ("R291.tmp11_peak_is_a_sampled_lower_bound", _r291_tmp11_peak_wording),
     ("R239.F8_al064_states_the_partner_comparison", _r239_f8_al064),
     ("R268.current_status_is_a_release_candidate", _r268_current_status_wording),
 ]
