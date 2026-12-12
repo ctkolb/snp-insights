@@ -5346,7 +5346,7 @@ LOOP_SPEC_R292_LINES = (
     '- **Rebuild (same recipe as v0.5.0).** The targets file and the evidence file are merge outputs and keep the stamp of their nine-entry base, so the stamp line is the only edit and is the same bytes as repeating the merge. The panel is the offline rebuild of the test helper `_staged_combined_build` (the helper that `R255.the_three_files_reproduce_from_the_merge_and_the_rebuild` runs: the frozen inputs, the same flags and the same source labels; the build tool reads the stamp from the targets file); its bytes equal the panel file with the stamp edit. No change to tools/build_panel.py was needed.',
     "- **Byte diff.** `git diff -U0` of data/ between the base and the tip shows exactly three changed lines: the `panel_version` line of each of the three release files (0.5.0 to 0.5.1). Every other data file, data/targets.release-pgx.json and data/targets.release-fast-track.json included, is byte-identical, and the panel's source labels, sources and entries are unchanged. `R292C.the_three_release_data_files_differ_from_their_bytes_only_in_panel_version` pins the three files with only the stamp removed, and `R292C.release_layer_documents_reports_and_claims_differ_only_in_the_pipeline_version` pins the document, the rendered report and the claims of all fifteen synthetic release fixtures with only the pipeline version replaced; both passed on the base and pass unmodified after the change.",
     '- **Classification of "0.5.0".** The search of the tree at the base found 420 lines in 37 tracked files; the tip keeps 357 lines in 28 files, all history. Current version (changed): pyproject.toml, `__version__`, `PIPELINE_VERSION`, the three `panel_version` lines, DESIGN.md, the two strings of scripts/loop_mutations.py, the status statements of README.md, AGENTS.md, docs/getting-started.md, docs/reference-data.md, docs/owner-checkpoint.md and docs/roadmap.md, the panel record and panel hash line of docs/panel-curation.md, and the version pins of tests/test_cli.py, tests/test_docs_release.py, tests/test_release_panel.py and tests/test_contracts.py. History (kept): the earlier records of this file, the capture-pack labels and pack names inside the data files and docs/panel-curation.md, the accepted-limits rows, the three contract documents ("approved contract for v0.5.0"), the fixtures named raw.v050.*, the v0.5.0 statements that now say shipped, and the comments of tests and tools that name a v0.5.0 build. No current-version literal exists outside the allowed files.',
-    "- **Gates and counts (version commit, foreground, host Git variables unset, scratch temp directory).** test_pipeline 1820/0, guard in full mode clean, test_release_panel 561/0, test_docs_release 149/0, test_guard 208/0, test_tmp_hygiene 198/0 (the TMP11 peak was 51,552,176 bytes against the unchanged 54,000,000 bound, 0 new entries), test_cli 53/0, test_suggest_targets 52/0, test_contracts 280/0; the schema pass is test_pipeline 1832/0 and test_contracts 286/0. The base had pipeline 1817, release_panel 559, docs_release 148 and the same counts elsewhere; the new gates are the two R292C gates, `R292.roadmap_v051_section` and this record's gate.",
+    "- **Gates and counts (final commit, foreground, host Git variables unset, scratch temp directory).** test_pipeline 1822/0, guard in full mode clean, test_release_panel 561/0, test_docs_release 151/0, test_guard 208/0, test_tmp_hygiene 198/0 (the TMP11 peak of the run at the version commit was 51,552,176 bytes against the unchanged 54,000,000 bound, 0 new entries), test_cli 53/0, test_suggest_targets 52/0, test_contracts 280/0; the schema pass is test_pipeline 1834/0 and test_contracts 286/0. The base had pipeline 1817, release_panel 559, docs_release 148 and the same counts elsewhere; the new gates are the two R292C gates, `R292.roadmap_v051_section`, `R292.version_statements_name_the_current_version` and this record's gate.",
     '- **Pin moves (release verification).** Version and status pins only. In tests/test_release_panel.py: the two panel shape checkers and their invented inputs, the version-literal gates, `REVIEWED_PANEL_SHA256`, `S3B10_SHIPPED_SHA256` (the three files), `S3B10_FT_DIGEST`, `STAGED_COMBINED_DIGEST` and the thirty digests of `R256_RELEASE_PINS`. In tests/test_contracts.py: 24 digests of `CHAR9_DIGESTS`, `S2R7_CHAR_DIGESTS`, `S2C5_RAW_SEX_DIGESTS`, `S2R7F_BASE_PAYLOADS` and `S2R7F_R259_PAYLOADS` (the four IR digests did not move). With `PIPELINE_VERSION` and the nine-entry stamp set back to 0.5.0 every old digest is reproduced, so only the version stamp moved. In tests/test_docs_release.py: `EXPECTED_VERSION`, `V040_VERSION`, `README_STATUS`, `AGENTS_STATE_HEADING`, `AGENTS_STATE_PARAGRAPH`, the AGENTS roadmap item 2, the README limitation key, the release-wording pins, `ROADMAP_V050_STATUS` (v0.5.0 now reads shipped), the roadmap heading list (the v0.5.1 section is new), the status gate `R268.current_status_is_a_release_candidate` (it now reads 0.5.1, and its approved sentences name v0.5.1) and the controls that edit the AGENTS state. In tests/test_cli.py: the `--version` text. The method hash of docs/panel-curation.md did not move (the new bullet follows the Tables heading); the panel hash line of that document moved with the panel file.',
     '- **Owner decisions of 2026-12-12 (recorded from the handoff).** (1) The note about the Python versions in docs/orchestrator-prompt.md is deferred and is not touched; it is mentioned at the release. (2) The TMP11 bound stays 54,000,000; this release verification changes only version stamps. (3) The host Git variables that make `ENV.history_scan_refuses_generically` fail when inherited are not changed here; filing the issue is an owner step after the release, because agents do not change remote state; it is mentioned at the release. (4) The cleanup list of the S2 stage is approved at the end of the run together with the lists of S1 and S3; nothing is deleted now.',
     '- **Register (release verification r292).** No accepted-limits row is added.',
@@ -5418,6 +5418,82 @@ def _r292_loop_spec_section():
     _require("the record is the last section", [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_R292_HEADING)
     _require("no accepted-limits row was added by the release verification",
              "AL-072" not in _read(os.path.join(DOCS, "accepted-limits.md")))
+    return True
+
+
+R292_V050_CONTEXTS = (
+    r"merged for v0\.5\.0 \(tagged v0\.5\.0\) and unchanged in v0\.5\.1",
+    r"merged for v0\.5\.0 and unchanged in v0\.5\.1",
+    r"merged panel in v0\.5\.0 \(tagged v0\.5\.0\), unchanged in v0\.5\.1",
+    r"v0\.5\.0 shipped( earlier)?( \(tag v0\.5\.0\)|; v0\.5\.1 awaiting|\s*\(tagged v0\.5\.0\)|[^.]{0,3}\. It added)",
+    r"\(tagged v0\.5\.0\)\. It added",
+    r"\(tag v0\.5\.0\) and added",
+    r"^## v0\.5\.0 \S+ Doctor-discussion prompts",
+    r"\*\*Status: shipped \(tag v0\.5\.0\)\.\*\*",
+    r"were 0\.5\.0 at the tag",
+    r"A patch release after v0\.5\.0:",
+)
+R292_VERSION_DOCS = ("README.md", "AGENTS.md", "DESIGN.md", "docs/getting-started.md", "docs/reference-data.md",
+                     "docs/owner-checkpoint.md", "docs/roadmap.md")
+
+
+def _r292_stale_version_contexts(text):
+    """The contexts of 0.5.0 in a flattened document that are not a history statement (v0.5.0 shipped, merged for v0.5.0)."""
+    flat = " ".join(text.split())
+    bad = []
+    for m in re.finditer(r"0\.5\.0", flat):
+        window = flat[max(0, m.start() - 45):m.start() + 80]
+        # a heading is matched from its start
+        line_start = flat.rfind("## ", 0, m.start() + 1)
+        head = flat[line_start:m.start() + 60] if line_start >= 0 and m.start() - line_start < 8 else ""
+        if not any(re.search(c, window) or (head and re.search(c, head)) for c in R292_V050_CONTEXTS):
+            bad.append(window)
+    return bad
+
+
+def _r292_version_statements():
+    """r292 item 2: every current-version statement of the documents and of the mutation list reads 0.5.1: DESIGN.md, the
+    reference-data guide, the owner checkpoint, the getting-started guide, the README, AGENTS.md and the roadmap name 0.5.0
+    only as a history statement (v0.5.0 shipped, merged for v0.5.0), and the two version strings of the S4 mutation list in
+    scripts/loop_mutations.py are the real literals of pyproject.toml and snp_insights/__init__.py."""
+    for rel in R292_VERSION_DOCS:
+        bad = _r292_stale_version_contexts(_read(os.path.join(ROOT, *rel.split("/"))))
+        _require("%s names 0.5.0 outside a history statement: %r" % (rel, bad[:2]), not bad)
+    _require("the control is refused: a current-version sentence at 0.5.0",
+             _r292_stale_version_contexts("In v0.5.0 the report is written by fixed templates.")
+             and _r292_stale_version_contexts("The version command prints `snp-insights 0.5.0`."))
+    design = _flat(_read(os.path.join(ROOT, "DESIGN.md")))
+    _require("DESIGN.md states the version 0.5.1", "console script; version `0.5.1`." in design)
+    reference = _flat(_read(REFERENCE_DATA))
+    for phrase in ("If you only want to run v0.5.1 on a raw file", "| Run v0.5.1 on your own file |",
+                   "to rebuild the release panel to run v0.5.1:"):
+        _require("the reference-data guide lacks %r" % phrase, phrase in reference)
+    checkpoint = _flat(_read(CHECKPOINT))
+    _require("the owner checkpoint names the v0.5.1 release in its first paragraph",
+             "private checkpoint of the v0.5.1 release" in checkpoint)
+    _require("the owner checkpoint states that v0.5.1 changes only the sex-inference rule and small follow-ups",
+             "v0.5.1 changes only the sex-inference rule (issue 23) and small follow-ups, with no new result kind "
+             "and no change to any shipped finding." in checkpoint)
+    _require("the owner checkpoint keeps the one-word report rule",
+             "`ok`" in checkpoint and "`coverage-poor`" in checkpoint and "`defect-suspected`" in checkpoint
+             and "report generated and inspected locally" in checkpoint)
+    getting = _flat(_read(GETTING_STARTED))
+    _require("getting-started states the version command output", "The last command prints `snp-insights 0.5.1`." in getting)
+    _require("getting-started names the release set version", "The **release set** (panel version 0.5.1)" in getting)
+    import importlib
+    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    mutations = importlib.import_module("loop_mutations").MUTATIONS
+    wanted = {"S4 pyproject version mismatch": "pyproject.toml", "S4 __version__ changed": "snp_insights/__init__.py"}
+    found = {}
+    for row in mutations:
+        if row[0] in wanted:
+            found[row[0]] = row
+    _require("the two S4 version mutations exist: %r" % sorted(found), sorted(found) == sorted(wanted))
+    for name, rel in wanted.items():
+        anchor = found[name][2]
+        text = _read(os.path.join(ROOT, *rel.split("/")))
+        _require("%s: the anchor %r is the real literal of %s (exactly once)" % (name, anchor, rel), text.count(anchor) == 1)
+        _require("%s: the anchor names %s" % (name, EXPECTED_VERSION), EXPECTED_VERSION in anchor)
     return True
 
 
@@ -6067,6 +6143,7 @@ R239_GATES = [
     ("R274.loop_spec_fix_record", _r274_loop_spec_section),
     ("R276.loop_spec_followups_record", _r276_loop_spec_section),
     ("R292.loop_spec_release_verification_record", _r292_loop_spec_section),
+    ("R292.version_statements_name_the_current_version", _r292_version_statements),
     ("R277.loop_spec_d4_record", _r277_loop_spec_d4_section),
     ("R278.loop_spec_d2_record", _r278_loop_spec_d2_section),
     ("R279.loop_spec_d6_record", _r279_loop_spec_d6_section),
