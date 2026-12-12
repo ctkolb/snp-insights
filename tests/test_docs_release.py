@@ -5649,9 +5649,15 @@ def _non_ascii_findings(name, data, exceptions=None):
 
 def _tests_py_files(root=ROOT):
     """The path (relative to `root`) of every .py file under root/tests (a directory walk, so a new file is
-    covered before it is staged and without git)."""
+    covered before it is staged and without git). A symlinked directory is refused at any depth: the walk does
+    not follow it, so a source behind it would go unread (r286)."""
     out = []
     for base, dirs, files in os.walk(os.path.join(root, "tests")):
+        for d in dirs:
+            if os.path.islink(os.path.join(base, d)):
+                shown = os.path.relpath(os.path.join(base, d), root).replace(os.sep, "/")
+                raise _Gate("tests/ holds a symlinked directory (%s); the scan does not follow it, so remove it"
+                            % shown.encode("ascii", "backslashreplace").decode("ascii"))
         dirs[:] = sorted(d for d in dirs if d != "__pycache__")
         for f in sorted(files):
             if f.endswith(".py"):
