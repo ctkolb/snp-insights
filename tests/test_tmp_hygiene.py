@@ -51,11 +51,15 @@ PENDING_ACTIVATION = set()
 # is a fresh empty directory made for this test, so a neighbor in the surrounding temp directory is never counted (a
 # 40 MB neighbor beside the parent left the peaks unchanged; the same neighbor inside the parent added 40 MB). The
 # spread of 39.5 to 50.7 MB over five runs on one tree is therefore only whether a sample landed near the instant of the
-# largest live set. The child now also reports the exact live peak (LIVE_TRACKER_SRC: the live bytes of the parent,
-# taken before every removal and once at the end): the same figure in every run of one tree, with or without a neighbor
-# (about 50.7 MB at the commit of the change; it moves with the tracked tree the suite copies, and by a few hundred
-# bytes from one clone to another). That figure is bounded by PEAK_LIVE_BYTES too. The bound itself is the owner's
-# decision (TMP11) and is unchanged.
+# largest live set. The child now also reports the largest total of live bytes of the parent that it read before each
+# outermost removal and once at the end (LIVE_TRACKER_SRC). This is a sampled lower bound of the live peak, not an
+# exact figure: renames and replacements out of the parent, truncation, and file-system changes made by a subprocess
+# can remove bytes between two readings, so it may understate the live peak. It does not depend on a timer: it read
+# the same figure in repeated runs of one tree, with or without a neighbor (about 50.7 MB at the commit of the change;
+# it moves with the tracked tree the suite copies, and by a few hundred bytes from one clone to another). The probes of
+# review r290 under-reported by 90 to 200 bytes in synthetic children; no undercount was shown in the real guard
+# child. That figure is bounded by PEAK_LIVE_BYTES too. The bound itself is the owner's decision (TMP11) and is
+# unchanged.
 PEAK_LIVE_BYTES = 54 * 1000 * 1000
 MAX_FULL_COPIES = 14
 
@@ -1008,9 +1012,11 @@ def test_live_peak_tracker(check):
 
 # ------------------------------------------------------------ TMP11 test_guard (heavy)
 
-# The exact live peak of the measured parent (the directory in TMPDIR). Bytes only leave the parent through a removal,
-# so the live bytes are read before every outermost call of os.remove, os.unlink and shutil.rmtree (shutil.rmtree and
-# runtmp unlink through os.unlink) and once at the end; the largest reading is the peak. It does not depend on timing.
+# The largest live total of the measured parent (the directory in TMPDIR) that the child read: a sampled lower bound of
+# the live peak, which it may understate. The live bytes are read before every outermost call of os.remove, os.unlink
+# and shutil.rmtree (shutil.rmtree and runtmp unlink through os.unlink) and once at the end; the largest reading is
+# reported. It does not depend on timing, but renames and replacements out of the parent, truncation, and changes made
+# by a subprocess can remove bytes between two readings.
 LIVE_TRACKER_SRC = r'''
 import functools, os, shutil
 _LIVE_PARENT = os.path.realpath(os.environ["TMPDIR"])
@@ -1091,7 +1097,8 @@ def test_guard_standalone(check):
     check("TMP11.peak_bound_moved_to_54_mb_by_owner_answer_q3_s4_release_verification (was 48 MB; 2026-12-09)",
           PEAK_LIVE_BYTES == 54 * 1000 * 1000)
     # r279 (D6, issue 28): the sampled peak above is a timed sample (0.5 s) of the measured parent and varies from run to
-    # run; the child also reports the exact live peak, taken before every removal, which does not vary.
+    # run; the child also reports the largest live total it read before each removal and at the end, a sampled lower
+    # bound of the live peak that does not depend on a timer.
     live = stats.get("live_peak_bytes")
     check("TMP11.live_peak_reported_by_the_child", isinstance(live, int) and live > 0)
     live = live if isinstance(live, int) else 10 ** 12
