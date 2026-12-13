@@ -46,6 +46,20 @@ PENDING_ACTIVATION = set()
 # Moved again from 48 * 1000 * 1000 by the pre-approval of owner answer Q3 of the S4 BUILD #14 adjacent findings and the
 # owner answer "Approve all." of the release verification (2026-12-09, S4 r266 item 5): one fresh-clone run of the same
 # tree measured 48.16 MB, above 48 MB.
+# r279 (D6, issue 28), the cause of the variance. The audit's --sample-peak is a timed sample: every 0.5 s a thread sums
+# every file under the measured parent (it counts everything in that parent, not only what the child made). The parent
+# is a fresh empty directory made for this test, so a neighbor in the surrounding temp directory is never counted (a
+# 40 MB neighbor beside the parent left the peaks unchanged; the same neighbor inside the parent added 40 MB). The
+# spread of 39.5 to 50.7 MB over five runs on one tree is therefore only whether a sample landed near the instant of the
+# largest live set. The child now also reports the largest total of live bytes of the parent that it read before each
+# outermost removal and once at the end (LIVE_TRACKER_SRC). This is a sampled lower bound of the live peak, not an
+# exact figure: renames and replacements out of the parent, truncation, and file-system changes made by a subprocess
+# can remove bytes between two readings, so it may understate the live peak. It does not depend on a timer: it read
+# the same figure in repeated runs of one tree, with or without a neighbor (about 50.7 MB at the commit of the change;
+# it moves with the tracked tree the suite copies, and by a few hundred bytes from one clone to another). The probes of
+# review r290 under-reported by 90 to 200 bytes in synthetic children; no undercount was shown in the real guard
+# child. That figure is bounded by PEAK_LIVE_BYTES too. The bound itself is the owner's decision (TMP11) and is
+# unchanged.
 PEAK_LIVE_BYTES = 54 * 1000 * 1000
 MAX_FULL_COPIES = 14
 
@@ -939,9 +953,105 @@ def test_no_in_tree_scratch(check):
           not os.path.lexists(os.path.join(TESTS, ".tmp_large.bin")))
 
 
+# ------------------------------------------------------------ TMP11 live peak tracker (r279, D6)
+
+LIVE_SIZE = 10 * 1000 * 1000    # three of these are live at the peak: 30,000,000 bytes exactly
+
+LIVE_CASES = {
+    "remove": "for n in names: os.remove(os.path.join(d, n))",
+    "unlink": "for n in names: os.unlink(os.path.join(d, n))",
+    "rmtree": "shutil.rmtree(d)",
+    "exit": "pass",
+}
+
+LIVE_BODY = r'''
+import json, os, shutil, sys, tempfile
+d = tempfile.mkdtemp()
+names = ["f0", "f1", "f2"]
+for n in names:
+    with open(os.path.join(d, n), "wb") as fh:
+        fh.write(b"\0" * %d)
+%s
+print("LIVE " + json.dumps({"peak": live_peak()}), flush=True)
+if os.path.isdir(d):
+    shutil.rmtree(d)
+'''
+
+
+def _live_run(case, neighbor_beside=0, inside=0):
+    """Peak the tracker reports for a child that holds three 10 MB files, removes them
+    through the named call, and ends; with an optional unowned neighbor of the given size
+    beside the measured parent or already inside it."""
+    container = _fresh("live")
+    parent = os.path.join(container, "parent")
+    os.mkdir(parent)
+    for where, size, name in ((container, neighbor_beside, "neighbor"), (parent, inside, "resident")):
+        if size:
+            with open(os.path.join(where, name), "wb") as fh:
+                fh.write(b"\0" * size)
+    src = LIVE_TRACKER_SRC + LIVE_BODY % (LIVE_SIZE, LIVE_CASES[case])
+    proc = _audit_run(parent, "-c", src, extra=("--sample-peak",))
+    summary = _tagged(proc.stdout, "AUDIT") or {}
+    live = (_tagged(proc.stdout, "LIVE") or {}).get("peak")
+    return live, summary, proc
+
+
+def test_live_peak_tracker(check):
+    exact = 3 * LIVE_SIZE
+    for case in LIVE_CASES:
+        live, summary, proc = _live_run(case)
+        check("TMP11.live_peak_exact[%s]" % case, live == exact and proc.returncode == 0)
+        sampled = summary.get("peak_bytes")
+        check("TMP11.live_peak_never_below_the_sampled_peak[%s]" % case,
+              isinstance(sampled, int) and sampled <= exact)
+    beside, _, _ = _live_run("remove", neighbor_beside=20 * 1000 * 1000)
+    check("TMP11.live_peak_ignores_a_neighbor_beside_the_parent", beside == exact)
+    inside, _, _ = _live_run("remove", inside=7 * 1000 * 1000)
+    check("TMP11.live_peak_counts_what_is_inside_the_parent", inside == exact + 7 * 1000 * 1000)
+
+
 # ------------------------------------------------------------ TMP11 test_guard (heavy)
 
-GUARD_CHILD_SRC = r'''
+# The largest live total of the measured parent (the directory in TMPDIR) that the child read: a sampled lower bound of
+# the live peak, which it may understate. The live bytes are read before every outermost call of os.remove, os.unlink
+# and shutil.rmtree (shutil.rmtree and runtmp unlink through os.unlink) and once at the end; the largest reading is
+# reported. It does not depend on timing, but renames and replacements out of the parent, truncation, and changes made
+# by a subprocess can remove bytes between two readings.
+LIVE_TRACKER_SRC = r'''
+import functools, os, shutil
+_LIVE_PARENT = os.path.realpath(os.environ["TMPDIR"])
+_LIVE = {"peak": 0, "depth": 0}
+def live_bytes():
+    total = 0
+    for dp, dns, fns in os.walk(_LIVE_PARENT, followlinks=False, onerror=lambda e: None):
+        for n in fns + [d for d in dns if os.path.islink(os.path.join(dp, d))]:
+            try:
+                total += os.lstat(os.path.join(dp, n)).st_size
+            except OSError:
+                pass
+    return total
+def live_note():
+    _LIVE["peak"] = max(_LIVE["peak"], live_bytes())
+def live_hook(mod, name):
+    real = getattr(mod, name)
+    @functools.wraps(real)
+    def hooked(*a, **k):
+        if _LIVE["depth"] == 0:
+            live_note()
+        _LIVE["depth"] += 1
+        try:
+            return real(*a, **k)
+        finally:
+            _LIVE["depth"] -= 1
+    setattr(mod, name, hooked)
+def live_peak():
+    live_note()
+    return _LIVE["peak"]
+for _m, _n in ((shutil, "rmtree"), (os, "remove"), (os, "unlink")):
+    live_hook(_m, _n)
+'''
+
+GUARD_CHILD_SRC = LIVE_TRACKER_SRC + r'''
 import json, os, shutil, sys
 root = sys.argv[1]
 sys.path.insert(0, os.path.join(root, "scripts"))
@@ -961,6 +1071,7 @@ def counting_copy(src, dst, *a, **k):
 tg._full_fixture = counting_full
 shutil.copy2 = counting_copy
 rc = tg.main()
+stats["live_peak_bytes"] = live_peak()
 print("STATS " + json.dumps(stats), flush=True)
 sys.exit(rc)
 '''
@@ -985,6 +1096,14 @@ def test_guard_standalone(check):
     # the same tree ranged from 35 to 48 MB and one fresh-clone run measured 48.16 MB, above 48 MB
     check("TMP11.peak_bound_moved_to_54_mb_by_owner_answer_q3_s4_release_verification (was 48 MB; 2026-12-09)",
           PEAK_LIVE_BYTES == 54 * 1000 * 1000)
+    # r279 (D6, issue 28): the sampled peak above is a timed sample (0.5 s) of the measured parent and varies from run to
+    # run; the child also reports the largest live total it read before each removal and at the end, a sampled lower
+    # bound of the live peak that does not depend on a timer.
+    live = stats.get("live_peak_bytes")
+    check("TMP11.live_peak_reported_by_the_child", isinstance(live, int) and live > 0)
+    live = live if isinstance(live, int) else 10 ** 12
+    check("TMP11.live_peak_bytes_bounded (peak %s)" % live if live > PEAK_LIVE_BYTES else
+          "TMP11.live_peak_bytes_bounded", live <= PEAK_LIVE_BYTES)
     copies = stats.get("copies", 10 ** 6)
     check("TMP11.full_copies_bounded (copies %s)" % copies if copies > MAX_FULL_COPIES else
           "TMP11.full_copies_bounded", copies <= MAX_FULL_COPIES)
@@ -1137,6 +1256,7 @@ def run(check, heavy=False):
     test_scrubbed_env(check)
     test_fixture_isolation(check)
     test_no_in_tree_scratch(check)
+    test_live_peak_tracker(check)
     if heavy:
         test_guard_standalone(check)
     test_child_suites(check)

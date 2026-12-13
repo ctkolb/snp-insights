@@ -738,12 +738,12 @@ def test_json_robustness():
         rc, out = cli_stdin(["-"] + args, exact)
         check("json size: stdin exactly 1 MiB ok", rc == 0 and out.startswith("OK:"))
         # the cap counts bytes: 600000 two-byte characters are 1.2 MB but fewer than 1 MiB of characters
-        two_byte = good.encode()[:-1] + b', "padding": "' + "é".encode() * 600000 + b'"}'
+        two_byte = good.encode()[:-1] + b', "padding": "' + "\u00e9".encode() * 600000 + b'"}'
         rc, out = cli([put("bytes.json", two_byte)] + args)
         check("json size: counts bytes, not characters", rc == 1 and "1 MiB" in out)
 
         for name, body in (("lead byte", b"\xff\xfe\x00bad"), ("truncated sequence", good.encode()[:-1] + b'\xe2\x82"}'),
-                           ("latin-1", good.replace("S1", "Sé").encode("latin-1"))):
+                           ("latin-1", good.replace("S1", "S\u00e9").encode("latin-1"))):
             p = put("enc.json", body)
             rc, out = cli([p] + args)
             check("json encoding: %s is a report error" % name,

@@ -270,9 +270,9 @@ def superset_table(gene, gene_class, defs, superset_alleles):
         raise ValueError("%s: a single-marker gene has no superset allele (PGX-13)" % gene)
     for name, base in superset_alleles.items():
         if not (isinstance(name, str) and STAR_ALLELE_RE.fullmatch(name)) or name == REFERENCE_STAR or name in defs:
-            raise ValueError("%s: superset allele %r is not a source star name outside T7" % (gene, name))
+            raise ValueError("%s: a superset allele key is not a source star name outside T7" % gene)
         if not (isinstance(base, str) and STAR_ALLELE_RE.fullmatch(base) and base in defs):
-            raise ValueError("%s: superset allele %s names %r, not a star-named T7 allele" % (gene, name, base))
+            raise ValueError("%s: a value of the superset alleles map is not a star-named T7 allele" % gene)
     return dict(superset_alleles)
 
 

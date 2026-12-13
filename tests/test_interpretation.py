@@ -1930,6 +1930,140 @@ def _run_r256_privacy(attempt):
     attempt("R256.repair_turn_carries_no_filesystem_path", repair_turn_carries_no_filesystem_path)
 
 
+# =============================================================================
+# v0.5.1 S1 (r270, issue 23): the sex inference of a file with Y calls. Invented files only (no real data).
+# R270 characterization: the results of `infer_sex` that the amended rule leaves unchanged (RC-2.3, RC-2.4).
+# =============================================================================
+def _r270_rows(y_calls, x_calls, x_het):
+    """Rows of one invented file: `y_calls` Y calls, `x_calls` X calls of which the first `x_het` are heterozygous."""
+    rows = [("rs8%06d" % i, 24, 100000 + i, "T", "T") for i in range(y_calls)]
+    rows += [("rs7%06d" % i, 23, 200000 + i, "A", "G" if i < x_het else "A") for i in range(x_calls)]
+    return rows
+
+
+def _r270_sex(y_calls, x_calls, x_het):
+    import annotate
+    import ancestry
+    with tempfile.TemporaryDirectory() as d:
+        return annotate.infer_sex(ancestry.parse_ancestry(_write_raw(d, _r270_rows(y_calls, x_calls, x_het))))
+
+
+def _r270_marker_call(rows, marker_row, effect="G"):
+    """(inferred sex, zygosity) of the X marker at `marker_row` of an invented file, through the annotate path."""
+    rsid, _chrom, pos = marker_row[:3]
+    ref, alt = ("A", "G") if effect == "G" else ("G", "A")
+    doc = _findings(rows, _panel(_variant(rsid, "X", pos, ref, alt, effect=effect)))
+    return doc["provenance"]["inferred_sex"], doc["findings"][0]["call"].get("zygosity")
+
+
+def _run_r270_char(attempt):
+    def table(cases):
+        wrong = [(case, want, _r270_sex(*case)) for case, want in cases if _r270_sex(*case) != want]
+        _require("infer_sex (Y calls, X calls, heterozygous X calls) differs: %r" % wrong, not wrong)
+        return True
+
+    # A file with no Y call: the 5% rule from 20 X calls, the conservative rule below (unchanged by the amendment).
+    attempt("R270.char_no_y_call_rule", lambda: table([
+        ((0, 2000, 400), "female"), ((0, 2000, 0), "male"), ((0, 2000, 100), "male"), ((0, 2000, 101), "female"),
+        ((0, 20, 1), "male"), ((0, 20, 2), "female"), ((0, 19, 1), "female"), ((0, 19, 0), "unknown"),
+        ((0, 1, 1), "female"), ((0, 0, 0), "unknown")]))
+    # A file with Y calls that is materially conflicting, or has no heterozygous X call, keeps its result.
+    attempt("R270.char_y_calls_large_conflict_and_clean_files", lambda: table([
+        ((100, 2000, 400), "unknown"), ((100, 2000, 0), "male"), ((100, 0, 0), "male"), ((1, 1, 0), "male"),
+        ((3, 2000, 500), "unknown"), ((100, 20, 2), "unknown"), ((100, 19, 1), "unknown"), ((100, 20, 0), "male"),
+        ((1, 19, 0), "male"), ((1, 1, 1), "unknown")]))
+
+    # The r211 F1 fixtures: a Y call with one heterozygous X call at another probe in a SMALL file stays `unknown`,
+    # so the X call is read as diploid, never hemizygous (RC-2.3, RC-2.4).
+    def r211_conflicting_small_files_stay_unknown():
+        y = ("rs9000791", 24, 2000, "T", "T")
+        marker_het = ("rs9000721", 23, 5000000, "A", "G")
+        marker_hom = ("rs9000721", 23, 5000000, "G", "G")
+        other_het = ("rs9000792", 23, 5100000, "A", "G")
+        _require("conflicting: the marker itself is the heterozygous X call",
+                 _r270_marker_call([y, marker_het], marker_het) == ("unknown", "het"))
+        _require("conflicting-other: another probe is heterozygous, the marker stays diploid",
+                 _r270_marker_call([y, marker_hom, other_het], marker_hom) == ("unknown", "hom_alt"))
+        _require("male-like with no heterozygous X call stays male and hemizygous",
+                 _r270_marker_call([y, marker_hom], marker_hom) == ("male", "hemizygous"))
+        return True
+    attempt("R270.char_r211_conflicting_fixtures_stay_unknown", r211_conflicting_small_files_stay_unknown)
+
+    # A female-like file (about 25% heterozygous X, many X calls) with a few spurious Y calls stays `unknown`, and no
+    # X call in it is hemizygous.
+    def female_like_with_spurious_y_stays_unknown():
+        rows = _r270_rows(3, 2000, 500)
+        marker = rows[-1]  # a homozygous X call
+        got = _r270_marker_call(rows, marker, effect="A")
+        _require("female-like file with spurious Y calls: unknown and diploid, got %r" % (got,), got == ("unknown", "hom_alt"))
+        return True
+    attempt("R270.char_female_like_with_spurious_y_stays_unknown", female_like_with_spurious_y_stays_unknown)
+
+
+# R270 rule: with a Y call, `unknown` only when there are at least 20 X calls and more than 5% of them are
+# heterozygous; with fewer than 20 X calls any heterozygous X call gives `unknown` (RC-2.3, RC-2.4, amended r270-SX).
+def _run_r270(attempt):
+    def sex_is(case, want):
+        got = _r270_sex(*case)
+        _require("infer_sex%r is %s, got %s" % (case, want, got), got == want)
+        return True
+
+    # 100 Y calls and 2000 X calls: a few heterozygous X calls (real male files carry some) still read as male.
+    for het in (0, 1, 5, 60):
+        attempt("R270.y_calls_2000_x_calls_%d_het_is_male" % het, lambda het=het: sex_is((100, 2000, het), "male"))
+    attempt("R270.y_calls_2000_x_calls_400_het_is_unknown", lambda: sex_is((100, 2000, 400), "unknown"))
+    attempt("R270.no_y_call_2000_x_calls_400_het_is_female", lambda: sex_is((0, 2000, 400), "female"))
+    # The 5% edge: exactly 5% is not more than 5%.
+    attempt("R270.boundary_20_x_calls_1_het_is_male", lambda: sex_is((1, 20, 1), "male"))
+    attempt("R270.boundary_20_x_calls_2_het_is_unknown", lambda: sex_is((1, 20, 2), "unknown"))
+    attempt("R270.boundary_19_x_calls_1_het_is_unknown", lambda: sex_is((1, 19, 1), "unknown"))
+    attempt("R270.boundary_20_x_calls_0_het_is_male", lambda: sex_is((1, 20, 0), "male"))
+    attempt("R270.boundary_21_x_calls_1_het_is_male_and_22_x_calls_2_het_is_unknown",
+            lambda: sex_is((1, 21, 1), "male") and sex_is((1, 22, 2), "unknown") and sex_is((1, 40, 2), "male")
+            and sex_is((1, 40, 3), "unknown"))
+
+    # Through the real annotate path: a male-like file with a few heterozygous X calls reads male and its X call is
+    # hemizygous; a female-like file with a few spurious Y calls stays unknown and no X call is hemizygous.
+    def male_with_few_het_x_is_hemizygous():
+        rows = _r270_rows(100, 2000, 5)
+        got = _r270_marker_call(rows, rows[-1], effect="A")
+        _require("a male-like file with 5 heterozygous X calls in 2000: male and hemizygous, got %r" % (got,),
+                 got == ("male", "hemizygous"))
+        return True
+    attempt("R270.male_with_few_het_x_calls_makes_the_x_call_hemizygous", male_with_few_het_x_is_hemizygous)
+
+    def female_like_with_spurious_y_never_hemizygous():
+        for y in (1, 3, 10):
+            rows = _r270_rows(y, 2000, 500)
+            got = _r270_marker_call(rows, rows[-1], effect="A")
+            _require("%d spurious Y calls, 25%% heterozygous X: unknown and diploid, got %r" % (y, got),
+                     got == ("unknown", "hom_alt"))
+        return True
+    attempt("R270.female_like_with_spurious_y_calls_never_hemizygous", female_like_with_spurious_y_never_hemizygous)
+
+    # RC-2: a file that is not clearly male never turns an X call hemizygous (and a clearly male control does).
+    def not_clearly_male_never_hemizygous():
+        files = {
+            "female-like, one spurious Y call": _r270_rows(1, 2000, 500),
+            "female-like, ten spurious Y calls": _r270_rows(10, 400, 100),
+            "female-like, 20 X calls, 2 heterozygous, a Y call": _r270_rows(1, 20, 2),
+            "small, 19 X calls, 1 heterozygous, a Y call": _r270_rows(1, 19, 1),
+            "small, 1 X call heterozygous, a Y call": _r270_rows(1, 1, 1),
+            "no Y call, 2000 X calls, 400 heterozygous": _r270_rows(0, 2000, 400),
+            "no Y call, 19 X calls, 1 heterozygous": _r270_rows(0, 19, 1),
+            "no Y call, 19 X calls, none heterozygous (too few)": _r270_rows(0, 19, 0),
+        }
+        for label, rows in files.items():
+            marker = rows[-1]
+            sex, zyg = _r270_marker_call(rows, marker, effect="A")
+            _require("%s: sex %s must not be male, X call %s must not be hemizygous" % (label, sex, zyg),
+                     sex != "male" and zyg != "hemizygous")
+        sex, zyg = _r270_marker_call(_r270_rows(100, 2000, 5), _r270_rows(100, 2000, 5)[-1], effect="A")
+        _require("the clearly male control is hemizygous", (sex, zyg) == ("male", "hemizygous"))
+        return True
+    attempt("R270.not_clearly_male_never_makes_an_x_call_hemizygous", not_clearly_male_never_hemizygous)
+
+
 def run(check):
     def attempt(name, fn):
         try:
@@ -1962,6 +2096,8 @@ def run(check):
     _run_r259_l1(attempt)
     _run_r259_f04(attempt)
     _run_r259_f05(attempt)
+    _run_r270_char(attempt)
+    _run_r270(attempt)
 
 
 def main():

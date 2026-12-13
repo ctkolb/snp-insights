@@ -1,9 +1,11 @@
 # Owner checkpoint: a real-file run you keep to yourself
 
-This is the procedure for the owner's private checkpoint of the v0.5.0 release:
+This is the procedure for the owner's private checkpoint of the v0.5.1 release:
 one local run of the pipeline against the owner's own raw AncestryDNA file, with
 the output read locally and nothing shared. Every path below is a placeholder;
 use your own private values and never paste real ones into a tracked file.
+v0.5.1 changes only the sex-inference rule (issue 23) and small follow-ups, with
+no new result kind and no change to any shipped finding.
 
 Nothing here is medical advice, and no result is a diagnosis.
 
@@ -88,10 +90,10 @@ Do not share per-marker coverage.
 
 ## Current release facts
 
-The release panel (panel version 0.5.0) is a small public panel of eight health
+The release panel (panel version 0.5.1) is a small public panel of eight health
 entries (six carrier status, two risk association) and two trait entries. The
 shipped panel also holds two discussion-prompt entries and twelve pharmacogenomics
-entries (seven genes), 24 entries in all, and v0.5.0 is a release candidate until the owner tags it.
+entries (seven genes), 24 entries in all, and v0.5.1 is a release candidate until the owner tags it.
 A report built from it holds nineteen findings: ten health and trait findings, two
 discussion prompts, and seven pharmacogenomic gene results (one per gene; the twelve
 markers of the seven genes are combined). Each new section can read "not measured"
@@ -102,7 +104,7 @@ TPMT marker (rs1800462) is never read, so every TPMT result carries a coverage
 caveat and covers the tested markers only. No disease association met the
 v0.4.0 contract, so the panel has no disease entry and the report has no
 disease section. The array covers about 0.02% of the genome. A rare array call should be
-confirmed by a clinical-grade test. No reserves exist in the v0.5.0 panel, so a coverage-poor outcome is reported
+confirmed by a clinical-grade test. No reserves exist in the v0.5.1 panel, so a coverage-poor outcome is reported
 and decided by the owner; no reserve swap is possible in this release. Pharmacogenomic and
 discussion-prompt entries are not counted as health entries in the adequacy judgment above.
 Read the new sections for wording you would not want in a report; if any sentence reads as advice, report

@@ -495,7 +495,7 @@ def run(check):
 
 # --- history API, CLI, environment and hook tests (C2) ----------------------
 SENT = "snpsentinel"  # unique values are SENT + "-" + case so leaks are attributable
-ENV_MSG = "[history-git] — inherited Git environment not permitted"
+ENV_MSG = "[history-git] \u2014 inherited Git environment not permitted"
 RECEIPT_RE = re.compile(r"guard: history selected=(\d+) scanned=(\d+) complete=yes")
 
 
@@ -936,7 +936,7 @@ def _history_api(check):
         with _git_exe(exe):
             s = _scan(bad)
         texts.append(_text(s.findings))
-        return (all(SENT not in t and "Traceback" not in t and "�" not in t for t in texts)
+        return (all(SENT not in t and "Traceback" not in t and "\ufffd" not in t for t in texts)
                 and "history-git" in _hg_labels(s.findings) and not s.complete)
     guarded("HG-06.failures_leak_nothing", no_leak_failures)
 
@@ -1660,7 +1660,7 @@ def _r22_checks(check):
         body = f'case " $* " in *" --show-toplevel "*) echo {HG_CANARY}; exit 3;; esac'
         with _git_exe(_wrap_git(d, body)):
             scan = _scan(repo)
-        return ([str(f) for f in scan.findings] == ["history: [history-git] — " + R22_ROOT_MSG]
+        return ([str(f) for f in scan.findings] == ["history: [history-git] \u2014 " + R22_ROOT_MSG]
                 and not scan.complete and scan.selected is None
                 and HG_CANARY not in _text(scan.findings))
     guarded("R22.F1.root_failure_fixed_message", root_failure_fixed_message)

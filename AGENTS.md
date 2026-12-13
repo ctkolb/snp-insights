@@ -120,21 +120,21 @@ tests/    test_pipeline.py + test_evidence.py, test_category.py, test_cli.py,
   validator) and the guard all pass; `data/panel.sample.json` reproduces exactly
   from the ETL.
 
-## Current state (v0.4.0 shipped; v0.5.0 awaiting the owner's tag)
+## Current state (v0.5.0 shipped; v0.5.1 awaiting the owner's tag)
 
-v0.4.0 shipped (merged in pull request #21, tagged v0.4.0). It adds the
-disease-association contract (docs/disease-associations.md) and its checkers. No
-disease association met the contract: all four candidates were excluded, with
-the reasons recorded in docs/panel-curation.md. v0.5.0 is a release candidate
-until the owner tags it: the shipped panel is a curated twenty-four-entry panel
-(eight health entries, two trait entries), with two discussion-prompt entries
-and twelve pharmacogenomics entries (seven genes), the nine entries of v0.3.0
-and v0.4.0 unchanged. panel_version is 0.5.0, the template report renders the
-new sections, the owner-checkpoint procedure (docs/owner-checkpoint.md) and the
+v0.5.0 shipped (tagged v0.5.0). It added two discussion-prompt entries and twelve
+pharmacogenomics entries (seven genes) to the nine entries of v0.3.0 and v0.4.0,
+which are unchanged: the shipped panel is a curated twenty-four-entry panel (eight
+health entries, two trait entries). v0.4.0 added the disease-association contract
+(docs/disease-associations.md) and its checkers; no disease association met the
+contract, and the reasons are recorded in docs/panel-curation.md. v0.5.1 is a
+release candidate until the owner tags it: a patch release that changes only the
+sex-inference rule (issue 23) and small follow-ups, with no new result kind and no
+new panel entry. panel_version is 0.5.1, the template report renders the same
+sections, the owner-checkpoint procedure (docs/owner-checkpoint.md) and the
 accepted-limits register (docs/accepted-limits.md) stand. The package version is
-0.5.0. The real-data checkpoint, the merge, the tag and the publication of v0.5.0
-(doctor-discussion prompts and pharmacogenomics) are the owner's: see
-docs/roadmap.md.
+0.5.1. The real-data checkpoint, the merge, the tag and the publication of v0.5.1
+are the owner's: see docs/roadmap.md.
 
 The real-data checkpoint is owner-only, in a separate local environment. Keep
 real DNA, findings, reports, private logs, and hashes outside all agent-accessible
@@ -155,7 +155,7 @@ Priority order (rough):
 1. **Real-data validation** (after reviewed CI/local integration and release
    planning). The owner performs the private checkpoint described above; coding
    sessions validate parser and call-state behavior with synthetic fixtures.
-2. **Curate a usable panel — DONE for v0.3.0; merged panel in v0.5.0, which the owner has not yet tagged** (eight health entries, two trait entries; see docs/panel-curation.md).
+2. **Curate a usable panel — DONE for v0.3.0; merged panel in v0.5.0 (tagged v0.5.0), unchanged in v0.5.1, which the owner has not yet tagged** (eight health entries, two trait entries; see docs/panel-curation.md).
 3. **Single entrypoint CLI — DONE.** `python -m snp_insights` and a
    `snp-insights` console script wrap `fetch`, `build-panel`, `check-raw`,
    `annotate`, `narrate`, and `run` (annotate → narrate); `pyproject.toml` and

@@ -60,7 +60,7 @@ Estimate **9–13 builder and reviewer tickets**, including contract review and 
 
 ## v0.5.0 — Doctor-discussion prompts and pharmacogenomics
 
-**Status: release candidate until the owner tags it.** The twenty-four-entry panel is merged, the panel version and the package version are 0.5.0, and the owner's real-data checkpoint (docs/owner-checkpoint.md) is pending.
+**Status: shipped (tag v0.5.0).** The twenty-four-entry panel is merged, and the panel version and the package version were 0.5.0 at the tag.
 
 Approved direction. Add result kinds that help a user decide what to ask a doctor or pharmacist,
 backed by a reviewed contract: prompts to ask about a specific test, prompts to mention a result
@@ -85,6 +85,12 @@ SLCO1B1, ABCG2, CYP2C9 with VKORC1, DPYD, TPMT with NUDT15, CYP3A5, UGT1A1, CYP2
 CYP2D6 (copy number) and HLA-dependent pairs stay out.
 
 Estimate **25–35 builder and reviewer tickets**. APOE remains a separate potential project.
+
+## v0.5.1 — Sex-inference fix and small follow-ups
+
+**Status: release candidate until the owner tags it.** The panel version and the package version are 0.5.1, and the owner's real-data checkpoint (docs/owner-checkpoint.md) is pending.
+
+A patch release after v0.5.0: the sex-inference rule (issue 23) and the small follow-ups (issues 24 to 28). It adds no result kind and no panel entry, so the panel stays at twenty-four entries. Issue 29 and issue #8 stay deferred.
 
 ## Later
 

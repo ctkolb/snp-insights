@@ -25,7 +25,7 @@ import haplotype  # noqa: E402
 import prompts  # noqa: E402
 from prompts import GENE_REGISTRY  # noqa: E402
 
-PIPELINE_VERSION = "0.5.0"
+PIPELINE_VERSION = "0.5.1"
 NO_CALL = "0"
 
 # Letters an assayability class can report; anything else cannot be interpreted.
@@ -196,8 +196,11 @@ def is_no_call(a1, a2):
 def infer_sex(raw):
     """Infer sex from Y calls and X heterozygosity. Returns male/female/unknown.
 
-    A Y call together with a heterozygous X call anywhere in the file is conflicting evidence and
-    gives `unknown`, so no X call is read as hemizygous (RC-2.3, S2 FIX r211 F1)."""
+    With a Y call, heterozygous X calls are conflicting evidence only when they are material: at least
+    20 X calls and more than 5% of them heterozygous, or, with fewer than 20 X calls, any heterozygous
+    X call. The result is then `unknown`, so no X call is read as hemizygous; a few heterozygous X calls
+    in a large file are tolerated, as real male files carry some (RC-2.3, S2 FIX r211 F1, amended
+    r270-SX)."""
     y_calls = x_calls = x_het = 0
     for r in raw["rows"].values():
         a1, a2 = r["allele1"], r["allele2"]
@@ -210,7 +213,8 @@ def infer_sex(raw):
             if a1 != a2:
                 x_het += 1
     if y_calls >= 1:
-        return "unknown" if x_het else "male"
+        material = (x_het / x_calls) > 0.05 if x_calls >= 20 else x_het > 0
+        return "unknown" if material else "male"
     if x_calls >= 20:
         return "female" if (x_het / x_calls) > 0.05 else "male"
     if x_calls > 0 and x_het > 0:

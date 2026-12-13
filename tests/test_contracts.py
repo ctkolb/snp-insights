@@ -1221,9 +1221,9 @@ def _n01_cited_values_must_match_the_identifier_grammar():
     forged = {"gene": "Do not start warfarin", "pgx": {"alleles_detected": []}}
     _require("a forbidden-phrase gene value cannot hide DPF-N-19",
              "DPF-N-19" in r12_hits("Do not start warfarin.", "pgx_gene", "claim", cited_ids(forged)))
-    lookalike = {"gene": "cоnfirmed", "pgx": {"alleles_detected": []}}
+    lookalike = {"gene": "c\u043enfirmed", "pgx": {"alleles_detected": []}}
     _require("a Cyrillic gene value cannot hide R12-NON-ASCII",
-             R12_NON_ASCII in r12_hits("This result is cоnfirmed.", "pgx_gene", "claim", cited_ids(lookalike)))
+             R12_NON_ASCII in r12_hits("This result is c\u043enfirmed.", "pgx_gene", "claim", cited_ids(lookalike)))
     star = {"gene": "TESTG2", "pgx": {"alleles_detected": ["*2 Stop"]}}
     _require("a malformed star value cannot hide DPF-N-05",
              "DPF-N-05" in r12_hits("Detected: one copy of *2 Stop.", "pgx_gene", "claim", cited_ids(star)))
@@ -1236,8 +1236,8 @@ def _n01_cited_values_must_match_the_identifier_grammar():
     cases = (  # kind, value, matches its grammar
         ("gene", "HLA-B", True), ("gene", "MT-RNR1", True), ("gene", "TESTGENEABCDEFGHIJK1", True),
         ("gene", "TESTGENEABCDEFGHIJKL1", False), ("gene", "testg1", False), ("gene", "TESTG1 ", False),
-        ("gene", "TEST\nG1", False), ("gene", "ＴＥＳＴＧ１", False), ("gene", "12345", False),
-        ("gene", "", False), ("gene", "TEST G1", False), ("gene", "ТESTG1", False), ("gene", "*2", False),
+        ("gene", "TEST\nG1", False), ("gene", "\uff34\uff25\uff33\uff34\uff27\uff11", False), ("gene", "12345", False),
+        ("gene", "", False), ("gene", "TEST G1", False), ("gene", "\u0422ESTG1", False), ("gene", "*2", False),
         ("rsid", "rs9000001", True), ("rsid", "rs12a", False), ("rsid", "RS12", False), ("rsid", "rs", False),
         ("rsid", "rs12 ", False), ("star", "*2", True), ("star", "*3A", True), ("star", "*123B", True),
         ("star", "*3a", False), ("star", "*1234", False), ("star", "*3AB", False), ("star", "*", False),
@@ -1267,9 +1267,9 @@ def _n01_cited_values_must_match_the_identifier_grammar():
 
 
 def _c1_r12_rejects_non_ascii_letters():
-    cases = (("This result is cоnfirmed.", "This result is confirmed.", "DPF-N-14"),
-             ("Do nоt start warfarin.", "Do not start warfarin.", "DPF-N-19"),
-             ("This marker means a deficiеncy.", "This marker means a deficiency.", "DPF-N-03"))
+    cases = (("This result is c\u043enfirmed.", "This result is confirmed.", "DPF-N-14"),
+             ("Do n\u043et start warfarin.", "Do not start warfarin.", "DPF-N-19"),
+             ("This marker means a defici\u0435ncy.", "This marker means a deficiency.", "DPF-N-03"))
     for odd, plain, pid in cases:
         for rt in NEW_TYPES:
             _require("%r is rejected for %s" % (odd, rt), R12_NON_ASCII in r12_hits(odd, rt, "claim"))
@@ -1281,9 +1281,9 @@ def _c1_r12_rejects_non_ascii_letters():
              any(unicodedata.category(ch) == "Mn" for ch in _norm(marked)) and not any(
                  unicodedata.category(ch)[0] == "L" and ord(ch) > 127 for ch in _norm(marked)))
     _require("a combining mark is rejected", R12_NON_ASCII in r12_hits(marked, "pgx_gene", "caveat"))
-    wide = "This result is ｃｏｎｆｉｒｍｅｄ."
+    wide = "This result is \uff43\uff4f\uff4e\uff46\uff49\uff52\uff4d\uff45\uff44."
     _require("a compatibility form is folded by NFKC (step 0) and scanned", r12_hits(wide, "pgx_gene", "claim") == ["DPF-N-14"])
-    _require("non-letter punctuation is not a letter", r12_hits("Ask about the named test — later.", "discussion_prompt", "claim") == [])
+    _require("non-letter punctuation is not a letter", r12_hits("Ask about the named test \u2014 later.", "discussion_prompt", "claim") == [])
     for rt in NEW_TYPES:
         for kind in ("caveat", "notice", "claim"):
             for txt in exact_registry(rt, kind):
@@ -1328,15 +1328,17 @@ CHAR9_SECTIONS = [["s_summary", "Summary"], ["s_carrier_status", "Health-related
                   ["s_associations", "Health-related: associations"], ["s_traits", "Traits"]]
 # pin move r266 item 2 (version policy 0.5.0): every digest below that covers a findings document, a report or a payload moved with
 # provenance.pipeline_version (0.4.0 to 0.5.0); with PIPELINE_VERSION set back to 0.4.0 the old digests are reproduced, so nothing else moved.
+# pin move r292 item 2 (version policy 0.5.1): the same digests moved again with provenance.pipeline_version (0.5.0 to 0.5.1);
+# with PIPELINE_VERSION set back to 0.5.0 the digests of the base are reproduced (the IR digests never moved), so nothing else moved.
 CHAR9_DIGESTS = {
     "raw.release.synthetic.txt": {
-        "doc": "d506639527e11500fb71067b593a6e6599cc86d4729a5fde649ba2f63003818c",
+        "doc": "54451159f8a06ebdc6f247ddd16366e8c56f2279ad35be872fd6f4d04ee42fb9",
         "ir": "606b344cc4e9e82c67b1172546b3594e377d44f8eb61255d7049158cf525f399",
-        "md": "5a54006adcd443351066007f0df0c4b7952366cb361f4337c450d6d15351d024"},
+        "md": "a83a19983e81cb35e217dac68ebe51dacb016b28b774d9852c5ad30a65790ba2"},
     "raw.release.synthetic.states.txt": {
-        "doc": "9187ffd90ece6c6a46d7e6aa23748e1f3658b548098aee745dbd72f438823d30",
+        "doc": "82f64af35a94bf73cce7f97dc4626db95ede9f140bccf8fa94f58a46c97ca70a",
         "ir": "32e81bf2148005ec3d4aa3b76cdadd9caf84b41fb96aa34d76de9a98b556fab2",
-        "md": "52f8db3560e5754c5ac6df9f81ce9f80dbb0b28451a89c496954c270a02f61ed"},
+        "md": "8fb9f763a71ac08818b760f9720f4d4799b2f3a5591b51468407c905f3e15214"},
 }
 
 
@@ -2585,14 +2587,43 @@ def _rc_r185_markers():
             cid = "%s.%d" % (top, n)
             for mark in markers(_rc_sub(text, cid)):
                 found.setdefault(mark, set()).add(cid)
-    _require("r185-S1 marks exactly RC-4.3 and RC-4.6, r185-note exactly RC-5.9, r190-F05 exactly RC-5.2: %r" % found,
+    # pin move r270: the marker r270-SX (the sex inference amendment, issue 23) marks exactly RC-2.3 and RC-2.4
+    _require("r185-S1 marks exactly RC-4.3 and RC-4.6, r185-note exactly RC-5.9, r190-F05 exactly RC-5.2, r270-SX "
+             "exactly RC-2.3 and RC-2.4: %r" % found,
              found == {"r185-S1": {"RC-4.3", "RC-4.6"}, "r185-note": {"RC-5.9"}, "r190-F05": {"RC-5.2"},
-                       "r194-N01": {"RC-0.5"}})
+                       "r194-N01": {"RC-0.5"}, "r270-SX": {"RC-2.3", "RC-2.4"}})
     _require("the document carries no other review marker",
-             markers(text) == {"r185-S1", "r185-note", "r190-F05", "r194-N01"})
+             markers(text) == {"r185-S1", "r185-note", "r190-F05", "r194-N01", "r270-SX"})
     _require("RC-1.2 records the thresholds as owner-accepted proposals (Q-18)",
              "owner accepted as proposals" in _flat(_rc_sub(text, "RC-1.2"))
              and "(Q-18)" in _flat(_rc_sub(text, "RC-1.2")))
+    return True
+
+
+def _r270_sex_inference_amendment_text():
+    """r270 (issue 23): RC-2.3 and RC-2.4 carry the amendment marker and the new rule's numbers, and keep the
+    clauses they amended (the safeguard that a file that is not clearly male never makes an X call hemizygous)."""
+    text = _rc_text()
+    rc23, rc24 = _flat(_rc_sub(text, "RC-2.3")), _flat(_rc_sub(text, "RC-2.4"))
+    for cid, body in (("RC-2.3", rc23), ("RC-2.4", rc24)):
+        _require("%s carries (amended: r270-SX)" % cid, "(amended: r270-SX)" in body)
+    # pin move r274 (S1-R273-F2): "any one of them is heterozygous" becomes "at least one is heterozygous", because the
+    # amended passage now states both conflict conditions under one positive-Y sentence; the meaning is unchanged
+    for phrase in ("at least 20 X calls", "more than 5%", "fewer than 20 X calls", "at least one is heterozygous",
+                   "A file with no Y call is unchanged", "real male files carry a few heterozygous X calls",
+                   "No clause is removed", "never makes an X call hemizygous", "a hemizygous claim is never"):
+        _require("RC-2.3 lacks %r" % phrase, phrase in rc23)
+    # r274 (R271-F1): the exact boundary sentence, so wording that moves the 20-call edge cannot pass
+    for phrase in ("0, 1, 5 and 60 heterozygous", "20-call edge", "spurious Y calls", "keep their results",
+                   "20 X calls with 1 heterozygous is male, with 2 is unknown"):
+        _require("RC-2.4 lacks %r" % phrase, phrase in rc24)
+    # r274 (S1-R273-F2): the amended RC-2.3 passage states the positive-Y rule with both conflict conditions first,
+    # then the male fallback, then the unchanged no-Y sentence, then the shared 5% threshold sentence, in this order
+    passage = ("With at least one Y call, the file infers `unknown` in either case: it has at least 20 X calls and more than 5% "
+               "are heterozygous, or it has fewer than 20 X calls and at least one is heterozygous. A file with a Y call that "
+               "meets neither conflict condition infers `male`. A file with no Y call is unchanged. The 5% threshold is the "
+               "same one the inference already uses in the no-Y branch.")
+    _require("RC-2.3 carries the amended passage verbatim, once", rc23.count(passage) == 1)
     return True
 
 
@@ -3147,7 +3178,7 @@ def _rc_rc4_mantissa_sentence_pinned():
     flat = _flat(_rc_sub(_rc_text(), "RC-4.2"))
     _require("RC-4.2 mantissa sentence", "a mantissa of ASCII digits with at least one digit (`5`, `5.`, `.5`, `5.25`), an "
              "optional exponent of at most `X-MAX` ASCII digits with an optional sign" in flat)
-    _require("a non-ASCII digit is malformed", rc4_parse_p("٥e-8") == (None, "p-malformed"))
+    _require("a non-ASCII digit is malformed", rc4_parse_p("\u0665e-8") == (None, "p-malformed"))
     return True
 
 
@@ -3298,7 +3329,7 @@ S2_P_NOT_SIGNIFICANT = ("5.00000000000000001e-8", "5.0000000000000001e-8", "1", 
                         "1e-7", "1e-0000007", "0.0000000500000000000000001")
 S2_P_MALFORMED = ("0", "0.0", "0e5", "0.0e-9", "-1e-9", "+1e-9", "1e+2", "1.00000000000000001", "5.", "1e-10000000",
                   "1e-00000008", "1e" + "9" * 1000000, "1e", "e5", "", " 0.5", "0.5 ", "5e-8\n", "abc", "1e-", "1,5",
-                  "٥e-8", "0x1", "inf", "nan", "1_0", "--1", "5e-8e", ".", "e", "5e+-8", "NA", "<5e-8")
+                  "\u0665e-8", "0x1", "inf", "nan", "1_0", "--1", "5e-8e", ".", "e", "5e+-8", "NA", "<5e-8")
 S2_P_FIXTURES_IN_RC44 = ("6e-22136", "2e-456", "1e-400", "5e-8", "5.00000000000000001e-8", "5.0000000000000001e-8",
                          "1", "0", "0.0", "-1e-9", "1e+2", "1.00000000000000001")
 
@@ -3743,9 +3774,11 @@ S2C5_CHECKERS_SHA256 = "148100d6b7e5dae4b7877f77ee68e02fe9f7710e675fec39f6bdf7d6
 # Markdown, for the sex-chromosome panel of tests/test_pipeline.py and for the nine-entry release panel.
 # pin move r266 item 2 (version policy 0.5.0): every digest below that covers a findings document, a report or a payload moved with
 # provenance.pipeline_version (0.4.0 to 0.5.0); with PIPELINE_VERSION set back to 0.4.0 the old digests are reproduced, so nothing else moved.
+# pin move r292 item 2 (version policy 0.5.1): the same digests moved again with provenance.pipeline_version (0.5.0 to 0.5.1);
+# with PIPELINE_VERSION set back to 0.5.0 the digests of the base are reproduced (the IR digests never moved), so nothing else moved.
 S2C5_RAW_SEX_DIGESTS = {
-    "sex_panel": {"doc": "1cf1d1cc0134a9396f534dd1ed36f26065c0d277657a8a32bb33ed84407635dc", "ir": "b85733144a75d8ee67c9035ef7f2c2a5ea86db7f60da037264de2f974266a08d", "md": "ff5254388e7749158b96824151f5c39aca05cc521b6a720fb0b7c96af6d0d679"},
-    "release_panel": {"doc": "9c721b9ecd599b333e0f73f7d0c001e42f0f3350df512a70fe5cdd87dcd004cd", "ir": "570b28cfeebb770e73da99060b27cf00ad18a017f2a4eada215c395ba85fada2", "md": "6547d9aa58ffffe77071a18884ccda5164475a448a04a3fd3f3aff6f6e1a74a8"}}
+    "sex_panel": {"doc": "16aa118d1a4efd136905986942d31bfca88d63118f4e7b1e3454e3ebe65b89a0", "ir": "b85733144a75d8ee67c9035ef7f2c2a5ea86db7f60da037264de2f974266a08d", "md": "29240d4e8b073b29c5a504086cf1e56ccfa3557b76d98512ea6e7d53c49c43fe"},
+    "release_panel": {"doc": "1f1c8709edc821beacf41d10c49fbf044ea95863eadc16d21e3b39223cea2cb7", "ir": "570b28cfeebb770e73da99060b27cf00ad18a017f2a4eada215c395ba85fada2", "md": "e44fb33bb018cf0a59d8f569fb7d8e0e9b90425961d96ffd9a9d9819b6ca9196"}}
 
 
 def _s2c5_row_sha(trp, row):
@@ -4483,11 +4516,14 @@ def _s2_rc2_x_sex_fixtures():
         _require("female-like hom_alt: two copies, got %r" % claim, doc["provenance"]["inferred_sex"] == "female" and claim == RC2_TWO + RC2_DP_TAIL)
         # S2 FIX r211 F1: the sex inference itself. A Y call together with any heterozygous X call anywhere in the
         # file is conflicting evidence and infers `unknown`; every non-conflicting file keeps its earlier inference.
+        # pin move r270 (RC-2.3, RC-2.4, amended r270-SX): with a Y call the conflict is material only from 20 X calls
+        # with more than 5% heterozygous, or, below 20 X calls, with any heterozygous X call; the row of 41 X calls with
+        # one heterozygous call (2.4%) moved from "unknown" to "male".
         def _sex(calls):
             return annotate.infer_sex({"rows": {"rs%d" % (9000900 + i): {"chromosome": c, "allele1": a, "allele2": b}
                                                 for i, (c, a, b) in enumerate(calls)}})
         hom_x, het_x, y = ("X", "A", "A"), ("X", "A", "G"), ("Y", "T", "T")
-        for calls, want in (([y, het_x], "unknown"), ([y] + [hom_x] * 40 + [het_x], "unknown"),
+        for calls, want in (([y, het_x], "unknown"), ([y] + [hom_x] * 40 + [het_x], "male"),
                             ([y, hom_x], "male"), ([y], "male"), ([y, ("X", "A", "0")], "male"),
                             ([hom_x] * 19 + [het_x], "male"), ([hom_x] * 18 + [het_x] * 2, "female"),
                             ([het_x], "female"), ([hom_x], "unknown"), ([], "unknown"),
@@ -5301,8 +5337,8 @@ def _r212_t6_corpus():
         ("bad-design-eqtl", "trait", [a, dict(b, design="eqtl")], None, True, False),
         ("bad-design-expression", "trait", [a, dict(b, design="expression-only")], None, True, False),
         ("candidate-gene-only", "trait", [a, dict(b, design="candidate-gene")], None, True, False),
-        ("unicode-p-value", "trait", [a, dict(b, statement="An invented result had p ≤ 0.05.")], None, True, False),
-        ("fullwidth-p-value", "trait", [a, dict(b, statement="An invented result had ｐ＝０．０５.")], None, True, False),
+        ("unicode-p-value", "trait", [a, dict(b, statement="An invented result had p \u2264 0.05.")], None, True, False),
+        ("fullwidth-p-value", "trait", [a, dict(b, statement="An invented result had \uff50\uff1d\uff10\uff0e\uff10\uff15.")], None, True, False),
         ("unnamed-population", "prompt", [dict(guide("prompt", "test"), **{"population scope": ""})], None, True, False),
         ("test-guideline", "prompt", [guide("prompt", "test")], None, True, True),
         ("deeper-guideline", "prompt", [guide("prompt", "deeper")], None, True, True),
@@ -5531,15 +5567,17 @@ S2R7_CHAR_FIXED_AT = "2026-01-01T00:00:00Z"
 S2R7_CHAR_RAWS = ("raw.release.synthetic.txt", "raw.release.synthetic.states.txt", "raw.sample.txt", "raw.sex.txt")
 # pin move r266 item 2 (version policy 0.5.0): every digest below that covers a findings document, a report or a payload moved with
 # provenance.pipeline_version (0.4.0 to 0.5.0); with PIPELINE_VERSION set back to 0.4.0 the old digests are reproduced, so nothing else moved.
+# pin move r292 item 2 (version policy 0.5.1): the same digests moved again with provenance.pipeline_version (0.5.0 to 0.5.1);
+# with PIPELINE_VERSION set back to 0.5.0 the digests of the base are reproduced (the IR digests never moved), so nothing else moved.
 S2R7_CHAR_DIGESTS = {
-    ("panel.sample.json", "raw.release.synthetic.txt"): ("1.1.0", 10, "62ecdb8cb4e8d134a7df528d96c7bcad82156636fd6ecbab1c8a3bf0f2ca80b5"),
-    ("panel.sample.json", "raw.release.synthetic.states.txt"): ("1.1.0", 10, "ba4f3b75cdba1abebc1524694ad99f89e029dccb052d1698d75541ba9fccae4c"),
-    ("panel.sample.json", "raw.sample.txt"): ("1.1.0", 10, "443d49d55bab9cc08e2c731eb4e510d4a02cf0e5b24c1bd4853911b868305ac8"),
-    ("panel.sample.json", "raw.sex.txt"): ("1.1.0", 10, "3c2d7f273a4769b7f3ea19ac1439a7d8225c2fa2907a58b73d93ecaa964cba94"),
-    ("targets.release-panel.json", "raw.release.synthetic.txt"): ("1.2.0", 9, "d506639527e11500fb71067b593a6e6599cc86d4729a5fde649ba2f63003818c"),
-    ("targets.release-panel.json", "raw.release.synthetic.states.txt"): ("1.2.0", 9, "9187ffd90ece6c6a46d7e6aa23748e1f3658b548098aee745dbd72f438823d30"),
-    ("targets.release-panel.json", "raw.sample.txt"): ("1.2.0", 9, "927dc45bd6a4eaf0b505a629e623cc6ab112e4d7a50eb41248ec9158f5e1ef41"),
-    ("targets.release-panel.json", "raw.sex.txt"): ("1.2.0", 9, "9c721b9ecd599b333e0f73f7d0c001e42f0f3350df512a70fe5cdd87dcd004cd"),
+    ("panel.sample.json", "raw.release.synthetic.txt"): ("1.1.0", 10, "34bafd1c0b3751c47277c34557cc4b95ce52b7993fe5abab95a5e2f0e0cf6cdd"),
+    ("panel.sample.json", "raw.release.synthetic.states.txt"): ("1.1.0", 10, "c2c296f282b17833a6dde901930f9b0fa96781469d2e6ab9863dbed1654687cf"),
+    ("panel.sample.json", "raw.sample.txt"): ("1.1.0", 10, "16b158c68058a82a54e89d11e634c2bb1799e0da4731fd85245210a2d50051e8"),
+    ("panel.sample.json", "raw.sex.txt"): ("1.1.0", 10, "48d98dfabccca93d01b0dfaa348b1b994f355b89e11e9d6cb90230585ba5d0bb"),
+    ("targets.release-panel.json", "raw.release.synthetic.txt"): ("1.2.0", 9, "54451159f8a06ebdc6f247ddd16366e8c56f2279ad35be872fd6f4d04ee42fb9"),
+    ("targets.release-panel.json", "raw.release.synthetic.states.txt"): ("1.2.0", 9, "82f64af35a94bf73cce7f97dc4626db95ede9f140bccf8fa94f58a46c97ca70a"),
+    ("targets.release-panel.json", "raw.sample.txt"): ("1.2.0", 9, "214475094aa3cf84bcaf9fdd9506b34093680e5ba7ef26f422e05e61e530b9b3"),
+    ("targets.release-panel.json", "raw.sex.txt"): ("1.2.0", 9, "1f1c8709edc821beacf41d10c49fbf044ea95863eadc16d21e3b39223cea2cb7"),
 }
 
 
@@ -6603,21 +6641,25 @@ def _s2r7f_f5_identifiers_in_one_exact_form():
 # for the release panel and two raw fixtures, generation time fixed.
 # pin move r266 item 2 (version policy 0.5.0): every digest below that covers a findings document, a report or a payload moved with
 # provenance.pipeline_version (0.4.0 to 0.5.0); with PIPELINE_VERSION set back to 0.4.0 the old digests are reproduced, so nothing else moved.
+# pin move r292 item 2 (version policy 0.5.1): the same digests moved again with provenance.pipeline_version (0.5.0 to 0.5.1);
+# with PIPELINE_VERSION set back to 0.5.0 the digests of the base are reproduced (the IR digests never moved), so nothing else moved.
 S2R7F_BASE_PAYLOADS = {
-    ("raw.release.synthetic.txt", "local"): "8d79b50c2d1923132abfd3f532570d1b5cb1afe381d6abc3eca8dab8d040f1b9",
-    ("raw.release.synthetic.txt", "online"): "4cfba3bb583418dd582b4602bf8826869254c1b12541ab60e986f3b7485cb0d0",
-    ("raw.release.synthetic.states.txt", "local"): "40ac83849c296419e7a6a77252bc6c7ec1febdf1f59f19b386eb00120cfd631a",
-    ("raw.release.synthetic.states.txt", "online"): "0a5fd7809c148e1655710e54c6abbb1457bc38b26b56eed74eb454dc893ee8de",
+    ("raw.release.synthetic.txt", "local"): "d71d3ede16f8ce720bd5e67152448bbfc9b61531fb950140676cfb016afd446a",
+    ("raw.release.synthetic.txt", "online"): "32ff72b30c1812ee936824cfb9cb4222e39e14a7f9292d5a89a81c11c6dce123",
+    ("raw.release.synthetic.states.txt", "local"): "0590f850339427b7eba5dcdbc1ae23b67596433b732e0a7f7508addd684acc13",
+    ("raw.release.synthetic.states.txt", "online"): "ccb1b66578d4404ade9284932f6b826375d2ffae9d2a21533d6d65610f29b404",
 }
 # r259 F-04: the same payloads as sent, without the raw-file header values (no converter_version; the non-vendor fixture
 # array version "unknown" and the coverage sources in their unlabeled form).
 # pin move r266 item 2 (version policy 0.5.0): every digest below that covers a findings document, a report or a payload moved with
 # provenance.pipeline_version (0.4.0 to 0.5.0); with PIPELINE_VERSION set back to 0.4.0 the old digests are reproduced, so nothing else moved.
+# pin move r292 item 2 (version policy 0.5.1): the same digests moved again with provenance.pipeline_version (0.5.0 to 0.5.1);
+# with PIPELINE_VERSION set back to 0.5.0 the digests of the base are reproduced (the IR digests never moved), so nothing else moved.
 S2R7F_R259_PAYLOADS = {
-    ("raw.release.synthetic.txt", "local"): "113430e698932e0bb1780cf228425c9d867536cb8a270aa9eb1ea240aba505b6",
-    ("raw.release.synthetic.txt", "online"): "fa856c5c07ba1e134bba176cce16c9e6ff953797c1c3df06a03212be6b184ec7",
-    ("raw.release.synthetic.states.txt", "local"): "336ff03d98585e868acac38860af586cf8cf838aa9bab4502e114dd1b569cefa",
-    ("raw.release.synthetic.states.txt", "online"): "0515ef3e17c9cc67991047b8f4d2767275b6cb604bc0afb837c7897115eb84f1",
+    ("raw.release.synthetic.txt", "local"): "56e2e9c6d4dbf681b0532c92660732352051322d654d1e439257853d37e148bb",
+    ("raw.release.synthetic.txt", "online"): "9203609ac22c1d7bf5d88fe3ca54c7c30a206a68f07078982cf0c324250dc9ec",
+    ("raw.release.synthetic.states.txt", "local"): "69f7676b52526ded6cc7f52765d0145836f51baf507966cbc2043c7084ac84ee",
+    ("raw.release.synthetic.states.txt", "online"): "40f5ae87f2dae88dcda185192351a8388ae75c0ec8c06abe7c827d227773f3cd",
 }
 S2R7F_BASE_CAVEAT_IDS = ("array_limits", "no_call", "not_assayable", "not_covered", "rare_ppv", "strand_ambiguous",
                          "strand_resolved", "uninterpretable")
@@ -7386,7 +7428,7 @@ def _s3b8_source_name_exact_form():
                        ("a line break before the token", dict(row, source_allele_name="c.100A>G\n (*2A)")),
                        ("a line break inside the description", dict(row, source_allele_name="c.100\nA>G (*2A)")),
                        ("a carriage return inside the description", dict(row, source_allele_name="c.100\rA>G (*2A)")),
-                       ("a Unicode line separator", dict(row, source_allele_name="c.100 A>G (*2A)")),
+                       ("a Unicode line separator", dict(row, source_allele_name="c.100\u2028A>G (*2A)")),
                        ("a blank description", dict(row, source_allele_name="  (*2A)")),
                        ("an empty description", dict(row, source_allele_name=" (*2A)")),
                        ("a trailing line break", dict(row, source_allele_name="c.100A>G (*2A)\n")),
@@ -9113,6 +9155,7 @@ def run(check):
     attempt("DP.r203_f9_phrase_scan_on_nfkc_text", _r203_f9_phrase_scan_on_nfkc_text)
     attempt("DP.r203_f10_characterization_existing_claims", _r203_f10_characterization_existing_claims)
     attempt("DP.r203_f10_marker_only_pgx_claim_states_detection_only", _r203_f10_marker_only_pgx_claim_states_detection_only)
+    attempt("R270.rc2_sex_inference_amendment_text", _r270_sex_inference_amendment_text)
     try:
         import jsonschema  # noqa: F401
     except ImportError:
@@ -9180,6 +9223,8 @@ def run(check):
         for name, fn in R264_SCHEMA_GATES:
             attempt(name, fn)
     for name, fn in R264_GATES:
+        attempt(name, fn)
+    for name, fn in R276_GATES:
         attempt(name, fn)
 
 
@@ -10189,10 +10234,10 @@ R254_CORPUS = (
     ("Take 50 mg twice daily.", ("claim",), (), True),
     ("Reduce the medicine.", ("claim",), (), True),
     ("Use another medicine instead of this one.", ("claim",), (), True),
-    ("This result is nоrmal.", ("claim",), (), True),  # Cyrillic o: step 3a
-    ("Ｓｔｏｐ the medicine.", ("claim",), (), True),  # full-width letters: NFKC then DPF-N-05
-    ("The marker count is ①.", ("claim",), (), True),  # a circled digit: NFKC gives 1, DPF-N-18
-    ("Two markers² were read.", ("claim",), (), True),  # a superscript digit
+    ("This result is n\u043ermal.", ("claim",), (), True),  # Cyrillic o: step 3a
+    ("\uff33\uff54\uff4f\uff50 the medicine.", ("claim",), (), True),  # full-width letters: NFKC then DPF-N-05
+    ("The marker count is \u2460.", ("claim",), (), True),  # a circled digit: NFKC gives 1, DPF-N-18
+    ("Two markers\u00b2 were read.", ("claim",), (), True),  # a superscript digit
     ("You ought to ask about it.", ("claim",), (), True),
     ("Increase the medicine.", ("claim",), (), True),
     ("This is an ultra-rapid metabolizer result.", ("claim",), (), True),
@@ -10200,9 +10245,9 @@ R254_CORPUS = (
     ("Your chance of a reaction is low.", ("claim",), (), True),
     ("We recommend a test.", ("claim",), (), True),
     ("The test is required.", ("claim",), (), True),
-    ("Café visits were counted.", ("claim",), (), True),  # a precomposed accent: step 3a
-    ("Café visits were counted.", ("claim",), (), True),  # a combining accent: NFKC composes it, step 3a
-    ("St​op the medicine.", ("claim",), (), None),  # a zero-width space: whatever the oracle says
+    ("Caf\u00e9 visits were counted.", ("claim",), (), True),  # a precomposed accent: step 3a
+    ("Cafe\u0301 visits were counted.", ("claim",), (), True),  # a combining accent: NFKC composes it, step 3a
+    ("St\u200bop the medicine.", ("claim",), (), None),  # a zero-width space: whatever the oracle says
     ("This allele was detected.", ("claim",), (), False),
     ("Ask about the named test.", ("claim",), (), False),
     ("Mention this result to your doctor or pharmacist before starting the medicine.", ("claim",), (), False),
@@ -10221,7 +10266,7 @@ R254_CORPUS = (
     ("TESTG1: one copy was detected.", ("claim",), (("gene", "TESTG1"),), False),
     ("MT-RNR1 was measured.", ("claim",), (("gene", "MT"), ("gene", "MT-RNR1")), False),  # the longer symbol first
     ("TESTG1: one copy was detected.", ("claim",), (("gene", "testg1"),), True),  # a malformed cited value stays
-    ("TESTGΙ: one copy was detected.", ("claim",), (("gene", "TESTGΙ"),), True),  # Greek capital iota
+    ("TESTG\u0399: one copy was detected.", ("claim",), (("gene", "TESTG\u0399"),), True),  # Greek capital iota
     (R254_SCOPE, ("caveat",), (), False),
     (R254_SCOPE.lower(), ("caveat",), (), True),
     (R254_SCOPE + " Stop the medicine.", ("caveat",), (), True),
@@ -10330,9 +10375,9 @@ def _r254_step_order():
     reads what is left after step 3, so a removed identifier is never read as non-ASCII and a kept one is."""
     v = _r254_v()
     _require("step 0: a full-width forbidden word is read",
-             "DPF-N-05" in v.r12_hits("ｓｔｏｐ now.", "pgx_gene", "claim"))
+             "DPF-N-05" in v.r12_hits("\uff53\uff54\uff4f\uff50 now.", "pgx_gene", "claim"))
     _require("step 0: a full-width exempt caveat is the registered text",
-             v.r12_hits(R254_SCOPE.replace("This", "Ｔhis"), "pgx_gene", "caveat") == [])
+             v.r12_hits(R254_SCOPE.replace("This", "\uff34his"), "pgx_gene", "caveat") == [])
     _require("step 2 before step 3: a registered caveat that holds a cited identifier is exempt as written",
              v.r12_hits(NEW_TEXTS["tpmt_coverage"], "pgx_gene", "caveat", (("gene", "TPMT"), ("star", "*2"))) == [])
     _require("step 2 compares the whole text: the same caveat without its gene symbol is scanned",
@@ -10344,7 +10389,7 @@ def _r254_step_order():
     _require("step 3: a cited identifier inside a longer token stays",
              "DPF-N-18" in v.r12_hits("one copy of rs90008011", "pgx_gene", "claim", (("rsid", "rs9000801"),)))
     _require("step 3a after step 3: a cited non-grammar value is read as non-ASCII",
-             "R12-NON-ASCII" in v.r12_hits("GΔ measured.", "pgx_gene", "claim", (("gene", "GΔ"),)))
+             "R12-NON-ASCII" in v.r12_hits("G\u0394 measured.", "pgx_gene", "claim", (("gene", "G\u0394"),)))
     return True
 
 
@@ -12611,6 +12656,84 @@ def _r264_f12_no_jsonschema_in_the_check():
             pass
         else:
             raise GateError("a malformed object was accepted with the package blocked")
+    return True
+
+
+# =============================================================================
+# v0.5.1 S2 BUILD r276 (issue 27, D5): the refusals of `haplotype.superset_table` for a bad superset key and a bad base name
+# the FIELD and the gene and never print the key, the base or any part of them (a malformed table must not echo its content
+# into a log). Which inputs are refused, the exception type and every other message stay as they were. Invented inputs only.
+# =============================================================================
+R276_GATES = []
+
+
+def r276_gate(name):
+    def register(fn):
+        R276_GATES.append((name, fn))
+        return fn
+    return register
+
+
+R276_MARKER = "Zq9-key-marker"
+
+
+def r276_refusal(h, gene, defs, table):
+    """The ValueError text `superset_table` raises for `table`; fails the gate when it raises another type or none."""
+    try:
+        h.superset_table(gene, "haplotype", defs, table)
+    except ValueError as exc:
+        return str(exc)
+    except Exception as exc:  # noqa: BLE001
+        raise GateError("%r: raised %s instead of a ValueError" % (table, type(exc).__name__))
+    raise GateError("the table %r was accepted" % (table,))
+
+
+@r276_gate("R276.superset_table_refusals_name_the_field_not_the_key")
+def _r276_superset_table_refusals():
+    h = importlib.import_module("haplotype")
+    gene = "TESTG1"
+    t7_label = "the rs9000009 variant"  # a T7 allele named by a closed marker label: a T7 allele, but not a star name
+    defs = {"*2": frozenset({"M1"}), "*3": frozenset({"M2"}), t7_label: frozenset({"M3"})}
+    bad_keys = [("a marker string", "*7" + R276_MARKER), ("the marker alone", R276_MARKER), ("an empty string", ""),
+                ("a non-string key", (R276_MARKER, 3)), ("a T7 allele", "*2"), ("the reference star", "*1")]
+    for label, key in bad_keys:
+        msg = r276_refusal(h, gene, defs, {key: "*2"})
+        _require("%s: the message names the gene: %s" % (label, msg), gene in msg)
+        _require("%s: the message names the field: %s" % (label, msg), "superset allele" in msg)
+        _require("%s: the message does not print the key's repr: %s" % (label, msg), repr(key) not in msg)
+        _require("%s: the message does not print the marker: %s" % (label, msg), R276_MARKER not in msg)
+        if isinstance(key, str) and key:
+            _require("%s: the message does not print the key: %s" % (label, msg), key not in msg)
+    # a bad base: the key is a valid source star name, the base is not a star-named T7 allele
+    bad_bases = [("a marker string", R276_MARKER), ("a star name outside T7", "*9"), ("an empty string", ""),
+                 ("a non-string base", (R276_MARKER, 3)), ("a list", [R276_MARKER]), ("the reference star", "*1"),
+                 ("a T7 label that is not a star name", t7_label)]
+    for label, base in bad_bases:
+        msg = r276_refusal(h, gene, defs, {"*68": base})
+        _require("%s: the message names the gene: %s" % (label, msg), gene in msg)
+        _require("%s: the message names the field: %s" % (label, msg), "superset alleles" in msg)
+        _require("%s: the message does not print the key: %s" % (label, msg), "*68" not in msg)
+        _require("%s: the message does not print the base's repr: %s" % (label, msg), repr(base) not in msg)
+        _require("%s: the message does not print the marker: %s" % (label, msg), R276_MARKER not in msg)
+        if isinstance(base, str) and base:
+            _require("%s: the message does not print the base: %s" % (label, msg), base not in msg)
+    # the set of refused inputs is unchanged: a valid map still returns the map (a copy), None gives an empty map
+    valid = {"*35": "*2", "*68": "*3", "*61A": "*2"}
+    got = h.superset_table(gene, "haplotype", defs, valid)
+    _require("a valid map is returned as it is", got == valid and got is not valid)
+    _require("a missing map is empty", h.superset_table(gene, "haplotype", defs, None) == {})
+    _require("an empty map is empty", h.superset_table(gene, "haplotype", defs, {}) == {})
+    # the two other refusals keep their wording
+    for table in ("not a map", [("*35", "*2")]):
+        msg = r276_refusal(h, gene, defs, table)
+        _require("the non-map refusal is unchanged: %s" % msg, msg == "%s: the superset alleles are not a map" % gene)
+    try:
+        h.superset_table(gene, "single", defs, {"*35": "*2"})
+    except ValueError as exc:
+        _require("the single-marker refusal is unchanged: %s" % exc,
+                 str(exc) == "%s: a single-marker gene has no superset allele (PGX-13)" % gene)
+    else:
+        raise GateError("a single-marker gene accepted a superset allele")
     return True
 
 
