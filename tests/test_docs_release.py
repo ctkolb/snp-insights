@@ -19,6 +19,8 @@ import io
 import os
 import re
 import shlex
+import shutil
+import subprocess
 import sys
 import tempfile
 import tomllib
@@ -5338,6 +5340,11 @@ def _r274_loop_spec_section():
     return True
 
 
+# r294 (F-01 of code review r293): the classification bullet of the r292 record, corrected. It states the counts of
+# one exact command at two commits that cannot move, and it pins the bullet exactly.
+R294_CLASSIFICATION_BULLET = r'''- **Classification of "0.5.0".** Every count of this bullet is the result of one exact command, `git grep -n '0\.5\.0'`, run at a named commit that cannot move (lines are its output lines, files are the distinct paths it names). No count of the final tip is stated, because every edit of this record and of its pin changes the count of the tip itself. At the base 2d7eb80 the command finds 420 lines in 37 tracked files; at the version commit 70ca990 it finds 357 lines in 28 files. The 357 of the first wording of this bullet was the count at 70ca990, taken before this record was added; that wording called it the count of the tip and said that all of those lines were history, and both statements were wrong. The lines are of two kinds. Kept as history or as the shipped release: the earlier records of this file, the capture-pack labels and pack names inside the data files and docs/panel-curation.md, the accepted-limits rows, the three contract documents ("approved contract for v0.5.0"), the fixtures named raw.v050.*, the v0.5.0 statements that now say shipped, and the comments of tests and tools that name a v0.5.0 build. Kept as the previous version: the pins and tests that name 0.5.0 as the version before this one (in tests/test_docs_release.py, tests/test_contracts.py and tests/test_release_panel.py) and the documents that name v0.5.0 as the release before this patch release. Current version (changed): pyproject.toml, `__version__`, `PIPELINE_VERSION`, the three `panel_version` lines, DESIGN.md, the two strings of scripts/loop_mutations.py, the status statements of README.md, AGENTS.md, docs/getting-started.md, docs/reference-data.md, docs/owner-checkpoint.md and docs/roadmap.md, the panel record and panel hash line of docs/panel-curation.md, and the version pins of tests/test_cli.py, tests/test_docs_release.py, tests/test_release_panel.py and tests/test_contracts.py. Every statement of the current version says 0.5.1: `R292.version_statements_name_the_current_version` pins that for README.md, AGENTS.md, DESIGN.md, docs/getting-started.md, docs/reference-data.md, docs/owner-checkpoint.md and docs/roadmap.md (no 0.5.0 outside a history statement) and for the two version strings of scripts/loop_mutations.py. `R294.classification_counts_are_recomputed` recomputes the two counts from Git; where Git or either commit is not available it is skipped and prints the reason.'''
+
+
 # r292: the v0.5.1 S3 release verification record (the version policy 0.5.1, the rebuild, the byte diff, the classification, the gates)
 LOOP_SPEC_R292_HEADING = '## v0.5.1 run: S3 release verification (decisions log)'
 LOOP_SPEC_R292_LINES = (
@@ -5345,7 +5352,7 @@ LOOP_SPEC_R292_LINES = (
     '- **Version policy (D7, owner answer Q2).** The package version, `__version__`, `PIPELINE_VERSION` and the `panel_version` of data/targets.release.json, data/targets.release-evidence.json and data/targets.release-panel.json move to 0.5.1 together, in this release verification and nowhere earlier; `python -m snp_insights --version` prints `snp-insights 0.5.1`. The two version strings of the S4 mutation list in scripts/loop_mutations.py follow (verification tooling, edited for those two strings only and never run).',
     '- **Rebuild (same recipe as v0.5.0).** The targets file and the evidence file are merge outputs and keep the stamp of their nine-entry base, so the stamp line is the only edit and is the same bytes as repeating the merge. The panel is the offline rebuild of the test helper `_staged_combined_build` (the helper that `R255.the_three_files_reproduce_from_the_merge_and_the_rebuild` runs: the frozen inputs, the same flags and the same source labels; the build tool reads the stamp from the targets file); its bytes equal the panel file with the stamp edit. No change to tools/build_panel.py was needed.',
     "- **Byte diff.** `git diff -U0` of data/ between the base and the tip shows exactly three changed lines: the `panel_version` line of each of the three release files (0.5.0 to 0.5.1). Every other data file, data/targets.release-pgx.json and data/targets.release-fast-track.json included, is byte-identical, and the panel's source labels, sources and entries are unchanged. `R292C.the_three_release_data_files_differ_from_their_bytes_only_in_panel_version` pins the three files with only the stamp removed, and `R292C.release_layer_documents_reports_and_claims_differ_only_in_the_pipeline_version` pins the document, the rendered report and the claims of all fifteen synthetic release fixtures with only the pipeline version replaced; both passed on the base and pass unmodified after the change.",
-    '- **Classification of "0.5.0".** The search of the tree at the base found 420 lines in 37 tracked files; the tip keeps 357 lines in 28 files, all history. Current version (changed): pyproject.toml, `__version__`, `PIPELINE_VERSION`, the three `panel_version` lines, DESIGN.md, the two strings of scripts/loop_mutations.py, the status statements of README.md, AGENTS.md, docs/getting-started.md, docs/reference-data.md, docs/owner-checkpoint.md and docs/roadmap.md, the panel record and panel hash line of docs/panel-curation.md, and the version pins of tests/test_cli.py, tests/test_docs_release.py, tests/test_release_panel.py and tests/test_contracts.py. History (kept): the earlier records of this file, the capture-pack labels and pack names inside the data files and docs/panel-curation.md, the accepted-limits rows, the three contract documents ("approved contract for v0.5.0"), the fixtures named raw.v050.*, the v0.5.0 statements that now say shipped, and the comments of tests and tools that name a v0.5.0 build. No current-version literal exists outside the allowed files.',
+    R294_CLASSIFICATION_BULLET,
     "- **Gates and counts (final commit, foreground, host Git variables unset, scratch temp directory).** test_pipeline 1822/0, guard in full mode clean, test_release_panel 561/0, test_docs_release 151/0, test_guard 208/0, test_tmp_hygiene 198/0 (the TMP11 peak of the run at the version commit was 51,552,176 bytes against the unchanged 54,000,000 bound, 0 new entries), test_cli 53/0, test_suggest_targets 52/0, test_contracts 280/0; the schema pass is test_pipeline 1834/0 and test_contracts 286/0. The base had pipeline 1817, release_panel 559, docs_release 148 and the same counts elsewhere; the new gates are the two R292C gates, `R292.roadmap_v051_section`, `R292.version_statements_name_the_current_version` and this record's gate.",
     '- **Pin moves (release verification).** Version and status pins only. In tests/test_release_panel.py: the two panel shape checkers and their invented inputs, the version-literal gates, `REVIEWED_PANEL_SHA256`, `S3B10_SHIPPED_SHA256` (the three files), `S3B10_FT_DIGEST`, `STAGED_COMBINED_DIGEST` and the thirty digests of `R256_RELEASE_PINS`. In tests/test_contracts.py: 24 digests of `CHAR9_DIGESTS`, `S2R7_CHAR_DIGESTS`, `S2C5_RAW_SEX_DIGESTS`, `S2R7F_BASE_PAYLOADS` and `S2R7F_R259_PAYLOADS` (the four IR digests did not move). With `PIPELINE_VERSION` and the nine-entry stamp set back to 0.5.0 every old digest is reproduced, so only the version stamp moved. In tests/test_docs_release.py: `EXPECTED_VERSION`, `V040_VERSION`, `README_STATUS`, `AGENTS_STATE_HEADING`, `AGENTS_STATE_PARAGRAPH`, the AGENTS roadmap item 2, the README limitation key, the release-wording pins, `ROADMAP_V050_STATUS` (v0.5.0 now reads shipped), the roadmap heading list (the v0.5.1 section is new), the status gate `R268.current_status_is_a_release_candidate` (it now reads 0.5.1, and its approved sentences name v0.5.1) and the controls that edit the AGENTS state. In tests/test_cli.py: the `--version` text. The method hash of docs/panel-curation.md did not move (the new bullet follows the Tables heading); the panel hash line of that document moved with the panel file.',
     '- **Owner decisions of 2026-12-12 (recorded from the handoff).** (1) The note about the Python versions in docs/orchestrator-prompt.md is deferred and is not touched; it is mentioned at the release. (2) The TMP11 bound stays 54,000,000; this release verification changes only version stamps. (3) The host Git variables that make `ENV.history_scan_refuses_generically` fail when inherited are not changed here; filing the issue is an owner step after the release, because agents do not change remote state; it is mentioned at the release. (4) The cleanup list of the S2 stage is approved at the end of the run together with the lists of S1 and S3; nothing is deleted now.',
@@ -5494,6 +5501,87 @@ def _r292_version_statements():
         text = _read(os.path.join(ROOT, *rel.split("/")))
         _require("%s: the anchor %r is the real literal of %s (exactly once)" % (name, anchor, rel), text.count(anchor) == 1)
         _require("%s: the anchor names %s" % (name, EXPECTED_VERSION), EXPECTED_VERSION in anchor)
+    return True
+
+
+R294_BASE_COMMIT = "2d7eb80a0346a02a2c5407a9ad7547c99300792e"
+R294_VERSION_COMMIT = "70ca99086cea75c346a018c3bfbb04d3668bc234"
+R294_COMMAND = r"git grep -n '0\.5\.0'"
+R294_STATED = re.compile(
+    r"At the base ([0-9a-f]{7}) the command finds (\d+) lines in (\d+) tracked files; "
+    r"at the version commit ([0-9a-f]{7}) it finds (\d+) lines in (\d+) files\.")
+
+
+def _r294_classification_bullet():
+    """r294 (F-01): the classification bullet of the r292 record is pinned exactly and once. It names the one command and
+    the two commits, states no count of the tip, does not keep the first wording (the tip count of 357 and "all
+    history"), names the version-statement gate and the recompute gate, and sits inside the r292 record."""
+    text = _read(LOOP_SPEC)
+    lines = text.splitlines()
+    _require("the corrected bullet is in docs/loop-spec.md exactly once", lines.count(R294_CLASSIFICATION_BULLET) == 1)
+    _require("one classification bullet in the file",
+             sum(1 for ln in lines if ln.startswith('- **Classification of "0.5.0".**')) == 1)
+    section = text[text.index(LOOP_SPEC_R292_HEADING):].splitlines()
+    _require("the bullet is in the r292 record", R294_CLASSIFICATION_BULLET in section)
+    _require("the bullet is the one pinned by the r292 record", R294_CLASSIFICATION_BULLET in LOOP_SPEC_R292_LINES)
+    for old in ("the tip keeps 357 lines", "all history", "No current-version literal exists outside the allowed files"):
+        _require("the first wording is gone: %r" % old, old not in R294_CLASSIFICATION_BULLET and old not in text[text.index(LOOP_SPEC_R292_HEADING):])
+    for word in (R294_COMMAND, "a named commit that cannot move", "No count of the final tip is stated",
+                 "the base 2d7eb80", "the version commit 70ca990", "420 lines in 37 tracked files", "357 lines in 28 files",
+                 "was the count at 70ca990", "two kinds", "Kept as history or as the shipped release",
+                 "Kept as the previous version", "Current version (changed)", "says 0.5.1",
+                 "`R292.version_statements_name_the_current_version`",
+                 "`R294.classification_counts_are_recomputed`"):
+        _require("the bullet lacks %r" % word, word in R294_CLASSIFICATION_BULLET)
+    return True
+
+
+def _r294_git(args):
+    """Run Git in the checkout with no GIT_* variable of the host; returns (exit code, stdout)."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    done = subprocess.run(["git", "-C", ROOT] + args, env=env, capture_output=True, text=True, check=False)
+    return done.returncode, done.stdout
+
+
+def _r294_skip_reason():
+    """Why the recompute cannot run here (None when it can): no Git, not a work tree of this repository, a commit missing."""
+    if shutil.which("git") is None:
+        return "no git executable"
+    code, top = _r294_git(["rev-parse", "--show-toplevel"])
+    if code != 0 or os.path.realpath(top.strip()) != os.path.realpath(ROOT):
+        return "the checkout is not a Git work tree of its own (a Git-free export)"
+    for name, full in (("base", R294_BASE_COMMIT), ("version", R294_VERSION_COMMIT)):
+        if _r294_git(["cat-file", "-e", full + "^{commit}"])[0] != 0:
+            return "the %s commit %s is not in this clone" % (name, full[:7])
+    return None
+
+
+def _r294_classification_counts_are_recomputed():
+    """r294 (F-01): the counts the record states are the counts of the exact command at the two commits, lines and files
+    alike. The numbers are read from the record, not from this test. The check is skipped, with its reason printed,
+    where Git or either commit is not available (a Git-free export, a shallow clone)."""
+    text = _read(LOOP_SPEC)
+    _require("the record states the command %s" % R294_COMMAND, R294_COMMAND.replace("git grep", "`git grep") + "`" in text)
+    found = R294_STATED.findall(text)
+    _require("the record states the two counts in the fixed form (found %d)" % len(found), len(found) == 1)
+    base_id, base_lines, base_files, ver_id, ver_lines, ver_files = found[0]
+    _require("the base is named by the prefix of its commit", R294_BASE_COMMIT.startswith(base_id))
+    _require("the version commit is named by the prefix of its commit", R294_VERSION_COMMIT.startswith(ver_id))
+    reason = _r294_skip_reason()
+    if reason:
+        print("  skip R294.classification_counts_are_recomputed: %s" % reason)
+        return True
+    for label, full, stated_lines, stated_files in (("base", R294_BASE_COMMIT, base_lines, base_files),
+                                                    ("version", R294_VERSION_COMMIT, ver_lines, ver_files)):
+        code, out = _r294_git(["grep", "-n", r"0\.5\.0", full])
+        _require("git grep -n at the %s commit exits 0" % label, code == 0)
+        code, files = _r294_git(["grep", "-l", r"0\.5\.0", full])
+        _require("git grep -l at the %s commit exits 0" % label, code == 0)
+        n_lines, n_files = len(out.splitlines()), len(files.splitlines())
+        _require("%s commit: the record states %s lines, Git finds %d" % (label, stated_lines, n_lines),
+                 int(stated_lines) == n_lines)
+        _require("%s commit: the record states %s files, Git finds %d" % (label, stated_files, n_files),
+                 int(stated_files) == n_files)
     return True
 
 
@@ -6144,6 +6232,8 @@ R239_GATES = [
     ("R276.loop_spec_followups_record", _r276_loop_spec_section),
     ("R292.loop_spec_release_verification_record", _r292_loop_spec_section),
     ("R292.version_statements_name_the_current_version", _r292_version_statements),
+    ("R294.classification_bullet_is_pinned", _r294_classification_bullet),
+    ("R294.classification_counts_are_recomputed", _r294_classification_counts_are_recomputed),
     ("R277.loop_spec_d4_record", _r277_loop_spec_d4_section),
     ("R278.loop_spec_d2_record", _r278_loop_spec_d2_section),
     ("R279.loop_spec_d6_record", _r279_loop_spec_d6_section),
