@@ -5524,6 +5524,11 @@ def _r294_classification_bullet():
     section = text[text.index(LOOP_SPEC_R292_HEADING):].splitlines()
     _require("the bullet is in the r292 record", R294_CLASSIFICATION_BULLET in section)
     _require("the bullet is the one pinned by the r292 record", R294_CLASSIFICATION_BULLET in LOOP_SPEC_R292_LINES)
+    pinned = LOOP_SPEC_R292_LINES.index(R294_CLASSIFICATION_BULLET)
+    at = lines.index(R294_CLASSIFICATION_BULLET)
+    _require("the bullet stays in place, between the byte diff and the gates bullets of the r292 record",
+             lines[at - 1] == LOOP_SPEC_R292_LINES[pinned - 1] and lines[at + 1] == LOOP_SPEC_R292_LINES[pinned + 1]
+             and lines[at - 1].startswith("- **Byte diff.**") and lines[at + 1].startswith("- **Gates and counts"))
     for old in ("the tip keeps 357 lines", "all history", "No current-version literal exists outside the allowed files"):
         _require("the first wording is gone: %r" % old, old not in R294_CLASSIFICATION_BULLET and old not in text[text.index(LOOP_SPEC_R292_HEADING):])
     for word in (R294_COMMAND, "a named commit that cannot move", "No count of the final tip is stated",
@@ -5534,6 +5539,16 @@ def _r294_classification_bullet():
                  "`R294.classification_counts_are_recomputed`"):
         _require("the bullet lacks %r" % word, word in R294_CLASSIFICATION_BULLET)
     return True
+
+
+def _r294_count_problems(stated_lines, stated_files, found_lines, found_files):
+    """The differences between the stated counts and the counts found (lines and files are both compared)."""
+    problems = []
+    if int(stated_lines) != found_lines:
+        problems.append("lines: stated %s, found %d" % (stated_lines, found_lines))
+    if int(stated_files) != found_files:
+        problems.append("files: stated %s, found %d" % (stated_files, found_files))
+    return problems
 
 
 def _r294_git(args):
@@ -5567,6 +5582,11 @@ def _r294_classification_counts_are_recomputed():
     base_id, base_lines, base_files, ver_id, ver_lines, ver_files = found[0]
     _require("the base is named by the prefix of its commit", R294_BASE_COMMIT.startswith(base_id))
     _require("the version commit is named by the prefix of its commit", R294_VERSION_COMMIT.startswith(ver_id))
+    _require("control: equal counts are accepted", not _r294_count_problems("420", "37", 420, 37))
+    _require("control: a line count that differs by one is refused", _r294_count_problems("421", "37", 420, 37)
+             and _r294_count_problems("419", "37", 420, 37))
+    _require("control: a file count that differs by one is refused", _r294_count_problems("420", "38", 420, 37)
+             and _r294_count_problems("420", "36", 420, 37))
     reason = _r294_skip_reason()
     if reason:
         print("  skip R294.classification_counts_are_recomputed: %s" % reason)
@@ -5577,11 +5597,8 @@ def _r294_classification_counts_are_recomputed():
         _require("git grep -n at the %s commit exits 0" % label, code == 0)
         code, files = _r294_git(["grep", "-l", r"0\.5\.0", full])
         _require("git grep -l at the %s commit exits 0" % label, code == 0)
-        n_lines, n_files = len(out.splitlines()), len(files.splitlines())
-        _require("%s commit: the record states %s lines, Git finds %d" % (label, stated_lines, n_lines),
-                 int(stated_lines) == n_lines)
-        _require("%s commit: the record states %s files, Git finds %d" % (label, stated_files, n_files),
-                 int(stated_files) == n_files)
+        problems = _r294_count_problems(stated_lines, stated_files, len(out.splitlines()), len(files.splitlines()))
+        _require("%s commit: the record differs from Git (%s)" % (label, "; ".join(problems)), not problems)
     return True
 
 
