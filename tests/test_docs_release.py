@@ -93,20 +93,22 @@ NEW_ROW_SHA256 = {
 # pin move r255 item 7: the heading states the merged, unreleased v0.5.0 (was: v0.5.0 planned)
 # pin move r266 item 7: the heading and the paragraph state the release candidate with panel_version and the package at 0.5.0
 # pin move r292 item 3: the heading and the paragraph state v0.5.1 as the release candidate and v0.5.0 as shipped (panel_version and the package at 0.5.1)
-AGENTS_STATE_HEADING = "## Current state (v0.5.0 shipped; v0.5.1 awaiting the owner's tag)"
-AGENTS_STATE_PARAGRAPH = """v0.5.0 shipped (tagged v0.5.0). It added two discussion-prompt entries and twelve
-pharmacogenomics entries (seven genes) to the nine entries of v0.3.0 and v0.4.0,
-which are unchanged: the shipped panel is a curated twenty-four-entry panel (eight
-health entries, two trait entries). v0.4.0 added the disease-association contract
-(docs/disease-associations.md) and its checkers; no disease association met the
-contract, and the reasons are recorded in docs/panel-curation.md. v0.5.1 is a
-release candidate until the owner tags it: a patch release that changes only the
+# pin move post-v0.5.1 (owner request, 2026-12-22): the owner tagged v0.5.1, so the heading and the paragraph state v0.5.1 as shipped
+AGENTS_STATE_HEADING = "## Current state (v0.5.1 shipped)"
+AGENTS_STATE_PARAGRAPH = """v0.5.1 shipped (tagged v0.5.1). It is a patch release that changes only the
 sex-inference rule (issue 23) and small follow-ups, with no new result kind and no
-new panel entry. panel_version is 0.5.1, the template report renders the same
-sections, the owner-checkpoint procedure (docs/owner-checkpoint.md) and the
+new panel entry. v0.5.0 shipped earlier (tagged v0.5.0). It added two
+discussion-prompt entries and twelve pharmacogenomics entries (seven genes) to the
+nine entries of v0.3.0 and v0.4.0, which are unchanged: the shipped panel is a
+curated twenty-four-entry panel (eight health entries, two trait entries). v0.4.0
+added the disease-association contract (docs/disease-associations.md) and its
+checkers; no disease association met the contract, and the reasons are recorded in
+docs/panel-curation.md. panel_version is 0.5.1, the template report renders the
+same sections, the owner-checkpoint procedure (docs/owner-checkpoint.md) and the
 accepted-limits register (docs/accepted-limits.md) stand. The package version is
-0.5.1. The real-data checkpoint, the merge, the tag and the publication of v0.5.1
-are the owner's: see docs/roadmap.md."""
+0.5.1. Each release's real-file run is the owner's local checkpoint, and the
+merge, the tag and the publication of a release are the owner's: see
+docs/roadmap.md."""
 AGENTS_CURRENT_STATE = AGENTS_STATE_HEADING + "\n\n" + AGENTS_STATE_PARAGRAPH + """
 
 The real-data checkpoint is owner-only, in a separate local environment. Keep
@@ -124,7 +126,7 @@ AGENTS_ROADMAP_ITEM6 = (
 )
 AGENTS_ROADMAP_ITEMS = (
     AGENTS_ROADMAP_ITEM6,
-    "2. **Curate a usable panel \u2014 DONE for v0.3.0; merged panel in v0.5.0 (tagged v0.5.0), unchanged in v0.5.1, which the owner has not yet tagged** "
+    "2. **Curate a usable panel \u2014 DONE for v0.3.0; merged panel in v0.5.0 (tagged v0.5.0), unchanged in v0.5.1 (tagged v0.5.1)** "
     "(eight health entries, two trait entries; see docs/panel-curation.md).",
     "9. **Docs polish \u2014 DONE for v0.1.0** (README release section, owner "
     "checkpoint, accepted limits).",
@@ -194,15 +196,15 @@ CURATION_RESERVES_PARAGRAPH = (
 EXPECTED_VERSION = "0.5.1"  # pin move r292 item 2: the version policy 0.5.1
 
 README_STATUS = (
-    "Version 0.5.1 is a release candidate until the owner tags it: panel version "
-    "0.5.1 and package version 0.5.1. v0.5.0 shipped earlier (tag v0.5.0) and "
-    "added two discussion-prompt entries and twelve pharmacogenomics entries "
-    "(seven genes) to the nine entries of v0.4.0, which added the disease-"
-    "association contract (docs/disease-associations.md) and its checkers; no "
-    "disease association met the contract, so the report template renders no "
-    "disease section. v0.5.1 is a patch release that changes only the sex-"
-    "inference rule (issue 23) and small follow-ups, with no new result kind and "
-    "no new panel entry. The pipeline runs end to end on synthetic fixtures: "
+    "Version 0.5.1 shipped (tag v0.5.1): panel version 0.5.1 and package version "
+    "0.5.1. It is a patch release that changes only the sex-inference rule "
+    "(issue 23) and small follow-ups, with no new result kind and no new panel "
+    "entry. v0.5.0 shipped earlier (tag v0.5.0) and added two discussion-prompt "
+    "entries and twelve pharmacogenomics entries (seven genes) to the nine "
+    "entries of v0.4.0, which added the disease-association contract "
+    "(docs/disease-associations.md) and its checkers; no disease association met "
+    "the contract, so the report template renders no disease section. The "
+    "pipeline runs end to end on synthetic fixtures: "
     "parse, annotate, a curated twenty-four-entry release panel, and a "
     "deterministic template report. Each release's real-file run is the owner's "
     "local checkpoint (docs/owner-checkpoint.md). Model narration (skeleton and "
@@ -553,8 +555,9 @@ def _agents_md_current_state():
              "Complete independent review of the initial CI/support stage"
              not in text)
     _require("Current state heading present",
-             re.search(r"^## Current state \(v0\.5\.0 shipped; v0\.5\.1 awaiting the owner's tag\)$", text, re.M))  # pin move r292 item 3
-    _require("old Current state heading gone", "(v0.4.0 release run)" not in text)
+             re.search(r"^## Current state \(v0\.5\.1 shipped\)$", text, re.M))  # pin move post-v0.5.1
+    _require("old Current state heading gone",
+             "(v0.4.0 release run)" not in text and "awaiting the owner's tag" not in text)
     _require("current state block is exact", AGENTS_CURRENT_STATE in text)
     _require("current state block has no continuation",
              text.split(AGENTS_CURRENT_STATE)[1].startswith("\n\n## Roadmap to beta"))
@@ -2618,10 +2621,9 @@ def _strip_shipped(flat_text):
     still applies to every other sentence."""
     for paragraph in (README_STATUS, AGENTS_STATE_PARAGRAPH):
         flat_text = flat_text.replace(_flat(paragraph), " ")
-    # pin move r268: the three approved release-candidate sentences (the README limitations bullet, getting-started and the
-    # owner checkpoint release facts) are stripped too; each is pinned whole by R268.current_status_is_a_release_candidate
-    for sentence in R268_APPROVED_SENTENCES:
-        flat_text = flat_text.replace(sentence, " ")
+    # pin move r268: the three approved release-candidate sentences were stripped here too
+    # pin move post-v0.5.1: v0.5.1 is tagged and no release-candidate sentence remains, so nothing more is stripped and the
+    # denylist (which holds "Release candidate") applies to the three sentences POST051.current_status_is_shipped pins
     return flat_text
 
 
@@ -2630,7 +2632,7 @@ def _v030s3_release_wording():
     getting = _flat(_read(GETTING_STARTED))
     checkpoint = _flat(_read(CHECKPOINT))
     status = _flat(_section(_read(README), "Status"))
-    state = _flat(_section(_read(AGENTS), "Current state (v0.5.0 shipped"))
+    state = _flat(_section(_read(AGENTS), "Current state (v0.5.1 shipped"))
     facts = _flat(_section(_read(CHECKPOINT), "Current release facts"))
     # pin move r292 item 2: the current version is 0.5.1
     _require("README release section names panel version 0.5.1",
@@ -2640,7 +2642,7 @@ def _v030s3_release_wording():
     _require("README states package version 0.5.1",
              "panel version 0.5.1 and package version 0.5.1" in _flat(_section(_read(README), "Status")))
     _require("AGENTS states package version 0.5.1",
-             "The package version is 0.5.1." in _flat(_section(_read(AGENTS), "Current state (v0.5.0 shipped")))
+             "The package version is 0.5.1." in _flat(_section(_read(AGENTS), "Current state (v0.5.1 shipped")))
     _require("the old v0.2.0 panel statement is gone from the owner checkpoint",
              "The v0.2.0 release panel" not in checkpoint)
     _require("the old v0.2.0 panel statement is gone from getting-started",
@@ -2691,8 +2693,8 @@ ROADMAP_V050_STATUS = (
     "version and the package version were 0.5.0 at the tag.")
 ROADMAP_V051_HEADING = '## v0.5.1 \u2014 Sex-inference fix and small follow-ups'
 ROADMAP_V051_BLOCKS = (
-    "**Status: release candidate until the owner tags it.** The panel version and the package version are 0.5.1, "
-    "and the owner's real-data checkpoint (docs/owner-checkpoint.md) is pending.",
+    # pin move post-v0.5.1: the status line states the tag, in the form of the v0.5.0 status line
+    "**Status: shipped (tag v0.5.1).** The panel version and the package version were 0.5.1 at the tag.",
     "A patch release after v0.5.0: the sex-inference rule (issue 23) and the small follow-ups (issues 24 to 28). "
     "It adds no result kind and no panel entry, so the panel stays at twenty-four entries. Issue 29 and issue #8 "
     "stay deferred.",
@@ -2834,7 +2836,7 @@ def _v050p_shipped_status_texts_exact():
     _require("AGENTS control: an appended sentence is not refused",
              not agents_ok(agents.replace(AGENTS_STATE_PARAGRAPH, AGENTS_STATE_PARAGRAPH + " Not yet released.")))
     _require("AGENTS control: a prepared-state paragraph is not refused",
-             not agents_ok(agents.replace("v0.5.0 shipped", "v0.5.0 is prepared for the owner's release decision")))
+             not agents_ok(agents.replace("v0.5.1 shipped", "v0.5.1 is prepared for the owner's release decision")))
     return True
 
 
@@ -2871,8 +2873,9 @@ def _v050p_roadmap_v050_section():
 
 
 def _r292_roadmap_v051_section():
-    """r292 item 3: the v0.5.1 section is pinned whole (status and one paragraph, nothing else): a release candidate until the
-    owner tags it, never released; the deferred issues 29 and 8 are named; the v0.5.0 section says nothing of v0.5.1."""
+    """r292 item 3: the v0.5.1 section is pinned whole (status and one paragraph, nothing else); the deferred issues 29 and 8
+    are named; the v0.5.0 section says nothing of v0.5.1. Post-v0.5.1: the status line states the tag ("shipped (tag
+    v0.5.1)"), and the section still uses no "is released" or "was tagged" wording and no release-candidate wording."""
     text = _read(ROADMAP)
     sec = _section(text, "v0.5.1")
     blocks = sec.strip("\n").split("\n\n")
@@ -2881,8 +2884,10 @@ def _r292_roadmap_v051_section():
              tuple(_flat(b) for b in blocks) == ROADMAP_V051_BLOCKS)
     _require("the v0.5.1 section is the one before Later",
              [ln for _, ln in _headings(text)][-2] == ROADMAP_V051_HEADING)
-    _require("the v0.5.1 section claims no release",
+    _require("the v0.5.1 section states the release in another wording than the pinned status line",
              not re.search(r"\b(?:is|was|has been|are|were) (?:released|published|tagged|shipped)\b", sec, re.I))
+    _require("the v0.5.1 section still names a release candidate or a pending tag",
+             not re.search(r"release candidate|until the owner tags|is pending", sec, re.I))
     _require("the v0.5.0 section does not mention v0.5.1", "0.5.1" not in _section(text, "v0.5.0"))
     return True
 
@@ -5186,45 +5191,68 @@ def _r266_loop_spec_section():
     return True
 
 
-# r268: the current status is a release candidate until the owner tags it, in every current-status document
+# r268: the current status was a release candidate until the owner tagged it, in every current-status document
 # pin move r292 item 3: the current version is v0.5.1 (v0.5.0 shipped), so the gate reads 0.5.1 and the claim denylist covers 0.5.1
-R268_STATUS_DOCS = (("README.md", README), ("AGENTS.md", AGENTS), ("docs/getting-started.md", GETTING_STARTED),
-                    ("docs/owner-checkpoint.md", CHECKPOINT), ("docs/roadmap.md", os.path.join(DOCS, "roadmap.md")))
-R268_OLD_WORDINGS = ("in progress, panel merged, not released", "panel merged, not released")
-R268_README_LIMITATION = "merged for v0.5.0 and unchanged in v0.5.1, which is a release candidate until the owner tags it."
-R268_APPROVED_SENTENCES = (
-    R268_README_LIMITATION,
-    "(a release candidate until the owner tags it)",
-    "and v0.5.1 is a release candidate until the owner tags it.",
+# pin move post-v0.5.1 (owner request, 2026-12-22): the owner tagged v0.5.1, so the gate R268.current_status_is_a_release_candidate
+# is replaced by POST051.current_status_is_shipped: the same five documents, the same two older wordings, and the opposite
+# status rule (each document states the tag of v0.5.1; none still calls v0.5.1 a release candidate or its tag pending)
+POST051_STATUS_DOCS = (("README.md", README), ("AGENTS.md", AGENTS), ("docs/getting-started.md", GETTING_STARTED),
+                       ("docs/owner-checkpoint.md", CHECKPOINT), ("docs/roadmap.md", os.path.join(DOCS, "roadmap.md")))
+POST051_OLD_WORDINGS = ("in progress, panel merged, not released", "panel merged, not released")
+POST051_STALE_WORDINGS = ("release candidate", "until the owner tags", "awaiting the owner's tag", "has not yet tagged",
+                          "not yet tagged", "checkpoint (docs/owner-checkpoint.md) is pending")
+POST051_README_LIMITATION = "merged for v0.5.0 and unchanged in v0.5.1 (tag v0.5.1)."
+POST051_APPROVED_SENTENCES = (
+    POST051_README_LIMITATION,
+    "merged for v0.5.0 and unchanged in v0.5.1 (tag v0.5.1), so",
+    "24 entries in all; v0.5.1 shipped (tag v0.5.1).",
 )
-R268_RELEASED_CLAIM = re.compile(
-    r"\b(?:version |v)?0\.5\.1\b[^.\n]{0,40}\b(?:is|was|has been|have been|are|were)\s+(?:now\s+)?(?:released|shipped|published|tagged)\b"
-    r"|\b(?:version |v)?0\.5\.1\s+(?:shipped|released)\b", re.I)
+POST051_SHIPPED = re.compile(
+    r"\b(?:Version |v)0\.5\.1 shipped \(tag(?:ged)? v0\.5\.1\)"
+    r"|\bunchanged in v0\.5\.1 \(tag(?:ged)? v0\.5\.1\)"
+    r"|\*\*Status: shipped \(tag v0\.5\.1\)\.\*\*")
 
 
-def _r268_current_status_wording():
-    """r268 (R267-F1): no current-status sentence of README.md, AGENTS.md, docs/getting-started.md, docs/owner-checkpoint.md
-    or docs/roadmap.md uses the older wording ("in progress, panel merged, not released"), each of them states the v0.5.1
-    status as a release candidate until the owner tags it, and none of them says v0.5.1 is released, shipped, published or
-    tagged. The README limitations bullet carries the approved sentence."""
+def _post051_status_problems(name, text):
+    """The problems of one current-status document: an older or stale status wording, or no paragraph that states the
+    v0.5.1 tag."""
+    problems = []
+    low = _flat(text).lower()
+    for old in POST051_OLD_WORDINGS + POST051_STALE_WORDINGS:
+        if old in low:
+            problems.append("%s states the v0.5.1 status in the older wording %r" % (name, old))
+    paragraphs = [_flat(p) for p in re.split(r"\n\s*\n", text)]
+    if not any(POST051_SHIPPED.search(p) for p in paragraphs):
+        problems.append("%s names no paragraph that states v0.5.1 as shipped with its tag" % name)
+    return problems
+
+
+def _post051_current_status_wording():
+    """Post-v0.5.1 (replaces r268, R267-F1): no current-status sentence of README.md, AGENTS.md, docs/getting-started.md,
+    docs/owner-checkpoint.md or docs/roadmap.md uses an older wording ("in progress, panel merged, not released", "release
+    candidate", "until the owner tags", "awaiting the owner's tag", "not yet tagged", a pending checkpoint), and each of
+    them states v0.5.1 as shipped with its tag. The README limitations bullet, the getting-started guide and the owner
+    checkpoint carry the approved sentences. Controls: a copy with the release-candidate sentence back, and a copy with
+    the tag statement removed, are refused."""
     _require("the gate covers exactly the five current-status documents",
-             [name for name, _ in R268_STATUS_DOCS] == ["README.md", "AGENTS.md", "docs/getting-started.md",
-                                                       "docs/owner-checkpoint.md", "docs/roadmap.md"])
+             [name for name, _ in POST051_STATUS_DOCS] == ["README.md", "AGENTS.md", "docs/getting-started.md",
+                                                          "docs/owner-checkpoint.md", "docs/roadmap.md"])
     _require("the gate checks both older wordings",
-             R268_OLD_WORDINGS == ("in progress, panel merged, not released", "panel merged, not released"))
-    for name, path in R268_STATUS_DOCS:
+             POST051_OLD_WORDINGS == ("in progress, panel merged, not released", "panel merged, not released"))
+    for name, path in POST051_STATUS_DOCS:
         text = _read(path)
-        flat = _flat(text).lower()
-        for old in R268_OLD_WORDINGS:
-            _require("%s states the v0.5.1 status in the older wording %r" % (name, old), old not in flat)
-        paragraphs = [_flat(p).lower() for p in re.split(r"\n\s*\n", text)]
-        _require("%s names no paragraph that is both about 0.5.1 and a release candidate" % name,
-                 any("release candidate" in p and "0.5.1" in p for p in paragraphs))
-        claim = R268_RELEASED_CLAIM.search(_flat(text))
-        _require("%s says v0.5.1 is released or shipped: %r" % (name, claim and claim.group(0)), claim is None)
+        problems = _post051_status_problems(name, text)
+        _require("; ".join(problems), not problems)
+        _require("%s control: a release-candidate sentence is not refused" % name,
+                 _post051_status_problems(name, text + "\n\nv0.5.1 is a release candidate until the owner tags it.\n"))
+        _require("%s control: a pending-tag heading is not refused" % name,
+                 _post051_status_problems(name, text + "\n\nv0.5.1 awaiting the owner's tag.\n"))
+        _require("%s control: a copy without the tag statement is not refused" % name,
+                 _post051_status_problems(name, POST051_SHIPPED.sub("v0.5.1", text)))
     limitations = _flat(_section(_read(README), "Known limitations (v0.5.1)"))
-    _require("the README limitations bullet carries the approved status sentence", R268_README_LIMITATION in limitations)
-    for (name, path), sentence in zip((R268_STATUS_DOCS[0], R268_STATUS_DOCS[2], R268_STATUS_DOCS[3]), R268_APPROVED_SENTENCES):
+    _require("the README limitations bullet carries the approved status sentence", POST051_README_LIMITATION in limitations)
+    for (name, path), sentence in zip((POST051_STATUS_DOCS[0], POST051_STATUS_DOCS[2], POST051_STATUS_DOCS[3]),
+                                      POST051_APPROVED_SENTENCES):
         _require("%s carries the approved status sentence %r" % (name, sentence), sentence in _flat(_read(path)))
     return True
 
@@ -6259,7 +6287,7 @@ R239_GATES = [
     ("R281.loop_spec_d3_record", _r281_loop_spec_d3_section),
     ("R291.tmp11_peak_is_a_sampled_lower_bound", _r291_tmp11_peak_wording),
     ("R239.F8_al064_states_the_partner_comparison", _r239_f8_al064),
-    ("R268.current_status_is_a_release_candidate", _r268_current_status_wording),
+    ("POST051.current_status_is_shipped", _post051_current_status_wording),  # replaces R268.current_status_is_a_release_candidate
 ]
 
 

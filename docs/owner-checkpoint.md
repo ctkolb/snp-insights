@@ -93,7 +93,7 @@ Do not share per-marker coverage.
 The release panel (panel version 0.5.1) is a small public panel of eight health
 entries (six carrier status, two risk association) and two trait entries. The
 shipped panel also holds two discussion-prompt entries and twelve pharmacogenomics
-entries (seven genes), 24 entries in all, and v0.5.1 is a release candidate until the owner tags it.
+entries (seven genes), 24 entries in all; v0.5.1 shipped (tag v0.5.1).
 A report built from it holds nineteen findings: ten health and trait findings, two
 discussion prompts, and seven pharmacogenomic gene results (one per gene; the twelve
 markers of the seven genes are combined). Each new section can read "not measured"
