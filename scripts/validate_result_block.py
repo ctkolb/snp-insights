@@ -29,6 +29,8 @@ file) or, as a fallback, a marker block inside text, and is checked against the
 current builder or reviewer report contract: required keys, types and enums,
 evidence minimums E1-E6, mutation rows, the command list, and the finding
 shape. The role comes from --role, a "role" key, or the shape of the keys.
+A builder report carries calls_limit, which calls_used must not exceed, or in
+its place calls_estimate (a whole number, 0 allowed), which is not a limit.
 --max-calls applies to builder reports (calls_used); --root is the directory
 that relative paths in "scripts" and "corpora" resolve against, and with it the
 files named there must exist and a corpus must have as many non-empty lines as
@@ -406,14 +408,17 @@ def current_role(block, args):
 
 def check_current_builder(block, args):
     problems = []
-    missing = ["missing field: " + k for k, _ in BUILDER_SPEC if k not in block]
+    spec = BUILDER_SPEC
+    if "calls_limit" not in block and "calls_estimate" in block:
+        spec = tuple(("calls_estimate", NNINT) if key == "calls_limit" else (key, rule) for key, rule in spec)
+    missing = ["missing field: " + k for k, _ in spec if k not in block]
     if missing:
         return missing
-    check_object(problems, "", block, BUILDER_SPEC)
+    check_object(problems, "", block, spec)
     check_rows(problems, block, BUILDER_ROWS)
     if problems:
         return problems
-    if block["calls_used"] > block["calls_limit"]:
+    if "calls_limit" in block and block["calls_used"] > block["calls_limit"]:
         problems.append("calls_used (%d) exceeds calls_limit (%d)" % (block["calls_used"], block["calls_limit"]))
     if args.max_calls is not None and block["calls_used"] > args.max_calls:
         problems.append("calls_used (%d) exceeds --max-calls (%d)" % (block["calls_used"], args.max_calls))
@@ -711,9 +716,11 @@ def validate_current(text, args):
 
 def tally_current(block, role):
     if role == "builder":
-        return ("builder current %s %s: status=%s, calls %d/%d, %d checks, head %s"
-                % (block["stage"], block["mode"], block["status"], block["calls_used"],
-                   block["calls_limit"], len(block["checks"]), block["head_commit"]))
+        calls = ("%d/%d" % (block["calls_used"], block["calls_limit"]) if "calls_limit" in block
+                 else "%d (estimate %d)" % (block["calls_used"], block["calls_estimate"]))
+        return ("builder current %s %s: status=%s, calls %s, %d checks, head %s"
+                % (block["stage"], block["mode"], block["status"], calls,
+                   len(block["checks"]), block["head_commit"]))
     counts = {s: 0 for s in SEVERITIES}
     for f in block["findings"]:
         counts[f["severity"]] += 1
