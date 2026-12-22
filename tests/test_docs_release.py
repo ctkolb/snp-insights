@@ -94,7 +94,8 @@ NEW_ROW_SHA256 = {
 # pin move r266 item 7: the heading and the paragraph state the release candidate with panel_version and the package at 0.5.0
 # pin move r292 item 3: the heading and the paragraph state v0.5.1 as the release candidate and v0.5.0 as shipped (panel_version and the package at 0.5.1)
 # pin move post-v0.5.1 (owner request, 2026-12-22): the owner tagged v0.5.1, so the heading and the paragraph state v0.5.1 as shipped
-AGENTS_STATE_HEADING = "## Current state (v0.5.1 shipped)"
+# pin move v0.6.0 plan (owner approval, 2026-12-22): the heading and the last sentence name the planned v0.6.0
+AGENTS_STATE_HEADING = "## Current state (v0.5.1 shipped; v0.6.0 planned)"
 AGENTS_STATE_PARAGRAPH = """v0.5.1 shipped (tagged v0.5.1). It is a patch release that changes only the
 sex-inference rule (issue 23) and small follow-ups, with no new result kind and no
 new panel entry. v0.5.0 shipped earlier (tagged v0.5.0). It added two
@@ -108,7 +109,8 @@ same sections, the owner-checkpoint procedure (docs/owner-checkpoint.md) and the
 accepted-limits register (docs/accepted-limits.md) stand. The package version is
 0.5.1. Each release's real-file run is the owner's local checkpoint, and the
 merge, the tag and the publication of a release are the owner's: see
-docs/roadmap.md."""
+docs/roadmap.md. v0.6.0 (a readable report: no new panel entry and no new result
+kind) is planned there; no build work has started."""
 AGENTS_CURRENT_STATE = AGENTS_STATE_HEADING + "\n\n" + AGENTS_STATE_PARAGRAPH + """
 
 The real-data checkpoint is owner-only, in a separate local environment. Keep
@@ -555,7 +557,7 @@ def _agents_md_current_state():
              "Complete independent review of the initial CI/support stage"
              not in text)
     _require("Current state heading present",
-             re.search(r"^## Current state \(v0\.5\.1 shipped\)$", text, re.M))  # pin move post-v0.5.1
+             re.search(r"^## Current state \(v0\.5\.1 shipped; v0\.6\.0 planned\)$", text, re.M))  # pin move v0.6.0 plan
     _require("old Current state heading gone",
              "(v0.4.0 release run)" not in text and "awaiting the owner's tag" not in text)
     _require("current state block is exact", AGENTS_CURRENT_STATE in text)
@@ -2692,6 +2694,14 @@ ROADMAP_V050_STATUS = (
     "**Status: shipped (tag v0.5.0).** The twenty-four-entry panel is merged, and the panel "
     "version and the package version were 0.5.0 at the tag.")
 ROADMAP_V051_HEADING = '## v0.5.1 \u2014 Sex-inference fix and small follow-ups'
+# v0.6.0 plan (owner approval, 2026-12-22): the planned section follows the v0.5.1 section
+ROADMAP_V060_HEADING = '## v0.6.0 \u2014 Readable report'
+ROADMAP_V060_STATUS = ("**Status: planned.** The owner approved the direction on 2026-12-22. No build work has started, and the "
+                       "panel stays at twenty-four entries.")
+ROADMAP_V060_ITEMS = ("Detected-first section", "Trait direction", "Frequency context", "Explanation",
+                      "Citations out of the reading flow", "HTML report")
+ROADMAP_V060_STAGES = ("S0 \u2014 Contract", "S1 \u2014 Data fields", "S2 \u2014 Curated texts", "S3 \u2014 Template and layout",
+                       "S4 \u2014 HTML report", "S5 \u2014 Release verification")
 ROADMAP_V051_BLOCKS = (
     # pin move post-v0.5.1: the status line states the tag, in the form of the v0.5.0 status line
     "**Status: shipped (tag v0.5.1).** The panel version and the package version were 0.5.1 at the tag.",
@@ -2743,6 +2753,7 @@ ROADMAP_HEADINGS = (
     "## v0.4.0 \u2014 Disease associations",
     ROADMAP_V050_HEADING,
     ROADMAP_V051_HEADING,  # pin move r292 item 3
+    ROADMAP_V060_HEADING,  # pin move v0.6.0 plan
     "## Later",
 )
 ROADMAP_PREFIX_BYTES = 5199
@@ -2882,13 +2893,39 @@ def _r292_roadmap_v051_section():
     _require("v0.5.1 section holds %d blocks, expected 2" % len(blocks), len(blocks) == 2)
     _require("v0.5.1 blocks are not the pinned text: %r" % [_flat(b) for b in blocks],
              tuple(_flat(b) for b in blocks) == ROADMAP_V051_BLOCKS)
-    _require("the v0.5.1 section is the one before Later",
-             [ln for _, ln in _headings(text)][-2] == ROADMAP_V051_HEADING)
+    _require("the v0.5.1 section is the one before the planned v0.6.0 section",  # pin move v0.6.0 plan: was the one before Later
+             [ln for _, ln in _headings(text)][-3:] == [ROADMAP_V051_HEADING, ROADMAP_V060_HEADING, "## Later"])
     _require("the v0.5.1 section states the release in another wording than the pinned status line",
              not re.search(r"\b(?:is|was|has been|are|were) (?:released|published|tagged|shipped)\b", sec, re.I))
     _require("the v0.5.1 section still names a release candidate or a pending tag",
              not re.search(r"release candidate|until the owner tags|is pending", sec, re.I))
     _require("the v0.5.0 section does not mention v0.5.1", "0.5.1" not in _section(text, "v0.5.0"))
+    return True
+
+
+def _v060_roadmap_planned_section():
+    """v0.6.0 plan: the section opens with the pinned planned status, names the six items and the six stages in order,
+    states no release and no build, changes no panel count, and names neither the previous version nor a result of a
+    real file."""
+    text = _read(ROADMAP)
+    sec = _section(text, "v0.6.0")
+    blocks = sec.strip("\n").split("\n\n")
+    _require("v0.6.0 status paragraph is not the pinned text: %r" % _flat(blocks[0]), _flat(blocks[0]) == ROADMAP_V060_STATUS)
+    _require("v0.6.0 second paragraph does not open with the approved direction", blocks[1].startswith("Approved direction. "))
+    first = [ln.split("|")[1].strip() for ln in sec.split("\n") if ln.startswith("| ")]
+    _require("v0.6.0 item and stage rows are not the pinned ones in order: %r" % first,
+             first == ["Item"] + list(ROADMAP_V060_ITEMS) + ["Stage"] + list(ROADMAP_V060_STAGES))
+    _require("the v0.6.0 section claims a release, a tag or a shipped state",
+             not re.search(r"\b(?:released|published|tagged|shipped)\b", sec.replace("shipped panel", "panel"), re.I))
+    _require("the v0.6.0 section names the contract as the first step",
+             "no template change comes before its approval" in _flat(sec))
+    _require("the v0.6.0 section adds no panel entry", "without adding a panel entry or a result kind" in _flat(sec))
+    _require("the v0.6.0 section leaves the checkpoint and the tag to the owner",
+             "The owner handles the private checkpoint and release tagging." in sec)
+    _require("the later direction is marked as not scheduled",
+             _flat(blocks[-1]).endswith("It is not scheduled and needs its own approval."))
+    _require("control: a release claim is refused",
+             re.search(r"\b(?:released|published|tagged|shipped)\b", sec + " v0.6.0 shipped.", re.I))
     return True
 
 
@@ -6288,6 +6325,7 @@ R239_GATES = [
     ("R291.tmp11_peak_is_a_sampled_lower_bound", _r291_tmp11_peak_wording),
     ("R239.F8_al064_states_the_partner_comparison", _r239_f8_al064),
     ("POST051.current_status_is_shipped", _post051_current_status_wording),  # replaces R268.current_status_is_a_release_candidate
+    ("V060P.roadmap_planned_section", _v060_roadmap_planned_section),
 ]
 
 

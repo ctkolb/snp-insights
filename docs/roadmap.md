@@ -92,6 +92,42 @@ Estimate **25–35 builder and reviewer tickets**. APOE remains a separate poten
 
 A patch release after v0.5.0: the sex-inference rule (issue 23) and the small follow-ups (issues 24 to 28). It adds no result kind and no panel entry, so the panel stays at twenty-four entries. Issue 29 and issue #8 stay deferred.
 
+## v0.6.0 — Readable report
+
+**Status: planned.** The owner approved the direction on 2026-12-22. No build work has started, and the panel stays at twenty-four entries.
+
+Approved direction. Make the template report say more about each finding and make it easier to read, without adding a panel entry or a result kind. Every new sentence is built by code from a field of the findings document, so the validator rules keep holding: a number appears only when a cited field holds it, and every claim cites a finding and a field. First, define and independently review a report-content contract; no template change comes before its approval.
+
+| Item | Outcome | Needs |
+|---|---|---|
+| Detected-first section | A section at the top lists only the findings where an effect allele or a tested pharmacogenomic allele was detected, one line each, before the counts | A closed sentence frame and an ordering rule; the remaining findings keep their absence wording |
+| Trait direction | A trait finding states whether the effect allele goes with higher or lower values of the named measure | A curated direction value per trait entry, taken from the T1 and T4 records of docs/panel-curation.md; supersedes decision D-6 of the v0.3.0 plan and closes AL-049 |
+| Frequency context | A detected finding states how common the effect allele is | The gnomAD frequency carried into the findings document as a cited field; wording that does not infer the reader's ancestry |
+| Explanation | One or two fixed sentences say what the condition, measure or gene is | A registry of code-owned texts, each tied to a typed public source id and approved by the owner |
+| Citations out of the reading flow | The sentence comes first; its citation tags move to a reference list at the end of the section | A renderer change only; the report IR and its citations are unchanged |
+| HTML report | `run` also writes one self-contained HTML file beside the Markdown report | The standard library only; no script, font, image or stylesheet that loads from the network when the file is opened |
+
+- Keep every new sentence at the level of the evidence: no advice, no diagnosis, no dose, no treatment change, and no absolute or personal risk figure.
+- Decide the frequency wording in the contract: one overall figure, a range across the gnomAD population groups, or the rarity class in words. The report still never infers ancestry.
+- Keep "not detected" and "not measured" apart in the detected-first section: a finding left out of the list is not a reassurance, and the section says so.
+- Add the new finding fields as optional fields under a new findings schema version; an older findings document still validates.
+- Model narration stays outside the verified scope. The new sentences are template text, and the HTML file is rendered from the same report IR as the Markdown file.
+
+Proposed stages
+
+| Stage | Outcome |
+|---|---|
+| S0 — Contract | Write and independently review the report-content contract: the closed sentence frames, the direction vocabulary, the frequency wording and its population rule, the source bar and the banned wording for explanations, the ordering of the detected-first section, and the safety rules of the HTML file. Obtain owner approval. |
+| S1 — Data fields | Carry direction, frequency and explanation fields from the curated targets through the panel build into the findings document. Add the schema version, the validator rules and the synthetic fixtures. |
+| S2 — Curated texts | Curate the direction of the two trait entries and the explanation texts for the conditions, measures, prompts and genes of the shipped panel, each with its typed source. Obtain owner approval of every text. |
+| S3 — Template and layout | Add the detected-first section and the new sentences, and move the citation tags to the reference lists of the Markdown report. |
+| S4 — HTML report | Render the HTML file from the report IR, with checks that it holds no network reference and the same claims as the Markdown report. |
+| S5 — Release verification | Verify the report end to end with synthetic fixtures, review every new sentence against its source, and run the release gates before the owner checkpoint. |
+
+Estimate **14–20 builder and reviewer tickets**. Recalculate after the contract review. The owner handles the private checkpoint and release tagging.
+
+After v0.6.0 the candidate direction is panel composition: APOE behind an explicit opt-in, and a second look at common variants that a default rule or an owner decision left out (VKORC1, CYP3A5, HFE rs1799945 and the ancestry-informative trait exclusions). It is not scheduled and needs its own approval.
+
 ## Later
 
 Not scheduled; may not happen. Full reference-file builds (dbSNP, gnomAD and RsMergeArch full
