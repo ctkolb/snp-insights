@@ -862,6 +862,51 @@ def test_failed_validator_status():
         check("failed validator cli: complete report exit 1", rc == 1 and "validator status is failed" in out)
 
 
+def test_estimate_contract():
+    """A current builder report may carry calls_estimate (not a limit) in place of calls_limit."""
+    est = dict(dropped(CBUILDER, "calls_limit"), calls_estimate=60)
+    check("estimate: report without calls_limit ok", cok(est))
+    check("estimate: ok with --role builder", cok(est, role="builder"))
+    check("estimate: zero ok, calls above it", cok(mutated(est, calls_estimate=0)))
+    check("estimate: calls_used above it ok", cok(mutated(est, calls_used=61)))
+    for value in (True, -1, 1.5, "60", None):
+        check("estimate: bad calls_estimate=%r" % (value,),
+              cbad(mutated(est, calls_estimate=value), "calls_estimate must be"))
+    check("estimate: bad calls_used still rejected", cbad(mutated(est, calls_used=-1), "calls_used must be"))
+    check("estimate: missing calls_used still rejected",
+          cbad(dropped(est, "calls_used"), "missing field: calls_used", role="builder"))
+    check("estimate: --max-calls exceeded", cbad(est, "exceeds --max-calls (39)", max_calls=39))
+    check("estimate: --max-calls respected", cok(est, max_calls=40))
+    check("estimate: --max-calls binds below the estimate",
+          cbad(mutated(est, calls_estimate=1000), "exceeds --max-calls (39)", max_calls=39))
+    check("estimate: neither field rejected",
+          cbad(dropped(CBUILDER, "calls_limit"), "missing field: calls_limit", role="builder"))
+
+    # a report that has calls_limit is checked as before, whatever calls_estimate says
+    both = dict(CBUILDER, calls_estimate=1000)
+    check("estimate: calls_limit still caps", cbad(mutated(both, calls_used=91), "exceeds calls_limit (90)"))
+    check("estimate: bad calls_limit not rescued", cbad(mutated(both, calls_limit=0), "calls_limit must be"))
+    check("estimate: null calls_limit not rescued", cbad(mutated(both, calls_limit=None), "calls_limit must be"))
+    check("estimate: ignored beside calls_limit", cok(mutated(both, calls_estimate="x")))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "estimate.json")
+        with open(path, "w") as fh:
+            json.dump(est, fh)
+        rc, out = cli([path, "--contract", "current"])
+        check("estimate cli: ok exit 0 and tally",
+              rc == 0 and out.startswith("OK:") and "calls 40 (estimate 60), 1 checks" in out)
+        before = snapshot(tmp)
+        rc, out = cli([path, "--contract", "current", "--max-calls", "10"])
+        check("estimate cli: call cap exit 1", rc == 1 and "exceeds --max-calls (10)" in out)
+        check("estimate cli: refusal changes nothing", snapshot(tmp) == before)
+        with open(path, "w") as fh:
+            json.dump(both, fh)
+        rc, out = cli([path, "--contract", "current"])
+        check("estimate cli: tally with calls_limit unchanged", rc == 0 and "calls 40/90, 1 checks" in out)
+    check("estimate cli: temp folder removed", not os.path.exists(tmp))
+
+
 def main():
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
     import runtmp
@@ -934,6 +979,7 @@ def main():
     test_json_robustness()
     test_full_sha_identity()
     test_failed_validator_status()
+    test_estimate_contract()
 
     print("\n%d passed, %d failed" % (len(PASSED), len(FAILED)))
     return 1 if FAILED else 0
