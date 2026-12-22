@@ -79,7 +79,7 @@ and stand behind generated code as if you wrote it.
   survivor.
 - `scripts/runtmp.py`, `scripts/tmp_audit.py`, `scripts/tmp_sweep.py` - owned run-root helper, read-only temp audit, and list-only stale sweep (see docs/test-temp-cleanup.md).
 
-## Current state (v0.5.1 shipped)
+## Current state (v0.5.1 shipped; v0.6.0 planned)
 
 v0.5.1 shipped (tagged v0.5.1). It is a patch release that changes only the
 sex-inference rule (issue 23) and small follow-ups, with no new result kind and no
@@ -94,7 +94,8 @@ same sections, the owner-checkpoint procedure (docs/owner-checkpoint.md) and the
 accepted-limits register (docs/accepted-limits.md) stand. The package version is
 0.5.1. Each release's real-file run is the owner's local checkpoint, and the
 merge, the tag and the publication of a release are the owner's: see
-docs/roadmap.md.
+docs/roadmap.md. v0.6.0 (a readable report: no new panel entry and no new result
+kind) is planned there; no build work has started.
 
 The real-data checkpoint is owner-only, in a separate local environment. Keep
 real DNA, findings, reports, private logs, and hashes outside all agent-accessible
