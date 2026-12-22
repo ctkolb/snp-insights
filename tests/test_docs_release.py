@@ -5537,6 +5537,26 @@ def _v060s0_loop_spec_section():
     return True
 
 
+# r308: the v0.6.0 S0 report-content contract
+REPORT_CONTENT_DOC = os.path.join(DOCS, "report-content.md")
+
+
+def _v060s0_report_content_contract():
+    """r308: docs/report-content.md exists, defines clauses RD-1 to RD-85 once each with none missing, and its RD-82
+    names DP-23 and C-42."""
+    _require("docs/report-content.md exists", os.path.isfile(REPORT_CONTENT_DOC))
+    text = _read(REPORT_CONTENT_DOC)
+    ids = sorted(int(n) for n in re.findall(r"^\*\*RD-([0-9]+) ", text, re.M))
+    missing = sorted(set(range(1, 86)) - set(ids))
+    repeated = sorted({n for n in ids if ids.count(n) > 1})
+    _require("clauses RD-1..RD-85 once each: missing %r, repeated %r, found %d" % (missing, repeated, len(ids)),
+             ids == list(range(1, 86)))
+    rd82 = text[text.index("\n**RD-82 "):text.index("\n**RD-83 ")]
+    for name in ("DP-23", "C-42"):
+        _require("RD-82 names %s" % name, re.search(r"\b%s\b" % name, rd82) is not None)
+    return True
+
+
 R292_V050_CONTEXTS = (
     r"merged for v0\.5\.0 \(tagged v0\.5\.0\) and unchanged in v0\.5\.1",
     r"merged for v0\.5\.0 and unchanged in v0\.5\.1",
@@ -6371,6 +6391,7 @@ R239_GATES = [
     ("POST051.current_status_is_shipped", _post051_current_status_wording),  # replaces R268.current_status_is_a_release_candidate
     ("V060P.roadmap_planned_section", _v060_roadmap_planned_section),
     ("V060S0.loop_spec_run_sheet_record", _v060s0_loop_spec_section),
+    ("V060S0.report_content_contract", _v060s0_report_content_contract),
 ]
 
 
