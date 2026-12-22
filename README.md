@@ -325,7 +325,7 @@ downloads and the SNPedia path.
   available, so a marker may not be on your array version.
 - The release panel has eight health entries and two trait entries. It also holds
   two discussion-prompt entries and twelve pharmacogenomics entries (seven genes),
-  merged for v0.5.0 and unchanged in v0.5.1, which is a release candidate until the owner tags it.
+  merged for v0.5.0 and unchanged in v0.5.1 (tag v0.5.1).
 - The panel is small and public: it is a reproducible starting point, not a
   screening panel.
 - Only template-only narration is verified in this release; the skeleton and full
@@ -404,19 +404,19 @@ inventory, and [SECURITY.md](SECURITY.md) to report an issue.
 
 ## Status
 
-Version 0.5.1 is a release candidate until the owner tags it: panel version
-0.5.1 and package version 0.5.1. v0.5.0 shipped earlier (tag v0.5.0) and added two
-discussion-prompt entries and twelve pharmacogenomics entries (seven genes) to the
-nine entries of v0.4.0, which added the disease-association contract
-(docs/disease-associations.md) and its checkers; no disease association met the
-contract, so the report template renders no disease section. v0.5.1 is a patch
-release that changes only the sex-inference rule (issue 23) and small follow-ups,
-with no new result kind and no new panel entry. The pipeline runs end to end on
-synthetic fixtures: parse, annotate, a curated twenty-four-entry release panel,
-and a deterministic template report. Each release's real-file run is the owner's
-local checkpoint (docs/owner-checkpoint.md). Model narration (skeleton and full
-modes) and the online path exist but are not part of the verified scope. Known
-gaps and accepted limits are listed in docs/accepted-limits.md and DESIGN.md.
+Version 0.5.1 shipped (tag v0.5.1): panel version 0.5.1 and package version
+0.5.1. It is a patch release that changes only the sex-inference rule (issue 23)
+and small follow-ups, with no new result kind and no new panel entry. v0.5.0
+shipped earlier (tag v0.5.0) and added two discussion-prompt entries and twelve
+pharmacogenomics entries (seven genes) to the nine entries of v0.4.0, which added
+the disease-association contract (docs/disease-associations.md) and its checkers;
+no disease association met the contract, so the report template renders no disease
+section. The pipeline runs end to end on synthetic fixtures: parse, annotate, a
+curated twenty-four-entry release panel, and a deterministic template report. Each
+release's real-file run is the owner's local checkpoint
+(docs/owner-checkpoint.md). Model narration (skeleton and full modes) and the
+online path exist but are not part of the verified scope. Known gaps and accepted
+limits are listed in docs/accepted-limits.md and DESIGN.md.
 
 ## Contributing
 

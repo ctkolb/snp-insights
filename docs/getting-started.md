@@ -29,7 +29,7 @@ clinician or genetic counselor. A consumer DNA chip measures a tiny part of the
 genome (about 0.02%), and a rare result on a chip can be wrong. This is a research
 and curiosity tool, not medical advice. In panel version 0.5.1 the panel has eight health entries
 and two trait entries, plus two discussion-prompt entries and twelve pharmacogenomics
-entries (seven genes) merged for v0.5.0 and unchanged in v0.5.1 (a release candidate until the owner tags it), so
+entries (seven genes) merged for v0.5.0 and unchanged in v0.5.1 (tag v0.5.1), so
 most of what you might wonder about is not covered.
 
 ## Prerequisites

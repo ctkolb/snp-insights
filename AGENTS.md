@@ -60,11 +60,8 @@ and stand behind generated code as if you wrote it.
 - **Python**: Python 3.12+ is required; run tests with
   `python tests/test_pipeline.py` (no framework, no deps). `jsonschema` is
   optional (enables schema-validation passes).
-- **Commit** coherent changesets with descriptive messages; see the Safety
-  contract above. Branch off `main` before committing; never push.
 - **Ollama** binds IPv4 only; the client uses `http://127.0.0.1:11434/v1`.
 - Reference cache default: `~/.cache/snp-insights` (gitignored, outside the repo).
-- Generated artifacts `fixtures/*.generated.*` are gitignored — don't commit them.
 - Tests are offline; live API calls are not part of the suite (run manually).
 
 ### Build loop tooling
@@ -82,59 +79,22 @@ and stand behind generated code as if you wrote it.
   survivor.
 - `scripts/runtmp.py`, `scripts/tmp_audit.py`, `scripts/tmp_sweep.py` - owned run-root helper, read-only temp audit, and list-only stale sweep (see docs/test-temp-cleanup.md).
 
-## Layout
+## Current state (v0.5.1 shipped)
 
-```
-snp_insights/ the CLI package (__init__.py, __main__.py, cli.py)
-pyproject.toml setuptools packaging; console script `snp-insights`
-stage2/   ancestry.py (parser), annotate.py (deterministic annotator)
-stage3/   run.py (IR + self-repair + template fallback; local model default)
-tools/    evidence.py (matching + tiers), build_panel.py (ETL), fetch_reference.py,
-          validate_report.py, render_report.py, prompt.py, harness.py, caveats.py,
-          references.py, llm.py, snpedia_to_tsv.py
-scripts/  check_raw.py, guard.py, loop_check_clean.py, loop_mutations.py,
-          validate_result_block.py
-schema/   findings.schema.json, report_ir.schema.json
-data/     targets.*.json (curation), panel.*.json (snapshots), condition_aliases.json
-fixtures/ synthetic raw/findings/report/source fixtures
-tests/    test_pipeline.py + test_evidence.py, test_category.py, test_cli.py,
-          test_guard.py, test_result_block.py
-```
-
-## Status (what works)
-
-- Stages 1–2, panel ETL, Stage 3 (skeleton + full modes, self-repair, template
-  fallback, `run.json` audit) all work against fixtures.
-- A single `snp-insights` CLI (`python -m snp_insights`) wraps `fetch`,
-  `build-panel`, `check-raw`, `annotate`, `narrate`, and `run` (annotate →
-  narrate), with `--` pass-through, a no-clobber/symlink guard, private output
-  modes, and a tool-module integrity check.
-- Category-aware association derivation (`carrier`/`trait`) and condition-aware,
-  matched-first ClinVar selection, backed by the shared `tools/evidence.py`.
-- Live-verified reference sources: **dbSNP** (variation API), **ClinVar**
-  (`variant_summary` phenotype-aware and E-utilities), **gnomAD** (GraphQL),
-  **GWAS via Open Targets** (per-rsID) and the GWAS Catalog full-file filter.
-- **SNPedia**: cannot be auto-fetched (bot WAF); user-supplied file only, with
-  `tools/snpedia_to_tsv.py` to convert a manual download.
-- The build-loop tooling (mutation check, clean-tree check, result-block
-  validator) and the guard all pass; `data/panel.sample.json` reproduces exactly
-  from the ETL.
-
-## Current state (v0.5.0 shipped; v0.5.1 awaiting the owner's tag)
-
-v0.5.0 shipped (tagged v0.5.0). It added two discussion-prompt entries and twelve
-pharmacogenomics entries (seven genes) to the nine entries of v0.3.0 and v0.4.0,
-which are unchanged: the shipped panel is a curated twenty-four-entry panel (eight
-health entries, two trait entries). v0.4.0 added the disease-association contract
-(docs/disease-associations.md) and its checkers; no disease association met the
-contract, and the reasons are recorded in docs/panel-curation.md. v0.5.1 is a
-release candidate until the owner tags it: a patch release that changes only the
+v0.5.1 shipped (tagged v0.5.1). It is a patch release that changes only the
 sex-inference rule (issue 23) and small follow-ups, with no new result kind and no
-new panel entry. panel_version is 0.5.1, the template report renders the same
-sections, the owner-checkpoint procedure (docs/owner-checkpoint.md) and the
+new panel entry. v0.5.0 shipped earlier (tagged v0.5.0). It added two
+discussion-prompt entries and twelve pharmacogenomics entries (seven genes) to the
+nine entries of v0.3.0 and v0.4.0, which are unchanged: the shipped panel is a
+curated twenty-four-entry panel (eight health entries, two trait entries). v0.4.0
+added the disease-association contract (docs/disease-associations.md) and its
+checkers; no disease association met the contract, and the reasons are recorded in
+docs/panel-curation.md. panel_version is 0.5.1, the template report renders the
+same sections, the owner-checkpoint procedure (docs/owner-checkpoint.md) and the
 accepted-limits register (docs/accepted-limits.md) stand. The package version is
-0.5.1. The real-data checkpoint, the merge, the tag and the publication of v0.5.1
-are the owner's: see docs/roadmap.md.
+0.5.1. Each release's real-file run is the owner's local checkpoint, and the
+merge, the tag and the publication of a release are the owner's: see
+docs/roadmap.md.
 
 The real-data checkpoint is owner-only, in a separate local environment. Keep
 real DNA, findings, reports, private logs, and hashes outside all agent-accessible
@@ -155,7 +115,7 @@ Priority order (rough):
 1. **Real-data validation** (after reviewed CI/local integration and release
    planning). The owner performs the private checkpoint described above; coding
    sessions validate parser and call-state behavior with synthetic fixtures.
-2. **Curate a usable panel — DONE for v0.3.0; merged panel in v0.5.0 (tagged v0.5.0), unchanged in v0.5.1, which the owner has not yet tagged** (eight health entries, two trait entries; see docs/panel-curation.md).
+2. **Curate a usable panel — DONE for v0.3.0; merged panel in v0.5.0 (tagged v0.5.0), unchanged in v0.5.1 (tagged v0.5.1)** (eight health entries, two trait entries; see docs/panel-curation.md).
 3. **Single entrypoint CLI — DONE.** `python -m snp_insights` and a
    `snp-insights` console script wrap `fetch`, `build-panel`, `check-raw`,
    `annotate`, `narrate`, and `run` (annotate → narrate); `pyproject.toml` and
@@ -188,4 +148,6 @@ Priority order (rough):
   GRCh37 coordinates for the panel.
 - The online path is opt-in and requires `--accept-privacy-risk`; it withholds
   raw alleles and the file hash by default.
-- SNPedia is CC BY-NC-SA 3.0 (non-commercial) and is never redistributed.
+- SNPedia is CC BY-NC-SA 3.0 (non-commercial) and is never redistributed. It
+  cannot be auto-fetched (bot WAF): user-supplied file only, converted with
+  `tools/snpedia_to_tsv.py`.

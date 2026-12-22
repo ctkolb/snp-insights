@@ -88,7 +88,7 @@ Estimate **25–35 builder and reviewer tickets**. APOE remains a separate poten
 
 ## v0.5.1 — Sex-inference fix and small follow-ups
 
-**Status: release candidate until the owner tags it.** The panel version and the package version are 0.5.1, and the owner's real-data checkpoint (docs/owner-checkpoint.md) is pending.
+**Status: shipped (tag v0.5.1).** The panel version and the package version were 0.5.1 at the tag.
 
 A patch release after v0.5.0: the sex-inference rule (issue 23) and the small follow-ups (issues 24 to 28). It adds no result kind and no panel entry, so the panel stays at twenty-four entries. Issue 29 and issue #8 stay deferred.
 
