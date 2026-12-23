@@ -786,6 +786,466 @@ def _tproj_s3_claims():
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# A2: tools/content.py, the calculation and the allele identity (RD-23 to RD-29), shape, scope and entry binding.
+# Every expected value is a literal of this file; none is produced by the code under test.
+# ---------------------------------------------------------------------------------------------------------------
+def _content(*names):
+    """tools/content.py with the named attributes; a missing module or name fails on a named assertion."""
+    try:
+        module = _mod("content")
+    except ImportError:
+        module = None
+    for name in names:
+        _require("tools/content.py provides %s" % name, hasattr(module, name))
+    return module
+
+
+def _refused(label, call, item):
+    """`call()` raises content.ContentError and the message names `item`."""
+    content = _content("ContentError")
+    try:
+        got = call()
+    except content.ContentError as exc:
+        _require("%s: the message names %s: %s" % (label, item, exc), str(exc).endswith(": %s" % item))
+        return str(exc)
+    raise GateError("%s: not refused: %r" % (label, got))
+
+
+EXOME_GROUPS = {"afr": (10, 1000), "amr": (20, 2000), "asj": (1, 200), "eas": (0, 600), "fin": (5, 300),
+                "nfe": (100, 8000), "sas": (7, 900)}
+GENOME_GROUPS = {"afr": (5, 800), "amr": (3, 100), "asj": (2, 300), "eas": (0, 400), "fin": (1, 199),
+                 "nfe": (50, 3000)}
+CAPTURE = {"dataset": "gnomad_r2_1", "manifest_sha256": "a" * 64,
+           "disjoint_samples": {"path": "statement.txt", "sha256": "b" * 64}}
+# The complete field of the two records above: exome plus genome, `sas` from the exome alone; `fin` holds 499 copies
+# and is not counted, `asj` holds exactly 500 and is, `eas` is counted with a count of zero.
+FIELD_GROUPS = [{"group": "afr", "count": 15, "total": 1800}, {"group": "amr", "count": 23, "total": 2100},
+                {"group": "asj", "count": 3, "total": 500}, {"group": "eas", "count": 0, "total": 1000},
+                {"group": "fin", "count": 6, "total": 499}, {"group": "nfe", "count": 150, "total": 11000},
+                {"group": "sas", "count": 7, "total": 900}]
+VARIANT = "1-9000002-G-T"
+FIELD = {"dataset": "gnomad_r2_1", "variant_id": VARIANT, "effect_allele": "T", "groups": FIELD_GROUPS,
+         "groups_counted": 6, "low": "less than 0.1%", "high": "1.4%"}
+
+
+def _side(groups, ac, an, af):
+    return {"found": True, "filters": [], "ac": ac, "an": an, "af": af,
+            "groups": {code: {"ac": a, "an": n} for code, (a, n) in groups.items()}}
+
+
+def frequency_record(**changes):
+    record = {"variant_id": VARIANT, "historical_dataset": "genome",
+              "exome": _side(EXOME_GROUPS, 150, 13100, "0.01145"),
+              "genome": _side(GENOME_GROUPS, 61, 4800, "0.25")}
+    record.update(changes)
+    return record
+
+
+def _changed(record, *path_and_value):
+    """A copy of `record` with the value at the path set, or removed when the value is `REMOVE`."""
+    out = copy.deepcopy(record)
+    *path, value = path_and_value
+    node = out
+    for step in path[:-1]:
+        node = node[step]
+    if value is REMOVE:
+        del node[path[-1]]
+    else:
+        node[path[-1]] = value
+    return out
+
+
+REMOVE = object()
+ROUNDING = (
+    (0, 500, "less than 0.1%"), (1, 1001, "less than 0.1%"), (1, 1000, "0.1%"), (994, 10000, "9.9%"),
+    (995, 10000, "10%"), (996, 10000, "10%"), (1004, 10000, "10%"), (199, 2000, "10%"), (21, 200, "11%"),
+    (989, 1000, "99%"), (990, 1000, "99%"), (991, 1000, "more than 99%"), (1, 2000, "less than 0.1%"),
+    (500, 500, "more than 99%"), (1, 2, "50%"), (3, 200, "1.5%"), (5, 10000, "less than 0.1%"), (15, 10000, "0.2%"))
+
+
+@gate("V060S1.T-ROUND.printed_values")
+def _tround():
+    content = _content("printed_share")
+    for count, total, want in ROUNDING:
+        got = content.printed_share(count, total)
+        _require("%d/%d printed %r, want %r" % (count, total, got, want), got == want)
+
+
+def _expected_share(count):
+    """The printed share of count/2000, written apart from the code under test (tenths of a percent, ties up)."""
+    if count < 2:
+        return "less than 0.1%"
+    if count > 1980:
+        return "more than 99%"
+    tenths = (count + 1) // 2
+    if tenths < 100:
+        return "%d.%d%%" % divmod(tenths, 10)
+    return "%d%%" % ((count + 10) // 20)
+
+
+@gate("V060S1.T-ROUND.every_count_of_two_thousand")
+def _tround_all():
+    content = _content("printed_share")
+    allowed = re.compile(r"less than 0\.1%|0\.[1-9]%|[1-9]\.[0-9]%|[1-9][0-9]%|more than 99%")
+    for count in range(2001):
+        got = content.printed_share(count, 2000)
+        _require("%d/2000: %r" % (count, got), allowed.fullmatch(got) is not None and got == _expected_share(count))
+
+
+@gate("V060S1.T-ROUND.no_total_and_count_above_total_stop")
+def _tround_stop():
+    content = _content("printed_share", "ContentError")
+    for count, total in ((0, 0), (2, 1), (-1, 5), (True, 5), (1, 5.0)):
+        _refused("%r/%r" % (count, total), lambda: content.printed_share(count, total), "share")
+
+
+def _field(record=None, capture=CAPTURE, effect="T"):
+    return _content("frequency_field").frequency_field(record or frequency_record(), effect, capture)
+
+
+@gate("V060S1.T-FREQ.complete_case_with_literal_sums")
+def _tfreq_complete():
+    content = _content("frequency_field", "GROUPS", "FLOOR", "counted_groups")
+    _require("seven groups in order", content.GROUPS == ("afr", "amr", "asj", "eas", "fin", "nfe", "sas"))
+    _require("the floor is 500", content.FLOOR == 500)
+    got = _field()
+    _require("the field: %r" % got, got == FIELD)
+    _require("six groups counted", [g["group"] for g in content.counted_groups(got["groups"])]
+             == ["afr", "amr", "asj", "eas", "nfe", "sas"])
+
+
+def _two_groups(first, second):
+    """Records whose only data are the exome totals of afr and amr."""
+    empty = {code: (0, 0) for code in EXOME_GROUPS}
+    exome = dict(empty, afr=(1, first), amr=(2, second))
+    return frequency_record(exome=_side(exome, 3, first + second, "0.1"),
+                            genome=_side({code: (0, 0) for code in GENOME_GROUPS}, 0, 0, "0.25"))
+
+
+@gate("V060S1.T-FREQ.floor_is_inclusive_at_500")
+def _tfreq_floor():
+    _require("499 and 500: one counted group gives no field", _field(_two_groups(500, 499)) is None)
+    _require("499 and 499 give no field", _field(_two_groups(499, 499)) is None)
+    got = _field(_two_groups(500, 500))
+    _require("500 and 500 give a field: %r" % got, got is not None and got["groups_counted"] == 2)
+
+
+@gate("V060S1.T-FREQ.groups_without_data_small_groups_and_zero_counts")
+def _tfreq_rd24():
+    got = _field(_two_groups(500, 500))
+    by = {g["group"]: g for g in got["groups"]}
+    _require("a group without data is 0 of 0 and not counted", by["eas"] == {"group": "eas", "count": 0, "total": 0}
+             and got["groups_counted"] == 2 and got["low"] == "0.2%" and got["high"] == "0.4%")
+    by = {g["group"]: g for g in _field()["groups"]}
+    _require("a small group keeps its numbers", by["fin"] == {"group": "fin", "count": 6, "total": 499})
+    _require("a counted group with count 0 counts", by["eas"]["count"] == 0 and _field()["low"] == "less than 0.1%")
+
+
+@gate("V060S1.T-FREQ.condition_1_both_datasets_hold_the_variant")
+def _tfreq_c1():
+    for dataset in ("exome", "genome"):
+        _require("%s not found gives no field" % dataset,
+                 _field(frequency_record(**{dataset: {"found": False}})) is None)
+
+
+@gate("V060S1.T-FREQ.condition_2_no_filter_flag")
+def _tfreq_c2():
+    for dataset in ("exome", "genome"):
+        _require("a filtered %s record gives no field" % dataset,
+                 _field(_changed(frequency_record(), dataset, "filters", ["RF"])) is None)
+
+
+@gate("V060S1.T-FREQ.condition_3_group_sets_and_counts")
+def _tfreq_c3():
+    base = frequency_record()
+    one = {"ac": 1, "an": 600}
+    cases = {"sas in the genome record": _changed(base, "genome", "groups", "sas", one),
+             "a group missing in the exome record": _changed(base, "exome", "groups", "asj", REMOVE),
+             "a group missing in the genome record": _changed(base, "genome", "groups", "asj", REMOVE),
+             "a count above its total": _changed(base, "exome", "groups", "eas", {"ac": 601, "an": 600})}
+    for label, record in cases.items():
+        _require("%s gives no field" % label, _field(record) is None)
+
+
+@gate("V060S1.T-FREQ.condition_4_group_sums_within_the_overall_numbers")
+def _tfreq_c4():
+    for dataset, ac, an in (("exome", 143, 13000), ("genome", 61, 4799)):
+        base = frequency_record()
+        exact = _changed(_changed(base, dataset, "ac", ac), dataset, "an", an)
+        _require("%s: sums equal to the overall numbers are accepted" % dataset, _field(exact) == FIELD)
+        _require("%s: an allele sum above the overall count" % dataset,
+                 _field(_changed(exact, dataset, "ac", ac - 1)) is None)
+        _require("%s: a total sum above the overall total" % dataset,
+                 _field(_changed(exact, dataset, "an", an - 1)) is None)
+
+
+@gate("V060S1.T-FREQ.condition_5_capture_statement")
+def _tfreq_c5():
+    _require("with the statement there is a field", _field(capture=CAPTURE) == FIELD)
+    for label, capture in (("no capture", None), ("no statement", dict(CAPTURE, disjoint_samples=None))):
+        _require("%s gives no field" % label, _field(capture=capture) is None)
+
+
+def _malformed_records():
+    base = frequency_record()
+    return {
+        "not an object": [1], "an unknown key": dict(base, extra=1), "no variant id": _changed(base, "variant_id", REMOVE),
+        "a variant id of another form": dict(base, variant_id="1:9000002:G:T"),
+        "an unknown dataset name": dict(base, historical_dataset="both"),
+        "a negative overall count": _changed(base, "exome", "ac", -1),
+        "a boolean as a number": _changed(base, "exome", "groups", "afr", "ac", True),
+        "a float as a number": _changed(base, "genome", "an", 4800.0),
+        "an unknown group code": _changed(base, "exome", "groups", "oth", {"ac": 1, "an": 600}),
+        "an unknown key of a group": _changed(base, "exome", "groups", "afr", "hom", 1),
+        "a number as af": _changed(base, "genome", "af", 0.25),
+        "a text that is no decimal": _changed(base, "genome", "af", "0,25"),
+        "found is not a boolean": _changed(base, "genome", "found", 1),
+        "a not-found record with numbers": dict(base, genome={"found": False, "ac": 1}),
+        "a filter that is no text": _changed(base, "genome", "filters", [1]),
+        "no groups": _changed(base, "genome", "groups", REMOVE),
+    }
+
+
+@gate("V060S1.T-FREQ.a_malformed_record_stops")
+def _tfreq_malformed():
+    content = _content("record_problems", "frequency_field")
+    _require("the complete record has no problem", content.record_problems(frequency_record()) == [])
+    for label, record in _malformed_records().items():
+        _require("%s is a problem" % label, content.record_problems(record) != [])
+        _refused(label, lambda: _field(record), "record")
+
+
+@gate("V060S1.T-FREQ.precedence_malformed_before_incomplete")
+def _tfreq_precedence_shape():
+    record = _changed(frequency_record(genome={"found": False}), "exome", "ac", -1)
+    _refused("malformed and incomplete", lambda: _field(record, capture=None), "record")
+
+
+def _locus(position=9000002, ref="G", alt="T", chromosome="1", strand="forward"):
+    return {"chromosome": chromosome, "position": position, "reference_allele": ref, "alternate_allele": alt,
+            "strand": strand}
+
+
+def _record(**changes):
+    record = {"key": {"rsid": "rs9000002", "effect_allele": "T", "result_type": "trait",
+                      "label": "Example measure levels"},
+              "locus": _locus(), "frequency_record": frequency_record()}
+    record.update(changes)
+    return record
+
+
+def _built_entry(**changes):
+    entry = _entry("rs9000002", "TESTG2", "Example measure levels", "trait", "trait", "T")
+    entry.update(changes)
+    return entry
+
+
+ROW = {"af": 0.25, "af_text": "0.25", "variant": VARIANT, "dataset": "genome"}
+
+
+@gate("V060S1.T-FREQ.historical_evidence_is_checked_exactly")
+def _tfreq_cross_check():
+    content = _content("cross_check")
+    _require("the matching row is accepted", content.cross_check(_record(), dict(ROW), 0.25) is True)
+    _require("other digits of one decimal are equal",
+             content.cross_check(_record(), dict(ROW, af_text="2.5e-1"), 0.25) is True)
+    cases = (("no row", None, 0.25, "gnomad-row"),
+             ("a wrong alternate", dict(ROW, variant="1-9000002-G-C"), 0.25, "alternate"),
+             ("the wrong dataset", dict(ROW, dataset="exome"), 0.25, "dataset"),
+             ("no dataset", dict(ROW, dataset=None), 0.25, "dataset"),
+             ("a changed value", dict(ROW, af=0.3, af_text="0.3"), 0.3, "frequency"),
+             ("a text that differs but is the same binary number",
+              dict(ROW, af_text="0.25000000000000000000001"), 0.25, "frequency"),
+             ("a panel value that is not the row's", dict(ROW), 0.26, "frequency"))
+    for label, row, built, item in cases:
+        _refused(label, lambda: content.cross_check(_record(), row, built), item)
+
+
+@gate("V060S1.T-FREQ.precedence_missing_historical_record_stops_before_no_field")
+def _tfreq_precedence_history():
+    content = _content("cross_check")
+    record = _record(frequency_record=frequency_record(genome={"found": False}))
+    _require("frequency_field alone gives no field", _field(record["frequency_record"]) is None)
+    _refused("missing historical evidence", lambda: content.cross_check(record, dict(ROW), 0.25), "historical-record")
+
+
+@gate("V060S1.T-FREQ.precedence_contradiction_stops_before_no_field")
+def _tfreq_precedence_contradiction():
+    content = _content("check_entry")
+    record = _record(frequency_record=frequency_record(exome={"found": False}))
+    _require("the matching entry gets no field", content.check_entry(_built_entry(), record, CAPTURE) == {})
+    cases = (("an excluded result type", {"result_type": "discussion_prompt"}, "scope"),
+             ("a reference effect allele", {"reference_allele": "T"}, "scope"),
+             ("a chromosome outside 1 to 22", {"chromosome": "X"}, "scope"),
+             ("a resolved strand", {"strand": "resolved"}, "scope"))
+    for label, change, item in cases:
+        entry = _built_entry(**change)
+        here = dict(record, key=dict(record["key"], result_type=entry["result_type"]),
+                    locus=_locus(ref=entry["reference_allele"], chromosome=entry["chromosome"],
+                                 strand=entry["strand"]))
+        _refused(label, lambda: content.check_entry(entry, here, CAPTURE), item)
+    other = dict(record, frequency_record=dict(record["frequency_record"], variant_id="1-9000002-G-C"))
+    _refused("a failed identity", lambda: content.check_entry(_built_entry(), other, CAPTURE), "allele")
+
+
+DELETION_ID = "7-117199644-ATCT-A"
+
+
+def _deletion_locus(position=117199645, ref="TCTT", alt="T", chromosome="7"):
+    return _locus(position, ref, alt, chromosome)
+
+
+@gate("V060S1.T-ALLELE.one_letter_identity")
+def _tallele_snp():
+    content = _content("same_allele")
+    _require("the matching variant", content.same_allele(VARIANT, _locus(), "T") is True)
+    cases = (("another chromosome", "2-9000002-G-T", _locus(), "T"),
+             ("another position", "1-9000003-G-T", _locus(), "T"),
+             ("another reference", "1-9000002-C-T", _locus(), "T"),
+             ("a wrong alternate", "1-9000002-G-C", _locus(), "T"),
+             ("an alternate that is not the effect allele", VARIANT, _locus(), "A"),
+             ("a complement letter", VARIANT, _locus(), "A"),
+             ("a reference effect allele", VARIANT, _locus(), "G"),
+             ("an A/T pair", "1-9000002-A-T", _locus(ref="A"), "T"),
+             ("a C/G pair", "1-9000002-C-G", _locus(ref="C", alt="G"), "G"),
+             ("an insertion", "1-9000002-G-GT", _locus(alt="GT"), "I"),
+             ("a text that is no variant id", "rs9000002", _locus(), "T"))
+    for label, variant, locus, effect in cases:
+        _require("%s is refused" % label, content.same_allele(variant, locus, effect) is False)
+
+
+@gate("V060S1.T-ALLELE.deletion_identity")
+def _tallele_deletion():
+    content = _content("same_allele")
+    _require("the worked case", content.same_allele(DELETION_ID, _deletion_locus(), "D") is True)
+    _require("the same writing", content.same_allele("7-117199645-TCTT-T", _deletion_locus(), "D") is True)
+    _require("a suffix form of one deletion",
+             content.same_allele("1-100-GA-A", _locus(100, "GA", "A"), "D") is True)
+    cases = (("another chromosome", "8-117199644-ATCT-A", _deletion_locus()),
+             ("a substitution with a deletion", "7-117199644-ATCT-G", _deletion_locus()),
+             ("a substitution with a deletion on both sides", "1-100-AT-G", _locus(100, "AT", "G")),
+             ("a deletion of other letters", "1-100-AT-A", _locus(100, "AG", "A")),
+             ("another length", "7-117199644-ATCTT-A", _deletion_locus()),
+             ("an insertion", "7-117199644-A-ATCT", _deletion_locus()),
+             ("an insertion on both sides", "1-100-A-AT", _locus(100, "A", "AT")),
+             ("stretches that do not touch", "7-117199700-ATCT-A", _deletion_locus()))
+    for label, variant, locus in cases:
+        _require("%s is refused" % label, content.same_allele(variant, locus, "D") is False)
+
+
+@gate("V060S1.T-SHAPE.closed_keys_and_types")
+def _tshape():
+    content = _content("check_shape")
+    direction = {"value": "higher", "source_ids": ["pmid:990000001", "gwas:GCST000001"]}
+    explanation = {"text_id": "example-text", "source_ids": ["genereviews:NBK000001", "medgen:C000001"]}
+    accept = (("direction", direction), ("direction", dict(direction, value="lower")),
+              ("explanation", explanation),
+              ("explanation", dict(explanation, source_ids=["guideline:example-guide", "cpic:testg1-exampledrug",
+                                                            "pharmgkb:PA1"])),
+              ("frequency", FIELD))
+    for name, value in accept:
+        _require("%s accepted: %r" % (name, value), content.check_shape(name, value) is True)
+    reject = [("direction", "higher"), ("direction", dict(direction, value="raises")),
+              ("direction", dict(direction, size=1)), ("direction", {"value": "higher"}),
+              ("direction", dict(direction, source_ids=[])),
+              ("direction", dict(direction, source_ids=["pmid:1", "pmid:1"])),
+              ("direction", dict(direction, source_ids="pmid:1")),
+              ("explanation", dict(explanation, text_id="ab")),
+              ("explanation", dict(explanation, text_id="Example-text")),
+              ("explanation", dict(explanation, text_id="example-text\n")),
+              ("explanation", dict(explanation, text="x")),
+              ("explanation", dict(explanation, source_ids=["omim:1"])),
+              ("explanation", dict(explanation, source_ids=["gwas:GCSTx"])),
+              ("explanation", dict(explanation, source_ids=["pmid:1\n"])),
+              ("frequency", dict(FIELD, overall=1)), ("frequency", _changed(FIELD, "low", REMOVE)),
+              ("frequency", dict(FIELD, dataset="gnomad_r4")), ("frequency", dict(FIELD, variant_id=1)),
+              ("frequency", dict(FIELD, effect_allele="N")), ("frequency", dict(FIELD, low="0%")),
+              ("frequency", dict(FIELD, high="100%")), ("frequency", dict(FIELD, high="10.0%")),
+              ("frequency", dict(FIELD, groups_counted=1)), ("frequency", dict(FIELD, groups_counted=8)),
+              ("frequency", dict(FIELD, groups_counted=True)),
+              ("frequency", dict(FIELD, groups=FIELD_GROUPS[:6])),
+              ("frequency", dict(FIELD, groups=list(reversed(FIELD_GROUPS)))),
+              ("frequency", _changed(FIELD, "groups", 0, "hom", 1)),
+              ("frequency", _changed(FIELD, "groups", 0, "count", -1)),
+              ("frequency", _changed(FIELD, "groups", 0, "total", True)),
+              ("another", direction)]
+    for name, value in reject:
+        _require("%s refused: %r" % (name, value), content.check_shape(name, value) is False)
+
+
+def _finding(**changes):
+    finding = {"finding_id": "f_000000000001", "rsid": "rs9000002", "result_type": "trait", "chromosome": "1",
+               "position": 9000002, "gene": "TESTG2", "condition": "Example measure levels", "effect_allele": "T",
+               "call": {"state": "called", "strand": "forward"}}
+    finding.update(changes)
+    return finding
+
+
+@gate("V060S1.T-SHAPE.scope_of_each_field")
+def _tscope():
+    content = _content("check_scope")
+    ok = content.check_scope
+    for kind in ("trait", "carrier_status", "risk_association", "discussion_prompt", "pgx_gene"):
+        _require("direction on %s" % kind, ok("direction", _finding(result_type=kind)) is (kind == "trait"))
+        _require("frequency on %s" % kind, ok("frequency", _finding(result_type=kind))
+                 is (kind in ("trait", "carrier_status", "risk_association")))
+    for label, want in (("levels", True), ("Example levels", True), ("Example level", False),
+                        ("Example levels marker", False), ("Exampleslevels", False), ("levels\n", False)):
+        _require("direction on the label %r" % label, ok("direction", _finding(condition=label)) is want)
+    _require("explanation on a finding without result type",
+             ok("explanation", _changed(_finding(), "result_type", REMOVE)) is False)
+    for kind in ("trait", "carrier_status", "risk_association", "discussion_prompt"):
+        _require("explanation on %s" % kind, ok("explanation", _finding(result_type=kind)) is True)
+    _require("explanation on a gene result", ok("explanation", _finding(result_type="pgx_gene", rsid=None)) is True)
+    _require("explanation on a marker of a gene result", ok("explanation", _built_entry(result_type="pgx_gene")) is False)
+    for label, change in (("no rsid", {"rsid": None}), ("chromosome X", {"chromosome": "X"}),
+                          ("chromosome 23", {"chromosome": "23"}), ("no effect allele", {"effect_allele": None}),
+                          ("reference effect allele", {"effect_allele_is_reference": True})):
+        _require("frequency with %s" % label, ok("frequency", _finding(**change)) is False)
+    _require("frequency on chromosome 22", ok("frequency", _finding(chromosome="22")) is True)
+    for state in ("called", "no_call", "uninterpretable"):
+        for strand, want in (("forward", True), ("resolved", False), ("ambiguous", False), (None, False)):
+            call = {"state": state} if strand is None else {"state": state, "strand": strand}
+            _require("frequency, %s call with strand %r" % (state, strand),
+                     ok("frequency", _finding(call=call)) is want)
+    for strand, want in (("forward", True), ("resolved", False), ("ambiguous", False), (None, True)):
+        call = {"state": "not_applicable"} if strand is None else {"state": "not_applicable", "strand": strand}
+        _require("frequency, no call to read, strand %r" % strand, ok("frequency", _finding(call=call)) is want)
+    _require("frequency on a panel entry", ok("frequency", _built_entry()) is True)
+    _require("frequency on an entry without a strand",
+             ok("frequency", _changed(_built_entry(), "strand", REMOVE)) is False)
+    _require("an unknown field", ok("another", _finding()) is False)
+
+
+@gate("V060S1.T-SHAPE.entry_binding_to_its_record")
+def _tentry():
+    content = _content("check_entry")
+    record = _record(direction={"value": "higher", "source_ids": ["pmid:990000001"]})
+    want = {"direction": record["direction"], "frequency": FIELD}
+    got = content.check_entry(_built_entry(), record, CAPTURE)
+    _require("the approved fields: %r" % got, got == want)
+    carrying = _built_entry(**copy.deepcopy(want))
+    _require("an entry that already carries them", content.check_entry(carrying, record, CAPTURE) == want)
+    for key, value in (("rsid", "rs9000008"), ("effect_allele", "A"), ("result_type", "carrier_status"),
+                       ("condition", "Example other levels")):
+        _refused("another %s" % key, lambda: content.check_entry(_built_entry(**{key: value}), record, CAPTURE), "key")
+    for key, value in (("chromosome", "2"), ("position", 9000003), ("reference_allele", "C"),
+                       ("alternate_allele", "A"), ("strand", "ambiguous")):
+        _refused("a changed %s" % key,
+                 lambda: content.check_entry(_built_entry(**{key: value}), record, CAPTURE), "locus")
+    moved = dict(carrying, direction={"value": "lower", "source_ids": ["pmid:990000001"]})
+    _refused("a flipped direction", lambda: content.check_entry(moved, record, CAPTURE), "direction")
+    extra = dict(carrying, explanation={"text_id": "example-text", "source_ids": ["pmid:990000001"]})
+    _refused("a field the record does not have", lambda: content.check_entry(extra, record, CAPTURE), "explanation")
+    shaped = dict(record, direction={"value": "raises", "source_ids": ["pmid:990000001"]})
+    _refused("a record value of another shape", lambda: content.check_entry(_built_entry(), shaped, CAPTURE),
+             "direction")
+    unscoped = dict(record, key=dict(record["key"], label="Example measure"))
+    _refused("direction on a label without the word",
+             lambda: content.check_entry(_built_entry(condition="Example measure"), unscoped, CAPTURE), "direction")
+
+
+# ---------------------------------------------------------------------------------------------------------------
 def _run_gates(check, gates):
     for name, fn in gates:
         try:
