@@ -1366,6 +1366,34 @@ def _ttext_sentence_ends():
         _has(text, problem)
 
 
+@gate("V060S1.T-TEXT.a_period_inside_a_dotted_abbreviation_ends_no_sentence")
+def _ttext_abbreviations():
+    for text in ("<label> is a measure used in the U.S. today.",
+                 "<label> is a measure used in the U.S.",
+                 "<label> is a U.S.-based measure of the blood.",
+                 "<label> is a measure (in the U.S.) of the blood.",
+                 "<label> is a measure in the U.S., and abroad.",
+                 "<label> is one of the U.S.'s measures.",
+                 "<label> is a measure of the blood, e.g. of its plasma.",
+                 "<label> is a measure in the U.S.A. and abroad.",
+                 "<label> is a measure the U.S. records. It is a reading.",
+                 "<label> is a measure used in the U.S. It is a reading.",
+                 "<label> is a measure used in the U.S.A. Its value varies."):
+        _require("%r is accepted: %r" % (text, _problems(text)), _problems(text) == [])
+    # A capital letter, or a letter with no space, after the abbreviation begins a sentence: the earlier refusals stay.
+    for text, problem in (
+            ("<label> is kept in the U.S.those are low.", "second-sentence"),
+            ("<label> is kept in the U.S.A reading follows.", "second-sentence"),
+            ("<label> is kept in the U.S. Those are low.", "second-sentence"),
+            ('<label> is a measure "in the U.S." Those are kept low.', "second-sentence"),
+            ("<label> is a measure in the U.S.(It is low.)", "second-sentence"),
+            ("<label> is a measure in the U.S. Food data hold it.", "second-sentence"),
+            ("<label> is a measure in the U.S. It is one. It is two.", "sentences"),
+            ("<label> is a measure (in the U.S.) Those vary. It is one.", "sentences"),
+            ("<label> is a measure.U.S. data hold it. It is one.", "sentences")):
+        _has(text, problem)
+
+
 DPF_EXAMPLES = (
     "a diagnosis.", "what you have.", "a disorder.", "about a tablet.", "a reason to stop.", "a way to lower it.",
     "when to start taking it.", "something one must know.", "an appointment.", "about your blood level.",
