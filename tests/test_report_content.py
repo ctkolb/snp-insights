@@ -14,6 +14,7 @@ import copy
 import functools
 import hashlib
 import importlib
+import importlib.util
 import inspect
 import json
 import os
@@ -373,6 +374,38 @@ CH4_ERRORS = {
     ("trait", "claim"): (["R7"],
                          "eb22d88361723d086c1fca8181607bdf7b69ba650a839b16fd4c4bef7b1999ea"),
 }
+# The same with the schema package in use, taken from commit ac95bdf with jsonschema 4.26.0: the four cases
+# above and three reports that break the report schema.
+CH4_SCHEMA_ERRORS = {
+    ("new_type", "clean"): ([],
+        "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"),
+    ("new_type", "caveat"): (["R6", "schema"],
+        "d77743a7d974019951ab34d4f419192f31dfb23bb07537b5e04c7460be3e7547"),
+    ("new_type", "number"): (["R1"],
+        "e832ca4bf7f59bfa27acb19ea637f74ac1b55c423392f3c44b2ee33b918cbaeb"),
+    ("new_type", "claim"): (["R7"],
+        "3a9e494fbf033937b4c3f682030bd0c13798f2f8d193a66fdd7dd305b42782ca"),
+    ("new_type", "extra"): (["schema"],
+        "9c307726e1e51562dcf716e7169e45e80620052e44edbc5d980768faa371e204"),
+    ("new_type", "version"): (["schema"],
+        "8103b8b34d01d1376fff87258daeb43212de77bea2b7ca10ab406e8baa21a3a8"),
+    ("new_type", "claim_key"): (["schema"],
+        "fb78c64c3d086c21cf49f3c345e60ba1e4316a40267df9ed591a5a3195cf8c35"),
+    ("trait", "clean"): ([],
+        "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"),
+    ("trait", "caveat"): (["R6", "schema"],
+        "d77743a7d974019951ab34d4f419192f31dfb23bb07537b5e04c7460be3e7547"),
+    ("trait", "number"): (["R1"],
+        "0e94c09dfb7af3fd923f44801f7ce6f36ac8eff9374171c1ae1e71bf0e1db948"),
+    ("trait", "claim"): (["R7"],
+        "eb22d88361723d086c1fca8181607bdf7b69ba650a839b16fd4c4bef7b1999ea"),
+    ("trait", "extra"): (["schema"],
+        "9c307726e1e51562dcf716e7169e45e80620052e44edbc5d980768faa371e204"),
+    ("trait", "version"): (["schema"],
+        "8103b8b34d01d1376fff87258daeb43212de77bea2b7ca10ab406e8baa21a3a8"),
+    ("trait", "claim_key"): (["schema"],
+        "fb78c64c3d086c21cf49f3c345e60ba1e4316a40267df9ed591a5a3195cf8c35"),
+}
 CH5_DOCUMENTS = {
     "docs/disease-associations.md": "614ed330e3747795ccb8f75d147efd197d19bde4b4bfe4c9e02971d4d0d8cfa7",
     "docs/discussion-prompts.md": "9d6135acc6a7bc24e31749d21a447ac568344131ff3fe21c945a8a64dbf50f4e",
@@ -458,11 +491,12 @@ def ch3_panels():
     return {"build": _sha(json.dumps(_ch3_build())), "main": written}
 
 
-def ch4_errors():
+def ch4_errors(hidden=True, more=lambda report: ()):
     """Errors of the template report of one document and of three changed reports, as (codes, digest of the list).
     The schema package is hidden: the pins are of the validator's own rules and hold with and without it."""
     out = {}
-    with _registered(), patch.dict(sys.modules, {"jsonschema": None}):
+    schema_package = patch.dict(sys.modules, {"jsonschema": None}) if hidden else contextlib.nullcontext()
+    with _registered(), schema_package:
         for name, panel in PANELS:
             doc = annotated(panel())
             report = _template(doc)
@@ -472,10 +506,23 @@ def ch4_errors():
             number["sections"][0]["claims"][0]["text"] += " 4711."
             claim = copy.deepcopy(report)
             claim["sections"][-1]["claims"].pop()
-            for case, changed in (("clean", report), ("caveat", caveat), ("number", number), ("claim", claim)):
+            for case, changed in (("clean", report), ("caveat", caveat), ("number", number),
+                                  ("claim", claim)) + tuple(more(report)):
                 errors = _validate(doc, changed)
                 out[name, case] = (sorted({code for code, _msg in errors}), _sha([list(e) for e in errors]))
     return out
+
+
+SCHEMA_CASES = ("extra", "version", "claim_key")
+
+
+def ch4_schema_cases(report):
+    """Reports that break the report schema, so that a change in a schema error shows."""
+    extra = dict(copy.deepcopy(report), extra=1)
+    version = dict(copy.deepcopy(report), ir_version="9.9.9")
+    claim_key = copy.deepcopy(report)
+    claim_key["sections"][0]["claims"][0]["extra"] = 1
+    return tuple(zip(SCHEMA_CASES, (extra, version, claim_key)))
 
 
 @gate("V060S1.module_has_no_network_imports")
@@ -519,6 +566,17 @@ def _ch4():
     _require("the errors changed: %r" % got, got == CH4_ERRORS)
     _require("each changed report is refused and the unchanged one is not",
              all(bool(codes) == (case != "clean") for (_name, case), (codes, _digest) in got.items()))
+
+
+if importlib.util.find_spec("jsonschema") is not None:  # the schema pass; the pins above hold without the package
+    @gate("V060S1.CH-4.validator_errors_with_the_schema_package")
+    def _ch4_schema():
+        got = ch4_errors(hidden=False, more=ch4_schema_cases)
+        _require("the errors changed: %r" % got, got == CH4_SCHEMA_ERRORS)
+        _require("each case that breaks the schema has a schema error",
+                 all("schema" in codes for (_name, case), (codes, _digest) in got.items()
+                     if case in SCHEMA_CASES))
+        _require("every schema case ran", set(SCHEMA_CASES) <= {case for _name, case in got})
 
 
 @gate("V060S1.CH-5.documents_without_their_marked_sentences")
@@ -1295,6 +1353,19 @@ def _ttext_form():
                                                      ("Seek medical help.", "Have a clinician review this.")))
 
 
+@gate("V060S1.T-TEXT.a_sentence_end_that_no_space_follows")
+def _ttext_sentence_ends():
+    _require("the two-sentence twin", _problems("<label> is a measure. It is a reading.") == [])
+    for text, problem in (
+            ("<label> is a measure.It is a reading.It is a value.", "sentences"),
+            ("<label> is a measure.A reading follows.", "second-sentence"),
+            ("<label> is a measure of the blood.those are kept low.", "second-sentence"),
+            ('<label> is a "measure." Those are kept low. It is one.', "sentences"),
+            ("<label> is a measure (of blood.) Those vary. It is one.", "sentences"),
+            ("<label> is a measure of the blood.(It is low.) It is one.", "sentences")):
+        _has(text, problem)
+
+
 DPF_EXAMPLES = (
     "a diagnosis.", "what you have.", "a disorder.", "about a tablet.", "a reason to stop.", "a way to lower it.",
     "when to start taking it.", "something one must know.", "an appointment.", "about your blood level.",
@@ -1918,8 +1989,33 @@ def _tr13_capture():
                 _require("%s does not touch a document without content" % label, _r13(twin, None) == [])
 
 
+def _gene_texts(owner="TESTG1"):
+    return _texts({"example-gene": _text_row("gene", "<gene> is a gene.", {"gene": owner})})
+
+
+@gate("V060S1.T-R13.a_finding_without_a_call_and_other_writings")
+def _tr13_no_call():
+    _checks_approved()
+    content = _content("same_allele", "record_problems")
+    doc = _with_frequency(lambda f: (f.pop("call"), f.update(strand="forward")))
+    _expect("no call, a strand on the finding itself", doc, approved_list(), _items(1, "frequency", "scope"))
+    _require("a zero-padded position is no variant id",
+             content.same_allele("1-09000002-G-T", _locus(), "T") is False
+             and content.record_problems(frequency_record(variant_id="1-09000002-G-T")) == ["variant_id"])
+    _require("the unpadded twin is accepted",
+             content.same_allele("1-9000002-G-T", _locus(), "T") is True
+             and content.record_problems(frequency_record(variant_id="1-9000002-G-T")) == [])
+    _require("two adjacent reference strings cover one stretch",
+             content.same_allele("1-100-CA-C", _locus(102, "AA", "A"), "D") is True)
+
+
 @gate("V060S1.T-R13.the_gene_branch")
 def _tr13_gene():
+    with _gene_texts():
+        _tr13_gene_cases()
+
+
+def _tr13_gene_cases():
     _checks_approved()
     _twin, doc = approved_pair()
     doc["findings"] = [gene_finding()]
@@ -1933,6 +2029,44 @@ def _tr13_gene():
     doc["findings"] = [gene_finding(direction=copy.deepcopy(DIRECTION))]
     _expect("direction on a gene result", doc, approved_list(),
             _items(0, "direction", "scope", "approved"))
+
+
+@gate("V060S1.T-R13.a_gene_text_is_registered_to_the_gene")
+def _tr13_gene_owner():
+    _checks_approved()
+    _twin, doc = approved_pair()
+    doc["findings"] = [gene_finding()]
+    refused = _items(0, "explanation", "approved")
+    with _gene_texts():
+        _expect("the text is registered to the gene", doc, approved_list(), [])
+    with _gene_texts("TESTG2"):
+        _expect("the text is registered to another gene", doc, approved_list(), refused)
+    with _texts({}):
+        _expect("the text is not registered", doc, approved_list(), refused)
+    with _texts({"example-gene": _text_row("measure", "<label> is a measure.", {"gene": "TESTG1"})}):
+        _expect("the text is not of the gene kind", doc, approved_list(), refused)
+
+
+@gate("V060S1.T-R13.an_invalid_finding_id_is_not_printed")
+def _tr13_finding_id():
+    _checks_approved()
+    _twin, doc = approved_pair()
+    doc["findings"][1]["direction"] = dict(DIRECTION, value="lower")
+    report = {"sections": [], "omitted_findings": []}
+
+    def messages(finding_id):
+        changed = copy.deepcopy(doc)
+        changed["findings"][1]["finding_id"] = finding_id
+        return [m for code, m in _validate(changed, report, approved=approved_list()) if code == "R13"]
+
+    tail = ": direction approved; run the annotation again"
+    for valid in ("f_00000000beef", "f_0123456789abcdef"):
+        _require("a valid id is named: %r" % messages(valid), messages(valid) == ["finding " + valid + tail])
+    for invalid in ("SENTINEL 0.25", "f_00000000beef\n", "f_00000000bee", "f_00000000BEEF", "f_sentinel0000",
+                    "x f_00000000beef", "", None, 990000001):
+        got = messages(invalid)
+        _require("an invalid id %r is replaced by the number of the finding: %r" % (invalid, got),
+                 got == ["finding number 2" + tail])
 
 
 @gate("V060S1.T-R13.the_version_once_for_the_document")
@@ -2276,6 +2410,31 @@ def _tbuild_preloaded():
                        GENE_RSID, "explanation")
 
 
+@gate("V060S1.T-BUILD.content_inside_the_rows_of_a_gene_table_is_refused")
+def _tbuild_gene_rows():
+    _takes_content()
+    build_panel = _mod("build_panel")
+    with _gene_registry(), _build_texts():
+        targets, pgx = _gene_inputs()
+        pgx["genes"]["TESTG2"]["explanation"] = _explanation("example-gene")
+        _require("the approved explanation on the table itself is accepted",
+                 build_panel.build(targets, [], pgx=pgx, content=_build_list()) is not None)
+        for rows in ("t7", "pairs"):
+            for field in ("explanation", "direction", "frequency"):
+                for approved in (None, _build_list()):
+                    targets, pgx = _gene_inputs()
+                    pgx["genes"]["TESTG2"][rows][0][field] = _explanation("example-gene")
+                    _build_refused("a %s row with %s" % (rows, field),
+                                   lambda: build_panel.build(targets, [], pgx=pgx, content=approved), "TESTG2", field)
+    content = _content("check_preloaded")
+    content.check_preloaded([], {"TESTG2": {"t8": [{"name": "value"}], "topic_id": "explanation"}}, None)
+    for label, table in (("a t8 row", {"t8": [{"frequency": None}]}),
+                         ("a mapping inside a row", {"t7": [{}, {"note": {"explanation": "x"}}]}),
+                         ("a list inside a row", {"pairs": [{"note": [[{"direction": "x"}]]}]})):
+        field = next(f for f in ("direction", "frequency", "explanation") if '"%s"' % f in _canon(table))
+        _build_refused(label, lambda: content.check_preloaded([], {"TESTG2": table}, None), "TESTG2", field)
+
+
 def _takes_content():
     build = _mod("build_panel").build
     _require("build accepts an approved list", "content" in inspect.signature(build).parameters)
@@ -2337,6 +2496,17 @@ def _main_on(folder, targets, existing):
         return code, err, None
     with open(out, "rb") as fh:
         return code, err, fh.read()
+
+
+@gate("V060S1.T-BUILD.every_preloaded_entry_is_checked")
+def _tbuild_every_entry():
+    _takes_content()
+    with _build_texts():
+        targets = _preloaded(0, "explanation", _explanation("example-condition"))
+        targets["variants"][1]["direction"] = copy.deepcopy(DIRECTION)
+        _require("two approved entries are accepted", _build(targets, content=_build_list()) is not None)
+        targets["variants"][1]["direction"]["value"] = "lower"
+        _build_refused("the second entry", lambda: _build(targets, content=_build_list()), "rs9000002", "direction")
 
 
 @gate("V060S1.T-BUILD.the_command_reads_the_shipped_list_only")
