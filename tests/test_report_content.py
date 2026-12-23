@@ -3336,6 +3336,47 @@ def _tpayload_real():
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# B4: the sentences of RD-82 that S1 adds (D6): the version sentence and the preservation sentences.
+# ---------------------------------------------------------------------------------------------------------------
+@gate("V060S1.T-DOCS.each_sentence_stands_marked_after_its_clause")
+def _tdocs_present():
+    for rel, places in RD82_PLACES.items():
+        text = _read(rel)
+        wanted = sum(len(kinds) for _clause, kinds in places)
+        _require("%s: %d marked sentences" % (rel, text.count(RD82_BEGIN)), text.count(RD82_BEGIN) == wanted)
+        rest = remove_rd82(text, rel)
+        _require("%s: with them removed it is the base document" % rel, _sha(rest) == CH5_DOCUMENTS[rel])
+        _require("%s: the marks are in the fixed form" % rel, with_rd82(rest, rel) == text)
+
+
+@gate("V060S1.T-DOCS.a_wrong_mark_is_not_removed")
+def _tdocs_malformed():
+    rel = "docs/discussion-prompts.md"
+    rest = remove_rd82(_read(rel), rel)
+    good = with_rd82(rest, rel)
+    _require("the good text is accepted", remove_rd82(good, rel) == rest)
+    version, preservation = RD82_SENTENCES["version"], RD82_SENTENCES["preservation"]
+    first, last = rd82_block(version), rd82_block(preservation)
+    cases = (("a changed character", good.replace(version, version.replace("1.4.0", "1.4.1"))),
+             ("other text between the marks", good.replace(preservation + "\n", preservation + "\nMore.\n", 1)),
+             ("a pair is missing", good.replace(first, "", 1)),
+             ("a pair too many", good + last),
+             ("a stray begin mark", good + RD82_BEGIN + "\n"),
+             ("a stray end mark", good + RD82_END + "\n"),
+             ("the two sentences of DP-6 in the other order", good.replace(first + last, last + first, 1)),
+             ("a pair in another place", good.replace(first, "", 1) + first),
+             ("no blank line before", good.replace("\n" + RD82_BEGIN, RD82_BEGIN, 1)),
+             ("two blank lines before", good.replace("\n" + RD82_BEGIN, "\n\n" + RD82_BEGIN, 1)))
+    for label, text in cases:
+        _require("%s: the case differs from the good text" % label, text != good)
+        try:
+            remove_rd82(text, rel)
+        except ValueError:
+            continue
+        raise GateError("%s is removed without an error" % label)
+
+
+# ---------------------------------------------------------------------------------------------------------------
 def _run_gates(check, gates):
     for name, fn in gates:
         try:
