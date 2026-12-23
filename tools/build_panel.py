@@ -162,8 +162,10 @@ def parse_af(info):
 
 
 def _info_dataset(info):
-    """The dataset that a row of the gnomAD input names (INFO key DATASET: exome or genome), or None."""
-    return next((kv[len("DATASET="):] for kv in info.split(";") if kv.startswith("DATASET=")), None)
+    """The dataset that a row of the gnomAD input names (INFO key DATASET: exome or genome), or None. A row that
+    writes the key more than once names no single dataset (D11)."""
+    values = [kv[len("DATASET="):] for kv in info.split(";") if kv.startswith("DATASET=")]
+    return values[0] if len(values) == 1 else None
 
 
 def load_gnomad(path):
@@ -374,6 +376,14 @@ def refuse_draft(targets):
 ENTRY_STRANDS = ("forward", "resolved")
 _AUTOSOMES = tuple(str(n) for n in range(1, 23))
 _PALINDROMIC_PAIRS = (frozenset("AT"), frozenset("CG"))
+
+
+def refuse_nested_key_values(target_list):
+    """`condition` and `effect_allele` identify an entry: a list or an object is refused before anything is read."""
+    for t in target_list:
+        for part in ("condition", "effect_allele"):
+            if isinstance(t.get(part), (list, dict)):
+                raise ValueError(f"{t.get('rsid') or t.get('gene')}: {part} is a list or an object")
 
 
 def refuse_entry_route(t, label):
@@ -767,6 +777,7 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
     has_curated = curated is not None
     curated = curated or {}
     target_list = targets["variants"]
+    refuse_nested_key_values(target_list)
     release_format = any("result_type" in t for t in target_list)
     for t in target_list:
         category = t.get("category")
@@ -943,6 +954,7 @@ def main(argv=None):
         targets = json.load(fh)
     try:
         refuse_draft(targets)
+        refuse_nested_key_values(targets["variants"])
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 1
