@@ -3068,6 +3068,274 @@ def _tschema_strand():
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# B3: stage 2 checks the content of the panel it reads, copies it into the findings and declares 1.4.0.
+# ---------------------------------------------------------------------------------------------------------------
+def content_panel():
+    """`new_type_panel` with the fields `approved_list` gives, and the list's source row, as a build writes them."""
+    panel = new_type_panel()
+    for v in panel["variants"]:
+        v.update(copy.deepcopy(BUILT.get(v["rsid"], {})))
+    panel["sources"].append(dict(PAYLOAD_ROW))
+    return panel
+
+
+def _with_texts_and_list(approved=None):
+    """A context: the texts of the list in the registry and the fixed loader giving the list."""
+    @contextlib.contextmanager
+    def both():
+        with _texts(list_texts()), _fixed_list(approved or approved_list()), _registered():
+            yield
+    return both()
+
+
+def _fields_of(finding):
+    return {f: finding[f] for f in ("direction", "frequency", "explanation") if f in finding}
+
+
+def _raw_with(panel, alleles, rows=()):
+    """A raw file with the given allele pair per rsID of the panel (no row where an rsID is absent) and more rows."""
+    lines = _raw_text(panel, "not_covered").split("\n")[:5]
+    for v in panel["variants"]:
+        if v["rsid"] in alleles:
+            lines.append("%s\t%s\t%s\t%s\t%s" % ((v["rsid"], v["chromosome"], v["position"]) + alleles[v["rsid"]]))
+    lines += ["%s\t%s\t%s\t%s\t%s" % row for row in rows]
+    lines.append("rs9000999\t2\t9000999\tA\tA")
+    return "\n".join(lines) + "\n"
+
+
+def _annotate_text(panel, text, **kwargs):
+    with _tmp() as folder:
+        raw = os.path.join(folder, "raw.txt")
+        with open(raw, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        return _mod("annotate").build_findings(raw, panel, {}, **kwargs)
+
+
+def _takes_approved():
+    build_findings = _mod("annotate").build_findings
+    _require("build_findings accepts an approved list", "approved" in inspect.signature(build_findings).parameters)
+
+
+CARRIER_AND_TRAIT = [BUILT["rs9000001"], BUILT["rs9000002"], {}]
+
+
+@gate("V060S1.T-STAGE2.every_state_and_genotype_carries_the_same_fields")
+def _tstage2_states():
+    panel = content_panel()
+    ref_alt = {v["rsid"]: (v["reference_allele"], v["effect_allele"]) for v in panel["variants"]}
+    cases = (("detected", ref_alt, "detected"),
+             ("other genotype", {r: (a, a) for r, (_g, a) in ref_alt.items()}, "detected"),
+             ("reference", {r: ("G", "G") for r in ref_alt}, "covered_reference"),
+             ("no call", {r: ("0", "0") for r in ref_alt}, "covered_nocall"),
+             ("other letters", {r: ("C", "C") for r in ref_alt}, "covered_uninterpretable"),
+             ("absent", {}, "not_covered"))
+    with _with_texts_and_list():
+        for label, alleles, state in cases:
+            doc = _annotate_text(content_panel(), _raw_with(panel, alleles))
+            _require("%s: state %s" % (label, doc["findings"][1]["state"]), doc["findings"][1]["state"] == state)
+            _require("%s: %r" % (label, [_fields_of(f) for f in doc["findings"]]),
+                     [_fields_of(f) for f in doc["findings"]] == CARRIER_AND_TRAIT)
+            _require("%s: version %s" % (label, doc["schema_version"]), doc["schema_version"] == "1.4.0")
+        unmeasurable = content_panel()
+        unmeasurable["variants"][1]["assayability"] = "not_assayable"
+        doc = _annotate_text(unmeasurable, _raw_with(panel, ref_alt))
+        _require("not assayable", doc["findings"][1]["state"] == "not_assayable"
+                 and _fields_of(doc["findings"][1]) == BUILT["rs9000002"])
+        matched = _annotate_text(content_panel(), _raw_with(panel, {}, rows=[("rs9000777", "1", 9000002, "G", "T")]))
+        trait = matched["findings"][1]
+        _require("matched by position: the fields of the locus", trait["state"] == "detected"
+                 and _fields_of(trait) == BUILT["rs9000002"]
+                 and (trait["chromosome"], trait["position"]) == ("1", 9000002))
+        source = content_panel()
+        doc = _annotate_text(source, _raw_with(panel, ref_alt))
+        doc["findings"][1]["direction"]["source_ids"].append("pmid:1")
+        _require("the finding holds a copy", source["variants"][1]["direction"] == DIRECTION)
+    for index, finding in enumerate(doc["findings"]):
+        _require("the sources hold the list's row", doc["provenance"]["annotation_snapshots"][-1] == PAYLOAD_ROW)
+
+
+@schema_gate("V060S1.T-STAGE2.the_output_is_schema_valid_and_passes_rule_r13")
+def _tstage2_schema():
+    with _with_texts_and_list():
+        for case in RAW_CASES:
+            doc = annotated(content_panel(), case)
+            _require("%s: the document holds content" % case, doc["schema_version"] == "1.4.0")
+            _valid("the %s document" % case, doc)
+            report = _template(doc)
+            errors = _validate(doc, report, approved=approved_list())
+            _require("%s: the validator: %r" % (case, errors[:3]), errors == [])
+
+
+@gate("V060S1.T-STAGE2.version_of_documents_without_content")
+def _tstage2_versions():
+    with _with_texts_and_list():
+        for label, panel, version in (("a new type", new_type_panel(), "1.3.0"), ("release format", trait_panel(), "1.2.0")):
+            doc = annotated(panel)
+            _require("%s: %s" % (label, doc["schema_version"]), doc["schema_version"] == version)
+            _require("%s: no field" % label, not any(map(_fields_of, doc["findings"])))
+        with open(os.path.join(ROOT, "data", "panel.sample.json"), encoding="utf-8") as fh:
+            legacy = _mod("annotate").build_findings(os.path.join(ROOT, "fixtures", "raw.sample.txt"), json.load(fh))
+        _require("legacy 1.1.0", legacy["schema_version"] == "1.1.0")
+
+
+@gate("V060S1.T-STAGE2.a_gene_result_carries_its_explanation_in_every_state")
+def _tstage2_gene():
+    tc = _mod("test_contracts")
+    markers = [tc.s2r7_marker("rs9000801", "TESTG1"), tc.s2r7_marker("rs9000803", "TESTG1")]
+    table = tc.s2r7_gene_table("TESTG1", [tc.s2r7_t7("TESTG1", "rs9000801", "*2"),
+                                          tc.s2r7_t7("TESTG1", "rs9000803", "*3")])
+    table["explanation"] = _explanation("example-gene")
+    cases = (("detected", {m["rsid"]: ("G", "A") for m in markers}), ("reference", {m["rsid"]: ("G", "G") for m in markers}),
+             ("no call", {m["rsid"]: ("0", "0") for m in markers}),
+             ("other letters", {m["rsid"]: ("C", "C") for m in markers}), ("absent", {}))
+    states = set()
+    with _with_texts_and_list(), tc.s2r7_registry():
+        for order in (markers, list(reversed(markers))):
+            panel = {"variants": copy.deepcopy(order), "genome_build": "GRCh37", "sources": [],
+                     "pgx_genes": {"TESTG1": copy.deepcopy(table)}}
+            for label, alleles in cases:
+                doc = _annotate_text(copy.deepcopy(panel), _raw_with(panel, alleles))
+                (finding,) = doc["findings"]
+                states.add(finding["state"])
+                _require("%s: %r" % (label, _fields_of(finding)),
+                         _fields_of(finding) == {"explanation": _explanation("example-gene")})
+                _require("%s: version %s" % (label, doc["schema_version"]), doc["schema_version"] == "1.4.0")
+        del panel["pgx_genes"]["TESTG1"]["explanation"]
+        doc = _annotate_text(panel, _raw_with(panel, cases[0][1]))
+        _require("without it 1.3.0", doc["schema_version"] == "1.3.0" and not _fields_of(doc["findings"][0]))
+        _require("five states were read: %r" % sorted(states), len(states) >= 4 and "detected" in states
+                 and "not_covered" in states)
+        for label, place in (("a marker of the gene result", lambda p: p["variants"][0]),
+                             ("a row of the gene table", lambda p: p["pgx_genes"]["TESTG1"]["t7"][0])):
+            bad = {"variants": copy.deepcopy(markers), "genome_build": "GRCh37", "sources": [],
+                   "pgx_genes": {"TESTG1": copy.deepcopy(table)}}
+            place(bad)["explanation"] = _explanation("example-gene")
+            _panel_refused(label, lambda: _annotate_text(bad, _raw_with(bad, {})), "explanation")
+        flawed = {"variants": copy.deepcopy(markers), "genome_build": "GRCh37", "sources": [],
+                  "pgx_genes": {"TESTG1": dict(copy.deepcopy(table), explanation=_explanation("example-measure"))}}
+        _panel_refused("another text on the table", lambda: _annotate_text(flawed, _raw_with(flawed, {})),
+                       "TESTG1", "explanation")
+
+
+def _stage2_main(panel, existing):
+    """(exit code, standard error, output bytes or None) of `annotate.main` on the panel and a detected raw file."""
+    with _tmp() as folder:
+        raw, path, out = (os.path.join(folder, n) for n in ("raw.txt", "panel.json", "findings.json"))
+        with open(raw, "w", encoding="utf-8") as fh:
+            fh.write(_raw_text(new_type_panel(), "detected"))
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(panel, fh)
+        if existing is not None:
+            with open(out, "wb") as fh:
+                fh.write(existing)
+        import io
+        stdout, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(err):
+            code = _mod("annotate").main([raw, path, "-o", out])
+        data = None
+        if os.path.exists(out):
+            with open(out, "rb") as fh:
+                data = fh.read()
+    return code, err.getvalue(), data
+
+
+@gate("V060S1.T-STAGE2.a_panel_changed_after_the_build_is_refused")
+def _tstage2_same_key():
+    with _with_texts_and_list():
+        code, err, data = _stage2_main(content_panel(), None)
+        _require("the unchanged panel: %r %r" % (code, err), code == 0 and data is not None)
+        for key, value in (("position", 9000003), ("alternate_allele", "A"), ("reference_allele", "C"),
+                           ("strand", "ambiguous"), ("chromosome", "2")):
+            panel = content_panel()
+            panel["variants"][1][key] = value
+            for existing in (None, b"older findings\n"):
+                code, err, data = _stage2_main(panel, existing)
+                _require("a changed %s: exit 2, nothing written: %r %r" % (key, code, err),
+                         code == 2 and data == existing and all(s in err for s in (
+                             "rs9000002", "direction", "locus", "build the panel again")))
+
+
+@gate("V060S1.T-STAGE2.the_shipped_list_is_read_and_only_when_content_is_there")
+def _tstage2_shipped():
+    content = _content("LIST_PATH")
+    with _texts(list_texts()), _registered():
+        for existing in (None, b"older findings\n"):
+            code, err, data = _stage2_main(content_panel(), existing)
+            _require("the empty shipped list refuses the content: %r %r" % (code, err),
+                     code == 2 and data == existing and "rs9000001" in err)
+        with _tmp() as folder:
+            with _patched(content, "LIST_PATH", os.path.join(folder, "none.json")):
+                code, err, data = _stage2_main(content_panel(), None)
+                _require("a missing list refuses: %r %r" % (code, err), code == 2 and data is None
+                         and "content list" in err)
+                code, _err, data = _stage2_main(new_type_panel(), None)
+                _require("a panel without content does not read the list", code == 0 and data is not None)
+
+
+@gate("V060S1.T-STAGE2.a_panel_with_fewer_fields_than_the_list_is_accepted")
+def _tstage2_older_panel():
+    _takes_approved()
+    with _texts(list_texts()), _registered():
+        panel = content_panel()
+        del panel["variants"][1]["frequency"], panel["variants"][0]["explanation"]
+        doc = annotated(panel, approved=approved_list())
+        _require("the fields of the panel only: %r" % [sorted(_fields_of(f)) for f in doc["findings"]],
+                 [sorted(_fields_of(f)) for f in doc["findings"]]
+                 == [["frequency"], ["direction", "explanation"], []])
+        _panel_refused("the list given as an argument is the one asked",
+                       lambda: annotated(panel, approved=approved_list(entries=[])), "rs9000001", "frequency")
+
+
+@gate("V060S1.T-APPROVED.stage_2_five_cases")
+def _tapproved_stage2():
+    with _with_texts_and_list():
+        _require("the accepted twin", annotated(content_panel())["schema_version"] == "1.4.0")
+        flipped = content_panel()
+        flipped["variants"][1]["direction"]["value"] = "lower"
+        other_sources = content_panel()
+        other_sources["variants"][1]["explanation"]["source_ids"] = ["pmid:990000009"]
+        other_numbers = content_panel()
+        other_numbers["variants"][1]["frequency"].update(groups=copy.deepcopy(CARRIER_GROUPS), high="1.9%")
+        unapproved = content_panel()
+        unapproved["variants"][1]["rsid"] = "rs9000008"
+        relabeled = content_panel()
+        relabeled["variants"][1]["condition"] = "Another measure levels"
+        for label, panel, items in (("a flipped direction", flipped, ("rs9000002", "direction")),
+                                    ("the source ids of another entry", other_sources, ("rs9000002", "explanation")),
+                                    ("the group numbers of another entry", other_numbers, ("rs9000002", "frequency")),
+                                    ("an unapproved rsID", unapproved, ("rs9000008", "direction")),
+                                    ("content under another label", relabeled, ("rs9000002", "direction"))):
+            message = _panel_refused(label, lambda: annotated(panel), *items)
+            _require("%s: the message holds a value: %s" % (label, message),
+                     not re.search(r"pmid|gnomad|1\.4%|1800|levels", message))
+
+
+@gate("V060S1.T-PROJ.real_annotator_output_projects_to_the_twin")
+def _tproj_real():
+    helper = _helper()
+    with _with_texts_and_list():
+        for case in RAW_CASES:
+            doc = annotated(content_panel(), case)
+            twin = annotated(new_type_panel(), case)
+            _require("%s: the document holds content" % case, doc["schema_version"] == "1.4.0")
+            got = helper.project_findings(doc, rows=[PAYLOAD_ROW])
+            _require("%s: not the twin's bytes" % case, json.dumps(got) == json.dumps(twin))
+
+
+@gate("V060S1.T-PAYLOAD.real_annotator_output")
+def _tpayload_real():
+    with _with_texts_and_list():
+        doc, twin = annotated(content_panel()), annotated(new_type_panel())
+        _require("the document holds content", doc["schema_version"] == "1.4.0")
+        for label, extra in ENDPOINTS:
+            mine, base = stage3_run(doc, ["--mode", "full"] + extra), stage3_run(twin, ["--mode", "full"] + extra)
+            _require("%s: requests" % label, len(mine["requests"]) == len(base["requests"]) > 1)
+            got = [[(m["role"], normalized(m["content"], mine, True)) for m in r] for r in mine["requests"]]
+            want = [[(m["role"], normalized(m["content"], base, False)) for m in r] for r in base["requests"]]
+            _require("%s: a request differs outside the three places" % label, got == want)
+
+
+# ---------------------------------------------------------------------------------------------------------------
 def _run_gates(check, gates):
     for name, fn in gates:
         try:
