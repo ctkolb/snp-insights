@@ -142,16 +142,28 @@ def load_clinvar(path, release, conditions=None, aliases=None):
     return out
 
 
-def parse_af(info):
+def _af_text(info):
+    """The first AF value of an INFO field as written, or None."""
     for kv in info.split(";"):
         if kv.startswith("AF=") or kv.startswith("AF:"):
             val = kv.split("=", 1)[-1] if "=" in kv else kv.split(":", 1)[-1]
-            val = val.split(",")[0]
-            try:
-                return float(val)
-            except ValueError:
-                return None
+            return val.split(",")[0]
     return None
+
+
+def parse_af(info):
+    val = _af_text(info)
+    if val is None:
+        return None
+    try:
+        return float(val)
+    except ValueError:
+        return None
+
+
+def _info_dataset(info):
+    """The dataset that a row of the gnomAD input names (INFO key DATASET: exome or genome), or None."""
+    return next((kv[len("DATASET="):] for kv in info.split(";") if kv.startswith("DATASET=")), None)
 
 
 def load_gnomad(path):
@@ -166,7 +178,10 @@ def load_gnomad(path):
             vid, alt = parts[2], parts[4]
             if vid in (".", "") or alt in (".", ""):
                 continue
-            out[vid] = {"af": parse_af(parts[7])}
+            # "af" goes into the panel; the rest is held for the check of RD-28 and is written nowhere
+            out[vid] = {"af": parse_af(parts[7]), "af_text": _af_text(parts[7]),
+                        "variant": "%s-%s-%s-%s" % (parts[0], parts[1], parts[3], alt.split(",")[0]),
+                        "dataset": _info_dataset(parts[7])}
     return out
 
 
@@ -706,6 +721,41 @@ def merge_staged_fast_track(targets, evidence_file, staged):
     return merged_targets, merged_evidence
 
 
+def apply_content(variants, genes, content, merges, gnomad):
+    """RD-71, RD-84: check what the input already carries, then set on each built entry and gene table the fields that
+    the approved list `content` gives. A record that matches no entry, that does not fit its entry or whose recorded
+    frequency differs from the build's own gnomAD input (RD-28) raises ContentError, and so does content on a marker
+    that the merge map renames (R316-1). Returns the gene tables; a changed table is a copy."""
+    report_content.check_preloaded(variants, genes, content)
+    records, tables = {}, genes
+    if content is not None:
+        for record in content["entries"]:
+            key = tuple(record["key"][part] for part in report_content.KEY_PARTS)
+            if key in records:
+                raise report_content.ContentError("%s: doubled record" % key[0])
+            records[key] = record
+        unused = dict(records)
+        for v in variants:
+            key = tuple(v.get(part) for part in ("rsid", "effect_allele", "result_type", "condition"))
+            record = records.get(key)
+            if record is None:
+                continue
+            unused.pop(key, None)
+            fields = report_content.check_entry(v, record, content["capture"])
+            if "frequency_record" in record:
+                report_content.cross_check(record, gnomad.get(v["rsid"]), v["gnomad_af"])
+            v.update(fields)
+        if unused:
+            raise report_content.ContentError("%s: the key of a record matches no entry" % next(iter(unused))[0])
+        tables = dict(genes)
+        for gene, record in content["genes"].items():
+            if gene not in tables:
+                raise report_content.ContentError("%s: the key of a record matches no gene table" % gene)
+            tables[gene] = dict(tables[gene], **report_content.check_gene(gene, tables[gene], record))
+    report_content._refuse_renamed(variants, merges)  # R316-1
+    return tables
+
+
 def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, snpedia=None, merges=None, aliases=None, curated=None,
           pgx=None, content=None):
     refuse_draft(targets)
@@ -852,10 +902,8 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
         v["association"] = assoc
         variants.append(v)
 
-    # R316-2: an input that already carries a content field is refused unless `content`, the approved list, holds the
-    # same for that entry or gene. The build writes no content field.
-    report_content.check_preloaded(variants, pgx["genes"] if pgx is not None else {}, content)
-    report_content._refuse_renamed(variants, merges)  # R316-1
+    # `content` is the approved list; None approves nothing, so a content field already in the input is refused
+    gene_tables = apply_content(variants, pgx["genes"] if pgx is not None else {}, content, merges, gnomad)
 
     panel = {
         "panel_version": targets.get("panel_version", "0.1.0"),
@@ -866,7 +914,7 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
         "variants": variants,
     }
     if pgx is not None:
-        panel["pgx_genes"] = pgx["genes"]  # the map stage2/annotate.py reads (PGX-4, PGX-22)
+        panel["pgx_genes"] = gene_tables  # the map stage2/annotate.py reads (PGX-4, PGX-22)
     return panel
 
 
@@ -969,6 +1017,10 @@ def main(argv=None):
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 1
+    # RD-71, RD-85: the list's source rows follow the build's own, only when the panel holds a field of the list
+    carriers = panel["variants"] + list(panel.get("pgx_genes", {}).values())
+    if any(field in carrier for carrier in carriers for field in report_content.CONTENT_FIELDS):
+        panel["sources"] = panel["sources"] + approved["source_rows"]
     text = json.dumps(panel, indent=2)
     if args.out:
         with open(args.out, "w") as fh:
