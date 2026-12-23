@@ -2063,10 +2063,16 @@ def _tr13_finding_id():
     for valid in ("f_00000000beef", "f_0123456789abcdef"):
         _require("a valid id is named: %r" % messages(valid), messages(valid) == ["finding " + valid + tail])
     for invalid in ("SENTINEL 0.25", "f_00000000beef\n", "f_00000000bee", "f_00000000BEEF", "f_sentinel0000",
-                    "x f_00000000beef", "", None, 990000001):
+                    "x f_00000000beef", ""):
         got = messages(invalid)
         _require("an invalid id %r is replaced by the number of the finding: %r" % (invalid, got),
                  got == ["finding number 2" + tail])
+    # an identifier that is no text stops a later rule that sorts identifiers, so rule R13 is asked alone
+    for invalid in (None, 990000001, ("f_00000000beef",)):
+        changed = copy.deepcopy(doc)
+        changed["findings"][1]["finding_id"] = invalid
+        got = _mod("validate_report")._content_errors(changed, approved_list())
+        _require("an identifier that is no text, %r: %r" % (invalid, got), got == ["finding number 2" + tail])
 
 
 @gate("V060S1.T-R13.the_version_once_for_the_document")
