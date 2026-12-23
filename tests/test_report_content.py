@@ -1488,7 +1488,7 @@ def _ttext_imports():
 # A4: no model request holds a content field (RD-79). The documents are hand-made: the real annotator's output of an
 # invented panel with fields added whose values occur nowhere else. S1-INV-13 (T-CUT), payload half.
 # ---------------------------------------------------------------------------------------------------------------
-PAYLOAD_ROW = {"source": "Zz sentinel dataset", "release": "zz-sentinel-release", "retrieved_at": FIXED_AT,
+PAYLOAD_ROW = {"source": "Example added dataset", "release": "example-added-release", "retrieved_at": FIXED_AT,
                "license": "none"}
 MARKS = ("pmid:98760", "zz-sentinel", "genereviews:NBK98760", "-98760", "987600", "987700")
 
