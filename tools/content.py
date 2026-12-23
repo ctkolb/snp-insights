@@ -38,6 +38,30 @@ _TEXT_ID_RE = re.compile(r"[a-z][a-z0-9-]{2,60}")
 _SHARE_RE = re.compile(r"less than 0\.1%|0\.[1-9]%|[1-9]\.[0-9]%|[1-9][0-9]%|more than 99%")
 _LEVELS_RE = re.compile(r"(?:^|\s)levels\Z")  # RD-14: the label ends in the word "levels"
 
+# RD-37: line for line the pinned block `rd-forbidden-patterns` of docs/report-content.md (a test rebuilds the block
+# from this constant). Case-insensitive; for explanation texts only.
+RD_FORBIDDEN_PATTERNS = (
+    ("RDX-01", "reader", r"\b(?:you|your|yours|reader|patients?)\b"),
+    ("RDX-02", "risk", r"\b(?:risk|chance|odds|probab|improbab|likel|unlikel)"),
+    ("RDX-03", "severity", r"\b(?:severe|severity|serious|mild|fatal|deadly|lethal|death|die[sd]?\b|dying|dangerous|harm|"
+                           r"life[- ]threatening)"),
+    ("RDX-04", "judgment", r"\b(?:abnormal|faulty|defective|mutat|mutant|good\b|bad\b)"),
+    ("RDX-05", "how-often", r"\b(?:common|uncommon|rare|percent|frequen|infrequen|prevalen|inciden|often\b|seldom\b|usual|"
+                            r"unusual|one in\b|most people|many people|few people)|%"),
+    ("RDX-06", "ancestry", r"\b(?:ancestr|ethnic|descent|population|european|african|asian|hispanic|jewish|finnish)"),
+    ("RDX-07", "genotype", r"\b(?:variants?|alleles?|genotypes?|cop(?:y|ies)|carriers?|carr(?:y|ies)|markers?|reference)\b"),
+    ("RDX-08", "link", r"https?:|www\.|\.(?:org|gov|com)\b"),
+    ("RDX-09", "advice", r"\b(?:clinicians?|doctors?|physicians?|pharmacists?|medical (?:help|care|advice)|ask|seek|"
+                         r"talk to|speak to)\b"),
+)
+_RD_FORBIDDEN_RE = tuple((pid, re.compile(rx, re.IGNORECASE)) for pid, _category, rx in RD_FORBIDDEN_PATTERNS)
+# RD-15: no text says what one copy, each copy or a further copy does.
+PER_COPY_RE = re.compile(r"\b(?:each|per|every|additional|extra|second) cop(?:y|ies)\b", re.IGNORECASE)
+_SLOTS = ("<label>", "<gene>")
+_MARKUP_RE = re.compile(r"[<>\[\]{}*_`#|~\\^=]|&#?\w+;")
+_SENTENCE_STARTS_RE = re.compile(r"(?:It|Its|The|This|These)\b")
+TEXT_LIMIT = 240
+
 # The registry of explanation texts: {text_id: {"kind": "condition" | "measure" | "gene", "text": "...",
 # "applies_to": [{"rsid": ..., "label": ...} or {"gene": ...}]}}. It ships empty: no text is approved.
 TEXTS = {}
@@ -291,6 +315,90 @@ def check_scope(field_name, carrier):
     if call.get("state") == "not_applicable":
         return call.get("strand", "forward") == "forward"
     return call.get("strand") == "forward"
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Explanation texts (RD-33 to RD-38)
+# ---------------------------------------------------------------------------------------------------------------
+def _banned(body):
+    """The names of the existing lists (RD-36) and new patterns (RD-37) that `body` meets."""
+    import validate_report as rules  # inside the function: validate_report imports this module
+    low = body.lower()
+    found = [name for name, words in (("STRONG_WORDS", rules.STRONG_WORDS), ("PRESCRIPTIVE", rules.PRESCRIPTIVE))
+             if any(word in low for word in words)]
+    found += [name for name in ("GLOBAL_BANS", "NOT_DETECTED_PAT", "CARRIES_PAT", "UNMEASURED_PAT", "ABSOLUTE_PAT")
+              if getattr(rules, name).search(body)]
+    found += [pid for pid, pattern in rules.DP_FORBIDDEN_RE if pattern.search(body)]
+    if rules.PHENOTYPE_RE.search(body):
+        found.append("phenotype-term")
+    if rules.STAR_NAME_RE.search(body):
+        found.append("star-allele")
+    names = {name for key, row in rules.DRUGS.items() for name in (key, row.get("display_name", key))}
+    if any(re.search(r"(?<!\w)%s(?!\w)" % re.escape(name.casefold()), body.casefold()) for name in names):
+        found.append("medicine")
+    found += [pid for pid, pattern in _RD_FORBIDDEN_RE if pattern.search(body)]
+    if PER_COPY_RE.search(body):
+        found.append("per-copy")
+    return found
+
+
+def text_problems(text):
+    """What is wrong with one explanation text; empty when it passes the form rules and every ban. A text starts with
+    its one slot; the slot is the only part that no scan reads, and nothing is exempt."""
+    slot = next((s for s in _SLOTS if text.startswith(s)), None)
+    body = text[len(slot):] if slot else text
+    problems = []
+    if slot is None or any(s in body for s in _SLOTS):
+        problems.append("slot")
+    if len(body) > TEXT_LIMIT:
+        problems.append("length")
+    if any(not " " <= character <= "~" for character in text):
+        problems.append("ascii")
+    if re.search(r"[0-9]", body):
+        problems.append("digits")
+    if "://" in body or "www." in body.lower():
+        problems.append("link")
+    if _MARKUP_RE.search(body):
+        problems.append("markup")
+    if not text.endswith("."):
+        problems.append("period")
+    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
+    if len(sentences) > 2:
+        problems.append("sentences")
+    if not all(_SENTENCE_STARTS_RE.match(sentence) for sentence in sentences[1:]):
+        problems.append("second-sentence")
+    return problems + _banned(body)
+
+
+def check_registry(texts):
+    """The (text_id, problem) pairs of a text registry: id, row shape, kind, the text itself, its slot, and ownership:
+    every item of `applies_to` belongs to at most one text."""
+    problems, owned = [], set()
+    for text_id, row in texts.items():
+        if not (isinstance(text_id, str) and _TEXT_ID_RE.fullmatch(text_id)):
+            problems.append((text_id, "text-id"))
+        if not (_closed(row, ("kind", "text", "applies_to")) and isinstance(row["text"], str)):
+            problems.append((text_id, "shape"))
+            continue
+        kind = row["kind"]
+        if kind not in ("condition", "measure", "gene"):
+            problems.append((text_id, "kind"))
+            continue
+        problems += [(text_id, problem) for problem in text_problems(row["text"])]
+        if not row["text"].startswith("<gene>" if kind == "gene" else "<label>"):
+            problems.append((text_id, "slot"))
+        keys = ("gene",) if kind == "gene" else ("rsid", "label")
+        items = row["applies_to"]
+        if not (isinstance(items, list) and items and all(
+                _closed(item, keys) and all(isinstance(v, str) and v for v in item.values()) for item in items)):
+            problems.append((text_id, "applies-to"))
+            continue
+        for item in items:
+            owner = tuple(item[key] for key in keys)
+            if owner in owned:
+                problems.append((text_id, "owned-twice"))
+            owned.add(owner)
+    return problems
 
 
 # ---------------------------------------------------------------------------------------------------------------
