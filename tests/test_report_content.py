@@ -1485,6 +1485,199 @@ def _ttext_imports():
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# A4: no model request holds a content field (RD-79). The documents are hand-made: the real annotator's output of an
+# invented panel with fields added whose values occur nowhere else. S1-INV-13 (T-CUT), payload half.
+# ---------------------------------------------------------------------------------------------------------------
+PAYLOAD_ROW = {"source": "Zz sentinel dataset", "release": "zz-sentinel-release", "retrieved_at": FIXED_AT,
+               "license": "none"}
+MARKS = ("pmid:98760", "zz-sentinel", "genereviews:NBK98760", "-98760", "987600", "987700")
+
+
+def sentinel_fields(number):
+    """Values for one finding that no other place of a findings document, request or report holds."""
+    groups = [{"group": code, "count": 987600 + 10 * number + i, "total": 987700 + 10 * number + i}
+              for i, code in enumerate(("afr", "amr", "asj", "eas", "fin", "nfe", "sas"))]
+    return {
+        "direction": {"value": "higher", "source_ids": ["pmid:98760%d" % number]},
+        "explanation": {"text_id": "zz-sentinel-%d" % number, "source_ids": ["genereviews:NBK98760%d" % number]},
+        "frequency": {"dataset": "gnomad_r2_1", "variant_id": "1-98760%d-G-T" % number, "effect_allele": "T",
+                      "groups": groups, "groups_counted": 7, "low": "12%", "high": "34%"}}
+
+
+def content_pair(panel=None):
+    """(twin without content, the same document with content and the one source row of the list)."""
+    with _registered():
+        twin = annotated((panel or new_type_panel)())
+    doc = copy.deepcopy(twin)
+    for number, finding in enumerate(doc["findings"]):
+        finding.update(sentinel_fields(number))
+    doc["schema_version"] = "1.4.0"
+    doc["provenance"]["annotation_snapshots"].append(dict(PAYLOAD_ROW))
+    return twin, doc
+
+
+def stage3_run(doc, extra, replies='{"sections": []}'):
+    """`run.main` on `doc` with a stub model client. Returns a dict: exit code, captured requests, standard output,
+    the files written beside the findings file and the findings hash."""
+    import io
+    llm, stage3 = _mod("llm"), _mod("run")
+    with _tmp() as folder:
+        path = os.path.join(folder, "findings.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, indent=2)
+        digest = stage3.sha256_file(path)
+        requests = []
+
+        def chat(messages, **_kwargs):
+            requests.append(copy.deepcopy(messages))
+            return replies
+        out, err = io.StringIO(), io.StringIO()
+        with _patched(llm, "chat", chat), \
+                _patched(llm, "resolve_endpoint", lambda _e: ("http://127.0.0.1:9/v1", "invented", None, {})), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = stage3.main([path, "-o", os.path.join(folder, "report.md")] + extra)
+            except SystemExit as exc:
+                code = exc.code
+        written = sorted(name for name in os.listdir(folder) if name != "findings.json")
+    return {"code": code, "requests": requests, "stdout": out.getvalue(), "stderr": err.getvalue(),
+            "written": written, "hash": digest}
+
+
+ENDPOINTS = (("local", ["--endpoint", "ollama"]),
+             ("online", ["--endpoint", "openrouter", "--accept-privacy-risk"]))
+
+
+def _payload_view(text):
+    """The findings view inside a full-mode user message (the last line)."""
+    return json.loads(text.rstrip("\n").split("\n")[-1])
+
+
+def _no_content(label, texts):
+    for text in texts:
+        for mark in MARKS:
+            _require("%s: a content value reaches a request: %r" % (label, mark), mark not in text)
+
+
+def _no_content_field(label, view):
+    findings = view["findings"]
+    _require("%s: the view holds findings" % label, bool(findings))
+    left = sorted({key for f in findings for key in f if key in ("direction", "frequency", "explanation")})
+    _require("%s: a content field is in the view: %r" % (label, left), not left)
+
+
+def _messages_text(run):
+    return [message["content"] for request in run["requests"] for message in request]
+
+
+def normalized(text, run, has_content):
+    """A request text with exactly the three places of RD-79 set to fixed values: the findings hash, the schema version
+    value and the added source row (which must be exactly the list's row)."""
+    text = text.replace(run["hash"], "<HASH>")
+    compact = json.dumps(PAYLOAD_ROW, separators=(",", ":"))
+    text = text.replace('"schema_version":"%s"' % ("1.4.0" if has_content else "1.3.0"), '"schema_version":"<V>"')
+    if has_content and '"annotation_snapshots":' in text:
+        _require("the added row is the list's row, once", text.count("," + compact) == 1)
+        text = text.replace("," + compact, "")
+    return text
+
+
+R13_LINE = re.compile(r"- \[R13\] (?:(?:finding f_[0-9a-f]+|findings document): [a-z_]+ [a-z_]+"
+                      r"(?:; run the annotation again)?|a code-owned section failed validation; do not write "
+                      r"discussion-prompt or pharmacogenomic text)")
+
+
+def without_r13(text):
+    """The text without the lines of rule R13, each of which must be of the fixed form that holds no value."""
+    kept = []
+    for line in text.split("\n"):
+        if line.startswith("- [R13]"):
+            _require("an R13 line of another form: %r" % line, R13_LINE.fullmatch(line) is not None)
+        else:
+            kept.append(line)
+    return "\n".join(kept)
+
+
+@gate("V060S1.T-PAYLOAD.model_view_and_build_messages_drop_the_fields")
+def _tpayload_view():
+    prompt = _mod("prompt")
+    twin, doc = content_pair()
+    for field in ("direction", "frequency", "explanation"):
+        _require("the document holds %s" % field, all(field in f for f in doc["findings"]))
+    for label, kwargs in (("local", {}), ("online", {"redact_alleles": True, "omit_input_hash": True})):
+        view = prompt.model_view(doc, **kwargs)
+        _no_content_field(label, view)
+        message = prompt.build_messages(doc, ZERO_HASH, **kwargs)[1]["content"]
+        _no_content_field(label, _payload_view(message))
+        _no_content(label, [message])
+    _require("the input keeps its fields", "frequency" in doc["findings"][0])
+
+
+@gate("V060S1.T-PAYLOAD.full_mode_first_and_repair_requests")
+def _tpayload_full():
+    twin, doc = content_pair()
+    for label, extra in ENDPOINTS:
+        mine = stage3_run(doc, ["--mode", "full"] + extra)
+        base = stage3_run(twin, ["--mode", "full"] + extra)
+        _require("%s: a first and at least one repair request: %d and %d"
+                 % (label, len(mine["requests"]), len(base["requests"])),
+                 len(mine["requests"]) == len(base["requests"]) and len(mine["requests"]) > 1
+                 and len(mine["requests"][-1]) > 2)
+        _no_content(label, _messages_text(mine))
+        _no_content_field(label, _payload_view(mine["requests"][0][1]["content"]))
+        for index, (request, other) in enumerate(zip(mine["requests"], base["requests"])):
+            _require("%s request %d: another number of messages" % (label, index), len(request) == len(other))
+            for place, (message, twin_message) in enumerate(zip(request, other)):
+                got = without_r13(normalized(message["content"], mine, True))
+                want = normalized(twin_message["content"], base, False)
+                _require("%s request %d message %d differs outside the three places" % (label, index, place),
+                         got == want and message["role"] == twin_message["role"])
+
+
+@gate("V060S1.T-PAYLOAD.skeleton_requests_never_change")
+def _tpayload_skeleton():
+    twin, doc = content_pair()
+    for label, extra in ENDPOINTS:
+        mine = stage3_run(doc, ["--mode", "skeleton"] + extra, replies="{}")
+        base = stage3_run(twin, ["--mode", "skeleton"] + extra, replies="{}")
+        _require("%s: requests were made" % label, bool(mine["requests"]) and bool(base["requests"]))
+        _require("%s: a skeleton request changed" % label,
+                 all(request == base["requests"][0] for request in mine["requests"] + base["requests"]))
+        _no_content(label, _messages_text(mine))
+
+
+@gate("V060S1.T-PAYLOAD.printed_payloads")
+def _tpayload_printed():
+    twin, doc = content_pair()
+    for label, extra in ENDPOINTS:
+        for mode in ("full", "skeleton"):
+            mine = stage3_run(doc, ["--mode", mode, "--print-payload"] + extra)
+            base = stage3_run(twin, ["--mode", mode, "--print-payload"] + extra)
+            name = "%s %s" % (label, mode)
+            _require("%s: exit 0, no request, no file" % name,
+                     (mine["code"], mine["requests"], mine["written"]) == (0, [], []))
+            _no_content(name, [mine["stdout"]])
+            if mode == "full":
+                _no_content_field(name, _payload_view(mine["stdout"]))
+                _require("%s differs outside the three places" % name,
+                         normalized(mine["stdout"], mine, True) == normalized(base["stdout"], base, False))
+            else:
+                _require("%s changed" % name, mine["stdout"] == base["stdout"])
+
+
+@gate("V060S1.T-CUT.no_request_holds_a_field_of_a_findings_file_given_directly")
+def _tcut_payload():
+    _twin, doc = content_pair(trait_panel)
+    for label, extra in ENDPOINTS:
+        for flags in (["--mode", "full"], ["--mode", "skeleton"], ["--mode", "full", "--print-payload"],
+                      ["--mode", "skeleton", "--print-payload"]):
+            got = stage3_run(doc, flags + extra)
+            texts = _messages_text(got) + [got["stdout"] if "--print-payload" in flags else ""]
+            _require("%s %s: something was built" % (label, flags), any(texts))
+            _no_content("%s %s" % (label, " ".join(flags)), texts)
+
+
+# ---------------------------------------------------------------------------------------------------------------
 def _run_gates(check, gates):
     for name, fn in gates:
         try:
