@@ -9,7 +9,9 @@ entry or gene, and `frequency` is calculated from the captured record of that li
 ContentError; its message names a public id and the failed item, never a number or a text.
 """
 import copy
+import hashlib
 import json
+import os
 import re
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
@@ -65,6 +67,14 @@ TEXT_LIMIT = 240
 # The registry of explanation texts: {text_id: {"kind": "condition" | "measure" | "gene", "text": "...",
 # "applies_to": [{"rsid": ..., "label": ...} or {"gene": ...}]}}. It ships empty: no text is approved.
 TEXTS = {}
+
+SCHEMA_VERSION = "1.4.0"  # RD-72: the version of a findings document exactly when a finding holds a content field
+# D9: the one list the commands read. No command option or environment value names another file.
+LIST_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "targets.release-content.json")
+KEY_PARTS = ("rsid", "effect_allele", "result_type", "label")
+_ROW_KEYS = ("source", "release", "retrieved_at", "license")
+_RECORD_PARTS = ("direction", "explanation", "frequency_record")
+_HASH_RE = re.compile(r"[0-9a-f]{64}")
 
 
 class ContentError(ValueError):
@@ -468,3 +478,258 @@ def check_gene(gene, table, record):
         allowed["explanation"] = copy.deepcopy(value)
     _require_carried(gene, table, allowed)
     return allowed
+
+
+def check_preloaded(variants, genes, approved):
+    """Content that a build input already carries, on a panel entry or a gene table, is refused unless the approved
+    list holds the same for it. `approved` may be None: then every carried field is refused. Nothing is written."""
+    records = {} if approved is None else {tuple(r["key"][part] for part in KEY_PARTS): r for r in approved["entries"]}
+    for entry in variants:
+        carried = [field for field in CONTENT_FIELDS if field in entry]
+        if not carried:
+            continue
+        name = entry.get("rsid") or entry.get("gene")
+        key = tuple(entry.get(part) for part in ("rsid", "effect_allele", "result_type", "condition"))
+        record = next((r for listed, r in records.items() if listed == key), None)
+        if record is None:
+            raise _refuse(name, carried[0])
+        check_entry(entry, record, approved["capture"])
+    for gene, table in genes.items():
+        carried = [field for field in CONTENT_FIELDS if field in table]
+        if not carried:
+            continue
+        record = None if approved is None else approved["genes"].get(gene)
+        if record is None:
+            raise _refuse(gene, carried[0])
+        check_gene(gene, table, record)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# The approved list (RD-84) and the capture it names (D5)
+# ---------------------------------------------------------------------------------------------------------------
+def _parse(data, name, bad="json"):
+    """One JSON value; a key that is written twice is refused."""
+    def members(pairs):
+        if len({key for key, _value in pairs}) != len(pairs):
+            raise _refuse(name, "doubled-key")
+        return dict(pairs)
+    try:
+        return json.loads(data, object_pairs_hook=members)
+    except ContentError:
+        raise
+    except ValueError:
+        raise _refuse(name, bad) from None
+
+
+def _is_hash(value):
+    return isinstance(value, str) and _HASH_RE.fullmatch(value) is not None
+
+
+def _file_ref(value):
+    """`disjoint_samples`: None, or the path and hash of the statement file."""
+    return value is None or (_closed(value, ("path", "sha256")) and isinstance(value["path"], str)
+                             and bool(value["path"]) and _is_hash(value["sha256"]))
+
+
+def _capture_ok(capture):
+    return (_closed(capture, ("dataset", "manifest_sha256", "disjoint_samples")) and capture["dataset"] == DATASET
+            and _is_hash(capture["manifest_sha256"]) and _file_ref(capture["disjoint_samples"]))
+
+
+def _entry_problem(entry):
+    if not (isinstance(entry, dict) and {"key", "locus"} <= set(entry) <= {"key", "locus"} | set(_RECORD_PARTS)):
+        return "entry"
+    key, locus = entry["key"], entry["locus"]
+    if not (_closed(key, KEY_PARTS) and all(isinstance(value, str) and value for value in key.values())):
+        return "key"
+    if key["result_type"] not in EXPLANATION_TYPES:
+        return "marker"  # a marker of a gene result carries no content (RD-34)
+    if not (_closed(locus, LOCUS_KEYS) and _whole(locus["position"]) and locus["position"] > 0
+            and all(isinstance(locus[part], str) and locus[part] for part in LOCUS_KEYS if part != "position")):
+        return "locus"
+    for field in ("direction", "explanation"):
+        if field in entry and not check_shape(field, entry[field]):
+            return field
+    if "frequency_record" in entry and record_problems(entry["frequency_record"]):
+        return "frequency_record"
+    return None
+
+
+def _list_problem(approved):
+    """The failed item of a list that is not well-formed, or None."""
+    if not _closed(approved, ("content_version", "capture", "source_rows", "entries", "genes")):
+        return "keys"
+    if not (_whole(approved["content_version"]) and approved["content_version"] == 1):
+        return "content_version"
+    entries, genes, capture = approved["entries"], approved["genes"], approved["capture"]
+    if not isinstance(entries, list):
+        return "entry"
+    if not isinstance(genes, dict):
+        return "genes"
+    if not ((not entries and not genes) if capture is None else _capture_ok(capture)):
+        return "capture"
+    rows = approved["source_rows"]
+    if not (isinstance(rows, list) and all(
+            _closed(row, _ROW_KEYS) and all(isinstance(value, str) for value in row.values()) for row in rows)):
+        return "source_rows"
+    seen = set()
+    for entry in entries:
+        problem = _entry_problem(entry)
+        if problem:
+            return problem
+        key = tuple(entry["key"][part] for part in KEY_PARTS)
+        if key in seen:
+            return "doubled-entry"
+        seen.add(key)
+    for symbol, record in genes.items():
+        if not (symbol and _closed(record, ("explanation",)) and check_shape("explanation", record["explanation"])):
+            return "genes"
+    return None
+
+
+def load_list(path=None):
+    """The approved list, from the fixed file when no path is given. A missing, unreadable or malformed list is a
+    ContentError, never an empty list."""
+    try:
+        with open(LIST_PATH if path is None else path, "rb") as fh:
+            data = fh.read()
+    except OSError:
+        raise _refuse("content list", "unreadable") from None
+    approved = _parse(data, "content list")
+    problem = _list_problem(approved)
+    if problem:
+        raise _refuse("content list", problem)
+    return approved
+
+
+def verify_capture(capture, manifest, files):
+    """D5: the capture object of the list, the bytes of its manifest and {path: bytes} of every captured file, the
+    statement among them. The manifest is {"files": {path: sha256}, "disjoint_samples": {"path", "sha256"} or null};
+    its hash is the one the list holds, it names the same statement as the list, and it names every file given and
+    no other. True, or a ContentError."""
+    if not _capture_ok(capture):
+        raise _refuse("capture", "shape")
+    if hashlib.sha256(manifest).hexdigest() != capture["manifest_sha256"]:
+        raise _refuse("capture", "manifest-hash")
+    listed = _parse(manifest, "capture", bad="manifest")
+    if not (_closed(listed, ("files", "disjoint_samples")) and isinstance(listed["files"], dict)
+            and all(_is_hash(value) for value in listed["files"].values()) and _file_ref(listed["disjoint_samples"])):
+        raise _refuse("capture", "manifest")
+    statement = listed["disjoint_samples"]
+    if not _same(statement, capture["disjoint_samples"]):
+        raise _refuse("capture", "statement")
+    expected = dict(listed["files"])
+    if statement is not None:
+        if expected.setdefault(statement["path"], statement["sha256"]) != statement["sha256"]:
+            raise _refuse("capture", "manifest")
+    if set(files) != set(expected):
+        raise _refuse("capture", "files")
+    if any(hashlib.sha256(files[path]).hexdigest() != digest for path, digest in expected.items()):
+        raise _refuse("capture", "file-hash")
+    return True
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# A finding against the approved list (RD-74)
+# ---------------------------------------------------------------------------------------------------------------
+def _finding_key(finding):
+    """The gene symbol of a gene result, the entry key of a single marker, or None for a gene that is no text."""
+    if finding.get("result_type") == "pgx_gene" and finding.get("rsid") is None:
+        gene = finding.get("gene")
+        return gene if isinstance(gene, str) else None
+    return tuple(finding.get(part) for part in ("rsid", "effect_allele", "result_type", "condition"))
+
+
+def _record_of(key, approved):
+    """The entry of a single marker; a gene result has no locus and no record here."""
+    if approved is None or not isinstance(key, tuple):
+        return None
+    return next((r for r in approved["entries"] if tuple(r["key"][part] for part in KEY_PARTS) == key), None)
+
+
+def approved_fields(key, approved):
+    """The content fields the list gives for a gene symbol or an entry key (rsid, effect_allele, result_type, label),
+    `frequency` calculated from the captured record."""
+    if isinstance(key, str):
+        return copy.deepcopy(approved["genes"].get(key, {}))
+    record = _record_of(key, approved)
+    if record is None:
+        return {}
+    fields = {name: copy.deepcopy(record[name]) for name in ("direction", "explanation") if name in record}
+    if "frequency_record" in record:
+        value = frequency_field(record["frequency_record"], key[1], approved["capture"])
+        if value is not None:
+            fields["frequency"] = value
+    return fields
+
+
+def _frequency_problems(value, finding):
+    """What the field itself shows to be wrong: its groups, its bounds and its effect allele."""
+    if not isinstance(value, dict):
+        return []  # the shape item says so
+    problems, groups = [], value.get("groups")
+    if not (isinstance(groups, list) and len(groups) == len(GROUPS)
+            and all(_closed(group, ("group", "count", "total")) and group["group"] == code
+                    and _whole(group["count"]) and _whole(group["total"]) and group["count"] <= group["total"]
+                    for group, code in zip(groups, GROUPS))
+            and len(counted_groups(groups)) >= 2):
+        problems.append("groups")
+    elif not _same({part: value.get(part) for part in ("groups_counted", "low", "high")}, _bounds(groups)):
+        problems.append("bounds")
+    if value.get("effect_allele") != finding.get("effect_allele"):
+        problems.append("effect_allele")
+    return problems
+
+
+def _elsewhere(field_name, finding, record):
+    """Whether the finding is at another place than the approved record, or, for `frequency`, the record's variant id
+    is not the effect allele of a forward locus."""
+    locus = record["locus"]
+    if finding.get("chromosome") != locus["chromosome"] or finding.get("position") != locus["position"]:
+        return True
+    if field_name != "frequency":
+        return False
+    if locus["strand"] != "forward":
+        return True
+    frequency = record.get("frequency_record")
+    return frequency is not None and not same_allele(frequency["variant_id"], locus, finding.get("effect_allele"))
+
+
+def field_problems(finding, approved):
+    """The (field, item) pairs of what rule R13 refuses in one finding. `approved` is the loaded list, or None when it
+    could not be read: then no field is approved. A malformed value is reported, never raised."""
+    carried = [field for field in CONTENT_FIELDS if field in finding]
+    if not carried:
+        return []
+    key = _finding_key(finding)
+    record = _record_of(key, approved)
+    try:
+        allowed = approved_fields(key, approved) if approved is not None and key is not None else {}
+    except ContentError:
+        allowed = {}
+    problems = []
+    for field in carried:
+        value = finding[field]
+        if not check_shape(field, value):
+            problems.append((field, "shape"))
+        # a finding states the strand of its call; only a panel entry states it on itself
+        if not check_scope(field, finding) or (field == "frequency" and "call" not in finding):
+            problems.append((field, "scope"))
+        if field == "frequency":
+            problems += [(field, item) for item in _frequency_problems(value, finding)]
+        if field not in allowed or not _same(value, allowed[field]):
+            problems.append((field, "approved"))
+        if record is not None and _elsewhere(field, finding, record):
+            problems.append((field, "locus"))
+    return problems
+
+
+def document_problems(document):
+    """The (field, item) pairs that hold for the findings document as a whole, asked once (R316-3): its version is
+    1.4.0 exactly when a finding holds a content field, and such a document states its input build."""
+    holds = any(field in finding for finding in document["findings"] for field in CONTENT_FIELDS)
+    provenance = document.get("provenance")
+    built = isinstance(provenance, dict) and "input_build" in provenance and "build_basis" in provenance
+    wrong = (document.get("schema_version") != SCHEMA_VERSION or not built) if holds \
+        else document.get("schema_version") == SCHEMA_VERSION
+    return [("schema_version", "version")] if wrong else []

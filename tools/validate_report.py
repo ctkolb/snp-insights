@@ -30,6 +30,13 @@ reports and model-authored IR are not subject to them:
   Rule 10 every claim for a not_covered finding says "not measured" (the
           Summary's counting claims are exempt)
 
+One rule reads the findings document itself and applies to every report:
+
+  Rule 13 a content field of a finding (direction, frequency, explanation) has
+          its closed shape and scope and equals what the approved list gives at
+          the same locus, and the document's version is 1.4.0 exactly when a
+          finding holds such a field (docs/report-content.md)
+
 Requires jsonschema for the structural (schema) pass; if it is not importable
 the semantic rules still run and a warning is emitted.
 """
@@ -40,6 +47,7 @@ import re
 import sys
 import unicodedata
 
+import content
 from caveats import CAVEAT_REGISTRY, GENE_CAVEATS, NOTICE_RESULT_TYPES, REPORT_NOTICES, STATE_CAVEAT
 from prompts import (DRUGS, PGX_DRUG_SENTENCE, PHENOTYPE_TERMS, confirmed_drugs, drugs_phrase, new_type_claim,
                      pgf_02u_text, require_pgx)
@@ -497,11 +505,29 @@ def pgf_02u_exact(text, finding):
     except ValueError:
         return False
 
-def check(findings_path, report, findings=None):
+def _content_errors(document, approved):
+    """Rule 13 (RD-74) as messages that name a finding, a field and the failed item, never a value. The fixed list is
+    read only when a finding holds a content field; a list that cannot be read approves nothing."""
+    messages = ["findings document: %s %s" % problem for problem in content.document_problems(document)]
+    carrying = [f for f in document["findings"] if any(field in f for field in content.CONTENT_FIELDS)]
+    if carrying and approved is None:
+        try:
+            approved = content.load_list()
+        except content.ContentError:
+            pass
+    for finding in carrying:
+        for field, item in content.field_problems(finding, approved):
+            again = "; run the annotation again" if item == "approved" else ""
+            messages.append(f"finding {finding.get('finding_id')}: {field} {item}{again}")
+    return messages
+
+
+def check(findings_path, report, findings=None, approved=None):
     """Return (errors, warnings) for a report IR against findings.json.
 
     findings may be passed in to avoid re-reading; findings_path is still used
-    for the hash binding.
+    for the hash binding. approved is the content list of rule R13; no command
+    passes one, so a command reads the fixed list.
     """
     if findings is None:
         with open(findings_path) as fh:
@@ -523,6 +549,8 @@ def check(findings_path, report, findings=None):
         warnings.append(("schema", "jsonschema not installed; structural checks skipped"))
 
     findings_by_id = {f["finding_id"]: f for f in findings["findings"]}
+    for message in _content_errors(findings, approved):
+        err("R13", message)
     inferred_sex = (findings.get("provenance") or {}).get("inferred_sex")
     malformed = False
     for f in findings["findings"]:

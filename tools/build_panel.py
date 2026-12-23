@@ -38,6 +38,7 @@ import re
 import sys
 from collections import defaultdict
 
+import content as report_content
 import evidence
 import prompts
 
@@ -706,7 +707,7 @@ def merge_staged_fast_track(targets, evidence_file, staged):
 
 
 def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, snpedia=None, merges=None, aliases=None, curated=None,
-          pgx=None):
+          pgx=None, content=None):
     refuse_draft(targets)
     clinvar = clinvar or {}
     gnomad = gnomad or {}
@@ -851,6 +852,10 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
         v["association"] = assoc
         variants.append(v)
 
+    # R316-2: an input that already carries a content field is refused unless `content`, the approved list, holds the
+    # same for that entry or gene. The build writes no content field.
+    report_content.check_preloaded(variants, pgx["genes"] if pgx is not None else {}, content)
+
     panel = {
         "panel_version": targets.get("panel_version", "0.1.0"),
         "genome_build": targets.get("genome_build", "GRCh37"),
@@ -890,6 +895,11 @@ def main(argv=None):
     try:
         refuse_draft(targets)
     except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    try:
+        approved = report_content.load_list()
+    except report_content.ContentError as exc:
         print(exc, file=sys.stderr)
         return 1
 
@@ -954,7 +964,7 @@ def main(argv=None):
     try:
         panel = build(targets, sources, clinvar=clinvar, gnomad=gnomad, dbsnp=dbsnp,
                       gwas=gwas, snpedia=snpedia, merges=merges, aliases=aliases, curated=curated,
-                      pgx=pgx)
+                      pgx=pgx, content=approved)
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 1
