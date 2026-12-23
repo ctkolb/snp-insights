@@ -100,6 +100,19 @@ def _whole(value):
     return type(value) is int and value >= 0
 
 
+def _integral(value):
+    """A whole number from 0 as the schema's `integer` reads it: 5.0 is one, a boolean is not."""
+    return _whole(value) or (type(value) is float and value >= 0 and value.is_integer())
+
+
+def _holds_float(value):
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        return any(map(_holds_float, value))
+    return type(value) is float
+
+
 def _same(first, second):
     """Equality of two JSON values as written: order of a list counts, and 1, 1.0 and true differ."""
     return json.dumps(first, sort_keys=True) == json.dumps(second, sort_keys=True)
@@ -286,7 +299,8 @@ def _source_ids(value):
 
 
 def check_shape(field_name, value):
-    """Whether `value` has the closed keys and the types of the content field, without the schema package."""
+    """Whether `value` has the closed keys and the types of the content field, without the schema package. It reads
+    numbers as the findings schema does; rule R13 also refuses a number written with a fraction part."""
     if field_name == "direction":
         return (_closed(value, ("value", "source_ids")) and value["value"] in ("higher", "lower")
                 and _source_ids(value["source_ids"]))
@@ -300,8 +314,8 @@ def check_shape(field_name, value):
     return (value["dataset"] == DATASET and isinstance(value["variant_id"], str) and value["effect_allele"] in _ALLELES
             and isinstance(groups, list) and len(groups) == len(GROUPS)
             and all(_closed(group, ("group", "count", "total")) and group["group"] == code
-                    and _whole(group["count"]) and _whole(group["total"]) for group, code in zip(groups, GROUPS))
-            and _whole(value["groups_counted"]) and 2 <= value["groups_counted"] <= len(GROUPS)
+                    and _integral(group["count"]) and _integral(group["total"]) for group, code in zip(groups, GROUPS))
+            and _integral(value["groups_counted"]) and 2 <= value["groups_counted"] <= len(GROUPS)
             and all(isinstance(value[end], str) and _SHARE_RE.fullmatch(value[end]) for end in ("low", "high")))
 
 
@@ -757,7 +771,7 @@ def field_problems(finding, approved):
     problems = []
     for field in carried:
         value = finding[field]
-        if not check_shape(field, value):
+        if not check_shape(field, value) or _holds_float(value):
             problems.append((field, "shape"))
         # a finding states the strand of its call; only a panel entry states it on itself
         if not check_scope(field, finding) or (field == "frequency" and "call" not in finding):
