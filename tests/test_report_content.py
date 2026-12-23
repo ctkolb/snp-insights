@@ -2655,6 +2655,10 @@ def _tbuild_every_entry():
         _require("two approved entries are accepted", _build(targets, content=_build_list()) is not None)
         targets["variants"][1]["direction"]["value"] = "lower"
         _build_refused("the second entry", lambda: _build(targets, content=_build_list()), "rs9000002", "direction")
+        targets["variants"][1]["direction"]["value"] = "higher"
+        first_only = _build_list(entries=build_records()[:1])
+        _build_refused("a second entry without a record", lambda: _build(targets, content=first_only),
+                       "rs9000002", "direction")
 
 
 @gate("V060S1.T-BUILD.the_command_reads_the_shipped_list_only")
