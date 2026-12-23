@@ -62,6 +62,8 @@ PER_COPY_RE = re.compile(r"\b(?:each|per|every|additional|extra|second) cop(?:y|
 _SLOTS = ("<label>", "<gene>")
 _MARKUP_RE = re.compile(r"[<>\[\]{}*_`#|~\\^=]|&#?\w+;")
 _SENTENCE_STARTS_RE = re.compile(r"(?:It|Its|The|This|These)\b")
+# A sentence ends at its mark and any closing quote or parenthesis, with or without a space before the next one.
+_SENTENCE_END_RE = re.compile(r"""(?<=[.!?])["')]*(?:\s+|(?=[^\s.!?"')]))""")
 TEXT_LIMIT = 240
 
 # The registry of explanation texts: {text_id: {"kind": "condition" | "measure" | "gene", "text": "...",
@@ -372,7 +374,7 @@ def text_problems(text):
         problems.append("markup")
     if not text.endswith("."):
         problems.append("period")
-    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
+    sentences = _SENTENCE_END_RE.split(text.strip())
     if len(sentences) > 2:
         problems.append("sentences")
     if not all(_SENTENCE_STARTS_RE.match(sentence) for sentence in sentences[1:]):
@@ -480,6 +482,18 @@ def check_gene(gene, table, record):
     return allowed
 
 
+def _field_inside(value):
+    """The first content field that stands anywhere inside `value`, or None."""
+    if isinstance(value, dict):
+        found = next((field for field in CONTENT_FIELDS if field in value), None)
+        if found:
+            return found
+        value = list(value.values())
+    if not isinstance(value, list):
+        return None
+    return next(filter(None, map(_field_inside, value)), None)
+
+
 def check_preloaded(variants, genes, approved):
     """Content that a build input already carries, on a panel entry or a gene table, is refused unless the approved
     list holds the same for it. `approved` may be None: then every carried field is refused. Nothing is written."""
@@ -495,6 +509,10 @@ def check_preloaded(variants, genes, approved):
             raise _refuse(name, carried[0])
         check_entry(entry, record, approved["capture"])
     for gene, table in genes.items():
+        rows = [value for value in table.values() if isinstance(value, list)]
+        nested = _field_inside(rows)
+        if nested:
+            raise _refuse(gene, nested)  # a row is a marker of the gene result or a fact of it (RD-34)
         carried = [field for field in CONTENT_FIELDS if field in table]
         if not carried:
             continue
@@ -649,9 +667,10 @@ def _record_of(key, approved):
 
 def approved_fields(key, approved):
     """The content fields the list gives for a gene symbol or an entry key (rsid, effect_allele, result_type, label),
-    `frequency` calculated from the captured record."""
+    `frequency` calculated from the captured record. A gene explanation whose text is not registered to the gene is a
+    ContentError (RD-34)."""
     if isinstance(key, str):
-        return copy.deepcopy(approved["genes"].get(key, {}))
+        return check_gene(key, {}, approved["genes"].get(key, {}))
     record = _record_of(key, approved)
     if record is None:
         return {}

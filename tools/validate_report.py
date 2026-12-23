@@ -505,9 +505,13 @@ def pgf_02u_exact(text, finding):
     except ValueError:
         return False
 
+FINDING_ID_RE = re.compile(r"f_[0-9a-f]{12,}")  # the form in schema/findings.schema.json; used with fullmatch
+
+
 def _content_errors(document, approved):
-    """Rule 13 (RD-74) as messages that name a finding, a field and the failed item, never a value. The fixed list is
-    read only when a finding holds a content field; a list that cannot be read approves nothing."""
+    """Rule 13 (RD-74) as messages that name a finding, a field and the failed item, never a value. A finding is named
+    by its identifier only where that has the form of one, else by its number in the document (RD-79). The fixed list
+    is read only when a finding holds a content field; a list that cannot be read approves nothing."""
     messages = ["findings document: %s %s" % problem for problem in content.document_problems(document)]
     carrying = [f for f in document["findings"] if any(field in f for field in content.CONTENT_FIELDS)]
     if carrying and approved is None:
@@ -515,10 +519,13 @@ def _content_errors(document, approved):
             approved = content.load_list()
         except content.ContentError:
             pass
-    for finding in carrying:
+    for number, finding in enumerate(document["findings"], 1):
+        finding_id = finding.get("finding_id")
+        named = isinstance(finding_id, str) and FINDING_ID_RE.fullmatch(finding_id)
+        name = finding_id if named else f"number {number}"
         for field, item in content.field_problems(finding, approved):
             again = "; run the annotation again" if item == "approved" else ""
-            messages.append(f"finding {finding.get('finding_id')}: {field} {item}{again}")
+            messages.append(f"finding {name}: {field} {item}{again}")
     return messages
 
 
