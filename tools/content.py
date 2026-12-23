@@ -64,6 +64,10 @@ _MARKUP_RE = re.compile(r"[<>\[\]{}*_`#|~\\^=]|&#?\w+;")
 _SENTENCE_STARTS_RE = re.compile(r"(?:It|Its|The|This|These)\b")
 # A sentence ends at its mark and any closing quote or parenthesis, with or without a space before the next one.
 _SENTENCE_END_RE = re.compile(r"""(?<=[.!?])["')]*(?:\s+|(?=[^\s.!?"')]))""")
+# A dotted abbreviation ("U.S.", "e.g."): single letters, each with its period. Those periods end no sentence; the last
+# one still does where a capital letter follows, or a letter with no space between, so that both stay refused.
+_ABBREVIATION_RE = re.compile(r"(?<![A-Za-z])(?:[A-Za-z]\.){2,}")
+_AFTER_ABBREVIATION_RE = re.compile(r"""["')]*\s*["'(]*[A-Z]|(?!'s\b)["')(]*[A-Za-z]""")
 TEXT_LIMIT = 240
 
 # The registry of explanation texts: {text_id: {"kind": "condition" | "measure" | "gene", "text": "...",
@@ -354,6 +358,14 @@ def _banned(body):
     return found
 
 
+def _without_abbreviation_periods(text):
+    """`text` with the periods of its dotted abbreviations taken out, except one that ends a sentence."""
+    def joined(match):
+        ends = _AFTER_ABBREVIATION_RE.match(match.string, match.end())
+        return match.group().replace(".", "") + ("." if ends else "")
+    return _ABBREVIATION_RE.sub(joined, text)
+
+
 def text_problems(text):
     """What is wrong with one explanation text; empty when it passes the form rules and every ban. A text starts with
     its one slot; the slot is the only part that no scan reads, and nothing is exempt."""
@@ -374,7 +386,7 @@ def text_problems(text):
         problems.append("markup")
     if not text.endswith("."):
         problems.append("period")
-    sentences = _SENTENCE_END_RE.split(text.strip())
+    sentences = _SENTENCE_END_RE.split(_without_abbreviation_periods(text.strip()))
     if len(sentences) > 2:
         problems.append("sentences")
     if not all(_SENTENCE_STARTS_RE.match(sentence) for sentence in sentences[1:]):
