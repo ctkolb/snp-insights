@@ -1808,6 +1808,23 @@ def gene_finding(**changes):
     return finding
 
 
+def list_texts():
+    """The registry rows that the explanations of `approved_list` need: each one registered to its marker or gene."""
+    rows = good_texts()
+    rows["example-condition"] = _text_row("condition", "<label> is a state of the body.",
+                                          {"rsid": "rs9000001", "label": "Example condition one"})
+    return rows
+
+
+def _with_list_texts(fn):
+    """The gate runs with the texts of `approved_list` in the registry (D15: rule R13 asks for the owner of a text)."""
+    @functools.wraps(fn)
+    def run_gate():
+        with _texts(list_texts()):
+            fn()
+    return run_gate
+
+
 R13_MESSAGE = re.compile(r"(?:finding (f_[0-9a-f]+)|findings document): ([a-z_]+) ([a-z_]+)"
                          r"(; run the annotation again)?")
 
@@ -1863,6 +1880,7 @@ def _tr13_base():
 
 
 @gate("V060S1.T-R13.the_approved_document_passes")
+@_with_list_texts
 def _tr13_accept():
     _checks_approved()
     twin, doc = approved_pair()
@@ -1875,6 +1893,7 @@ def _tr13_accept():
 
 
 @gate("V060S1.T-R13.shape_and_scope")
+@_with_list_texts
 def _tr13_shape():
     _checks_approved()
     for field, bad in (("direction", dict(DIRECTION, value="raises")), ("direction", dict(DIRECTION, size=1)),
@@ -1898,6 +1917,7 @@ def _with_frequency(change):
 
 
 @gate("V060S1.T-R13.groups")
+@_with_list_texts
 def _tr13_groups():
     _checks_approved()
 
@@ -1923,6 +1943,7 @@ def _tr13_groups():
 
 
 @gate("V060S1.T-R13.bounds_and_effect_allele")
+@_with_list_texts
 def _tr13_bounds():
     _checks_approved()
     for label, values in (("another high", {"high": "1.5%"}), ("another low", {"low": "0.1%"}),
@@ -1934,6 +1955,7 @@ def _tr13_bounds():
 
 
 @gate("V060S1.T-R13.locus")
+@_with_list_texts
 def _tr13_locus():
     _checks_approved()
     for label, values in (("another position", {"position": 9000003}), ("another chromosome", {"chromosome": "2"})):
@@ -1958,6 +1980,7 @@ def _tr13_locus():
 
 
 @gate("V060S1.T-R13.strand_in_every_call_state")
+@_with_list_texts
 def _tr13_strand():
     _checks_approved()
     refused = _items(1, "frequency", "scope")
@@ -1970,6 +1993,7 @@ def _tr13_strand():
 
 
 @gate("V060S1.T-R13.capture_evidence_and_the_shipped_list")
+@_with_list_texts
 def _tr13_capture():
     _checks_approved()
     content = _content("LIST_PATH")
@@ -1994,6 +2018,7 @@ def _gene_texts(owner="TESTG1"):
 
 
 @gate("V060S1.T-R13.a_finding_without_a_call_and_other_writings")
+@_with_list_texts
 def _tr13_no_call():
     _checks_approved()
     content = _content("same_allele", "record_problems")
@@ -2048,6 +2073,7 @@ def _tr13_gene_owner():
 
 
 @gate("V060S1.T-R13.an_invalid_finding_id_is_not_printed")
+@_with_list_texts
 def _tr13_finding_id():
     _checks_approved()
     _twin, doc = approved_pair()
@@ -2076,6 +2102,7 @@ def _tr13_finding_id():
 
 
 @gate("V060S1.T-R13.the_version_once_for_the_document")
+@_with_list_texts
 def _tr13_version():
     _checks_approved()
     version = [("document", "schema_version", "version")]
@@ -2101,6 +2128,7 @@ def _tr13_version():
 
 
 @gate("V060S1.T-R13.an_uncited_finding_beside_a_malformed_gene_object")
+@_with_list_texts
 def _tr13_malformed_pgx():
     _checks_approved()
     _twin, doc = approved_pair()
@@ -2112,7 +2140,29 @@ def _tr13_malformed_pgx():
              {"R12", "R13"} <= codes)
 
 
+@gate("V060S1.T-R13.a_marker_text_is_registered_to_its_marker")
+def _tr13_marker_owner():
+    _checks_approved()
+    _twin, doc = approved_pair()
+    refused = _items(1, "explanation", "approved")
+    with _texts(list_texts()):
+        _expect("the text is registered to the marker", doc, approved_list(), [])
+    measure = "<label> is a measure of the blood."
+    for label, row in (
+            ("to another rsID", _text_row("measure", measure, {"rsid": "rs9000008", "label": "Example measure levels"})),
+            ("under another label", _text_row("measure", measure, {"rsid": "rs9000002",
+                                                                   "label": "Example other levels"})),
+            ("as a gene text", _text_row("gene", "<gene> is a gene.", MARKER_ITEM))):
+        with _texts(dict(list_texts(), **{"example-measure": row})):
+            _expect("the text is registered %s" % label, doc, approved_list(), refused)
+    rows = list_texts()
+    del rows["example-measure"]
+    with _texts(rows):
+        _expect("the text is not registered", doc, approved_list(), refused)
+
+
 @gate("V060S1.T-APPROVED.validator_five_cases")
+@_with_list_texts
 def _tapproved_r13():
     _checks_approved()
     _twin, doc = approved_pair()
@@ -2295,6 +2345,7 @@ def _tcut_refused():
 
 
 @gate("V060S1.T-CUT.the_accepted_twin_gives_a_report")
+@_with_list_texts
 def _tcut_accepted():
     _twin, doc = approved_pair()
     with _fixed_list(approved_list()):
@@ -2307,6 +2358,7 @@ def _tcut_accepted():
 
 
 @gate("V060S1.T-PAYLOAD.the_approved_document_repairs_with_the_twins_messages")
+@_with_list_texts
 def _tpayload_approved():
     twin, doc = approved_pair()
     for label, extra in ENDPOINTS:
