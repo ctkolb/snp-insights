@@ -3631,6 +3631,8 @@ def _v050p_loop_spec_part_p():
     want_r292 = "\n" + LOOP_SPEC_R292_HEADING + "\n\n" + "\n".join(LOOP_SPEC_R292_LINES) + "\n"
     # pin move r295: the exact-tail assertion is extended by the v0.6.0 S0 run sheet record
     want_v060s0 = "\n" + LOOP_SPEC_V060S0_HEADING + "\n\n" + "\n".join(LOOP_SPEC_V060S0_LINES) + "\n"
+    # pin move (v0.6.0 S1, D10): the exact-tail assertion is extended by the one S1 record bullet
+    want_v060s0 += LOOP_SPEC_V060S1_LINE + "\n"
     _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes, S1 code review, "
              "S1 confirm review, S2 foundation, S2 BUILD #4, the two S2 code review 1 fix, the S2 BUILD #5, the S2 BUILD #6, the S2 code review 2 fixes A, the S2 code review 2 fixes B, the S2 BUILD #7 and the S2 code review 3 fixes records, is not exactly the pinned text (a line was removed, "
              "changed, added or continued): %r" % tail[:200],
@@ -5510,6 +5512,32 @@ LOOP_SPEC_V060S0_LINES = (
 )
 
 
+# v0.6.0 S1 (D10): one bullet under the S0 heading, the last line of that section
+LOOP_SPEC_V060S1_LINE = (
+    "- **S1 plan decisions (2026-12-23).** D1: every finding of the first plan review is applied to the plan sheet, with each variant's identity checked again on the panel actually used. D2: S1 is built in two tickets, with the validator rule in place before any content is accepted. D3: S3 adds the two explanation rows of RD-82; S1 does not. D4: S1 creates the projection helper and its points before any pin moves. D5: the content list stores the hash of the capture manifest, which binds every capture file and the disjointness statement; S2 verifies the actual bytes; the value is null only for the empty list. D6: each added sentence of RD-82 is its own paragraph between two comment lines. D7: the source ids of the gwas, genereviews and medgen forms and the text id have fixed patterns. D8: a record that contradicts its entry stops the build, too little comparable data gives no field, missing historical evidence stops the build, and rs6025 and rs10741657 get no frequency record. D9: no command and no option supplies its own approved list. D10: this record is a bullet under the current heading, without a new section. D11, which settles NQ-1: the build's gnomAD input row names its dataset (INFO key DATASET, exome or genome), and an entry with a frequency record whose row names none stops the build. D12: the eight findings of the second plan review are binding additions to the plan sheet. D14: the bound of the live temp-size measurement (TMP11) is 60,000,000 bytes, pinned by the check `TMP11.peak_bound_moved_to_60_mb_by_owner_decision_d14`.")
+
+
+def _v060s1_loop_spec_plan_decisions():
+    """D10: the S1 record is one bullet under the current last heading of docs/loop-spec.md, and nothing follows it."""
+    text = _read(LOOP_SPEC)
+    _require("the S1 record occurs once", text.count(LOOP_SPEC_V060S1_LINE) == 1
+             and text.count("**S1 plan decisions") == 1)
+    _require("the S1 record is the last line of the S0 section and no heading follows it",
+             text.endswith("\n" + LOOP_SPEC_V060S1_LINE + "\n")
+             and [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_V060S0_HEADING)
+    check = "TMP11.peak_bound_moved_to_60_mb_by_owner_decision_d14"
+    for word in ("D11", "NQ-1", "DATASET", "60,000,000 bytes", "`%s`" % check):
+        _require("the S1 record lacks %r" % word, word in LOOP_SPEC_V060S1_LINE)
+    _require("the named check pins the bound",
+             check in _read(os.path.join(ROOT, "tests", "test_tmp_hygiene.py")))
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol "),
+                                          ("Fa", "ble"), ("Ha", "iku"), ("GP", "T-"), ("Co", "dex"))]
+    for banned in names + ["/Users/", "/private/", "/home/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned),
+                 banned not in LOOP_SPEC_V060S1_LINE)
+    return True
+
+
 def _v060s0_loop_spec_section():
     """r295: the v0.6.0 S0 run sheet record is the last section of docs/loop-spec.md: the scope, the stages and risk
     tiers, the definition of done, the exclusions, the owner decisions, the planning answers, the failure priorities,
@@ -6436,6 +6464,7 @@ R239_GATES = [
     ("POST051.current_status_is_shipped", _post051_current_status_wording),  # replaces R268.current_status_is_a_release_candidate
     ("V060P.roadmap_planned_section", _v060_roadmap_planned_section),
     ("V060S0.loop_spec_run_sheet_record", _v060s0_loop_spec_section),
+    ("V060S1.loop_spec_plan_decisions", _v060s1_loop_spec_plan_decisions),
     ("V060S0.report_content_contract", _v060s0_report_content_contract),
     ("V060S0.report_content_review_fixes", _v060s0_report_content_review_fixes),
 ]
