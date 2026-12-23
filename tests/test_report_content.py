@@ -11,14 +11,17 @@ written only under temporary folders that the gate which makes them removes.
 import ast
 import contextlib
 import copy
+import functools
 import hashlib
 import importlib
+import inspect
 import json
 import os
 import re
 import shutil
 import sys
 import tempfile
+from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 for _sub in ("tools", "stage2", "stage3", "scripts", "tests"):
@@ -1675,6 +1678,692 @@ def _tcut_payload():
             texts = _messages_text(got) + [got["stdout"] if "--print-payload" in flags else ""]
             _require("%s %s: something was built" % (label, flags), any(texts))
             _no_content("%s %s" % (label, " ".join(flags)), texts)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# A5: the empty list, its loader, the capture check (D5), rule R13 (RD-74), the build's refusal of preloaded content
+# (R316-2). Each refusal stands beside the accepted case of the same input with the test's own list.
+# ---------------------------------------------------------------------------------------------------------------
+EMPTY_LIST_TEXT = ('{\n  "content_version": 1,\n  "capture": null,\n  "source_rows": [],\n  "entries": [],\n'
+                   '  "genes": {}\n}\n')
+DIRECTION = {"value": "higher", "source_ids": ["pmid:990000001", "gwas:GCST000001"]}
+CARRIER_VARIANT = "1-9000001-G-A"
+CARRIER_GROUPS = [{"group": "afr", "count": 35, "total": 1800}] + FIELD_GROUPS[1:]
+CARRIER_FIELD = dict(FIELD, variant_id=CARRIER_VARIANT, effect_allele="A", groups=CARRIER_GROUPS, high="1.9%")
+
+
+def carrier_record():
+    record = frequency_record(variant_id=CARRIER_VARIANT)
+    record["exome"] = _side(dict(EXOME_GROUPS, afr=(30, 1000)), 200, 13100, "0.015")
+    return {"key": {"rsid": "rs9000001", "effect_allele": "A", "result_type": "carrier_status",
+                    "label": "Example condition one"},
+            "locus": _locus(9000001, alt="A"), "explanation": _explanation("example-condition"),
+            "frequency_record": record}
+
+
+def trait_record():
+    return _record(direction=copy.deepcopy(DIRECTION), explanation=_explanation("example-measure"))
+
+
+def approved_list(**changes):
+    approved = {"content_version": 1, "capture": copy.deepcopy(CAPTURE), "source_rows": [dict(PAYLOAD_ROW)],
+                "entries": [carrier_record(), trait_record()],
+                "genes": {"TESTG1": {"explanation": _explanation("example-gene")}}}
+    approved.update(changes)
+    return approved
+
+
+def approved_pair():
+    """(twin without content, the document whose content is exactly what `approved_list` approves). The values are
+    literals of this file, not calculated by the code under test."""
+    with _registered():
+        twin = annotated(new_type_panel())
+    doc = copy.deepcopy(twin)
+    carrier, trait = doc["findings"][0], doc["findings"][1]
+    carrier.update(explanation=_explanation("example-condition"), frequency=copy.deepcopy(CARRIER_FIELD))
+    trait.update(direction=copy.deepcopy(DIRECTION), explanation=_explanation("example-measure"),
+                 frequency=copy.deepcopy(FIELD))
+    doc["schema_version"] = "1.4.0"
+    doc["provenance"]["annotation_snapshots"].append(dict(PAYLOAD_ROW))
+    return twin, doc
+
+
+def gene_finding(**changes):
+    finding = {"finding_id": "f_00000000a001", "rsid": None, "gene": "TESTG1", "result_type": "pgx_gene",
+               "condition": None, "chromosome": "1", "position": 1, "state": "not_covered",
+               "call": {"state": "not_applicable"}, "explanation": _explanation("example-gene")}
+    finding.update(changes)
+    return finding
+
+
+R13_MESSAGE = re.compile(r"(?:finding (f_[0-9a-f]+)|findings document): ([a-z_]+) ([a-z_]+)"
+                         r"(; run the annotation again)?")
+
+
+def _checks_approved():
+    """rule R13 is reachable through `check` with a list of the test's own."""
+    check = _mod("validate_report").check
+    _require("check accepts an approved list", "approved" in inspect.signature(check).parameters)
+
+
+def _r13(doc, approved, hide_schema_package=False):
+    """The R13 errors of `doc` as a sorted list of (finding id or "document", field, item); every message has the form
+    that holds no value. The report cites nothing."""
+    report = {"sections": [], "omitted_findings": []}
+    kwargs = {} if approved is None else {"approved": approved}
+    hidden = {"jsonschema": None} if hide_schema_package else {}
+    with patch.dict(sys.modules, hidden):
+        errors = _validate(doc, report, **kwargs)
+    found = []
+    for code, message in errors:
+        if code != "R13":
+            continue
+        match = R13_MESSAGE.fullmatch(message)
+        _require("an R13 message of another form: %r" % message, match is not None)
+        _require("only `approved` says to run the annotation again: %r" % message,
+                 (match.group(4) is not None) == (match.group(3) == "approved"))
+        found.append((match.group(1) or "document", match.group(2), match.group(3)))
+    return sorted(found)
+
+
+def _expect(label, doc, approved, want):
+    """R13 gives exactly `want` ((finding index, field, item) or ("document", field, item)), with the schema package
+    hidden and not."""
+    want = sorted((doc["findings"][i]["finding_id"] if isinstance(i, int) else i, field, item)
+                  for i, field, item in want)
+    for hidden in (False, True):
+        got = _r13(doc, approved, hide_schema_package=hidden)
+        _require("%s%s: %r, want %r" % (label, " without the schema package" if hidden else "", got, want),
+                 got == want)
+
+
+def _items(index, field, *items):
+    return [(index, field, item) for item in items]
+
+
+@gate("V060S1.T-R13.a_content_field_without_a_record_is_refused_through_check")
+def _tr13_base():
+    _twin, doc = approved_pair()
+    report = {"sections": [], "omitted_findings": []}
+    errors = _validate(doc, report)
+    _require("the validator reports rule R13: %r" % sorted({c for c, _ in errors}),
+             any(code == "R13" for code, _message in errors))
+
+
+@gate("V060S1.T-R13.the_approved_document_passes")
+def _tr13_accept():
+    _checks_approved()
+    twin, doc = approved_pair()
+    _expect("the approved document", doc, approved_list(), [])
+    _expect("its twin", twin, approved_list(), [])
+    with _registered():
+        report = _template(doc)
+    errors = _validate(doc, report, approved=approved_list())
+    _require("the template report of the approved document validates: %r" % errors[:3], errors == [])
+
+
+@gate("V060S1.T-R13.shape_and_scope")
+def _tr13_shape():
+    _checks_approved()
+    for field, bad in (("direction", dict(DIRECTION, value="raises")), ("direction", dict(DIRECTION, size=1)),
+                       ("explanation", {"text_id": "X", "source_ids": ["pmid:1"]})):
+        _twin, doc = approved_pair()
+        doc["findings"][1][field] = bad
+        approved = approved_list()
+        approved["entries"][1][field] = copy.deepcopy(bad)
+        _expect("shape alone of %s %r" % (field, bad), doc, approved, _items(1, field, "shape"))
+    _twin, doc = approved_pair()
+    doc["findings"][0]["direction"] = copy.deepcopy(DIRECTION)
+    approved = approved_list()
+    approved["entries"][0]["direction"] = copy.deepcopy(DIRECTION)
+    _expect("scope alone: direction on a carrier finding", doc, approved, _items(0, "direction", "scope"))
+
+
+def _with_frequency(change):
+    _twin, doc = approved_pair()
+    change(doc["findings"][1])
+    return doc
+
+
+@gate("V060S1.T-R13.groups")
+def _tr13_groups():
+    _checks_approved()
+
+    def group(index, **values):
+        return lambda f: f["frequency"]["groups"][index].update(values)
+
+    def doubled(f):
+        f["frequency"]["groups"][1] = dict(f["frequency"]["groups"][0])
+
+    def one_counted(f):
+        for g in f["frequency"]["groups"][1:]:
+            g.update(count=0, total=10)
+
+    def six(f):
+        f["frequency"]["groups"].pop()
+    for label, change, shape in (("501 of 500", group(2, count=501), False), ("a doubled group", doubled, True),
+                                 ("true as a count", group(0, count=True), True),
+                                 ("a float total", group(0, total=1800.0), True),
+                                 ("a negative count", group(0, count=-1), True), ("one counted group", one_counted, False),
+                                 ("six groups", six, True)):
+        want = _items(1, "frequency", "approved", "groups") + (_items(1, "frequency", "shape") if shape else [])
+        _expect(label, _with_frequency(change), approved_list(), want)
+
+
+@gate("V060S1.T-R13.bounds_and_effect_allele")
+def _tr13_bounds():
+    _checks_approved()
+    for label, values in (("another high", {"high": "1.5%"}), ("another low", {"low": "0.1%"}),
+                          ("another number of groups", {"groups_counted": 5})):
+        _expect(label, _with_frequency(lambda f, v=values: f["frequency"].update(v)), approved_list(),
+                _items(1, "frequency", "approved", "bounds"))
+    _expect("another effect allele in the field", _with_frequency(lambda f: f["frequency"].update(effect_allele="A")),
+            approved_list(), _items(1, "frequency", "approved", "effect_allele"))
+
+
+@gate("V060S1.T-R13.locus")
+def _tr13_locus():
+    _checks_approved()
+    for label, values in (("another position", {"position": 9000003}), ("another chromosome", {"chromosome": "2"})):
+        _expect(label, _with_frequency(lambda f, v=values: f.update(v)), approved_list(),
+                [(1, field, "locus") for field in ("direction", "explanation", "frequency")])
+    for label, change in (("a variant id of another allele", ("frequency_record", "variant_id", "1-9000002-G-C")),
+                          ("a locus on a resolved strand", ("locus", "strand", "resolved"))):
+        approved = approved_list()
+        approved["entries"][1] = _changed(approved["entries"][1], *change)
+        doc = _with_frequency(lambda f: f["frequency"].update(
+            variant_id=approved["entries"][1]["frequency_record"]["variant_id"]))
+        _expect(label, doc, approved, _items(1, "frequency", "locus"))
+    # The shifted writing of one deletion: the finding's position is the panel's, the variant id's is one before it.
+    approved = approved_list()
+    record = approved["entries"][1]
+    record["key"]["effect_allele"] = "D"
+    record["locus"] = _locus(117199645, "TCTT", "T", "7")
+    record["frequency_record"]["variant_id"] = DELETION_ID
+    doc = _with_frequency(lambda f: (f.update(chromosome="7", position=117199645, effect_allele="D"),
+                                     f["frequency"].update(variant_id=DELETION_ID, effect_allele="D")))
+    _expect("the shifted deletion", doc, approved, [])
+
+
+@gate("V060S1.T-R13.strand_in_every_call_state")
+def _tr13_strand():
+    _checks_approved()
+    refused = _items(1, "frequency", "scope")
+    for state in ("called", "no_call", "uninterpretable", "not_applicable"):
+        for strand in ("forward", "resolved", "ambiguous", None):
+            call = {"state": state} if strand is None else {"state": state, "strand": strand}
+            accepted = strand == "forward" or (strand is None and state == "not_applicable")
+            _expect("%s with strand %r" % (state, strand), _with_frequency(lambda f, c=call: f.update(call=c)),
+                    approved_list(), [] if accepted else refused)
+
+
+@gate("V060S1.T-R13.capture_evidence_and_the_shipped_list")
+def _tr13_capture():
+    _checks_approved()
+    content = _content("LIST_PATH")
+    _twin, doc = approved_pair()
+    both = _items(0, "frequency", "approved") + _items(1, "frequency", "approved")
+    for label, capture in (("no statement", dict(CAPTURE, disjoint_samples=None)), ("no capture", None)):
+        _expect(label, doc, approved_list(capture=capture), both)
+    everything = [(i, field, "approved") for i, fields in ((0, ("explanation", "frequency")),
+                  (1, ("direction", "explanation", "frequency"))) for field in fields]
+    _require("the shipped list is read when none is given",
+             _r13(doc, None) == sorted((doc["findings"][i]["finding_id"], f, item) for i, f, item in everything))
+    with _tmp() as folder:
+        for label, path in (("a missing list", os.path.join(folder, "none.json")), ("a folder as the list", folder)):
+            with _patched(content, "LIST_PATH", path):
+                _require("%s refuses every field" % label, len(_r13(doc, None)) == len(everything))
+                twin, _doc = approved_pair()
+                _require("%s does not touch a document without content" % label, _r13(twin, None) == [])
+
+
+@gate("V060S1.T-R13.the_gene_branch")
+def _tr13_gene():
+    _checks_approved()
+    _twin, doc = approved_pair()
+    doc["findings"] = [gene_finding()]
+    _expect("the approved gene explanation, with no locus check", doc, approved_list(), [])
+    for label, finding, want in (
+            ("another text", gene_finding(explanation=_explanation("example-measure")), ("explanation",)),
+            ("another gene", gene_finding(gene="TESTG2"), ("explanation",)),
+            ("a gene that is no text", gene_finding(gene=["TESTG1"]), ("explanation",))):
+        doc["findings"] = [finding]
+        _expect(label, doc, approved_list(), [(0, field, "approved") for field in want])
+    doc["findings"] = [gene_finding(direction=copy.deepcopy(DIRECTION))]
+    _expect("direction on a gene result", doc, approved_list(),
+            _items(0, "direction", "scope", "approved"))
+
+
+@gate("V060S1.T-R13.the_version_once_for_the_document")
+def _tr13_version():
+    _checks_approved()
+    version = [("document", "schema_version", "version")]
+    twin, doc = approved_pair()
+    for value in ("1.0.0", "1.1.0", "1.2.0", "1.3.0", "9.9.9", None, REMOVE):
+        _expect("content in version %r" % (value if value is not REMOVE else "missing"),
+                _changed(doc, "schema_version", value), approved_list(), version)
+    for label, keys in (("input_build", ("input_build",)), ("build_basis", ("build_basis",)),
+                        ("both build fields", ("input_build", "build_basis"))):
+        bare = copy.deepcopy(doc)
+        for key in keys:
+            del bare["provenance"][key]
+        _expect("1.4.0 without %s" % label, bare, approved_list(), version)
+    _expect("1.4.0 without content", dict(twin, schema_version="1.4.0"), approved_list(), version)
+    _expect("1.4.0 with no finding at all", dict(doc, findings=[]), approved_list(), version)
+    _expect("1.3.0 with no finding at all", dict(doc, findings=[], schema_version="1.3.0"), approved_list(), [])
+    _require("the mixed document holds findings with and without content",
+             [("frequency" in f) for f in doc["findings"]] == [True, True, False])
+    _expect("a mixed document in 1.4.0", doc, approved_list(), [])
+    for value in ("1.0.0", "1.2.0", "9.9.9", REMOVE):
+        _expect("no content, version %r" % (value if value is not REMOVE else "missing"),
+                _changed(twin, "schema_version", value), approved_list(), [])
+
+
+@gate("V060S1.T-R13.an_uncited_finding_beside_a_malformed_gene_object")
+def _tr13_malformed_pgx():
+    _checks_approved()
+    _twin, doc = approved_pair()
+    doc["findings"].append(gene_finding(finding_id="f_00000000a002", pgx={}, explanation=_explanation("example-gene")))
+    doc["findings"][1]["direction"] = dict(DIRECTION, value="lower")
+    errors = _validate(doc, {"sections": [], "omitted_findings": []}, approved=approved_list())
+    codes = {code for code, _message in errors}
+    _require("the malformed gene object is reported and so is the content error: %r" % sorted(codes),
+             {"R12", "R13"} <= codes)
+
+
+@gate("V060S1.T-APPROVED.validator_five_cases")
+def _tapproved_r13():
+    _checks_approved()
+    _twin, doc = approved_pair()
+    _expect("the accepted twin", doc, approved_list(), [])
+    _expect("a flipped direction", _with_frequency(lambda f: f["direction"].update(value="lower")), approved_list(),
+            _items(1, "direction", "approved"))
+    _expect("the source ids of another entry",
+            _with_frequency(lambda f: f["explanation"].update(source_ids=["pmid:990000009"])), approved_list(),
+            _items(1, "explanation", "approved"))
+    _expect("the source ids in another order",
+            _with_frequency(lambda f: f["direction"].update(source_ids=list(reversed(DIRECTION["source_ids"])))),
+            approved_list(), _items(1, "direction", "approved"))
+    _expect("the group numbers of another entry with correct bounds",
+            _with_frequency(lambda f: f["frequency"].update(groups=copy.deepcopy(CARRIER_GROUPS), high="1.9%")),
+            approved_list(), _items(1, "frequency", "approved"))
+    fields = ("direction", "explanation", "frequency")
+    _expect("an unapproved rsID", _with_frequency(lambda f: f.update(rsid="rs9000008")), approved_list(),
+            [(1, field, "approved") for field in fields])
+    _expect("content under another label", _with_frequency(lambda f: f.update(condition="Another measure levels")),
+            approved_list(), [(1, field, "approved") for field in fields])
+
+
+def _list_file(folder, approved_or_text):
+    path = os.path.join(folder, "list.json")
+    text = approved_or_text if isinstance(approved_or_text, str) else json.dumps(approved_or_text)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    return path
+
+
+@gate("V060S1.T-CAPTURE.the_shipped_list_is_empty")
+def _tcapture_shipped():
+    content = _content("load_list", "LIST_PATH")
+    path = os.path.join(ROOT, "data", "targets.release-content.json")
+    _require("the fixed path", os.path.realpath(content.LIST_PATH) == os.path.realpath(path))
+    _require("the shipped bytes", os.path.exists(path) and _read("data/targets.release-content.json") == EMPTY_LIST_TEXT)
+    _require("it loads as the empty list", content.load_list() == json.loads(EMPTY_LIST_TEXT))
+
+
+@gate("V060S1.T-CAPTURE.list_shape")
+def _tcapture_shape():
+    content = _content("load_list")
+    good = approved_list()
+    empty = json.loads(EMPTY_LIST_TEXT)
+    bare = {"key": trait_record()["key"], "locus": _locus()}
+    with _tmp() as folder:
+        for label, approved in (("the approved list", good), ("the empty list", empty),
+                                ("an entry with a key and a locus only", approved_list(entries=[bare])),
+                                ("no statement", approved_list(capture=dict(CAPTURE, disjoint_samples=None)))):
+            _require("%s is accepted" % label, content.load_list(_list_file(folder, approved)) == approved)
+        entry = good["entries"][1]
+
+        def one(changed):
+            return approved_list(entries=[changed])
+        cases = (
+            ("keys", dict(good, extra=1)), ("keys", _changed(good, "genes", REMOVE)),
+            ("content_version", dict(good, content_version=2)), ("content_version", dict(good, content_version=True)),
+            ("capture", dict(empty, entries=[bare])), ("capture", dict(empty, genes=good["genes"])),
+            ("capture", approved_list(capture=dict(CAPTURE, dataset="gnomad_r4"))),
+            ("capture", approved_list(capture=dict(CAPTURE, manifest_sha256="a" * 63))),
+            ("capture", approved_list(capture=dict(CAPTURE, extra=1))),
+            ("capture", approved_list(capture=dict(CAPTURE, disjoint_samples={"path": "s"}))),
+            ("source_rows", approved_list(source_rows=[{"source": "x"}])),
+            ("entry", one(dict(entry, extra=1))), ("entry", one(_changed(entry, "locus", REMOVE))),
+            ("key", one(_changed(entry, "key", "extra", "x"))), ("key", one(_changed(entry, "key", "label", None))),
+            ("marker", one(_changed(entry, "key", "result_type", "pgx_gene"))),
+            ("locus", one(_changed(entry, "locus", "extra", "x"))),
+            ("locus", one(_changed(entry, "locus", "position", "9000002"))),
+            ("direction", one(_changed(entry, "direction", "value", "raises"))),
+            ("explanation", one(_changed(entry, "explanation", "extra", "x"))),
+            ("frequency_record", one(_changed(entry, "frequency_record", "extra", 1))),
+            ("doubled-entry", approved_list(entries=[entry, copy.deepcopy(entry)])),
+            ("genes", approved_list(genes={"TESTG1": {"direction": DIRECTION}})),
+            ("genes", approved_list(genes={"TESTG1": {}})),
+            ("doubled-key", EMPTY_LIST_TEXT.replace('"genes": {}', '"genes": {},\n  "genes": {}')),
+            ("json", "{"))
+        for item, approved in cases:
+            path = _list_file(folder, approved)
+            _refused("%s: %s" % (item, str(approved)[:80]), lambda: content.load_list(path), item)
+        _refused("a missing file", lambda: content.load_list(os.path.join(folder, "none.json")), "unreadable")
+        _refused("a folder", lambda: content.load_list(folder), "unreadable")
+
+
+def _digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def _capture_bytes():
+    """(capture object, manifest bytes, files) of an invented capture."""
+    files = {"exome.json": b"invented exome answer\n", "genome.json": b"invented genome answer\n",
+             "statement.txt": b"invented statement\n"}
+    statement = {"path": "statement.txt", "sha256": _digest(files["statement.txt"])}
+    manifest = json.dumps({"files": {n: _digest(files[n]) for n in ("exome.json", "genome.json")},
+                           "disjoint_samples": statement}).encode("utf-8")
+    capture = {"dataset": "gnomad_r2_1", "manifest_sha256": _digest(manifest), "disjoint_samples": statement}
+    return capture, manifest, files
+
+
+@gate("V060S1.T-CAPTURE.the_manifest_binds_every_file")
+def _tcapture_verify():
+    content = _content("verify_capture")
+    capture, manifest, files = _capture_bytes()
+    _require("the capture verifies", content.verify_capture(capture, manifest, files) is True)
+
+    def with_manifest(obj, **changes):
+        data = obj if isinstance(obj, bytes) else json.dumps(obj).encode("utf-8")
+        return dict(capture, manifest_sha256=_digest(data), **changes), data
+    parsed = json.loads(manifest)
+    bare = dict(parsed, disjoint_samples=None)
+    without = {n: data for n, data in files.items() if n != "statement.txt"}
+    alone, data = with_manifest(bare, disjoint_samples=None)
+    _require("a capture without a statement verifies", content.verify_capture(alone, data, without) is True)
+    cases = [("file-hash", capture, manifest, dict(files, **{"exome.json": b"invented exome answeR\n"})),
+             ("file-hash", capture, manifest, dict(files, **{"statement.txt": b"another\n"})),
+             ("manifest-hash", capture, manifest + b" ", files),
+             ("files", capture, manifest, dict(files, **{"extra.json": b"x"})),
+             ("files", capture, manifest, without),
+             ("files", capture, manifest, {n: d for n, d in files.items() if n != "genome.json"})]
+    stated, data = with_manifest(bare)
+    cases += [("statement", stated, data, files), ("statement", stated, data, without)]
+    other = dict(parsed, disjoint_samples={"path": "statement.txt", "sha256": "c" * 64})
+    cases.append(("statement",) + with_manifest(other) + (files,))
+    cases.append(("manifest",) + with_manifest(b"{") + (files,))
+    cases.append(("manifest",) + with_manifest(dict(parsed, extra=1)) + (files,))
+    doubled = manifest.replace(b'"files":', b'"files": {}, "files":')
+    cases.append(("doubled-key",) + with_manifest(doubled) + (files,))
+    for item, stored, data, given in cases:
+        _refused("%s %r" % (item, sorted(given)), lambda: content.verify_capture(stored, data, given), item)
+
+
+@contextlib.contextmanager
+def _fixed_list(approved):
+    """The fixed loader gives the test's list: `load_list()` only; a call with a path reads the path."""
+    content = _content("load_list")
+    real = content.load_list
+    with _patched(content, "load_list",
+                  lambda path=None: copy.deepcopy(approved) if path is None else real(path)):
+        yield
+
+
+REPORT_FILES = ["report.ir.json", "report.md", "report.run.json"]
+
+
+def _validator_command(doc):
+    """(exit code, output) of the validator's command on the findings file and its template report."""
+    import io
+    with _tmp() as folder, _registered():
+        path, report_path = os.path.join(folder, "findings.json"), os.path.join(folder, "report.ir.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, indent=2)
+        report = _mod("run").template_ir(doc, _mod("run").sha256_file(path))
+        with open(report_path, "w", encoding="utf-8") as fh:
+            json.dump(report, fh)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = _mod("validate_report").main(["validate_report.py", path, report_path])
+    return code, out.getvalue()
+
+
+@gate("V060S1.T-CUT.a_findings_file_with_unlisted_content_gives_no_report")
+def _tcut_refused():
+    _twin, sentinel = content_pair(trait_panel)
+    _twin, plausible = approved_pair()
+    for name, doc in (("invented values", sentinel), ("well-formed unlisted content", plausible)):
+        code, out = _validator_command(doc)
+        _require("%s: the validator command: %r %s" % (name, code, out[-300:]), code == 1 and "[R13]" in out)
+        for label, extra in ENDPOINTS:
+            for flags in (["--template-only"], ["--mode", "skeleton"], ["--mode", "full"]):
+                with _registered():
+                    got = stage3_run(doc, flags + extra)
+                what = "%s, %s %s" % (name, label, " ".join(flags))
+                _require("%s: an error and no report file: %r %r" % (what, got["code"], got["written"]),
+                         got["code"] not in (0, None) and got["written"] == [])
+                _require("%s: no field in a request" % what, all(
+                    '"direction":' not in t and '"frequency":' not in t and '"explanation":' not in t
+                    for t in _messages_text(got)))
+
+
+@gate("V060S1.T-CUT.the_accepted_twin_gives_a_report")
+def _tcut_accepted():
+    _twin, doc = approved_pair()
+    with _fixed_list(approved_list()):
+        code, out = _validator_command(doc)
+        _require("the validator command accepts the approved document: %r %s" % (code, out[-600:]), code == 0)
+        with _registered():
+            got = stage3_run(doc, ["--template-only", "--endpoint", "ollama"])
+        _require("the run writes its report: %r %s" % (got["code"], got["stderr"][-300:]),
+                 got["code"] == 0 and got["written"] == REPORT_FILES)
+
+
+@gate("V060S1.T-PAYLOAD.the_approved_document_repairs_with_the_twins_messages")
+def _tpayload_approved():
+    twin, doc = approved_pair()
+    for label, extra in ENDPOINTS:
+        with _fixed_list(approved_list()), _registered():
+            mine = stage3_run(doc, ["--mode", "full"] + extra)
+            base = stage3_run(twin, ["--mode", "full"] + extra)
+        _require("%s: the invalid reply is repaired: %d and %d" % (label, len(mine["requests"]), len(base["requests"])),
+                 len(mine["requests"]) == len(base["requests"]) and len(mine["requests"]) > 1)
+        _require("%s: the run ends like the twin's" % label, (mine["code"], mine["written"]) == (0, REPORT_FILES))
+        _require("%s: no R13 line for approved content" % label,
+                 all("[R13]" not in t for t in _messages_text(mine)))
+        got = [[(m["role"], normalized(m["content"], mine, True)) for m in r] for r in mine["requests"]]
+        want = [[(m["role"], normalized(m["content"], base, False)) for m in r] for r in base["requests"]]
+        _require("%s: a request differs outside the three places" % label, got == want)
+
+
+# The build (R316-2): content that an input already carries is refused unless the list holds it. S1a writes no field.
+GENE_RSID = "rs9000903"
+
+
+def _gene_inputs():
+    """(targets, pgx block) of one invented single-marker gene; to be used inside `_gene_registry`."""
+    tc = _mod("test_contracts")
+    table = tc.s2r7_gene_table("TESTG2", [tc.s2r7_t7("TESTG2", GENE_RSID, "*2")])
+    table["copy_number"] = False
+    targets = {"panel_version": "0.0.0", "variants": [
+        {"rsid": GENE_RSID, "gene": "TESTG2", "condition": None, "category": "pgx", "result_type": "pgx_gene",
+         "effect_allele": "A", "assayability": "snp", "strand": "forward"}]}
+    return targets, {"release": "example-1", "genes": {"TESTG2": table}}
+
+
+def _gene_registry():
+    return _mod("test_contracts").s2r7_registry()
+
+
+def _build_list():
+    """The approved list for the invented build of CH-3 and the gene TESTG2."""
+    records = [carrier_record(), trait_record()]
+    return approved_list(entries=records, genes={"TESTG2": {"explanation": _explanation("example-gene")}})
+
+
+def _build_texts():
+    rows = good_texts()
+    rows["example-condition"] = _text_row("condition", "<label> is a state of the body.",
+                                          {"rsid": "rs9000001", "label": "Example condition one"})
+    rows["example-gene"] = _text_row("gene", "<gene> is a gene for a liver enzyme.", {"gene": "TESTG2"})
+    return _texts(rows)
+
+
+def _preloaded(index, field, value):
+    targets = _ch3_inputs()[0]
+    targets["variants"][index][field] = value
+    return targets
+
+
+PRELOADED = ((0, "explanation", _explanation("example-condition")), (0, "frequency", CARRIER_FIELD),
+             (1, "direction", DIRECTION), (1, "explanation", _explanation("example-measure")),
+             (1, "frequency", FIELD))
+
+
+def _build(targets, **kwargs):
+    """`_ch3_build_of` with extra arguments for `build`."""
+    build_panel = _mod("build_panel")
+    with _patched(build_panel, "build", functools.partial(build_panel.build, **kwargs)):
+        return _ch3_build_of(targets)
+
+
+def _ch3_build_of(targets):
+    _targets, curated, _dbsnp, _gnomad = _ch3_inputs()
+    dbsnp = {"rs%d" % n: {"chromosome": "1", "position": n, "reference_allele": "G", "alternate_allele": alt,
+                          "alternate_alleles": [alt]} for n, alt in ((9000001, "A"), (9000002, "T"))}
+    return _mod("build_panel").build(targets, copy.deepcopy(INVENTED_SOURCES),
+                                     gnomad={"rs9000001": {"af": 0.25}, "rs9000002": {"af": 0.5}}, dbsnp=dbsnp,
+                                     curated={e["rsid"]: e for e in curated["entries"]})
+
+
+def _build_refused(label, call, name, field):
+    try:
+        call()
+    except ValueError as exc:
+        _require("%s: the message names %s and %s: %s" % (label, name, field, exc),
+                 name in str(exc) and field in str(exc))
+        return
+    raise GateError("%s: preloaded content is built without a refusal" % label)
+
+
+@gate("V060S1.T-BUILD.preloaded_content_is_refused_without_a_record")
+def _tbuild_preloaded():
+    for index, field, value in PRELOADED:
+        targets = _preloaded(index, field, copy.deepcopy(value))
+        _build_refused("entry %d %s" % (index, field), lambda: _ch3_build_of(targets),
+                       targets["variants"][index]["rsid"], field)
+    for field in ("direction", "frequency", "explanation"):
+        _build_refused("an empty %s" % field, lambda: _ch3_build_of(_preloaded(1, field, None)), "rs9000002", field)
+    with _gene_registry():
+        targets, pgx = _gene_inputs()
+        clean = _mod("build_panel").build(targets, [], pgx=pgx)
+        _require("the clean gene build passes", sorted(clean["pgx_genes"]) == ["TESTG2"])
+        for field in ("explanation", "direction", "frequency"):
+            targets, pgx = _gene_inputs()
+            pgx["genes"]["TESTG2"][field] = _explanation("example-gene")
+            _build_refused("the gene table with %s" % field, lambda: _mod("build_panel").build(targets, [], pgx=pgx),
+                           "TESTG2", field)
+        targets, pgx = _gene_inputs()
+        targets["variants"][0]["explanation"] = _explanation("example-gene")
+        _build_refused("a marker of a gene result", lambda: _mod("build_panel").build(targets, [], pgx=pgx),
+                       GENE_RSID, "explanation")
+
+
+def _takes_content():
+    build = _mod("build_panel").build
+    _require("build accepts an approved list", "content" in inspect.signature(build).parameters)
+
+
+@gate("V060S1.T-BUILD.preloaded_content_that_the_list_holds_is_accepted")
+def _tbuild_accepted():
+    _takes_content()
+    with _build_texts():
+        for index, field, value in PRELOADED:
+            targets = _preloaded(index, field, copy.deepcopy(value))
+            panel = _build(targets, content=_build_list())
+            _require("entry %d keeps its %s" % (index, field), panel["variants"][index][field] == value)
+            _require("no other field is written", sorted(k for v in panel["variants"] for k in v
+                     if k in ("direction", "frequency", "explanation")) == [field])
+            _build_refused("the same with an empty list", lambda: _build(targets, content=None),
+                           targets["variants"][index]["rsid"], field)
+        clean = _build(_ch3_inputs()[0], content=_build_list())
+        _require("the build writes no field of its own", not any(
+            k in v for v in clean["variants"] for k in ("direction", "frequency", "explanation")))
+        with _gene_registry():
+            targets, pgx = _gene_inputs()
+            pgx["genes"]["TESTG2"]["explanation"] = _explanation("example-gene")
+            panel = _mod("build_panel").build(targets, [], pgx=pgx, content=_build_list())
+            _require("the gene table keeps its explanation",
+                     panel["pgx_genes"]["TESTG2"]["explanation"] == _explanation("example-gene"))
+
+
+@gate("V060S1.T-BUILD.preloaded_content_that_differs_from_the_list_is_refused")
+def _tbuild_differs():
+    _takes_content()
+    with _build_texts():
+        flipped = _preloaded(1, "direction", dict(DIRECTION, value="lower"))
+        _build_refused("a flipped direction", lambda: _build(flipped, content=_build_list()), "rs9000002", "direction")
+        other = _preloaded(1, "frequency", copy.deepcopy(CARRIER_FIELD))
+        _build_refused("the numbers of another entry", lambda: _build(other, content=_build_list()), "rs9000002",
+                       "frequency")
+        moved = _build_list()
+        moved["entries"][1]["locus"]["position"] += 1
+        targets = _preloaded(1, "direction", copy.deepcopy(DIRECTION))
+        _require("the unmoved record is accepted", _build(targets, content=_build_list()) is not None)
+        _build_refused("a record for another locus", lambda: _build(targets, content=moved), "rs9000002", "locus")
+    _build_refused("an unregistered text", lambda: _build(
+        _preloaded(1, "explanation", _explanation("example-measure")), content=_build_list()),
+        "rs9000002", "explanation")
+
+
+def _main_on(folder, targets, existing):
+    """(exit code, standard error, the output file's bytes or None) of `build_panel.main`."""
+    argv = write_build_inputs(folder, targets=targets)
+    out = os.path.join(folder, "panel.json")
+    if os.path.exists(out):
+        os.remove(out)
+    if existing is not None:
+        with open(out, "wb") as fh:
+            fh.write(existing)
+    code, err = run_build_main(argv + ["-o", out])
+    if not os.path.exists(out):
+        return code, err, None
+    with open(out, "rb") as fh:
+        return code, err, fh.read()
+
+
+@gate("V060S1.T-BUILD.the_command_reads_the_shipped_list_only")
+def _tbuild_command():
+    targets = _preloaded(1, "direction", copy.deepcopy(DIRECTION))
+    with _tmp() as folder:
+        for existing in (None, b"an older panel\n"):
+            code, err, data = _main_on(folder, targets, existing)
+            _require("the command refuses and writes nothing: %r %r" % (code, err),
+                     code == 1 and data == existing and "direction" in err)
+        with _fixed_list(_build_list()):
+            code, err, data = _main_on(folder, targets, None)
+        _require("with the fixed loader giving the test's list the same input is built: %r %r" % (code, err),
+                 code == 0 and json.loads(data)["variants"][1]["direction"] == DIRECTION)
+
+
+@gate("V060S1.T-BUILD.a_missing_or_unreadable_list_stops_a_clean_build")
+def _tbuild_list_file():
+    content = _content("LIST_PATH")
+    with _tmp() as folder:
+        broken = _list_file(folder, "{")
+        for label, path in (("missing", os.path.join(folder, "none.json")), ("a folder", folder),
+                            ("not JSON", broken)):
+            for existing in (None, b"an older panel\n"):
+                with _patched(content, "LIST_PATH", path):
+                    code, err, data = _main_on(folder, _ch3_inputs()[0], existing)
+                _require("%s: exit 1 and nothing written: %r %r" % (label, code, err),
+                         code == 1 and data == existing and "content list" in err)
+        code, err, data = _main_on(folder, _ch3_inputs()[0], None)
+        _require("the clean build with the shipped list gives the bytes of CH-3: %r %r" % (code, err),
+                 code == 0 and hashlib.sha256(data).hexdigest() == CH3_PANELS["main"])
 
 
 # ---------------------------------------------------------------------------------------------------------------
