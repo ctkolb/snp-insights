@@ -668,13 +668,16 @@ def _record_of(key, approved):
 def approved_fields(key, approved):
     """The content fields the list gives for a gene symbol or an entry key (rsid, effect_allele, result_type, label),
     `frequency` calculated from the captured record. A gene explanation whose text is not registered to the gene is a
-    ContentError (RD-34)."""
+    ContentError; a marker explanation whose text is not registered to the marker is not among the fields (RD-34)."""
     if isinstance(key, str):
         return check_gene(key, {}, approved["genes"].get(key, {}))
     record = _record_of(key, approved)
     if record is None:
         return {}
     fields = {name: copy.deepcopy(record[name]) for name in ("direction", "explanation") if name in record}
+    text = fields.get("explanation")
+    if check_shape("explanation", text) and not _owns(text["text_id"], rsid=key[0], label=key[3]):
+        del fields["explanation"]  # RD-34, as `check_entry`: the text is not registered to this marker and label
     if "frequency_record" in record:
         value = frequency_field(record["frequency_record"], key[1], approved["capture"])
         if value is not None:
