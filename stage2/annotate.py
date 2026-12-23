@@ -23,6 +23,7 @@ from references import references_for  # noqa: E402
 from ancestry import parse_ancestry  # noqa: E402
 import haplotype  # noqa: E402
 import prompts  # noqa: E402
+import content as report_content  # noqa: E402
 from prompts import GENE_REGISTRY  # noqa: E402
 
 PIPELINE_VERSION = "0.5.1"
@@ -644,6 +645,10 @@ def build_findings(raw_path, panel, aliases=None):
     merges = panel.get("merges", {}) or {}
     raw = parse_ancestry(raw_path)
     panel_build, input_build, build_basis = check_builds(panel, raw)
+    try:
+        report_content._refuse_renamed(panel["variants"], merges)  # R316-1
+    except report_content.ContentError as exc:
+        raise PanelRefused("%s; build the panel again" % exc) from None
     raw["by_canon"] = {}
     for r in raw["rows"].values():
         raw["by_canon"].setdefault(merges.get(r["rsid"], r["rsid"]), r)

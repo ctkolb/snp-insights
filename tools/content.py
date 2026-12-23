@@ -534,6 +534,19 @@ def check_preloaded(variants, genes, approved):
         check_gene(gene, table, record)
 
 
+def _refuse_renamed(variants, merges):
+    """R316-1: no content field on a marker that the panel's merge map renames, in either direction (the marker's rsID
+    is renamed, or another rsID is renamed to it): the call could then come from another marker's row."""
+    carrying = [(entry, [f for f in CONTENT_FIELDS if f in entry]) for entry in variants]
+    carrying = [(entry, fields) for entry, fields in carrying if fields]
+    if not carrying:
+        return  # a merge map is large: it is read only when a marker carries content
+    renamed = {rsid for old, new in merges.items() if old != new for rsid in (old, new)}
+    for entry, fields in carrying:
+        if entry.get("rsid") in renamed:
+            raise _refuse(entry["rsid"], "merged (%s)" % ", ".join(fields))
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # The approved list (RD-84) and the capture it names (D5)
 # ---------------------------------------------------------------------------------------------------------------

@@ -855,6 +855,7 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
     # R316-2: an input that already carries a content field is refused unless `content`, the approved list, holds the
     # same for that entry or gene. The build writes no content field.
     report_content.check_preloaded(variants, pgx["genes"] if pgx is not None else {}, content)
+    report_content._refuse_renamed(variants, merges)  # R316-1
 
     panel = {
         "panel_version": targets.get("panel_version", "0.1.0"),
