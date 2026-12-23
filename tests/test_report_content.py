@@ -1275,7 +1275,7 @@ def _ttext_form():
                           ("<label> is a state. Have a clinician review this.", "second-sentence"),
                           ("The <label> is a state.", "slot"), ("<label> is <label>.", "slot"),
                           ("<label> is like <gene>.", "slot"), ("<name> is a state.", "slot"),
-                          ("<label> is a stäte.", "ascii"), ("<label> is a\nstate.", "ascii"),
+                          ("<label> is a st%ste." % chr(228), "ascii"), ("<label> is a\nstate.", "ascii"),
                           ("<label> is a\tstate.", "ascii"), ("<label> is state 5.", "digits"),
                           ("<label> is at www.example of the body.", "link"),
                           ("<label> is at https://example of the body.", "link"),
