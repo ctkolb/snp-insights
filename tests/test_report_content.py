@@ -3211,6 +3211,11 @@ def _tstage2_gene():
                    "pgx_genes": {"TESTG1": copy.deepcopy(table)}}
             place(bad)["explanation"] = _explanation("example-gene")
             _panel_refused(label, lambda: _annotate_text(bad, _raw_with(bad, {})), "explanation")
+        only_row = {"variants": copy.deepcopy(markers), "genome_build": "GRCh37", "sources": [],
+                    "pgx_genes": {"TESTG1": {k: copy.deepcopy(v) for k, v in table.items() if k != "explanation"}}}
+        only_row["pgx_genes"]["TESTG1"]["t7"][0]["explanation"] = _explanation("example-gene")
+        _panel_refused("a field in a row and nowhere else", lambda: _annotate_text(only_row, _raw_with(only_row, {})),
+                       "TESTG1", "explanation", "in a row")
         flawed = {"variants": copy.deepcopy(markers), "genome_build": "GRCh37", "sources": [],
                   "pgx_genes": {"TESTG1": dict(copy.deepcopy(table), explanation=_explanation("example-measure"))}}
         _panel_refused("another text on the table", lambda: _annotate_text(flawed, _raw_with(flawed, {})),
