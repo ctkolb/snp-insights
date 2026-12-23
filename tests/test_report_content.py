@@ -2627,6 +2627,70 @@ def _tbuild_list_file():
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# R316-1: content is refused for a marker that the panel's merge map renames, in either direction. Calls do not change.
+# ---------------------------------------------------------------------------------------------------------------
+RENAMES = (("the marker is renamed", {"rs9000002": "rs9000008"}),
+           ("another rsID is renamed to the marker", {"rs9000008": "rs9000002"}))
+NO_RENAME = (("no merge", {}), ("a merge of other rsIDs", {"rs9000008": "rs9000009"}),
+             ("a marker merged to itself", {"rs9000002": "rs9000002"}))
+
+
+def direction_list():
+    """An approved list whose one record gives a direction to the trait entry rs9000002."""
+    record = {"key": _record()["key"], "locus": _locus(), "direction": copy.deepcopy(DIRECTION)}
+    return approved_list(entries=[record], genes={})
+
+
+@gate("V060S1.T-BUILD.a_renamed_marker_gets_no_content")
+def _tbuild_renamed():
+    targets = _preloaded(1, "direction", copy.deepcopy(DIRECTION))
+    for label, merges in NO_RENAME:
+        panel = _build(targets, content=direction_list(), merges=merges)
+        _require("%s: the content is built" % label, panel["variants"][1]["direction"] == DIRECTION)
+    for label, merges in RENAMES:
+        _build_refused(label, lambda: _build(targets, content=direction_list(), merges=merges), "rs9000002", "merged")
+        clean = _build(_ch3_inputs()[0], content=None, merges=merges)
+        _require("%s: an input without content is built" % label, clean["merges"] == merges)
+
+
+def _stage2(panel, approved, case="detected"):
+    """Stage 2 on an invented panel with the fixed loader giving `approved`."""
+    with _fixed_list(approved), _registered():
+        return annotated(panel, case)
+
+
+def _panel_refused(label, call, *items):
+    """`call` raises PanelRefused and its message names every item."""
+    refused = _mod("annotate").PanelRefused
+    try:
+        call()
+    except refused as exc:
+        _require("%s: the message names %r: %s" % (label, items, exc), all(item in str(exc) for item in items))
+        return str(exc)
+    raise GateError("%s: the panel is accepted" % label)
+
+
+@gate("V060S1.T-STAGE2.a_renamed_marker_with_content_is_refused")
+def _tstage2_renamed():
+    for label, merges in NO_RENAME:
+        panel = new_type_panel()
+        panel["variants"][1]["direction"] = copy.deepcopy(DIRECTION)
+        panel["merges"] = merges
+        _require("%s: accepted" % label, _stage2(panel, direction_list())["findings"][1]["rsid"] == "rs9000002")
+    for label, merges in RENAMES:
+        panel = new_type_panel()
+        panel["variants"][1]["direction"] = copy.deepcopy(DIRECTION)
+        panel["merges"] = merges
+        _panel_refused(label, lambda: _stage2(panel, direction_list()), "rs9000002", "direction", "merged")
+        bare = new_type_panel()
+        bare["merges"] = merges
+        plain = _stage2(new_type_panel(), direction_list())
+        calls = [(f["rsid"], f["state"], f["call"]) for f in _stage2(bare, direction_list())["findings"]]
+        _require("%s: calls do not change for a panel without content" % label,
+                 calls == [(f["rsid"], f["state"], f["call"]) for f in plain["findings"]])
+
+
+# ---------------------------------------------------------------------------------------------------------------
 def _run_gates(check, gates):
     for name, fn in gates:
         try:
