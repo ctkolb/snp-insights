@@ -2343,7 +2343,7 @@ def _tbuild_command():
             code, err, data = _main_on(folder, targets, existing)
             _require("the command refuses and writes nothing: %r %r" % (code, err),
                      code == 1 and data == existing and "direction" in err)
-        with _fixed_list(_build_list()):
+        with _fixed_list(_build_list()), _build_texts():
             code, err, data = _main_on(folder, targets, None)
         _require("with the fixed loader giving the test's list the same input is built: %r %r" % (code, err),
                  code == 0 and json.loads(data)["variants"][1]["direction"] == DIRECTION)
