@@ -5557,6 +5557,51 @@ def _v060s0_report_content_contract():
     return True
 
 
+# r310: the corrections of review findings R309-01 to R309-03, each as (finding, clause number, phrases of that clause)
+V060S0_REVIEW_FIXES = (
+    ("R309-01", 79, (
+        "cover the reply as received and every form of it that any route can parse",
+        "before code merges, restores or drops any part of the reply",
+        "every decoded key and value, those of duplicate keys included, before pairs collapse",
+        "a fenced reply that holds reserved content only in escaped form, next to usable ordinary prose: the report is "
+        "the built-in text, the run record holds one R13 code, and no further request is sent",
+    )),
+    ("R309-02", 83, (
+        "the complete set or none, as stated below; a part of the set is an error",
+        "In the last row the complete set is required when the findings document is 1.4.0 and `generated_by` is "
+        "`template` or `model`.",
+        "an accepted full-mode report (`generated_by` absent), can still be checked and rendered",
+        "the section is required only on the routes with the complete set",
+        "a known full route and a legacy route without the section, both accepted",
+        "a template report of a 1.4.0 findings document with the whole set removed, refused",
+        "a report that a release before v0.6.0 wrote, accepted",
+    )),
+    ("R309-03", 82, (
+        "That one marked sentence is the only source-document exception to the byte guarantee of DP-30, which names "
+        "this document.",
+        "The rest of the document, its pattern block and its checks are unchanged.",
+        "with that sentence taken out, docs/disease-associations.md equals its base text",
+    )),
+)
+
+
+def _v060s0_report_content_review_fixes():
+    """r310: each correction of review findings R309-01 to R309-03 stands in its clause of docs/report-content.md."""
+    text = _read(REPORT_CONTENT_DOC)
+
+    def clause(number):
+        start = text.index("\n**RD-%d " % number) + 1
+        end = re.compile(r"^(\*\*RD-[0-9]+ |## )", re.M).search(text, start + 1)
+        return _flat(text[start:end.start()])
+
+    missing = [(finding, "RD-%d" % number, phrase) for finding, number, phrases in V060S0_REVIEW_FIXES
+               for phrase in phrases if phrase not in clause(number)]
+    _require("corrections missing from their clauses: %r" % missing, not missing)
+    _require("R309-02: RD-83 does not say that a missing section is always an error",
+             "missing section is always an error" not in clause(83))
+    return True
+
+
 R292_V050_CONTEXTS = (
     r"merged for v0\.5\.0 \(tagged v0\.5\.0\) and unchanged in v0\.5\.1",
     r"merged for v0\.5\.0 and unchanged in v0\.5\.1",
@@ -6392,6 +6437,7 @@ R239_GATES = [
     ("V060P.roadmap_planned_section", _v060_roadmap_planned_section),
     ("V060S0.loop_spec_run_sheet_record", _v060s0_loop_spec_section),
     ("V060S0.report_content_contract", _v060s0_report_content_contract),
+    ("V060S0.report_content_review_fixes", _v060s0_report_content_review_fixes),
 ]
 
 
