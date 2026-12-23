@@ -2782,6 +2782,8 @@ def _tbuild_fields():
             code, err, data = _main_on(folder, _ch3_inputs()[0], None)
         _require("a list that gives no field adds no row: %r %r" % (code, err),
                  code == 0 and hashlib.sha256(data).hexdigest() == CH3_PANELS["main"])
+        _require("the list's row is appended and no row of the build is dropped or changed",
+                 sources == json.loads(data)["sources"] + _build_list()["source_rows"])
 
 
 @gate("V060S1.T-BUILD.a_gene_explanation_stands_in_a_copy_of_its_table")
@@ -3381,6 +3383,88 @@ def _tpayload_real():
             got = [[(m["role"], normalized(m["content"], mine, True)) for m in r] for r in mine["requests"]]
             want = [[(m["role"], normalized(m["content"], base, False)) for m in r] for r in base["requests"]]
             _require("%s: a request differs outside the three places" % label, got == want)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Gaps found by the S1b code reviews: each case fails when the named part of a check is taken out.
+# ---------------------------------------------------------------------------------------------------------------
+def _one_part(part):
+    """The trait record with one of its three parts."""
+    return {k: v for k, v in build_records()[1].items() if k in ("key", "locus", part)}
+
+
+PARTS = (("direction", "direction"), ("explanation", "explanation"), ("frequency", "frequency_record"))
+
+
+@gate("V060S1.T-BUILD.a_renamed_marker_gets_no_field_from_the_list")
+def _tbuild_renamed_from_list():
+    with _build_texts():
+        for field, part in PARTS:
+            approved = _build_list(entries=[_one_part(part)])
+            for label, merges in NO_RENAME:
+                got = _content_of(_build(_ch3_inputs()[0], content=approved, merges=merges))
+                _require("%s, %s: built" % (field, label), got["rs9000002"] == {field: BUILT["rs9000002"][field]})
+            for label, merges in RENAMES:  # the input holds no field: the list alone gives it
+                _build_refused("%s, %s" % (field, label),
+                               lambda: _build(_ch3_inputs()[0], content=approved, merges=merges), "rs9000002", "merged")
+
+
+@gate("V060S1.T-STAGE2.a_renamed_marker_is_refused_for_each_field")
+def _tstage2_renamed_each_field():
+    with _with_texts_and_list():
+        for field, _part in PARTS:
+            panel = new_type_panel()
+            panel["variants"][1][field] = copy.deepcopy(BUILT["rs9000002"][field])
+            _require("%s: accepted" % field, _fields_of(annotated(panel)["findings"][1]) == {
+                field: BUILT["rs9000002"][field]})
+            for label, merges in RENAMES:
+                panel["merges"] = merges
+                _panel_refused("%s, %s" % (field, label), lambda: annotated(panel), "rs9000002", field, "merged")
+
+
+@gate("V060S1.T-STAGE2.content_on_a_later_entry_alone_declares_1_4_0")
+def _tstage2_version_later():
+    with _with_texts_and_list():
+        panel = new_type_panel()
+        panel["variants"][1]["direction"] = copy.deepcopy(DIRECTION)
+        _require("1.4.0", annotated(panel)["schema_version"] == "1.4.0")
+
+
+@gate("V060S1.T-STAGE2.a_registered_gene_text_without_a_record_is_refused")
+def _tstage2_gene_without_record():
+    tc = _mod("test_contracts")
+    table = tc.s2r7_gene_table("TESTG1", [tc.s2r7_t7("TESTG1", "rs9000801", "*2")])
+    table["explanation"] = _explanation("example-gene")
+    panel = {"variants": [tc.s2r7_marker("rs9000801", "TESTG1")], "genome_build": "GRCh37", "sources": [],
+             "pgx_genes": {"TESTG1": table}}
+    raw = _raw_with(panel, {})
+    with _with_texts_and_list(), tc.s2r7_registry():
+        _require("with its record", _annotate_text(panel, raw)["schema_version"] == "1.4.0")
+    with _with_texts_and_list(approved_list(genes={})), tc.s2r7_registry():
+        _panel_refused("without its record", lambda: _annotate_text(panel, raw), "TESTG1", "explanation")
+
+
+@gate("V060S1.T-BUILD.the_frequency_and_the_alternate_are_the_first_of_a_row")
+def _tbuild_first_alternate():
+    rows = _ch3_inputs()[3]
+    second = "1\t9000002\trs9000002\tG\tT\t.\tPASS\tAF=0.5;DATASET=genome\n"
+
+    def row(alt, info):
+        return rows.replace(second, "1\t9000002\trs9000002\tG\t%s\t.\tPASS\t%s\n" % (alt, info))
+    with _build_texts():
+        with _tmp() as folder, _fixed_list(_build_list()):
+            code, err, _data = _main_on(folder, _ch3_inputs()[0], None,
+                                        gnomad=row("T,C", "AF=0.5,0.1;OLD_DATASET=exome;DATASET=genome"))
+        _require("the first alternate is the effect allele: %r %r" % (code, err), code == 0)
+        _command_refused("the first frequency is that of another alternate", _build_list(), ("rs9000002", "alternate"),
+                         gnomad=row("C,T", "AF=0.5,0.1;DATASET=genome"))
+
+
+@gate("V060S1.T-TEXT.one_letter_with_a_period_is_no_abbreviation")
+def _ttext_one_letter():
+    _has("<label> is a measure of type B. those are kept low.", "second-sentence")
+    _require("the next sentence form is accepted",
+             _problems("<label> is a measure of type B. It is a reading.") == [])
 
 
 # ---------------------------------------------------------------------------------------------------------------
