@@ -127,6 +127,14 @@ its object; rejects `prompt`/`pgx` on any other type; rejects `drugs` on a `test
 characterization test pins that a panel with no new-type entry still emits 1.2.0
 and a byte-identical document (DP-30). Enforcement: CODE, NEW-CHECK (S2).
 
+<!-- rd-82:begin -->
+A document in which a finding carries a content field of docs/report-content.md declares 1.4.0 in place of 1.3.0 or 1.2.0.
+<!-- rd-82:end -->
+
+<!-- rd-82:begin -->
+For v0.6.0 release-format output, the byte guarantees of this clause apply after the base projection RD-85 of docs/report-content.md, with only the differences of its RD-80 permitted.
+<!-- rd-82:end -->
+
 **DP-7 Sections.** Two new template sections, rendered only when the panel holds a
 finding of the type, in this order after "Health-related: associations" and before
 "Traits": `s_discussion_prompts` titled "Discussion prompts" (type `discussion_prompt`)
@@ -136,6 +144,10 @@ only. The Summary counts each type like the others (labels "discussion prompt" a
 renders today, byte-identical. No sentence is added about the absence of prompts or
 pharmacogenomic results. Enforcement: CODE (stage3/run.py `RESULT_TYPE_SECTIONS`,
 `RESULT_TYPE_LABELS`, `_summary_section`), NEW-CHECK (S2, S4).
+
+<!-- rd-82:begin -->
+For v0.6.0 release-format output, the byte guarantees of this clause apply after the base projection RD-85 of docs/report-content.md, with only the differences of its RD-80 permitted.
+<!-- rd-82:end -->
 
 **DP-8 No silent omission (prerequisite).** The v0.4.0 hazard C-34 is still open in
 the code: `_release_sections` renders only the types in `RESULT_TYPE_SECTIONS`, and
@@ -461,6 +473,10 @@ The line is exempt from R12 only by exact equality of its whole text, like EX-11
 every report that holds a new-type finding, however it was written (amended: r251-F2).
 Enforcement: CODE (tools/caveats.py, tools/render_report.py), NEW-CHECK (S4).
 
+<!-- rd-82:begin -->
+For v0.6.0 release-format output, the byte guarantees of this clause apply after the base projection RD-85 of docs/report-content.md, with only the differences of its RD-80 permitted.
+<!-- rd-82:end -->
+
 **DP-24 Numbers.** A claim of a new type contains no digit outside an rsID, a gene
 symbol or a star-allele name that is a cited field (rule R1 and DPF-N-18 after step
 3). `collect_numbers` already reads string fields, so a cited `pgx.alleles_detected`
@@ -534,6 +550,10 @@ existing `PRESCRIPTIVE`, `GLOBAL_BANS`, `ABSOLUTE_PAT`, `NOT_DETECTED_PAT`,
 `CARRIES_PAT`, `UNMEASURED_PAT` and `S3_FORBIDDEN_STEMS` constants and the FP-01 to
 FP-33 block hash (S1, `tests/test_contracts.py`); the nine-entry findings document and
 report and the exact existing section list (S2). Enforcement: NEW-CHECK (S1, S2).
+
+<!-- rd-82:begin -->
+For v0.6.0 release-format output, the byte guarantees of this clause apply after the base projection RD-85 of docs/report-content.md, with only the differences of its RD-80 permitted.
+<!-- rd-82:end -->
 
 ## G. Not covered
 

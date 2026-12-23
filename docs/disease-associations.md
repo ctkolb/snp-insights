@@ -534,6 +534,10 @@ byte-identical to today's:
 The tier definitions are unchanged. Enforcement: CODE (tools/caveats.py,
 tools/render_report.py), NEW-CHECK (S3).
 
+<!-- rd-82:begin -->
+For v0.6.0 release-format output, the byte guarantees of this clause apply after the base projection RD-85 of docs/report-content.md, with only the differences of its RD-80 permitted.
+<!-- rd-82:end -->
+
 **C-43 What a report never says for a disease_association.** (amended: R158-F2) (amended: R160-F1) (amended: R161-01) (amended: R161-04) (amended: R161-09) The pattern list below is exact, not illustrative; it is a data constant
 in tools/validate_report.py (S3) and must equal this block. Scope (validator
 rule R11): Apply FP-01 through FP-33 to each disease-association claim and to
