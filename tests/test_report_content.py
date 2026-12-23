@@ -509,6 +509,233 @@ def _ch6_remover():
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# T-PROJ (A1): the findings part of the base projection (RD-85) and every projection point.
+# ---------------------------------------------------------------------------------------------------------------
+SENTINEL_ROW = {"source": "Sentinel source", "release": "sentinel-1", "retrieved_at": FIXED_AT, "license": "none"}
+SENTINEL_FIELDS = {
+    "direction": {"value": "higher", "source_ids": ["pmid:990000001"]},
+    "frequency": {"variant_id": "1-990000002-G-T", "groups_counted": 7},
+    "explanation": {"text_id": "sentinel-text", "source_ids": ["pmid:990000003"]},
+}
+
+
+def add_content(doc):
+    """An invented content field of each kind on every typed finding, version 1.4.0 and one more source row."""
+    for finding in doc["findings"]:
+        if "result_type" in finding:
+            finding.update(copy.deepcopy(SENTINEL_FIELDS))
+    doc["schema_version"] = "1.4.0"
+    provenance = doc["provenance"]
+    provenance["annotation_snapshots"] = list(provenance["annotation_snapshots"]) + [dict(SENTINEL_ROW)]
+    return doc
+
+
+def _helper():
+    """The module object that the historical readers use; it differs from this one when this file runs as a script."""
+    helper = _mod("test_report_content")
+    for name in ("project_findings", "project_structure", "project_markdown", "list_source_rows"):
+        _require("the projection helper provides %s" % name, callable(getattr(helper, name, None)))
+    return helper
+
+
+@contextlib.contextmanager
+def _patched(obj, name, value):
+    real = getattr(obj, name)
+    setattr(obj, name, value)
+    try:
+        yield
+    finally:
+        setattr(obj, name, real)
+
+
+@contextlib.contextmanager
+def _sentinel_annotator():
+    """Every release-format document the real annotator returns inside the block carries the sentinel content."""
+    annotate, helper = _mod("annotate"), _helper()
+    real, rows = annotate.build_findings, helper.list_source_rows
+
+    def build_findings(*args, **kwargs):
+        doc = real(*args, **kwargs)
+        return add_content(doc) if any("result_type" in f for f in doc["findings"]) else doc
+    with _patched(annotate, "build_findings", build_findings), \
+            _patched(helper, "list_source_rows", lambda: rows() + [SENTINEL_ROW]):
+        yield helper
+
+
+def _sentinel_proof(label, read, want):
+    """`read()` through the reader's own path gives the stored base value although the document carries content, and
+    the same call gives something else (or fails) with the helper replaced by the identity."""
+    with _sentinel_annotator() as helper:
+        got = read()
+        _require("%s: the base value with the helper: %r" % (label, got), got == want)
+        with _patched(helper, "project_findings", lambda doc, rows=None: doc):
+            try:
+                other = read()
+            except AssertionError:
+                return
+        _require("%s: the reader does not use the helper" % label, other != want)
+
+
+def _spy_structure(ir):
+    out = copy.deepcopy(ir)
+    for section in out["sections"]:
+        for claim in section["claims"]:
+            claim["text"] += " SPY"
+    return out
+
+
+def _spy_proof(label, name, spy, read):
+    """An identity part of the helper: the reader's value changes when the part changes what it returns."""
+    helper = _helper()
+    before = read()
+    with _patched(helper, name, spy):
+        _require("%s: the reader does not use %s" % (label, name), read() != before)
+
+
+@gate("V060S1.T-PROJ.content_document_projects_to_the_original")
+def _tproj_document():
+    helper = _helper()
+    with _registered():
+        for name, panel in PANELS:
+            original = annotated(panel())
+            grown = add_content(copy.deepcopy(original))
+            got = helper.project_findings(grown, rows=[SENTINEL_ROW])
+            _require("%s: not the original bytes" % name, json.dumps(got) == json.dumps(original))
+            _require("%s: the input is not changed" % name, grown["schema_version"] == "1.4.0")
+            for field in SENTINEL_FIELDS:
+                one = copy.deepcopy(original)
+                one["findings"][0][field] = copy.deepcopy(SENTINEL_FIELDS[field])
+                one["schema_version"] = "1.4.0"
+                _require("%s: %s alone is removed" % (name, field),
+                         json.dumps(helper.project_findings(one, rows=[])) == json.dumps(original))
+            moved = copy.deepcopy(grown)
+            moved["findings"][0]["position"] += 1
+            _require("%s: a changed finding value is caught" % name,
+                     helper.project_findings(moved, rows=[SENTINEL_ROW]) != original)
+            kept = helper.project_findings(grown, rows=[])
+            _require("%s: only the rows of the list are removed" % name,
+                     kept["provenance"]["annotation_snapshots"][-1] == SENTINEL_ROW)
+
+
+@gate("V060S1.T-PROJ.document_without_content_is_returned_unchanged")
+def _tproj_no_content():
+    helper = _helper()
+    with _registered():
+        documents = [annotated(panel()) for _name, panel in PANELS]
+    with open(os.path.join(ROOT, "data", "panel.sample.json"), encoding="utf-8") as fh:
+        legacy = _mod("annotate").build_findings(os.path.join(ROOT, "fixtures", "raw.sample.txt"), json.load(fh))
+    documents.append(legacy)
+    _require("the legacy document is 1.1.0", legacy["schema_version"] == "1.1.0")
+    for doc in documents:
+        for version in (doc["schema_version"], "1.4.0", "9.9.9"):
+            drifted = dict(doc, schema_version=version)
+            want = json.dumps(drifted)
+            got = helper.project_findings(drifted, rows=list(drifted["provenance"]["annotation_snapshots"]))
+            _require("a document without content is changed (%s)" % version, json.dumps(got) == want)
+
+
+@gate("V060S1.T-PROJ.point.char9_artifacts")
+def _tproj_char9():
+    tc = _mod("test_contracts")
+    for name, want in tc.CHAR9_DIGESTS.items():
+        def read(name=name):
+            doc, ir, md = tc.char9_artifacts(name)
+            return {"doc": tc._canon_sha(doc), "ir": tc._canon_sha(ir),
+                    "md": hashlib.sha256(md.encode("utf-8")).hexdigest()}
+        _sentinel_proof("char9_artifacts %s" % name, read, want)
+        _spy_proof("char9_artifacts", "project_structure", _spy_structure, read)
+        _spy_proof("char9_artifacts", "project_markdown", lambda md: md + "SPY", read)
+
+
+@gate("V060S1.T-PROJ.point.raw_sex_release_branch")
+def _tproj_raw_sex():
+    tc = _mod("test_contracts")
+    _sentinel_proof("s2c5_raw_sex_artifacts", tc.s2c5_raw_sex_artifacts, tc.S2C5_RAW_SEX_DIGESTS)
+    _spy_proof("s2c5_raw_sex_artifacts", "project_structure", _spy_structure, tc.s2c5_raw_sex_artifacts)
+    _spy_proof("s2c5_raw_sex_artifacts", "project_markdown", lambda md: md + "SPY", tc.s2c5_raw_sex_artifacts)
+
+
+@gate("V060S1.T-PROJ.point.s2r7_annotator_digest_gate")
+def _tproj_s2r7():
+    tc = _mod("test_contracts")
+    _sentinel_proof("the s2r7 digest gate", tc._s2r7_char_annotator_outputs_unchanged, True)
+
+
+@gate("V060S1.T-PROJ.point.r255_nine_hashes")
+def _tproj_r255():
+    trp = _mod("test_release_panel")
+    panel = trp.read_panel()
+    for fixture, want in trp.R255_GOLDEN.items():
+        def read(fixture=fixture):
+            return trp.r255_nine_hashes(fixture, panel)[:2]
+        _sentinel_proof("r255_nine_hashes %s" % fixture, read, want)
+        _spy_proof("r255_nine_hashes", "project_structure", _spy_structure, read)
+
+
+@gate("V060S1.T-PROJ.point.r256_build_and_release_cache")
+def _tproj_r256():
+    trp = _mod("test_release_panel")
+    panel = trp.read_panel()
+
+    def cached():
+        saved = dict(trp._R256_CACHE)
+        trp._R256_CACHE.clear()
+        try:
+            return {fixture: (trp.r256_digest(doc), trp.r256_digest(md))
+                    for fixture, (doc, _ir, md, _errors, _notice) in trp._r256_release_cache().items()}
+        finally:
+            trp._R256_CACHE.clear()
+            trp._R256_CACHE.update(saved)
+    _sentinel_proof("_r256_release_cache", cached, trp.R256_RELEASE_PINS)
+    fixture = "raw.release.synthetic.txt"
+    nine = trp.r256_drop(panel, ("pgx", "prompt", "fast-track"))
+
+    def dropped():
+        doc, ir, md, _errors, _notice = trp.r256_build(fixture, nine)
+        return doc["schema_version"], trp.r256_digest(doc), trp.r256_digest(ir), trp.r256_digest(md)
+    base = dropped()
+    _require("the dropped panel gives 1.2.0", base[0] == "1.2.0")
+    with _sentinel_annotator() as helper:
+        doc, _ir, md, _errors, _notice = trp.r256_build(fixture, nine)
+        _require("the direct build is projected", (doc["schema_version"], trp.r256_digest(doc), trp.r256_digest(md))
+                 == (base[0], base[1], base[3]))
+        with _patched(helper, "project_findings", lambda d, rows=None: d):
+            _require("the direct build does not use the helper", dropped()[:2] != base[:2])
+    _spy_proof("r256_build", "project_structure", _spy_structure, dropped)
+    _spy_proof("r256_build", "project_markdown", lambda md: md + "SPY", dropped)
+
+
+@gate("V060S1.T-PROJ.point.shipped_panel_direct_build")
+def _tproj_merged():
+    trp = _mod("test_release_panel")
+    name = "R255.the_shipped_build_reads_the_merged_panel"
+
+    def read():
+        results = []
+
+        def attempt(gate_name, fn):
+            if gate_name == name:
+                results.append(fn())
+        trp._run_r255_merge(attempt)
+        return results
+    _sentinel_proof(name, read, [True])
+
+
+@gate("V060S1.T-PROJ.point.s3_claims")
+def _tproj_s3_claims():
+    trp = _mod("test_release_panel")
+    with tempfile.TemporaryDirectory() as folder:
+        MADE_FOLDERS.append(folder)
+        raw = os.path.join(folder, "raw.txt")
+        panel = trait_panel()
+        with open(raw, "w", encoding="utf-8") as fh:
+            fh.write(_raw_text(panel, "detected"))
+        doc = _mod("annotate").build_findings(raw, panel, {})
+    ir = _template(doc)
+    _spy_proof("_s3_claims", "project_structure", _spy_structure, lambda: trp._s3_claims(doc, ir))
+
+
+# ---------------------------------------------------------------------------------------------------------------
 def _run_gates(check, gates):
     for name, fn in gates:
         try:
