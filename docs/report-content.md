@@ -727,16 +727,19 @@ them. For the same input, and for the same replies without reserved content, a r
 places only: the value of `schema_version`, rows for new source releases, and the SHA-256 of the findings file.
 
 A model reply has reserved content when it holds a reserved id (`cx_` or `dl_` at the start of a word, `s_detected_first`
-or `frequency_scope`) or a `field_path` that starts with `direction`, `frequency` or `explanation` as in RD-5. The reply is
-searched before code drops or restores any part of it: as received, and also in its decoded keys and values when it is
-valid JSON. Such a reply is discarded whole, in both narration modes. No repair request and no further attempt follows, the
-report is the built-in text (route "fell back" of RD-83), and the run record holds only the code R13 for that attempt. This
-is the one exception to the attempts of today.
+or `frequency_scope`) or a `field_path` that starts with `direction`, `frequency` or `explanation` as in RD-5. The search and
+the discard cover the reply as received and every form of it that any route can parse, such as the text inside a leading
+code fence, which `parse_object` in stage3/run.py accepts. They happen before code merges, restores or drops any part of the
+reply. In each form that is valid JSON the search also reads every decoded key and value, those of duplicate keys included,
+before pairs collapse. Such a reply is discarded whole, in both narration modes. No repair request and no further attempt
+follows, the report is the built-in text (route "fell back" of RD-83), and the run record holds only the code R13 for that
+attempt. This is the one exception to the attempts of today.
 
 Check: captured requests of every route, first and repair, compared after the three places are set to fixed values; and for
 each kind of reserved content a reply that holds it in the Summary, in a section that code drops, in text that is not
 valid JSON, under a doubled key and in escaped form, each with attempts left: no later request is sent, and the report is
-the built-in one [S1, S2, S3].
+the built-in one; and a fenced reply that holds reserved content only in escaped form, next to usable ordinary prose: the
+report is the built-in text, the run record holds one R13 code, and no further request is sent [S1, S2, S3].
 
 ## 10. What may change and what may not
 
@@ -782,8 +785,11 @@ be said about these two types.
 | explanation | DP-15 | The report may also say, in one or two general sentences of docs/report-content.md, what the measure or condition is. |
 | explanation | DP-16, PGX-20 | One explanation claim of docs/report-content.md may follow the main claim; R12 scans it in full, and it names no medicine, allele or phenotype term. |
 
-docs/disease-associations.md gets only the preservation sentence, at C-42. Check: each sentence is in its clause, and the pinned blocks and frames of
-the three contracts are unchanged [S1, S3]; a synthetic panel that holds only trait entries, once with content and once
+docs/disease-associations.md gets only the preservation sentence, at C-42. That one marked sentence is the only
+source-document exception to the byte guarantee of DP-30, which names this document. The rest of the document, its pattern
+block and its checks are unchanged. Check: each sentence is in its clause, and the pinned blocks and frames of
+the three contracts are unchanged [S1, S3]; with that sentence taken out, docs/disease-associations.md equals its base
+text [S1]; a synthetic panel that holds only trait entries, once with content and once
 without, equals the base after the projection and differs before it only as RD-80 permits [S2, S3]; the bytes of legacy
 documents are compared directly, without the projection [S1, S2, S3].
 
@@ -796,12 +802,16 @@ the wording.
 | skeleton, accepted | `model` | complete set |
 | full, accepted | absent | none |
 | legacy document, every route | as today | none |
-| validator or renderer started alone, route not known | any | the complete set or none; a part of the set is an error |
+| validator or renderer started alone, route not known | any | the complete set or none, as stated below; a part of the set is an error |
 
-A route that does not fit `generated_by` is an error. "None" is accepted in the last row so that a release-format report
-that an earlier version wrote can still be checked and rendered. `run` and `narrate` always pass the route, so there a
-missing section is always an error. Check: every route with its set, with a part of the set, and with the set of another
-route; a narrated skeleton without `s_detected_first`; a full-mode reply that holds reserved ids [S3].
+A route that does not fit `generated_by` is an error. In the last row the complete set is required when the findings
+document is 1.4.0 and `generated_by` is `template` or `model`. Otherwise "none" is accepted in that row, so that a
+release-format report that an earlier version wrote, and an accepted full-mode report (`generated_by` absent), can still be
+checked and rendered. `run` and `narrate` always pass the route. There the section is required only on the routes with the
+complete set, and on such a route a missing section is an error. Check: every route with its set, with a part of the set,
+and with the set of another route; a narrated skeleton without `s_detected_first`; a known full route and a legacy route
+without the section, both accepted; a template report of a 1.4.0 findings document with the whole set removed, refused; a
+report that a release before v0.6.0 wrote, accepted; a full-mode reply that holds reserved ids [S3].
 
 **RD-84 Approved content.** `data/targets.release-content.json` is the only list of approved content. Its key is the
 rsID, effect allele, result type and exact label of a single-marker entry, or the gene symbol of a gene result. Its value
