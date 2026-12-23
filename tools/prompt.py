@@ -16,6 +16,7 @@ import os
 import re
 
 from caveats import CAVEAT_REGISTRY, NEW_TYPE_CAVEAT_IDS
+from content import CONTENT_FIELDS
 
 # PGX-23, DP-25 (r218 B-1): findings of these result types are code-owned and never sent to a model.
 NEW_RESULT_TYPES = ("discussion_prompt", "pgx_gene")
@@ -110,8 +111,11 @@ def header_free(view):
 
 def model_view(findings, redact_alleles=False, omit_input_hash=False):
     """Return a copy of findings suitable for sending to a model: the DP-33 filtered copy without raw-file header values
-    (F-04), optionally redacted."""
+    (F-04) and without the content fields (RD-79), optionally redacted."""
     view = header_free(narration_view(findings))
+    for f in view.get("findings", []):
+        for field in CONTENT_FIELDS:
+            f.pop(field, None)
     if omit_input_hash:
         view.get("provenance", {}).pop("input_hash", None)
     if redact_alleles:
