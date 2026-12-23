@@ -1354,8 +1354,11 @@ def char9_artifacts(name):
     panel = char9_panel()
     doc = annotate.build_findings(os.path.join(ROOT, "fixtures", name), panel, {})
     doc["provenance"]["generated_at"] = CHAR9_FIXED_AT
-    ir = stage3.template_ir(doc, "0" * 64)
-    return doc, ir, render_report.render(doc, ir)
+    # RD-85 projection points (report structure from the document as it is, then findings and Markdown)
+    projection = importlib.import_module("test_report_content")
+    ir = projection.project_structure(stage3.template_ir(doc, "0" * 64))
+    doc = projection.project_findings(doc)
+    return doc, ir, projection.project_markdown(render_report.render(doc, ir))
 
 
 def _char9_nine_entry_document_and_report_unchanged():
@@ -3812,8 +3815,14 @@ def s2c5_raw_sex_artifacts():
         doc = annotate.build_findings(os.path.join(ROOT, "fixtures", "raw.sex.txt"), panel, {})
         doc["provenance"]["generated_at"] = CHAR9_FIXED_AT
         ir = stage3.template_ir(doc, "0" * 64)
+        md = None
+        if name == "release_panel":
+            # RD-85 projection points; the sex-chromosome panel is a legacy panel and is compared directly
+            projection = importlib.import_module("test_report_content")
+            doc, ir = projection.project_findings(doc), projection.project_structure(ir)
+            md = projection.project_markdown(render_report.render(doc, ir))
         out[name] = {"doc": _canon_sha(doc), "ir": _canon_sha(ir),
-                     "md": hashlib.sha256(render_report.render(doc, ir).encode("utf-8")).hexdigest()}
+                     "md": hashlib.sha256((md or render_report.render(doc, ir)).encode("utf-8")).hexdigest()}
     return out
 
 
@@ -5602,7 +5611,8 @@ def _s2r7_char_annotator_outputs_unchanged():
              set(S2R7_CHAR_DIGESTS) == {(p, r) for p in ("panel.sample.json", "targets.release-panel.json")
                                          for r in S2R7_CHAR_RAWS})
     for (panel_name, raw_name), (version, count, digest) in S2R7_CHAR_DIGESTS.items():
-        doc = s2r7_annotator_doc(panel_name, raw_name)
+        # RD-85 projection point (findings), here and not in the builder that the payload gates use
+        doc = importlib.import_module("test_report_content").project_findings(s2r7_annotator_doc(panel_name, raw_name))
         _require("%s/%s: schema_version %r" % (panel_name, raw_name, doc["schema_version"]), doc["schema_version"] == version)
         _require("%s/%s: %d findings" % (panel_name, raw_name, count), len(doc["findings"]) == count)
         _require("%s/%s: no new-type finding" % (panel_name, raw_name),

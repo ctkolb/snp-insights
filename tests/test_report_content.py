@@ -280,6 +280,56 @@ def with_rd82(text, rel):
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# The base projection (RD-85). The historical scans and digests of the other test modules read their input through
+# these three functions, looked up on this module at call time. The request comparisons never read them.
+# ---------------------------------------------------------------------------------------------------------------
+PROJECTED_FIELDS = ("direction", "frequency", "explanation")
+
+
+def list_source_rows():
+    """The source rows of the shipped approved list; none while the list does not exist."""
+    path = os.path.join(ROOT, "data", "targets.release-content.json")
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)["source_rows"]
+
+
+def project_findings(doc, rows=None):
+    """The findings part. A document in which no finding carries a content field is returned as it is, version
+    included. Otherwise a copy without the three fields, with the version of today's rule (stage2/annotate.py) and
+    without the source rows of the list."""
+    if not any(field in finding for finding in doc["findings"] for field in PROJECTED_FIELDS):
+        return doc
+    out = copy.deepcopy(doc)
+    for finding in out["findings"]:
+        for field in PROJECTED_FIELDS:
+            finding.pop(field, None)
+    types = [finding.get("result_type") for finding in out["findings"]]
+    if any(t in ("discussion_prompt", "pgx_gene") for t in types):
+        out["schema_version"] = "1.3.0"
+    else:
+        out["schema_version"] = "1.2.0" if any(types) else "1.1.0"
+    snapshots = out["provenance"]["annotation_snapshots"]
+    for row in (list_source_rows() if rows is None else rows):
+        for index in range(len(snapshots) - 1, -1, -1):
+            if snapshots[index] == row:
+                del snapshots[index]
+                break
+    return out
+
+
+def project_structure(report):
+    """The report-structure part. The identity in S1: S3 removes the new section, claims and caveat here."""
+    return report
+
+
+def project_markdown(markdown):
+    """The Markdown part. The identity in S1: S3 renders the projected structure with the inline layout here."""
+    return markdown
+
+
+# ---------------------------------------------------------------------------------------------------------------
 # A0: characterization CH-1 to CH-6. Taken at the base commit; not edited by any later step.
 # ---------------------------------------------------------------------------------------------------------------
 CH1_REQUESTS = {

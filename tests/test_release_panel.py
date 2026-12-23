@@ -5644,6 +5644,8 @@ def _s3_e2e(raw_path, panel, aliases=None):
 def _s3_claims(doc, ir):
     """(section_id, claim_id, text, [cited rsIDs]) for every claim in the IR."""
     by = {f["finding_id"]: f for f in doc["findings"]}
+    # RD-85 projection point (report structure)
+    ir = importlib.import_module("test_report_content").project_structure(ir)
     rows = []
     for sec in ir["sections"]:
         for cl in sec["claims"]:
@@ -10989,9 +10991,12 @@ def r255_nine_hashes(fixture, panel):
     annotate = importlib.import_module("annotate")
     stage3_run = importlib.import_module("run")
     doc = annotate.build_findings(os.path.join(ROOT, "fixtures", fixture), panel)
+    # RD-85 projection points (report structure from the document as it is, then findings)
+    projection = importlib.import_module("test_report_content")
+    report = projection.project_structure(stage3_run.template_ir(doc, "0" * 64))
+    doc = projection.project_findings(doc)
     nine = [f for f in doc["findings"] if f.get("rsid") in R255_NINE]
     ids = {f["finding_id"] for f in nine}
-    report = stage3_run.template_ir(doc, "0" * 64)
     claims = [[s["title"], c] for s in report["sections"] if s["title"] != "Summary" for c in s["claims"]
               if c["citations"] and all(ci["finding_id"] in ids for ci in c["citations"])]
 
@@ -11123,6 +11128,8 @@ def _run_r255_merge(attempt):
         sys.path.insert(0, os.path.join(ROOT, "stage2"))
         annotate = importlib.import_module("annotate")
         doc = annotate.build_findings(os.path.join(ROOT, "fixtures", "raw.release.synthetic.txt"), read_panel())
+        # RD-85 projection point (findings)
+        doc = importlib.import_module("test_report_content").project_findings(doc)
         kinds = {}
         for f in doc["findings"]:
             kinds[f["result_type"]] = kinds.get(f["result_type"], 0) + 1
@@ -11353,7 +11360,12 @@ def r256_build(fixture, panel):
     finally:
         shutil.rmtree(directory)
     md = run.render(doc, ir)
-    return doc, ir, md, errors, validate_report.notice_violations(doc, md)
+    notice = validate_report.notice_violations(doc, md)
+    # RD-85 projection points: the historical digests and scans read the base projection; the checks above read the
+    # document and report as they are
+    projection = importlib.import_module("test_report_content")
+    doc, ir = projection.project_findings(doc), projection.project_structure(ir)
+    return doc, ir, projection.project_markdown(run.render(doc, ir)), errors, notice
 
 
 def r256_digest(obj):
