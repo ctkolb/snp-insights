@@ -2438,18 +2438,55 @@ def _gene_registry():
     return _mod("test_contracts").s2r7_registry()
 
 
-def _build_list():
-    """The approved list for the invented build of CH-3 and the gene TESTG2."""
-    records = [carrier_record(), trait_record()]
-    return approved_list(entries=records, genes={"TESTG2": {"explanation": _explanation("example-gene")}})
+def build_records():
+    """The two records of `approved_list` with the historical values of the gnomAD rows of CH-3 (RD-28)."""
+    carrier, trait = carrier_record(), trait_record()
+    carrier["frequency_record"]["historical_dataset"] = "exome"
+    carrier["frequency_record"]["exome"]["af"] = "0.25"
+    trait["frequency_record"]["genome"]["af"] = "0.5"
+    return [carrier, trait]
+
+
+def _build_list(**changes):
+    """The approved list for the invented build of CH-3: every record has its entry there."""
+    approved = approved_list(entries=build_records(), genes={})
+    approved.update(changes)
+    return approved
+
+
+def _gene_list():
+    """The approved list for the invented build of the gene TESTG2."""
+    return approved_list(entries=[], genes={"TESTG2": {"explanation": _explanation("example-gene")}})
+
+
+# The fields the build of CH-3 writes with `_build_list`, as literals of this file.
+BUILT = {"rs9000001": {"explanation": _explanation("example-condition"), "frequency": CARRIER_FIELD},
+         "rs9000002": {"direction": DIRECTION, "explanation": _explanation("example-measure"), "frequency": FIELD}}
+
+
+def _content_of(panel):
+    return {v["rsid"]: {f: v[f] for f in ("direction", "frequency", "explanation") if f in v}
+            for v in panel["variants"]}
+
+
+def _without_content(panel):
+    out = copy.deepcopy(panel)
+    for v in out["variants"]:
+        for field in ("direction", "frequency", "explanation"):
+            v.pop(field, None)
+    return out
 
 
 def _build_texts():
+    return _texts(_build_texts_rows())
+
+
+def _build_texts_rows():
     rows = good_texts()
     rows["example-condition"] = _text_row("condition", "<label> is a state of the body.",
                                           {"rsid": "rs9000001", "label": "Example condition one"})
     rows["example-gene"] = _text_row("gene", "<gene> is a gene for a liver enzyme.", {"gene": "TESTG2"})
-    return _texts(rows)
+    return rows
 
 
 def _preloaded(index, field, value):
@@ -2470,12 +2507,20 @@ def _build(targets, **kwargs):
         return _ch3_build_of(targets)
 
 
+def _gnomad_rows(text=None):
+    """The build's gnomAD input as `load_gnomad` reads it; the rows of CH-3 when no text is given."""
+    with _tmp() as folder:
+        path = os.path.join(folder, "gnomad.vcf")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(_ch3_inputs()[3] if text is None else text)
+        return _mod("build_panel").load_gnomad(path)
+
+
 def _ch3_build_of(targets):
     _targets, curated, _dbsnp, _gnomad = _ch3_inputs()
     dbsnp = {"rs%d" % n: {"chromosome": "1", "position": n, "reference_allele": "G", "alternate_allele": alt,
                           "alternate_alleles": [alt]} for n, alt in ((9000001, "A"), (9000002, "T"))}
-    return _mod("build_panel").build(targets, copy.deepcopy(INVENTED_SOURCES),
-                                     gnomad={"rs9000001": {"af": 0.25}, "rs9000002": {"af": 0.5}}, dbsnp=dbsnp,
+    return _mod("build_panel").build(targets, copy.deepcopy(INVENTED_SOURCES), gnomad=_gnomad_rows(), dbsnp=dbsnp,
                                      curated={e["rsid"]: e for e in curated["entries"]})
 
 
@@ -2520,10 +2565,10 @@ def _tbuild_gene_rows():
         targets, pgx = _gene_inputs()
         pgx["genes"]["TESTG2"]["explanation"] = _explanation("example-gene")
         _require("the approved explanation on the table itself is accepted",
-                 build_panel.build(targets, [], pgx=pgx, content=_build_list()) is not None)
+                 build_panel.build(targets, [], pgx=pgx, content=_gene_list()) is not None)
         for rows in ("t7", "pairs"):
             for field in ("explanation", "direction", "frequency"):
-                for approved in (None, _build_list()):
+                for approved in (None, _gene_list()):
                     targets, pgx = _gene_inputs()
                     pgx["genes"]["TESTG2"][rows][0][field] = _explanation("example-gene")
                     _build_refused("a %s row with %s" % (rows, field),
@@ -2550,17 +2595,15 @@ def _tbuild_accepted():
             targets = _preloaded(index, field, copy.deepcopy(value))
             panel = _build(targets, content=_build_list())
             _require("entry %d keeps its %s" % (index, field), panel["variants"][index][field] == value)
-            _require("no other field is written", sorted(k for v in panel["variants"] for k in v
-                     if k in ("direction", "frequency", "explanation")) == [field])
+            _require("the other approved fields are written: %r" % _content_of(panel), _content_of(panel) == BUILT)
             _build_refused("the same with an empty list", lambda: _build(targets, content=None),
                            targets["variants"][index]["rsid"], field)
         clean = _build(_ch3_inputs()[0], content=_build_list())
-        _require("the build writes no field of its own", not any(
-            k in v for v in clean["variants"] for k in ("direction", "frequency", "explanation")))
+        _require("the clean input gets the approved fields: %r" % _content_of(clean), _content_of(clean) == BUILT)
         with _gene_registry():
             targets, pgx = _gene_inputs()
             pgx["genes"]["TESTG2"]["explanation"] = _explanation("example-gene")
-            panel = _mod("build_panel").build(targets, [], pgx=pgx, content=_build_list())
+            panel = _mod("build_panel").build(targets, [], pgx=pgx, content=_gene_list())
             _require("the gene table keeps its explanation",
                      panel["pgx_genes"]["TESTG2"]["explanation"] == _explanation("example-gene"))
 
@@ -2584,9 +2627,12 @@ def _tbuild_differs():
         "rs9000002", "explanation")
 
 
-def _main_on(folder, targets, existing):
+def _main_on(folder, targets, existing, gnomad=None):
     """(exit code, standard error, the output file's bytes or None) of `build_panel.main`."""
     argv = write_build_inputs(folder, targets=targets)
+    if gnomad is not None:
+        with open(os.path.join(folder, "gnomad.vcf"), "w", encoding="utf-8") as fh:
+            fh.write(gnomad)
     out = os.path.join(folder, "panel.json")
     if os.path.exists(out):
         os.remove(out)
@@ -2704,6 +2750,179 @@ def _tstage2_renamed():
         calls = [(f["rsid"], f["state"], f["call"]) for f in _stage2(bare, direction_list())["findings"]]
         _require("%s: calls do not change for a panel without content" % label,
                  calls == [(f["rsid"], f["state"], f["call"]) for f in plain["findings"]])
+
+
+def _no_socket():
+    """`socket.socket` replaced by a function that fails (sheet 6.1, T-BUILD); the module is taken by name only to
+    block it, so this file still imports no network module."""
+    def refuse(*_args, **_kwargs):
+        raise GateError("the build opens a connection")
+    return _patched(_mod("socket"), "socket", refuse)
+
+
+@gate("V060S1.T-BUILD.the_list_gives_its_fields_to_their_entries")
+def _tbuild_fields():
+    with _build_texts(), _no_socket():
+        clean = _build(_ch3_inputs()[0], content=_build_list(entries=[]))
+        _require("a list without a record writes nothing", _content_of(clean) == {"rs9000001": {}, "rs9000002": {}})
+        panel = _build(_ch3_inputs()[0], content=_build_list())
+        _require("the fields: %r" % _content_of(panel), _content_of(panel) == BUILT)
+        _require("nothing else moves", _without_content(panel) == clean)
+        with _tmp() as folder, _fixed_list(_build_list()):
+            code, err, data = _main_on(folder, _ch3_inputs()[0], None)
+        _require("the command builds them: %r %r" % (code, err), code == 0 and _content_of(json.loads(data)) == BUILT)
+        sources = json.loads(data)["sources"]
+        _require("the list's row follows the rows of the build", sources[-1] == PAYLOAD_ROW and len(sources) > 1
+                 and PAYLOAD_ROW not in sources[:-1])
+        with _tmp() as folder, _fixed_list(_build_list(entries=[])):
+            code, err, data = _main_on(folder, _ch3_inputs()[0], None)
+        _require("a list that gives no field adds no row: %r %r" % (code, err),
+                 code == 0 and hashlib.sha256(data).hexdigest() == CH3_PANELS["main"])
+
+
+@gate("V060S1.T-BUILD.a_gene_explanation_stands_in_a_copy_of_its_table")
+def _tbuild_gene_explanation():
+    build_panel = _mod("build_panel")
+    with _gene_registry(), _build_texts():
+        targets, pgx = _gene_inputs()
+        before = copy.deepcopy(pgx)
+        panel = build_panel.build(targets, [], pgx=pgx, content=_gene_list())
+        _require("the table holds the explanation",
+                 panel["pgx_genes"]["TESTG2"].get("explanation") == _explanation("example-gene"))
+        _require("the input is not changed", pgx == before)
+        _require("no marker holds a field", not any(_content_of(panel).values()))
+        for label, texts in (("unregistered", {}), ("registered to another gene", {
+                "example-gene": _text_row("gene", "<gene> is a gene.", {"gene": "TESTG1"})})):
+            with _texts(texts):
+                _build_refused("a gene text that is %s" % label,
+                               lambda: build_panel.build(targets, [], pgx=pgx, content=_gene_list()),
+                               "TESTG2", "explanation")
+        marker = {"key": {"rsid": GENE_RSID, "effect_allele": "A", "result_type": "pgx_gene", "label": None},
+                  "locus": _locus(), "direction": copy.deepcopy(DIRECTION)}
+        _build_refused("a record for a marker of a gene result", lambda: build_panel.build(
+            targets, [], pgx=pgx, content=approved_list(entries=[marker], genes={})), GENE_RSID, "marker")
+    with _build_texts():
+        _build_refused("a gene record without its table",
+                       lambda: _build(_ch3_inputs()[0], content=_build_list(genes=_gene_list()["genes"])),
+                       "TESTG2", "key")
+
+
+def _command_refused(label, approved, items, targets=None, gnomad=None):
+    """`build_panel.main` with the fixed loader giving `approved` ends with 1, names every item and writes nothing."""
+    with _tmp() as folder:
+        for existing in (None, b"an older panel\n"):
+            with _fixed_list(approved):
+                code, err, data = _main_on(folder, targets or _ch3_inputs()[0], existing, gnomad=gnomad)
+            _require("%s: exit 1, nothing written, names %r: %r %r" % (label, items, code, err),
+                     code == 1 and data == existing and all(item in err for item in items))
+
+
+def _record_changed(index, *path_and_value):
+    records = build_records()
+    records[index] = _changed(records[index], *path_and_value)
+    return _build_list(entries=records)
+
+
+@gate("V060S1.T-BUILD.a_record_that_does_not_fit_its_entry_stops_the_build")
+def _tbuild_unfit():
+    with _build_texts():
+        records = build_records()
+        _command_refused("an unapproved rsID", _record_changed(1, "key", "rsid", "rs9000008"), ("rs9000008", "key"))
+        _command_refused("content under another label", _record_changed(1, "key", "label", "Another measure levels"),
+                         ("rs9000002", "key"))
+        _command_refused("two records for one entry", _build_list(entries=records + [records[1]]),
+                         ("rs9000002", "doubled"))
+        for part, value in (("position", 9000003), ("reference_allele", "C"), ("alternate_allele", "A"),
+                            ("chromosome", "2"), ("strand", "ambiguous")):
+            _command_refused("a record for another %s" % part, _record_changed(1, "locus", part, value),
+                             ("rs9000002", "locus"))
+        _command_refused("direction on a carrier", _record_changed(0, "direction", copy.deepcopy(DIRECTION)),
+                         ("rs9000001", "direction"))
+        unlevel = build_records()
+        del unlevel[1]["explanation"]
+        unlevel[1]["key"]["label"] = "Example measure"
+        targets = _ch3_inputs()[0]
+        targets["variants"][1]["condition"] = "Example measure"
+        _command_refused("direction on a label without the word", _build_list(entries=unlevel),
+                         ("rs9000002", "direction"), targets=targets)
+        _command_refused("a variant id of another allele",
+                         _record_changed(1, "frequency_record", "variant_id", "1-9000002-G-C"),
+                         ("rs9000002", "allele"))
+        reference = build_records()
+        reference[1]["key"]["effect_allele"] = "G"
+        del reference[1]["direction"], reference[1]["explanation"]
+        targets = _ch3_inputs()[0]
+        targets["variants"][1]["effect_allele"] = "G"
+        _command_refused("a frequency record for a reference effect allele", _build_list(entries=reference),
+                         ("rs9000002", "scope"), targets=targets)
+        for label, texts in (("unregistered", {}),
+                             ("registered to another marker", {"example-measure": _text_row(
+                                 "measure", "<label> is a measure.", {"rsid": "rs9000008",
+                                                                      "label": "Example measure levels"})})):
+            with _texts(dict({k: v for k, v in _build_texts_rows().items() if k != "example-measure"}, **texts)):
+                _command_refused("an explanation text that is %s" % label, _build_list(), ("rs9000002", "explanation"))
+
+
+@gate("V060S1.T-BUILD.the_recorded_frequency_is_checked_against_the_build_input")
+def _tbuild_cross_check():
+    rows = _ch3_inputs()[3]
+    second = "1\t9000002\trs9000002\tG\tT\t.\tPASS\tAF=0.5;DATASET=genome\n"
+    _require("the second row of CH-3", rows.endswith(second))
+
+    def row(alt="T", info="AF=0.5;DATASET=genome"):
+        return rows.replace(second, "1\t9000002\trs9000002\tG\t%s\t.\tPASS\t%s\n" % (alt, info))
+    swapped = _record_changed(1, "frequency_record", "historical_dataset", "exome")
+    swapped["entries"][1]["frequency_record"]["exome"]["af"] = "0.5"
+    with _build_texts():
+        for label, approved, gnomad, item in (
+                ("no row for the entry", _build_list(), rows.replace(second, ""), "gnomad-row"),
+                ("a row without a frequency", _build_list(), row(info="DATASET=genome"), "gnomad-row"),
+                ("a wrong alternate", _build_list(), row(alt="C"), "alternate"),
+                ("the wrong dataset", _build_list(), row(info="AF=0.5;DATASET=exome"), "dataset"),
+                ("a row that names no dataset", _build_list(), row(info="AF=0.5"), "dataset"),
+                ("an unknown dataset name", _build_list(), row(info="AF=0.5;DATASET=both"), "dataset"),
+                ("swapped datasets with equal text", swapped, None, "dataset"),
+                ("a changed value", _build_list(), row(info="AF=0.4;DATASET=genome"), "frequency"),
+                ("two decimal texts of one binary number", _build_list(),
+                 row(info="AF=0.50000000000000000000001;DATASET=genome"), "frequency"),
+                ("no historical record", _record_changed(1, "frequency_record", "genome", {"found": False}), None,
+                 "historical-record")):
+            _command_refused(label, approved, ("rs9000002", item), gnomad=gnomad)
+        with _tmp() as folder, _fixed_list(_build_list()):
+            code, err, data = _main_on(folder, _ch3_inputs()[0], None,
+                                       gnomad=row(info="AF=5e-1;DATASET=genome"))
+        _require("other digits of one decimal are equal: %r %r" % (code, err), code == 0)
+        _require("the built value is today's number",
+                 [v["gnomad_af"] for v in json.loads(data)["variants"]] == [0.25, 0.5])
+
+
+@gate("V060S1.T-BUILD.too_little_comparable_data_gives_no_field_and_no_error")
+def _tbuild_no_field():
+    def one_group():
+        empty = {code: {"ac": 0, "an": 0} for code in EXOME_GROUPS}
+        records = build_records()
+        record = records[1]["frequency_record"]
+        record["exome"]["groups"] = dict(empty, afr={"ac": 1, "an": 600})
+        record["genome"]["groups"] = {code: {"ac": 0, "an": 0} for code in GENOME_GROUPS}
+        return _build_list(entries=records)
+    base = build_records()[1]["frequency_record"]
+    cases = (("one counted group", one_group()),
+             ("the other dataset without the variant",
+              _record_changed(1, "frequency_record", "exome", {"found": False})),
+             ("a filter", _record_changed(1, "frequency_record", "exome", "filters", ["RF"])),
+             ("another group set", _record_changed(1, "frequency_record", "genome", "groups", "sas",
+                                                   {"ac": 1, "an": 600})),
+             ("group sums above the overall number", _record_changed(1, "frequency_record", "genome", "an",
+                                                                     base["genome"]["an"] - 100)))
+    with _build_texts():
+        for label, approved in cases:
+            got = _content_of(_build(_ch3_inputs()[0], content=approved))
+            _require("%s: %r" % (label, sorted(got["rs9000002"])),
+                     sorted(got["rs9000002"]) == ["direction", "explanation"] and got["rs9000001"] == BUILT["rs9000001"])
+        got = _content_of(_build(_ch3_inputs()[0], content=_build_list(capture=dict(CAPTURE, disjoint_samples=None))))
+        _require("without the capture statement no entry gets a frequency",
+                 sorted(got["rs9000001"]) == ["explanation"]
+                 and sorted(got["rs9000002"]) == ["direction", "explanation"])
 
 
 # ---------------------------------------------------------------------------------------------------------------
