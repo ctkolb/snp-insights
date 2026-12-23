@@ -2900,6 +2900,45 @@ def _tbuild_cross_check():
                  [v["gnomad_af"] for v in json.loads(data)["variants"]] == [0.25, 0.5])
 
 
+@gate("V060S1.T-BUILD.a_row_with_two_dataset_keys_is_refused")
+def _tbuild_two_dataset_keys():
+    rows = _ch3_inputs()[3]
+    single = "AF=0.5;DATASET=genome"
+    _require("the historical row names one dataset", rows.count(single) == 1)
+    with _build_texts():
+        with _tmp() as folder, _fixed_list(_build_list()):
+            code, err, data = _main_on(folder, _ch3_inputs()[0], None, gnomad=rows)
+        _require("one key is accepted: %r %r" % (code, err),
+                 code == 0 and "frequency" in json.loads(data)["variants"][1])
+        for label, info in (("the other dataset second", single + ";DATASET=exome"),
+                            ("the other dataset first", "DATASET=exome;" + single),
+                            ("the same dataset twice", single + ";DATASET=genome")):
+            _command_refused(label, _build_list(), ("rs9000002", "dataset"), gnomad=rows.replace(single, info))
+
+
+@gate("V060S1.T-BUILD.a_list_or_object_as_label_or_effect_allele_is_refused")
+def _tbuild_nested_key_value():
+    with _build_texts():
+        for part in ("condition", "effect_allele"):
+            for value in (["Example"], {"name": "Example"}):
+                targets = _ch3_inputs()[0]
+                targets["variants"][1][part] = value
+                _command_refused("%s as %s" % (part, type(value).__name__), _build_list(), ("rs9000002", part),
+                                 targets=targets)
+                _build_refused("%s as %s, the library call" % (part, type(value).__name__),
+                               lambda: _build(targets, content=_build_list()), "rs9000002", part)
+                with _tmp() as folder, _fixed_list(_build_list()):  # a ClinVar file is read before the build
+                    clinvar = os.path.join(folder, "clinvar.tsv")
+                    with open(clinvar, "w", encoding="utf-8") as fh:
+                        fh.write("RS# (dbSNP)\tAssembly\tClinicalSignificance\tReviewStatus\tPhenotypeList\n"
+                                 "9000002\tGRCh37\tBenign\tcriteria provided, single submitter\tExample\n")
+                    out = os.path.join(folder, "panel.json")
+                    code, err = run_build_main(write_build_inputs(folder, targets=targets)
+                                               + ["--clinvar", clinvar, "-o", out])
+                    _require("with ClinVar: exit 1, nothing written: %r %r" % (code, err),
+                             code == 1 and not os.path.exists(out) and "rs9000002" in err and part in err)
+
+
 @gate("V060S1.T-BUILD.too_little_comparable_data_gives_no_field_and_no_error")
 def _tbuild_no_field():
     def one_group():
