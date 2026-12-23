@@ -1477,7 +1477,7 @@ def _dp8_every_known_result_type_has_a_section():
 # sha256 of the canonical JSON of schema_additions().
 S2_SCHEMA_DEFS = ("carries_new_type", "gene_symbol", "rsid", "star_allele", "typed_source_id", "prompt", "pgx")
 S2_SCHEMA_ADDITIONS_SHA256 = "3726859fb9282955e7f9778c6bf27910e9d9ccd3f83eb70e7334580f5063a933"  # moved r203-F2, r203-F7, r208 (evidence.route, RC-6), r217-F8 (pgx vocabulary, typed source, rare_ppv), r224 item 5 (the closed marker label in pgx.defining_markers[].allele_name and pgx.alleles_detected), r224 item 6 (pgx.ambiguous_drugs)
-SCHEMA_VERSIONS = ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]
+SCHEMA_VERSIONS = ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"]  # pin move (v0.6.0 S1, RD-72)
 # r203-F7: the end-of-input construction appended to each identifier pattern. `$` alone
 # also matches before a final line feed under Python's re.search, which jsonschema uses;
 # the negative lookahead `(?![\s\S])` holds only at the end of the input, in both the
@@ -1502,6 +1502,8 @@ def _schema():
 
 
 def schema_additions(schema):
+    # v0.6.0 S1 (sheet 4.2): the 1.4.0 parts are taken out first and pinned on their own (V060S1.T-SCHEMA)
+    schema = importlib.import_module("test_report_content").strip_1_4_0(schema)
     finding = schema["$defs"]["finding"]
     return {
         "schema_version": schema["properties"]["schema_version"],
@@ -1528,8 +1530,8 @@ def _dp_schema_1_3_0_structure():
     schema = _schema()
     defs, finding = schema["$defs"], schema["$defs"]["finding"]
     _require("the version enum is %r" % SCHEMA_VERSIONS, schema["properties"]["schema_version"] == {"enum": SCHEMA_VERSIONS})
-    _require("the provenance conditional names 1.1.0, 1.2.0 and 1.3.0 (DP-6)",
-             schema["allOf"][0]["if"]["properties"]["schema_version"] == {"enum": ["1.1.0", "1.2.0", "1.3.0"]}
+    _require("the provenance conditional names 1.1.0, 1.2.0, 1.3.0 and 1.4.0 (DP-6, RD-72)",
+             schema["allOf"][0]["if"]["properties"]["schema_version"] == {"enum": ["1.1.0", "1.2.0", "1.3.0", "1.4.0"]}
              and schema["allOf"][0]["then"] == {"properties": {"provenance": {"required": ["input_build", "build_basis"]}}})
     _require("the result_type enum is %r" % SCHEMA_RESULT_TYPES, finding["properties"]["result_type"] == {"enum": SCHEMA_RESULT_TYPES})
     # DP-6 both directions: a new type present => 1.3.0, and 1.3.0 => a new type present.
@@ -1537,9 +1539,10 @@ def _dp_schema_1_3_0_structure():
     _require("carries_new_type names exactly the two new types",
              carries["properties"]["findings"]["contains"]["properties"]["result_type"] == {"enum": list(NEW_TYPES)})
     gates = schema["allOf"][1:]
-    _require("two document conditionals were added", len(gates) == 2)
-    _require("a new type present requires 1.3.0", gates[0]["if"] == _ref("carries_new_type")
-             and gates[0]["then"] == {"properties": {"schema_version": {"const": "1.3.0"}}, "required": ["schema_version"]})
+    _require("two document conditionals of DP-6 and two of RD-72", len(gates) == 4)
+    _require("a new type present requires 1.3.0 or 1.4.0", gates[0]["if"] == _ref("carries_new_type")
+             and gates[0]["then"] == {"properties": {"schema_version": {"enum": ["1.3.0", "1.4.0"]}},
+                                      "required": ["schema_version"]})
     _require("1.3.0 requires a new type present",
              gates[1]["if"] == {"properties": {"schema_version": {"const": "1.3.0"}}, "required": ["schema_version"]}
              and gates[1]["then"] == _ref("carries_new_type"))

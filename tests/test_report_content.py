@@ -1195,9 +1195,9 @@ def _tallele_deletion():
         _require("%s is refused" % label, content.same_allele(variant, locus, "D") is False)
 
 
-@gate("V060S1.T-SHAPE.closed_keys_and_types")
-def _tshape():
-    content = _content("check_shape")
+def shape_table():
+    """(accept, reject) cases of one field value each: the one table that `check_shape` and the findings schema are
+    both asked."""
     direction = {"value": "higher", "source_ids": ["pmid:990000001", "gwas:GCST000001"]}
     explanation = {"text_id": "example-text", "source_ids": ["genereviews:NBK000001", "medgen:C000001"]}
     accept = (("direction", direction), ("direction", dict(direction, value="lower")),
@@ -1205,8 +1205,6 @@ def _tshape():
               ("explanation", dict(explanation, source_ids=["guideline:example-guide", "cpic:testg1-exampledrug",
                                                             "pharmgkb:PA1"])),
               ("frequency", FIELD))
-    for name, value in accept:
-        _require("%s accepted: %r" % (name, value), content.check_shape(name, value) is True)
     reject = [("direction", "higher"), ("direction", dict(direction, value="raises")),
               ("direction", dict(direction, size=1)), ("direction", {"value": "higher"}),
               ("direction", dict(direction, source_ids=[])),
@@ -1231,6 +1229,24 @@ def _tshape():
               ("frequency", _changed(FIELD, "groups", 0, "count", -1)),
               ("frequency", _changed(FIELD, "groups", 0, "total", True)),
               ("another", direction)]
+    # A whole number written with a fraction part is an integer of JSON Schema, so both accept it; rule R13 still
+    # refuses it in a finding, where the field must equal the approved one as written.
+    accept += (("frequency", _changed(FIELD, "groups", 0, "total", 1800.0)),
+               ("frequency", dict(FIELD, groups_counted=6.0)))
+    reject += [("frequency", _changed(FIELD, "groups", 0, "total", 1800.5)),
+               ("frequency", _changed(FIELD, "groups", 0, "count", "15")),
+               ("frequency", _changed(FIELD, "groups", 0, "count", -1.0)),
+               ("frequency", dict(FIELD, groups_counted=6.5)),
+               ("frequency", dict(FIELD, groups=FIELD_GROUPS + [FIELD_GROUPS[0]]))]
+    return accept, reject
+
+
+@gate("V060S1.T-SHAPE.closed_keys_and_types")
+def _tshape():
+    content = _content("check_shape")
+    accept, reject = shape_table()
+    for name, value in accept:
+        _require("%s accepted: %r" % (name, value), content.check_shape(name, value) is True)
     for name, value in reject:
         _require("%s refused: %r" % (name, value), content.check_shape(name, value) is False)
 
@@ -2691,6 +2707,148 @@ def _tstage2_renamed():
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# B1: schema 1.4.0 (RD-70, RD-72, RD-73). These gates need the schema package; without it each is reported as a skip.
+# ---------------------------------------------------------------------------------------------------------------
+S1_SCHEMA_ADDITIONS_SHA256 = "f0516a611c4c003676b021b9770c2a1e2f9440a4da901efb42704dd7042f8170"
+SCHEMA_GATES = []
+
+
+def schema_gate(name):
+    def deco(fn):
+        SCHEMA_GATES.append((name, fn))
+        return fn
+    return deco
+
+
+def _findings_schema():
+    return json.loads(_read("schema/findings.schema.json"))
+
+
+def _schema_errors(doc):
+    import jsonschema
+    schema = _findings_schema()
+    jsonschema.Draft202012Validator.check_schema(schema)
+    return [error.message for error in jsonschema.Draft202012Validator(schema).iter_errors(doc)]
+
+
+def _valid(label, doc, want=True):
+    errors = _schema_errors(doc)
+    _require("%s: %s: %r" % (label, "refused" if want else "accepted", errors[:2]), (errors == []) is want)
+
+
+def additions_1_4_0(schema):
+    """Exactly what `strip_1_4_0` removes, so that the older digests and this pin together cover the whole schema."""
+    finding = schema["$defs"]["finding"]
+
+    def ours(conditionals):
+        return [c for c in conditionals if str(c.get("description", "")).startswith("RD-")]
+    return {"schema_version": schema["properties"]["schema_version"],
+            "build_field_versions": schema["allOf"][0]["if"]["properties"]["schema_version"],
+            "new_type_consequence": schema["allOf"][1]["then"],
+            "document_conditionals": ours(schema["allOf"]),
+            "defs": {name: schema["$defs"].get(name) for name in CONTENT_DEFS},
+            "finding_properties": {name: finding["properties"].get(name) for name in CONTENT_PROPERTIES},
+            "finding_conditionals": ours(finding["allOf"])}
+
+
+@gate("V060S1.T-SCHEMA.the_additions_are_pinned")
+def _tschema_pin():
+    got = _sha(additions_1_4_0(_findings_schema()))
+    _require("the 1.4.0 additions: %s" % got, got == S1_SCHEMA_ADDITIONS_SHA256)
+    _require("without them the schema is the base one", _sha(strip_1_4_0(_findings_schema())) == CH6_BASE_SCHEMA)
+
+
+@schema_gate("V060S1.T-SCHEMA.one_shape_table_for_the_schema_and_check_shape")
+def _tschema_shape():
+    content = _content("check_shape")
+    accept, reject = shape_table()
+    _twin, base = approved_pair()
+    _valid("the approved document", base)
+    for want, cases in ((True, accept), (False, reject)):
+        for name, value in cases:
+            doc = copy.deepcopy(base)
+            doc["findings"][1][name] = copy.deepcopy(value)
+            _valid("schema, %s %r" % (name, value), doc, want)
+            _require("check_shape, %s %r" % (name, value), content.check_shape(name, value) is want)
+
+
+@schema_gate("V060S1.T-SCHEMA.the_version_matrix")
+def _tschema_version():
+    twin, doc = approved_pair()
+    _valid("content in 1.4.0", doc)
+    _valid("a new type without content in 1.3.0", twin)
+    for value in ("1.0.0", "1.1.0", "1.2.0", "1.3.0", "9.9.9", REMOVE):
+        _valid("content in version %r" % (value if value is not REMOVE else "missing"),
+               _changed(doc, "schema_version", value), False)
+    for field in SENTINEL_FIELDS:
+        one = copy.deepcopy(twin)
+        one["findings"][1][field] = copy.deepcopy(doc["findings"][1][field])
+        _valid("%s alone in 1.3.0" % field, one, False)
+        _valid("%s alone in 1.4.0" % field, dict(one, schema_version="1.4.0"))
+    for keys in (("input_build",), ("build_basis",), ("input_build", "build_basis")):
+        bare = copy.deepcopy(doc)
+        for key in keys:
+            del bare["provenance"][key]
+        _valid("1.4.0 without %s" % ", ".join(keys), bare, False)
+    _valid("1.4.0 without content", dict(twin, schema_version="1.4.0"), False)
+    _valid("1.4.0 with no finding", dict(doc, findings=[]), False)
+    _valid("1.3.0 with no finding", dict(doc, findings=[], schema_version="1.3.0"), False)
+    _valid("1.2.0 with no finding", dict(doc, findings=[], schema_version="1.2.0"))
+    old = dict(twin, schema_version="1.2.0", findings=[f for f in twin["findings"]
+                                                        if f["result_type"] != "discussion_prompt"])
+    _valid("no new type and no content in 1.2.0", old)
+    plain = copy.deepcopy(old)
+    plain["schema_version"] = "1.0.0"
+    del plain["provenance"]["input_build"], plain["provenance"]["build_basis"]
+    _valid("1.0.0 without the build fields", plain)
+    carrying = dict(old, schema_version="1.4.0", findings=copy.deepcopy(old["findings"]))
+    carrying["findings"][1]["direction"] = copy.deepcopy(DIRECTION)
+    _valid("content without a new type in 1.4.0", carrying)
+
+
+@schema_gate("V060S1.T-SCHEMA.scope_of_each_field")
+def _tschema_scope():
+    _twin, doc = approved_pair()
+    frequency = doc["findings"][1]["frequency"]
+
+    def finding(index, **changes):
+        out = copy.deepcopy(doc)
+        for key, value in changes.items():
+            if value is REMOVE:
+                out["findings"][index].pop(key, None)
+            else:
+                out["findings"][index][key] = value
+        return out
+    _valid("direction on a carrier finding", finding(0, direction=copy.deepcopy(DIRECTION)), False)
+    _valid("an explanation on a finding without a result type",
+           finding(1, result_type=REMOVE, direction=REMOVE, frequency=REMOVE), False)
+    for label, changes in (("no rsid", {"rsid": None}), ("chromosome X", {"chromosome": "X"}),
+                           ("chromosome PAR", {"chromosome": "PAR"}), ("no effect allele", {"effect_allele": REMOVE}),
+                           ("the reference effect allele", {"effect_allele_is_reference": True}),
+                           ("no result type", {"result_type": REMOVE, "direction": REMOVE,
+                                               "explanation": REMOVE})):
+        _valid("frequency with %s" % label, finding(1, **changes), False)
+    for kind in ("carrier_status", "risk_association"):
+        _valid("frequency on %s" % kind, finding(1, result_type=kind, direction=REMOVE))
+    _valid("frequency on chromosome 22", finding(1, chromosome="22"))
+    prompt = finding(2, frequency=copy.deepcopy(frequency))
+    _valid("frequency on a discussion prompt", prompt, False)
+    _valid("an explanation on a discussion prompt", finding(2, explanation=_explanation("example-measure")))
+
+
+@schema_gate("V060S1.T-SCHEMA.the_strand_of_a_frequency_in_every_call_state")
+def _tschema_strand():
+    for state in ("called", "no_call", "uninterpretable", "not_applicable"):
+        for strand in ("forward", "resolved", "ambiguous", None):
+            call = {"state": state} if strand is None else {"state": state, "strand": strand}
+            accepted = strand == "forward" or (strand is None and state == "not_applicable")
+            doc = _with_frequency(lambda f, c=call: f.update(call=c))
+            _valid("%s with strand %r" % (state, strand), doc, accepted)
+            doc["findings"][1].pop("frequency")
+            _valid("%s with strand %r and no frequency" % (state, strand), doc)
+
+
+# ---------------------------------------------------------------------------------------------------------------
 def _run_gates(check, gates):
     for name, fn in gates:
         try:
@@ -2710,6 +2868,11 @@ def _no_folder_left():
 
 def run(check):
     _run_gates(check, GATES)
+    if importlib.util.find_spec("jsonschema") is None:
+        for name, _fn in SCHEMA_GATES:
+            print("  SKIP %s: jsonschema not installed" % name)
+    else:
+        _run_gates(check, SCHEMA_GATES)
     _run_gates(check, [("V060S1.tmp.no_temporary_folder_is_left", _no_folder_left)])
 
 

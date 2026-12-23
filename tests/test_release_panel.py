@@ -6032,6 +6032,8 @@ def _run_v030_s3_fix(attempt):
     def schema_flag_is_the_only_schema_change():
         with open(os.path.join(ROOT, "schema", "findings.schema.json"), encoding="utf-8") as fh:
             schema = json.load(fh)
+        # v0.6.0 S1 (sheet 4.2): the 1.4.0 parts are taken out first and pinned on their own (V060S1.T-SCHEMA)
+        schema = importlib.import_module("test_report_content").strip_1_4_0(schema)
         finding_def = schema["$defs"]["finding"]
         prop = finding_def["properties"].get("effect_allele_is_reference")
         _require("the schema does not declare effect_allele_is_reference", prop is not None)
