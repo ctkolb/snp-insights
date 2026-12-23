@@ -35,6 +35,7 @@ import test_suggest_targets  # noqa: E402
 import test_contracts  # noqa: E402
 import test_interpretation  # noqa: E402
 import test_release_panel  # noqa: E402
+import test_report_content  # noqa: E402
 import test_report_readability  # noqa: E402
 import test_docs_release  # noqa: E402
 import test_tmp_hygiene  # noqa: E402
@@ -388,6 +389,10 @@ def main():
     test_interpretation.run(check)
     test_release_panel.run(check)
     test_report_readability.run(check)
+    test_report_content.run(check)
+    # v0.6.0 S1 (RD-70 to RD-85): the report-content suite must run here so CI covers it; a pipeline check fails if
+    # the wiring is removed.
+    check("V060S1.report_content_suite_runs_in_the_pipeline", "V060S1.module_has_no_network_imports" in PASSED)
     test_docs_release.run(check)
     test_tmp_hygiene.run(check)
     for name in PASSED:
