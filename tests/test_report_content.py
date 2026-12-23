@@ -1988,6 +1988,9 @@ def _tapproved_r13():
     _expect("the group numbers of another entry with correct bounds",
             _with_frequency(lambda f: f["frequency"].update(groups=copy.deepcopy(CARRIER_GROUPS), high="1.9%")),
             approved_list(), _items(1, "frequency", "approved"))
+    _expect("another count of a group, with the same bounds",
+            _with_frequency(lambda f: f["frequency"]["groups"][0].update(count=16)), approved_list(),
+            _items(1, "frequency", "approved"))
     fields = ("direction", "explanation", "frequency")
     _expect("an unapproved rsID", _with_frequency(lambda f: f.update(rsid="rs9000008")), approved_list(),
             [(1, field, "approved") for field in fields])
