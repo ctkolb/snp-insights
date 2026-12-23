@@ -1246,6 +1246,245 @@ def _tentry():
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# A3: the checks of explanation texts (RD-33 to RD-39) and the empty registry. All texts here are invented.
+# ---------------------------------------------------------------------------------------------------------------
+RD_BLOCK_SHA256 = "d059743e22d4e5151c2f8039db97cb150901b7d9fd5d349140baddbf00e88bed"
+CLEAN = "<label> is a state of the body."
+
+
+def _problems(text):
+    return _content("text_problems").text_problems(text)
+
+
+def _has(text, problem):
+    got = _problems(text)
+    _require("%r: %s is not reported: %r" % (text, problem, got), problem in got)
+
+
+@gate("V060S1.T-TEXT.form")
+def _ttext_form():
+    _require("a clean text: %r" % _problems(CLEAN), _problems(CLEAN) == [])
+    for second in ("It", "Its", "The", "This", "These"):
+        text = "<gene> is a gene. %s product works in the liver." % second
+        _require("two sentences starting %s: %r" % (second, _problems(text)), _problems(text) == [])
+    edge = "<label> " + "a" * 238 + "."
+    _require("240 characters without the slot: %r" % _problems(edge), _problems(edge) == [])
+    _has("<label> " + "a" * 239 + ".", "length")
+    for text, problem in (("Seek medical help.", "slot"), ("Have a clinician review this.", "slot"),
+                          ("<label> is a state. Seek medical help.", "second-sentence"),
+                          ("<label> is a state. Have a clinician review this.", "second-sentence"),
+                          ("The <label> is a state.", "slot"), ("<label> is <label>.", "slot"),
+                          ("<label> is like <gene>.", "slot"), ("<name> is a state.", "slot"),
+                          ("<label> is a stäte.", "ascii"), ("<label> is a\nstate.", "ascii"),
+                          ("<label> is a\tstate.", "ascii"), ("<label> is state 5.", "digits"),
+                          ("<label> is at www.example of the body.", "link"),
+                          ("<label> is at https://example of the body.", "link"),
+                          ("<label> is a state [c_a].", "markup"), ("<label> is a **state**.", "markup"),
+                          ("<label> is a _state_.", "markup"), ("<label> is a `state`.", "markup"),
+                          ("<label> is a <b>state</b>.", "markup"), ("<label> is a state &amp; more.", "markup"),
+                          ("<label> # is a state.", "markup"), ("<label> is a state | more.", "markup"),
+                          ("<label> is a state", "period"), ("<label> is a state!", "period"),
+                          ("<label> is a state. It is one. It is two.", "sentences"),
+                          ("<label> is a state? A state.", "second-sentence")):
+        _has(text, problem)
+    _require("the named sentences are refused", all(_problems(text) for text in
+                                                     ("Seek medical help.", "Have a clinician review this.")))
+
+
+DPF_EXAMPLES = (
+    "a diagnosis.", "what you have.", "a disorder.", "about a tablet.", "a reason to stop.", "a way to lower it.",
+    "when to start taking it.", "something one must know.", "an appointment.", "about your blood level.",
+    "a side effect.", "a slow metaboli.", "normal.", "always there.", "about vitamin use.", "a cure.",
+    "of diagnostic grade.", "in 2 parts.", "when to never begin.")
+
+
+@gate("V060S1.T-TEXT.one_rejected_example_per_existing_list")
+def _ttext_lists():
+    drug = sorted(_mod("prompts").DRUGS)[0]
+    for text, problem in (("<label> is a proven state.", "STRONG_WORDS"),
+                          ("<label> is where you should rest.", "PRESCRIPTIVE"),
+                          ("<label> is found by sequencing.", "GLOBAL_BANS"),
+                          ("<label> is a variant found in the blood.", "NOT_DETECTED_PAT"),
+                          ("<label> is when the body has a variant.", "CARRIES_PAT"),
+                          ("<label> is when an enzyme is absent.", "UNMEASURED_PAT"),
+                          ("<label> is a state that will cause trouble.", "ABSOLUTE_PAT"),
+                          ("<gene> is a gene of the Intermediate Metabolizer.", "phenotype-term"),
+                          ("<gene> is a gene with *2 forms.", "star-allele"),
+                          ("<gene> is a gene that handles %s." % drug.capitalize(), "medicine")):
+        _has(text, problem)
+    _require("nineteen discussion-prompt examples", len(DPF_EXAMPLES) == 19)
+    for number, rest in enumerate(DPF_EXAMPLES, 1):
+        _has("<label> is " + rest, "DPF-N-%02d" % number)
+
+
+# (pattern, rejected example, allowed near-miss): the table of RD-37.
+RDX_TABLE = (
+    ("RDX-01", "This affects your blood.", "This affects the blood."),
+    ("RDX-02", "It raises the chance of clots.", "It is a tendency to form clots."),
+    ("RDX-03", "It is a serious condition.", "It is an inherited condition."),
+    ("RDX-04", "It comes from a faulty gene.", "It is a gene for a liver enzyme."),
+    ("RDX-05", "Its prevalence varies.", "Its amount varies."),
+    ("RDX-05", "It occurs frequently.", "It occurs in the liver."),
+    ("RDX-06", "It is seen in European groups.", "It is seen in the blood."),
+    ("RDX-07", "One copy makes a carrier.", "The body makes the protein in the liver."),
+    ("RDX-08", "See www.example.org.", "The source is listed below."),
+    ("RDX-09", "The next step is medical help.", "The enzyme is made in the liver."),
+)
+
+
+@gate("V060S1.T-TEXT.new_patterns_reject_their_examples_only")
+def _ttext_patterns():
+    content = _content("RD_FORBIDDEN_PATTERNS", "text_problems")
+    patterns = {pid: re.compile(rx, re.IGNORECASE) for pid, _category, rx in content.RD_FORBIDDEN_PATTERNS}
+    for pid, bad, good in RDX_TABLE:
+        _require("%s matches %r" % (pid, bad), patterns[pid].search(bad) is not None)
+        _require("%s does not match %r" % (pid, good), patterns[pid].search(good) is None)
+        _has("<label> is a state. " + bad, pid)
+        _require("%s is not reported for %r" % (pid, good), pid not in _problems("<label> is a state. " + good))
+    for word in ("prevalent", "frequent", "commonly", "rarely"):
+        _has("<label> is a %s state." % word, "RDX-05")
+
+
+@gate("V060S1.T-TEXT.whole_text_without_its_slot_is_scanned")
+def _ttext_slot():
+    _has("<label> risk is a state.", "RDX-02")
+    _has("<gene> carriers are a group.", "RDX-07")
+    _has("<label> is the Example risk marker.", "RDX-02")
+    _require("the slot itself is not scanned", _problems("<gene> is a gene for a liver enzyme.") == [])
+
+
+@gate("V060S1.T-TEXT.no_per_copy_claim")
+def _ttext_per_copy():
+    content = _content("PER_COPY_RE", "text_problems")
+    for phrase in ("each copy", "Per copy", "every copy", "additional copies", "extra copy", "second copy"):
+        _require("the pattern finds %r" % phrase, content.PER_COPY_RE.search(phrase) is not None)
+        _has("<label> is a state where %s matters." % phrase, "per-copy")
+    _require("another phrase", content.PER_COPY_RE.search("one copy") is None)
+
+
+@gate("V060S1.T-TEXT.shape_examples_of_the_contract")
+def _ttext_examples():
+    contract = _read("docs/report-content.md")
+    block = contract.split("**RD-39 ", 1)[1].split("```text\n", 1)[1].split("```", 1)[0]
+    examples = block.strip().split("\n")
+    _require("three examples", len(examples) == 3)
+    for text in examples:
+        _require("%r: %r" % (text, _problems(text)), _problems(text) == [])
+
+
+@gate("V060S1.T-TEXT.pattern_block_equals_the_contract_and_its_hash")
+def _ttext_block():
+    content = _content("RD_FORBIDDEN_PATTERNS")
+    built = "```text\n" + "".join("%s %s %s\n" % row for row in content.RD_FORBIDDEN_PATTERNS) + "```\n"
+    block = _read("docs/report-content.md").split("<!-- rd-forbidden-patterns:begin -->\n", 1)[1]
+    block = block.split("<!-- rd-forbidden-patterns:end -->", 1)[0]
+    _require("the constant differs from the block", built == block)
+    _require("the block changed", _sha(block) == RD_BLOCK_SHA256)
+
+
+@gate("V060S1.T-TEXT.frequency_frames_have_no_overall_slot")
+def _ttext_frames():
+    contract = _read("docs/report-content.md")
+    frames = []
+    for clause in ("RD-20", "RD-21"):
+        block = contract.split("**%s " % clause, 1)[1].split("```text\n", 1)[1].split("```", 1)[0]
+        frames += block.strip().split("\n")
+    slots = {s.replace(" in words", "") for frame in frames for s in re.findall(r"<([^>]+)>", frame)}
+    _require("three frames", len(frames) == 3)
+    _require("the slots: %r" % sorted(slots), bool(slots) and slots <= {
+        "effect_allele", "frequency.low", "frequency.high", "frequency.groups_counted"})
+
+
+@contextlib.contextmanager
+def _texts(rows):
+    """The given registry rows in the text registry for one block; the registry is restored afterwards."""
+    content = _content("TEXTS")
+    with _patched(content, "TEXTS", rows):
+        yield content
+
+
+def _text_row(kind, text, *items):
+    return {"kind": kind, "text": text, "applies_to": [dict(item) for item in items]}
+
+
+MARKER_ITEM = {"rsid": "rs9000002", "label": "Example measure levels"}
+GENE_ITEM = {"gene": "TESTG1"}
+
+
+def good_texts():
+    return {"example-measure": _text_row("measure", "<label> is a measure of the blood.", MARKER_ITEM),
+            "example-gene": _text_row("gene", "<gene> is a gene for a liver enzyme.", GENE_ITEM)}
+
+
+def _explanation(text_id):
+    return {"text_id": text_id, "source_ids": ["pmid:990000001"]}
+
+
+@gate("V060S1.T-TEXT.registry_self_test")
+def _ttext_registry():
+    content = _content("check_registry", "TEXTS")
+    _require("the shipped registry is empty", content.TEXTS == {})
+    _require("the shipped registry passes", content.check_registry(content.TEXTS) == [])
+    good = good_texts()
+    _require("invented rows pass: %r" % content.check_registry(good), content.check_registry(good) == [])
+    measure = good["example-measure"]
+    cases = (("text-id", {"Bad id": measure}),
+             ("shape", {"example-measure": dict(measure, extra=1)}),
+             ("kind", {"example-measure": dict(measure, kind="drug")}),
+             ("RDX-02", {"example-measure": dict(measure, text="<label> is a risk.")}),
+             ("slot", {"example-measure": dict(measure, text="<gene> is a measure of the blood.")}),
+             ("slot", {"example-gene": dict(good["example-gene"], text="<label> is a gene.")}),
+             ("applies-to", {"example-measure": dict(measure, applies_to=[])}),
+             ("applies-to", {"example-measure": dict(measure, applies_to=[GENE_ITEM])}),
+             ("applies-to", {"example-gene": dict(good["example-gene"], applies_to=[MARKER_ITEM])}),
+             ("owned-twice", dict(good, **{"example-second": measure})))
+    for item, rows in cases:
+        got = [problem for _text_id, problem in content.check_registry(rows)]
+        _require("%s is not reported: %r" % (item, got), item in got)
+
+
+@gate("V060S1.T-TEXT.a_text_belongs_to_its_marker_label_or_gene")
+def _ttext_ownership():
+    content = _content("check_entry", "check_gene", "TEXTS")
+    record = {"key": _record()["key"], "locus": _locus(), "explanation": _explanation("example-measure")}
+    gene_record = {"explanation": _explanation("example-gene")}
+    _refused("no registered text", lambda: content.check_entry(_built_entry(), record, CAPTURE), "explanation")
+    with _texts(good_texts()):
+        _require("the owner", content.check_entry(_built_entry(), record, CAPTURE)
+                 == {"explanation": record["explanation"]})
+        _require("the gene", content.check_gene("TESTG1", {}, gene_record) == gene_record)
+        _require("the gene table already carries it",
+                 content.check_gene("TESTG1", copy.deepcopy(gene_record), gene_record) == gene_record)
+        _refused("another gene", lambda: content.check_gene("TESTG2", {}, gene_record), "explanation")
+        _refused("a gene text on a marker", lambda: content.check_entry(
+            _built_entry(), dict(record, explanation=_explanation("example-gene")), CAPTURE), "explanation")
+        _refused("a marker text on a gene", lambda: content.check_gene(
+            "TESTG1", {}, {"explanation": _explanation("example-measure")}), "explanation")
+        _refused("a gene record with another explanation on the table", lambda: content.check_gene(
+            "TESTG1", {"explanation": _explanation("example-measure")}, gene_record), "explanation")
+        _refused("another content key on the table", lambda: content.check_gene(
+            "TESTG1", {"direction": {"value": "higher", "source_ids": ["pmid:990000001"]}}, gene_record),
+            "direction")
+    for item in ({"rsid": "rs9000008", "label": "Example measure levels"},
+                 {"rsid": "rs9000002", "label": "Example other levels"}):
+        with _texts({"example-measure": _text_row("measure", "<label> is a measure of the blood.", item)}):
+            _refused("the text of %r" % item, lambda: content.check_entry(_built_entry(), record, CAPTURE),
+                     "explanation")
+
+
+@gate("V060S1.T-TEXT.content_and_validator_import_in_both_orders")
+def _ttext_imports():
+    import subprocess
+    _content("text_problems")
+    tools = os.path.join(ROOT, "tools")
+    for first, second in (("content", "validate_report"), ("validate_report", "content")):
+        code = ("import sys; sys.path.insert(0, %r); import %s, %s, content; "
+                "assert content.text_problems('<label> is a risk.')" % (tools, first, second))
+        done = subprocess.run([sys.executable, "-B", "-c", code], capture_output=True, text=True)
+        _require("%s then %s: %s" % (first, second, done.stderr[-300:]), done.returncode == 0)
+
+
+# ---------------------------------------------------------------------------------------------------------------
 def _run_gates(check, gates):
     for name, fn in gates:
         try:
