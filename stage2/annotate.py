@@ -10,6 +10,7 @@ states, and contradictions are computed here; the Stage 3 narrator only cites
 the result.
 """
 import argparse
+import copy
 import hashlib
 import json
 import os
@@ -408,6 +409,11 @@ def annotate_variant(variant, raw, merges=None, sex="unknown", panel_build=SUPPO
         effect, reference = variant.get("effect_allele"), variant.get("reference_allele")
         if effect and reference and effect == reference:
             finding["effect_allele_is_reference"] = True
+        # RD-71: the content fields are copied in every state; nothing is derived from the genotype. The panel's were
+        # checked against the approved list before any finding was made (`check_panel_content`).
+        for field in report_content.CONTENT_FIELDS:
+            if field in variant:
+                finding[field] = copy.deepcopy(variant[field])
     return finding
 
 
@@ -615,7 +621,7 @@ def assemble_pgx_gene(gene, variants, marker_findings, table, manifest_source):
             if ref not in references:
                 references.append(ref)
     position = min(v["position"] for v in variants)
-    return {
+    finding = {
         "finding_id": finding_id(None, gene, chrom, position),
         "rsid": None,
         "probe_id": None,
@@ -639,16 +645,41 @@ def assemble_pgx_gene(gene, variants, marker_findings, table, manifest_source):
         "prompt": pgx_prompt(gene, table),
         "pgx": pgx,
     }
+    if "explanation" in table:  # RD-34, RD-71: the gene's own explanation, in every state
+        finding["explanation"] = copy.deepcopy(table["explanation"])
+    return finding
 
 
-def build_findings(raw_path, panel, aliases=None):
+def check_panel_content(panel, merges, approved=None):
+    """RD-71, RD-84: the content of the panel in use, checked again, because stage 2 makes its calls from the panel's own
+    locus and a panel can be changed after its build. Every carried field equals what the approved list gives for that
+    entry at that locus, or PanelRefused. `approved` is the loaded list; None reads the shipped one, only when the panel
+    carries content. A panel that lacks a field the list gives is accepted."""
+    variants, tables = panel["variants"], panel.get("pgx_genes") or {}
+    carried = report_content.CONTENT_FIELDS
+    if not report_content._field_inside([variants, tables]):
+        return
+    try:
+        report_content._refuse_renamed(variants, merges)  # R316-1
+        if approved is None:
+            approved = report_content.load_list()
+        parts = [([v], {}, v) for v in variants]
+        parts += [([], {gene: table}, table) for gene, table in tables.items() if isinstance(table, dict)]
+        for entries, genes, carrier in parts:
+            try:
+                report_content.check_preloaded(entries, genes, approved)
+            except report_content.ContentError as exc:
+                fields = ", ".join(field for field in carried if field in carrier)
+                raise report_content.ContentError("%s (content: %s)" % (exc, fields or "in a row")) from None
+    except report_content.ContentError as exc:
+        raise PanelRefused("%s; build the panel again" % exc) from None
+
+
+def build_findings(raw_path, panel, aliases=None, approved=None):
     merges = panel.get("merges", {}) or {}
     raw = parse_ancestry(raw_path)
     panel_build, input_build, build_basis = check_builds(panel, raw)
-    try:
-        report_content._refuse_renamed(panel["variants"], merges)  # R316-1
-    except report_content.ContentError as exc:
-        raise PanelRefused("%s; build the panel again" % exc) from None
+    check_panel_content(panel, merges, approved)
     raw["by_canon"] = {}
     for r in raw["rows"].values():
         raw["by_canon"].setdefault(merges.get(r["rsid"], r["rsid"]), r)
@@ -699,7 +730,10 @@ def build_findings(raw_path, panel, aliases=None):
     }
     # DP-6: a document that carries a finding of a new result type declares 1.3.0; every other document keeps
     # its version byte for byte.
-    if any(f.get("result_type") in NEW_RESULT_TYPES for f in findings):
+    # RD-72: 1.4.0 exactly when a finding holds a content field
+    if any(field in f for f in findings for field in report_content.CONTENT_FIELDS):
+        version = report_content.SCHEMA_VERSION
+    elif any(f.get("result_type") in NEW_RESULT_TYPES for f in findings):
         version = "1.3.0"
     else:
         version = "1.2.0" if release_format else "1.1.0"
