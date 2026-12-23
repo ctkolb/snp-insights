@@ -459,9 +459,10 @@ def ch3_panels():
 
 
 def ch4_errors():
-    """Errors of the template report of one document and of three changed reports, as (codes, digest of the list)."""
+    """Errors of the template report of one document and of three changed reports, as (codes, digest of the list).
+    The schema package is hidden: the pins are of the validator's own rules and hold with and without it."""
     out = {}
-    with _registered():
+    with _registered(), patch.dict(sys.modules, {"jsonschema": None}):
         for name, panel in PANELS:
             doc = annotated(panel())
             report = _template(doc)
