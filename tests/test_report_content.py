@@ -1656,9 +1656,10 @@ def content_pair(panel=None):
     return twin, doc
 
 
-def stage3_run(doc, extra, replies='{"sections": []}'):
+def stage3_run(doc, extra, replies='{"sections": []}', approved=None):
     """`run.main` on `doc` with a stub model client. Returns a dict: exit code, captured requests, standard output,
-    the files written beside the findings file and the findings hash."""
+    the files written beside the findings file and the findings hash. `replies` is the reply text or a function of the
+    findings hash that gives it; `approved` is passed to `main` when it takes one."""
     import io
     llm, stage3 = _mod("llm"), _mod("run")
     with _tmp() as folder:
@@ -1670,18 +1671,24 @@ def stage3_run(doc, extra, replies='{"sections": []}'):
 
         def chat(messages, **_kwargs):
             requests.append(copy.deepcopy(messages))
-            return replies
+            return replies(digest) if callable(replies) else replies
         out, err = io.StringIO(), io.StringIO()
+        takes = approved is not None and "approved" in inspect.signature(stage3.main).parameters
+        kwargs = {"approved": approved} if takes else {}
         with _patched(llm, "chat", chat), \
                 _patched(llm, "resolve_endpoint", lambda _e: ("http://127.0.0.1:9/v1", "invented", None, {})), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             try:
-                code = stage3.main([path, "-o", os.path.join(folder, "report.md")] + extra)
+                code = stage3.main([path, "-o", os.path.join(folder, "report.md")] + extra, **kwargs)
             except SystemExit as exc:
                 code = exc.code
         written = sorted(name for name in os.listdir(folder) if name != "findings.json")
+        files = {}
+        for name in written:
+            with open(os.path.join(folder, name), encoding="utf-8") as fh:
+                files[name] = fh.read()
     return {"code": code, "requests": requests, "stdout": out.getvalue(), "stderr": err.getvalue(),
-            "written": written, "hash": digest}
+            "written": written, "hash": digest, "files": files}
 
 
 ENDPOINTS = (("local", ["--endpoint", "ollama"]),
@@ -4153,8 +4160,13 @@ def _assembled(doc, approved, generated_by="template"):
     return report
 
 
+_THROUGH_CHECK = []  # set: `_reserved` asks `check` itself and returns its R13 messages (step a5)
+
+
 def _reserved(doc, report, approved, route=None):
     """The messages of `validate_report.reserved_errors`, all of them R13."""
+    if _THROUGH_CHECK:
+        return [message for code, message in _s3_errors(doc, report, approved, route) if code == "R13"]
     function = getattr(_mod("validate_report"), "reserved_errors", None)
     _require("tools/validate_report.py provides reserved_errors", callable(function))
     errors = function(doc, report, approved, route).errors
@@ -4492,6 +4504,796 @@ def _s3_two_copies():
             with patch.dict(sys.modules, {"jsonschema": None} if hidden else {}):
                 _says("two copies", _reserved(doc, report, approved, "template"), "s_carrier_status",
                       "frequency_scope")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# S3a, step a5: the new section, claims and rules as `check`, the renderer and stage 3 give them (behavioral red
+# until step a6c).
+# ---------------------------------------------------------------------------------------------------------------
+def _s3_errors(doc, report, approved, route=None):
+    """(code, message) of `validate_report.check`. The route is passed when `check` takes one."""
+    kwargs = {"approved": approved}
+    if route is not None and "route" in inspect.signature(_mod("validate_report").check).parameters:
+        kwargs["route"] = route
+    return _validate(doc, report, **kwargs)
+
+
+def _s3_codes(doc, report, approved, code):
+    return [message for got, message in _s3_errors(doc, report, approved) if got == code]
+
+
+S3_PROMPT_ITEM = {"rsid": "rs9000003", "label": "Example marker levels"}
+S3_BCHE = "Deficiency of butyrylcholinesterase"
+
+
+@contextlib.contextmanager
+def _s3_prompt_case(text="<label> is a measure of the blood."):
+    """A discussion prompt that has its own approved explanation beside the content of `content_panel`."""
+    approved = approved_list()
+    approved["entries"].append({"key": {"rsid": "rs9000003", "effect_allele": "A", "result_type": "discussion_prompt",
+                                        "label": S3_PROMPT_ITEM["label"]},
+                                "locus": _locus(9000003, alt="A"), "explanation": _explanation("example-prompt")})
+    rows = list_texts()
+    rows["example-prompt"] = _text_row("measure", text, S3_PROMPT_ITEM)
+    with _texts(rows), _fixed_list(approved), _registered():
+        panel = content_panel()
+        panel["variants"][2]["explanation"] = _explanation("example-prompt")
+        yield annotated(panel), approved
+
+
+@contextlib.contextmanager
+def _s3_gene_case(text="<gene> is a gene for a liver enzyme."):
+    """A gene result with an approved explanation that calls for the PGF-02u claim (synthetic registry of the gene
+    tests)."""
+    tc = _mod("test_contracts")
+    rows, approved = list_texts(), approved_list()
+    rows["example-gene"] = _text_row("gene", text, GENE_ITEM)
+    with tc.s2r7_registry():
+        doc = tc.s2r7_pgx_doc(tc.s3b8_ambiguous_genes(), False)
+        genes = [f for f in doc["findings"] if f.get("result_type") == "pgx_gene"]
+        _require("one gene result", len(genes) == 1)
+        genes[0]["explanation"] = _explanation("example-gene")
+        doc["schema_version"] = "1.4.0"
+        with _texts(rows), _fixed_list(approved):
+            yield doc, approved
+
+
+def _s3_run(doc, flags, replies="{}", approved=None):
+    """One stage 3 run that must succeed; adds the report structure, the Markdown and the run record."""
+    got = stage3_run(doc, flags, replies, approved=approved)
+    _require("%r ends with 0: %r %r" % (flags, got["code"], got["stderr"][-300:]), got["code"] == 0)
+    if "report.ir.json" in got["files"]:
+        got["report"] = json.loads(got["files"]["report.ir.json"])
+        got["markdown"] = got["files"]["report.md"]
+        got["record"] = json.loads(got["files"]["report.run.json"])
+    return got
+
+
+def _no_model(_digest):
+    raise RuntimeError("no model in this run")
+
+
+def _full_reply(digest):
+    """A full-mode reply that is accepted: the template report without the reserved content and without its label."""
+    report = strip_reserved(_mod("run").template_ir(_s3_reply_doc[-1], digest))
+    del report["generated_by"]
+    return json.dumps(report)
+
+
+_s3_reply_doc = []  # the findings document `_full_reply` answers for
+
+
+def _claim_ids(report, section_id):
+    return [c["claim_id"] for c in _sec(report, section_id)["claims"]]
+
+
+def _cx_ids(report, kind=""):
+    return {c["claim_id"] for s in report["sections"] for c in s["claims"] if c["claim_id"].startswith("cx_" + kind)}
+
+
+def _holds_the_set(label, report):
+    _require("%s: the report holds the new section" % label,
+             "s_detected_first" in [s["section_id"] for s in report["sections"]])
+
+
+@gate("V060S3.T-CX.order_after_the_main_claim")
+def _s3_cx_order():
+    with _s3_case() as (doc, approved):
+        carrier, trait, prompt = _ids(doc)
+        report = _s3_run(doc, ["--template-only"])["report"]
+        want = {"s_carrier_status": ["cl_" + carrier, "cx_about_" + carrier, "cx_frequency_" + carrier],
+                "s_traits": ["cl_" + trait, "cx_about_" + trait, "cx_direction_" + trait, "cx_frequency_" + trait],
+                "s_discussion_prompts": ["cl_" + prompt]}
+        for section_id, ids in want.items():
+            _require("%s: %r" % (section_id, _claim_ids(report, section_id)), _claim_ids(report, section_id) == ids)
+        _require("accepted", _s3_errors(doc, report, approved, "template") == [])
+
+
+def _s3_by_state(kind):
+    """{state: the cx_ ids of `kind` in the template report of the content document with every finding in that
+    state}."""
+    out = {}
+    with _s3_case() as (doc, _approved):
+        for state in _mod("prompts").STATE_ORDER:
+            changed = copy.deepcopy(doc)
+            for finding in changed["findings"]:
+                finding["state"] = state
+            report = _template(changed)
+            carrier, trait, _prompt = _ids(doc)
+            _require("%s: the explanation claims stand in every state: %r" % (state, _cx_ids(report, "about_")),
+                     _cx_ids(report, "about_") == {"cx_about_" + carrier, "cx_about_" + trait})
+            out[state] = _cx_ids(report, kind)
+        return out, _ids(doc)
+
+
+@gate("V060S3.T-CX.direction_only_when_detected")
+def _s3_cx_direction():
+    got, (_carrier, trait, _prompt) = _s3_by_state("direction_")
+    for state, ids in got.items():
+        _require("%s: %r" % (state, ids), ids == ({"cx_direction_" + trait} if state == "detected" else set()))
+
+
+@gate("V060S3.T-CX.frequency_only_when_detected")
+def _s3_cx_frequency():
+    got, (carrier, trait, _prompt) = _s3_by_state("frequency_")
+    for state, ids in got.items():
+        want = {"cx_frequency_" + carrier, "cx_frequency_" + trait} if state == "detected" else set()
+        _require("%s: %r" % (state, ids), ids == want)
+
+
+@gate("V060S3.T-DL.section_place_and_content")
+def _s3_section_place():
+    for case in ("detected", "not_covered"):
+        with _s3_case(case) as (doc, _approved):
+            carrier, trait, prompt = _ids(doc)
+            report = _s3_run(doc, ["--template-only"])["report"]
+            order = [s["section_id"] for s in report["sections"]]
+            _require("%s: first, directly before the Summary: %r" % (case, order),
+                     order[:2] == ["s_detected_first", "s_summary"])
+            section = report["sections"][0]
+            _require("%s: the keys" % case, sorted(section) == ["caveat_ids", "claims", "section_id", "title"])
+            _require("%s: the title" % case, section["title"] == "Results with a detected allele")
+            want = (["dl_" + carrier, "dl_" + prompt, "dl_" + trait, "dl_scope"] if case == "detected"
+                    else ["dl_empty", "dl_counts", "dl_scope"])
+            _require("%s: the lines: %r" % (case, _claim_ids(report, "s_detected_first")),
+                     _claim_ids(report, "s_detected_first") == want)
+    legacy = _s3_run(_legacy_doc(), ["--template-only"])["report"]
+    _require("a legacy report has no such section",
+             "s_detected_first" not in [s["section_id"] for s in legacy["sections"]])
+
+
+def _printed_section(markdown, title):
+    lines = markdown.split("\n")
+    _require("one printed section %r" % title, lines.count("## " + title) == 1)
+    start = lines.index("## " + title) + 1
+    end = next((i for i in range(start, len(lines)) if lines[i].startswith("## ")), len(lines))
+    return "\n".join(lines[start:end])
+
+
+@gate("V060S3.T-DL.refusals_through_stage_3")
+def _s3_line_refusals():
+    """RD-42, RD-43 through stage 3: exit 1, the finding named, nothing written and no request, on every route."""
+    def no_chromosome(finding):
+        del finding["chromosome"]
+
+    def no_markers(finding):
+        finding["pgx"]["detected_markers"] = []
+
+    def other_markers(finding):
+        finding["pgx"]["detected_markers"] = finding["pgx"]["detected_markers"][:1] + ["rs9000999"]
+    for case, index, edit in ((_s3_case, 0, no_chromosome), (_s3_gene_case, 0, no_markers),
+                              (_s3_gene_case, 0, other_markers)):
+        with case() as (doc, _approved):
+            changed = copy.deepcopy(doc)
+            finding = changed["findings"][index]
+            _require("the finding is detected", finding["state"] == "detected")
+            edit(finding)
+            for hidden in (False, True):
+                with patch.dict(sys.modules, {"jsonschema": None} if hidden else {}):
+                    for flags in (["--template-only"], ["--mode", "full"], ["--mode", "skeleton"],
+                                  ["--mode", "full", "--print-payload"], ["--mode", "skeleton", "--print-payload"]):
+                        got = stage3_run(changed, flags)
+                        label = "%s %r" % (edit.__name__, flags)
+                        _require("%s: exit 1: %r %r" % (label, got["code"], got["stderr"][-300:]), got["code"] == 1)
+                        _require("%s: nothing written, no request" % label,
+                                 not got["written"] and not got["requests"] and not got["stdout"])
+                        _require("%s: the finding is named: %r" % (label, got["stderr"]),
+                                 "the report cannot be written" in got["stderr"]
+                                 and finding["finding_id"] in got["stderr"])
+
+
+@gate("V060S3.T-DL.caveats_and_no_read_more")
+def _s3_section_caveats():
+    with _s3_case() as (doc, _approved):
+        doc["findings"][1]["confidence"]["array_reliability"]["rarity_class"] = "rare"
+        got = _s3_run(doc, ["--template-only"])
+        printed = _printed_section(got["markdown"], "Results with a detected allele")
+        caveats = _sec(got["report"], "s_detected_first")["caveat_ids"]
+        _require("the caveats of the Summary", caveats == _sec(got["report"], "s_summary")["caveat_ids"])
+        _require("a rare detected result: %r" % caveats, "rare_ppv" in caveats)
+        _require("the printed caveat", _mod("caveats").CAVEAT_REGISTRY["rare_ppv"] in printed)
+        _require("no Read more in the printed section", "**Read more**" not in printed)
+        _require("other sections keep it",
+                 "**Read more**" in _printed_section(got["markdown"], "Traits"))
+
+
+@gate("V060S3.T-R13.check_reports_the_rule")
+def _s3_check_reports():
+    """Every case of the tables of rule R13 again, through `check`, with and without the schema package."""
+    _THROUGH_CHECK.append(True)
+    try:
+        for hidden in (False, True):
+            with patch.dict(sys.modules, {"jsonschema": None} if hidden else {}):
+                for table in (_s3_accepted, _s3_unknown_id, _s3_one_finding, _s3_content_citations, _s3_numbers,
+                              _s3_line_only, _s3_section_object, _s3_claims_and_sections, _s3_prose, _s3_routes,
+                              _s3_caveat, _s3_two_copies):
+                    table()
+    finally:
+        _THROUGH_CHECK.pop()
+    for case in ("detected", "no_call"):
+        with _s3_case(case) as (doc, approved):
+            for generated_by, route in (("template", "template"), ("model", "skeleton")):
+                got = _s3_errors(doc, _assembled(doc, approved, generated_by), approved, route)
+                _require("%s %s: the complete report passes every rule: %r" % (case, route, got), got == [])
+    with _s3_case() as (doc, approved):
+        first, second = doc["findings"][0]["finding_id"], doc["findings"][1]["finding_id"]
+        doc["contradictions"] = [{"contradiction_id": "c_00000000aa01", "finding_ids": [first, second],
+                                  "kind": "other", "description": "Invented: two records disagree."}]
+        good = _assembled(doc, approved)
+        _require("accepted with its own contradiction section", _s3_errors(doc, good, approved, "template") == [])
+
+        def only_forbidden(r):
+            r["sections"].remove(_sec(r, "s_c_00000000aa01"))
+            _sec(r, "s_detected_first").update(contradiction_ids=["c_00000000aa01"])
+        got = _s3_errors(doc, _changed_report(good, only_forbidden), approved, "template")
+        _require("named only in the list section: R13: %r" % got,
+                 any(code == "R13" and "s_detected_first" in message for code, message in got))
+        nowhere = _changed_report(good, lambda r: r["sections"].remove(_sec(r, "s_c_00000000aa01")))
+        codes = [code for code, _message in _s3_errors(doc, nowhere, approved, "template")]
+        _require("named nowhere: rule R5 alone: %r" % codes, codes == ["R5"])
+
+
+@gate("V060S3.T-R13.part_1")
+def _s3_part_1():
+    for case in (_s3_case, _s3_prompt_case, _s3_gene_case):
+        with case() as (doc, approved):
+            good = _assembled(doc, approved)
+            claims = [c for s in good["sections"] for c in s["claims"] if c["claim_id"].startswith(("cx_", "dl_"))]
+            _require("there are reserved claims", len(claims) > 1)
+            for claim in claims:
+                cid = claim["claim_id"]
+                where = "s_detected_first" if cid.startswith("dl_") else cid
+                changed = _changed_report(good, lambda r: _claim(r, cid).update(text=claim["text"][:-1] + "!"))
+                _says("%s with one changed character" % cid, _s3_codes(doc, changed, approved, "R13"), where)
+
+                def move(r):
+                    moved = copy.deepcopy(_claim(r, cid))
+                    _drop(r, cid)
+                    _sec(r, "s_summary")["claims"].append(moved)
+                _says("%s in a wrong place" % cid,
+                      _s3_codes(doc, _changed_report(good, move), approved, "R13"), cid)
+
+
+@gate("V060S3.T-R13.no_second_home_own_section")
+def _s3_own_section():
+    message = "is cited only by the Summary, not by a result section"
+    with _s3_case() as (doc, approved):
+        trait, finding = _ids(doc)[1], doc["findings"][1]["finding_id"]
+        good = _assembled(doc, approved)
+        for label, kinds in (("while the list line stays",
+                              ("cl_", "cx_about_", "cx_direction_", "cx_frequency_")),
+                             ("while cx_about stays", ("cl_", "cx_direction_", "cx_frequency_"))):
+            report = _changed_report(good, lambda r: [_drop(r, kind + trait) for kind in kinds])
+            _says(label, _s3_codes(doc, report, approved, "R7"), finding, message)
+    with _s3_prompt_case() as (doc, approved):
+        prompt, finding = _ids(doc)[2], doc["findings"][2]["finding_id"]
+        good = _assembled(doc, approved, "model")
+        _require("the explanation claim stays", "cx_about_" + prompt in _cx_ids(good))
+        report = _changed_report(good, lambda r: _drop(r, "cl_" + prompt))
+        _says("a new type", _s3_codes(doc, report, approved, "R7"), finding, "is not cited by its section")
+
+
+@gate("V060S3.T-R13.no_second_home_cited_at_all")
+def _s3_cited_at_all():
+    with _s3_case() as (doc, approved):
+        finding = doc["findings"][1]["finding_id"]
+
+        def remove(r):
+            for section in r["sections"]:
+                kept = []
+                for claim in section["claims"]:
+                    if not claim["claim_id"].startswith(("cx_", "dl_")):
+                        claim["citations"] = [c for c in claim["citations"] if c["finding_id"] != finding]
+                    if claim["citations"]:
+                        kept.append(claim)
+                section["claims"] = kept
+        report = _changed_report(_assembled(doc, approved), remove)
+        _require("only reserved citations are left",
+                 {c["claim_id"][:3] for s in report["sections"] for c in s["claims"]
+                  if any(x["finding_id"] == finding for x in c["citations"])} == {"dl_", "cx_"})
+        _says("cited by no ordinary claim", _s3_codes(doc, report, approved, "R7"), finding,
+              "is neither cited nor listed in omitted_findings")
+
+
+def _s3_retitled(report):
+    """The report with an `s_detected_first` that rule R13 does not accept."""
+    return _changed_report(report, lambda r: _sec(r, "s_detected_first").update(title="Other title"))
+
+
+@gate("V060S3.T-RULES.r9")
+def _s3_r9():
+    with _s3_case() as (doc, approved):
+        carrier = _ids(doc)[0]
+        good = _assembled(doc, approved)
+        _require("accepted section: %r" % _s3_codes(doc, good, approved, "R9"),
+                 _s3_codes(doc, good, approved, "R9") == [])
+
+        def mix(r):
+            claim = dict(copy.deepcopy(_claim(r, "cl_" + carrier)), claim_id="cl_mixed")
+            _sec(r, "s_traits")["claims"].append(claim)
+        _says("a mixed result section", _s3_codes(doc, _changed_report(good, mix), approved, "R9"), "s_traits")
+        _says("a refused list section", _s3_codes(doc, _s3_retitled(good), approved, "R9"), "s_detected_first")
+
+
+@gate("V060S3.T-RULES.r10")
+def _s3_r10():
+    with _s3_case("not_covered") as (doc, approved):
+        carrier = _ids(doc)[0]
+        good = _assembled(doc, approved)
+        _require("accepted section and explanation claims: %r" % _s3_codes(doc, good, approved, "R10"),
+                 _s3_codes(doc, good, approved, "R10") == [])
+        for claim_id in ("cl_" + carrier, "cx_about_" + carrier):
+            report = _changed_report(good, lambda r: _claim(r, claim_id).update(text="This marker is listed here."))
+            _says(claim_id, _s3_codes(doc, report, approved, "R10"), claim_id)
+        _says("a refused list section", _s3_codes(doc, _s3_retitled(good), approved, "R10"), "s_detected_first")
+
+
+@gate("V060S3.T-RULES.r12_frame")
+def _s3_r12_frame():
+    with _s3_prompt_case() as (doc, approved):
+        prompt = _ids(doc)[2]
+        good = _assembled(doc, approved)
+        _require("accepted: %r" % _s3_codes(doc, good, approved, "R12"), _s3_codes(doc, good, approved, "R12") == [])
+        for claim_id in ("cl_" + prompt, "cx_about_" + prompt):
+            report = _changed_report(good, lambda r: _claim(r, claim_id).update(text="A changed sentence."))
+            _says(claim_id, _s3_codes(doc, report, approved, "R12"), claim_id, "not the closed frame")
+
+
+@gate("V060S3.T-RULES.r12_place")
+def _s3_r12_place():
+    with _s3_prompt_case() as (doc, approved):
+        prompt = _ids(doc)[2]
+        good = _assembled(doc, approved)
+        _require("accepted: %r" % _s3_codes(doc, good, approved, "R12"), _s3_codes(doc, good, approved, "R12") == [])
+        _says("a refused list section", _s3_codes(doc, _s3_retitled(good), approved, "R12"),
+              "s_detected_first/dl_" + prompt, "a claim outside")
+
+
+@gate("V060S3.T-RULES.r2_pgf02u")
+def _s3_r2_pgf():
+    with _s3_gene_case() as (doc, approved):
+        gene = doc["findings"][0]["finding_id"][2:]
+        good = _assembled(doc, approved)
+        said = lambda report: [m for m in _s3_codes(doc, report, approved, "R2") if "PGF-02u" in m]
+        _require("accepted: %r" % said(good), said(good) == [])
+        for claim_id in ("cl_" + gene, "cx_about_" + gene):
+            report = _changed_report(good, lambda r: _claim(r, claim_id).update(text="A changed sentence."))
+            _says(claim_id, said(report), claim_id)
+
+
+@gate("V060S3.T-RULES.own_section")
+def _s3_rules_own():
+    with _s3_case() as (doc, approved):
+        carrier, finding = _ids(doc)[0], doc["findings"][0]["finding_id"]
+        good = _assembled(doc, approved)
+        _require("accepted: %r" % _s3_codes(doc, good, approved, "R7"), _s3_codes(doc, good, approved, "R7") == [])
+        report = _changed_report(good, lambda r: _drop(r, "cl_" + carrier))
+        _says("the main claim missing", _s3_codes(doc, report, approved, "R7"), finding)
+
+
+S3_SCAN_CASES = (
+    (_s3_prompt_case, "discussion_prompt", "<label> is a diagnosis of the blood."),
+    (_s3_prompt_case, "discussion_prompt", "<label> shows your marker levels."),
+    (_s3_gene_case, "pgx_gene", "<gene> is a diagnosis for a liver enzyme."),
+    (_s3_gene_case, "pgx_gene", "<gene> is normal for a liver enzyme."))
+
+
+def _s3_scanned(doc, approved, report_of):
+    """The R12 and R13 messages of the complete report of one scan case, those of the explanation claim for R12."""
+    report = _assembled(doc, approved)
+    claim_id = "cx_about_" + report_of
+    _require("the explanation claim is there", claim_id in _cx_ids(report))
+    errors = _s3_errors(doc, report, approved)
+    return claim_id, [m for c, m in errors if c == "R13"], [m for c, m in errors if c == "R12" and claim_id in m]
+
+
+@gate("V060S3.T-R12.explanation_claim_is_scanned")
+def _s3_r12_scanned():
+    for case, result_type, text in S3_SCAN_CASES:
+        with case(text) as (doc, approved):
+            found = [f for f in doc["findings"] if f.get("result_type") == result_type]
+            claim_id, r13, r12 = _s3_scanned(doc, approved, found[0]["finding_id"][2:])
+            _require("%r: rule R13 accepts the claim: %r" % (text, r13), r13 == [])
+            _says(text, r12, claim_id, "forbidden wording for %s" % result_type)
+            _require("%r: the word scan is the only refusal: %r" % (text, r12),
+                     all("forbidden wording for %s" % result_type in m for m in r12))
+
+
+@gate("V060S3.T-R12.refusal_is_the_word_scan")
+def _s3_r12_control():
+    for case, result_type, text in S3_SCAN_CASES:
+        with case(text) as (doc, approved):
+            found = [f for f in doc["findings"] if f.get("result_type") == result_type]
+            with _patched(_mod("validate_report"), "r12_hits", lambda *_args, **_kwargs: []):
+                _claim_id, _r13, r12 = _s3_scanned(doc, approved, found[0]["finding_id"][2:])
+            _require("%r: without the word scan there is no R12: %r" % (text, r12), r12 == [])
+
+
+def _s3_route_runs(doc, prompt_only):
+    """(label, document, flags, replies, the route of the last check of the run) for every way stage 3 ends."""
+    trait = _ids(doc)[1]
+    return (("template only", doc, ["--template-only"], "{}", "template"),
+            ("skeleton fallback", doc, ["--mode", "skeleton"], _no_model, "template"),
+            ("full fallback", doc, ["--mode", "full"], _no_model, "template"),
+            ("nothing to narrate", prompt_only, ["--mode", "full"], _no_model, "template"),
+            ("skeleton without prose", doc, ["--mode", "skeleton"], "{}", "template"),
+            ("skeleton with prose", doc, ["--mode", "skeleton"],
+             json.dumps({"cl_" + trait: "The array reported this marker."}), "skeleton"),
+            ("full accepted", doc, ["--mode", "full"], _full_reply, "full"))
+
+
+@gate("V060S3.T-ROUTE.fallbacks_name_the_template_route")
+def _s3_fallback_routes():
+    validator = _mod("validate_report")
+    real = validator.check
+    with _s3_case() as (doc, _approved):
+        prompt_only = annotated(_panel([new_type_panel()["variants"][2]]))
+        _s3_reply_doc.append(doc)
+        try:
+            for label, document, flags, replies, route in _s3_route_runs(doc, prompt_only):
+                routes = []
+
+                def spy(*args, **kwargs):
+                    routes.append(kwargs.get("route"))
+                    return real(*args, **kwargs)
+                with _patched(validator, "check", spy):
+                    _s3_run(document, flags, replies)
+                _require("%s: the routes of the checks: %r" % (label, routes), bool(routes) and routes[-1] == route)
+                _require("%s: no check leaves the route open: %r" % (label, routes), None not in routes)
+        finally:
+            _s3_reply_doc.pop()
+
+
+RESERVED_IN_REQUEST = re.compile(r"cx_|dl_|s_detected_first|frequency_scope|"
+                                 r"\"field_path\"\s*:\s*\"(?:direction|frequency|explanation)")
+
+
+@gate("V060S3.T-ROUTE.requests_hold_no_reserved_content")
+def _s3_requests_clean():
+    with _s3_case() as (doc, _approved):
+        for label, extra in ENDPOINTS:
+            for mode, replies in (("full", '{"sections": []}'), ("skeleton", "{}")):
+                got = _s3_run(doc, ["--mode", mode] + extra, replies)
+                _holds_the_set("%s %s" % (mode, label), got["report"])
+                _require("%s: the written report holds claims" % label, len(_cx_ids(got["report"])) == 5)
+                printed = _s3_run(doc, ["--mode", mode, "--print-payload"] + extra)["stdout"]
+                texts = _messages_text(got) + [printed]
+                _require("%s %s: something was built" % (mode, label), bool(got["requests"]) and bool(printed))
+                for text in texts:
+                    hit = RESERVED_IN_REQUEST.search(text)
+                    _require("%s %s: reserved content in a request: %r" % (mode, label, hit), hit is None)
+
+
+@gate("V060S3.T-ROUTE.requests_differ_in_three_places_only")
+def _s3_requests_same():
+    with _s3_case():
+        twin, doc = approved_pair()
+        for label, extra in ENDPOINTS:
+            for mode, replies in (("full", '{"sections": []}'), ("skeleton", "{}")):
+                mine, base = (_s3_run(d, ["--mode", mode] + extra, replies) for d in (doc, twin))
+                _holds_the_set("%s %s" % (mode, label), mine["report"])
+                _require("the content document has its claims", bool(_cx_ids(mine["report"])))
+                _require("%s %s: requests differ outside the three places" % (mode, label),
+                         [normalized(t, mine, True) for t in _messages_text(mine)]
+                         == [normalized(t, base, False) for t in _messages_text(base)])
+
+
+def _escaped(value):
+    return "\\u%04x%s" % (ord(value[0]), value[1:])
+
+
+S3_RESERVED_KINDS = (  # (key, value, the value is a list)
+    ("claim_id", "cx_about_000000000000", False), ("claim_id", "dl_scope", False),
+    ("section_id", "s_detected_first", False), ("caveat_ids", "frequency_scope", True),
+    ("field_path", "direction.value", False), ("field_path", "frequency", False),
+    ("field_path", "explanation.text_id", False))
+
+
+def _reserved_replies(key, value, listed):
+    """(label, reply text) for one kind of reserved content in every place of RD-79."""
+    def part(v):
+        return ('"%s":["%s"]' if listed else '"%s":"%s"') % (key, v)
+    plain, hidden = part(value), part(_escaped(value))
+    _require("the escaped form hides the value", value not in hidden)
+    doubled = '{"sections":[{"claims":[{%s,"%s":"x"}]}]}' % (hidden, key)
+    return (
+        ("in the Summary", '{"sections":[{"section_id":"s_summary","claims":[{%s}]}]}' % plain),
+        ("in a dropped section", '{"sections":[{"section_id":"s_discussion_prompts","claims":[{%s}]}]}' % plain),
+        ("in invalid JSON", '{"sections":[{%s}' % plain),
+        ("under a doubled key", doubled),
+        ("escaped", '{"sections":[{%s}]}' % hidden),
+        ("escaped in invalid JSON", '{"sections":[{%s}' % hidden),
+        ("escaped in a code fence", '```json\n{"sections":[{%s}]}\n```' % hidden))
+
+
+@gate("V060S3.T-REPLY.discarded_whole")
+def _s3_discarded():
+    with _s3_case() as (doc, _approved):
+        for key, value, listed in S3_RESERVED_KINDS:
+            for place, reply in _reserved_replies(key, value, listed):
+                for mode in ("full", "skeleton"):
+                    label = "%s %r %s, %s mode" % (key, value, place, mode)
+                    got = _s3_run(doc, ["--mode", mode, "--attempts", "3"], reply)
+                    _require("%s: no later request: %d" % (label, len(got["requests"])), len(got["requests"]) == 1)
+                    built_in = _mod("run").template_ir(doc, got["hash"])
+                    _require("%s: the built-in report" % label, got["report"] == built_in)
+                    _holds_the_set(label, got["report"])
+                    _require("%s: the record: %r" % (label, got["record"]["attempt_violations"]),
+                             got["record"]["attempt_violations"] == [["R13"]] and got["record"]["used_fallback"])
+
+
+@gate("V060S3.T-REPLY.other_replies_are_not_discarded")
+def _s3_not_discarded():
+    near = json.dumps({"sections": [{"claims": [{"citations": [{"field_path": "directions.x"}],
+                                                 "text": "acx_1 xdl_2 the direction and frequency explanation"}]}]})
+    with _s3_case() as (doc, _approved):
+        trait = _ids(doc)[1]
+        got = _s3_run(doc, ["--mode", "full", "--attempts", "3"], near)
+        _require("near words get the repair requests: %d" % len(got["requests"]), len(got["requests"]) == 3)
+        got = _s3_run(doc, ["--mode", "skeleton"], json.dumps({"cl_" + trait: "The array reported this marker."}))
+        _require("plain prose is accepted", got["report"]["generated_by"] == "model" and len(got["requests"]) == 1)
+        _holds_the_set("narrated", got["report"])
+        _s3_reply_doc.append(doc)
+        try:
+            got = _s3_run(doc, ["--mode", "full"], _full_reply)
+        finally:
+            _s3_reply_doc.pop()
+        _require("an accepted full reply: %r" % got["record"], len(got["requests"]) == 1
+                 and not got["record"]["used_fallback"])
+        _require("it holds no reserved content", not _cx_ids(got["report"])
+                 and "s_detected_first" not in [s["section_id"] for s in got["report"]["sections"]])
+
+
+@gate("V060S3.T-CAVEAT.registry_and_requests")
+def _s3_caveat_registry():
+    caveats = _mod("caveats")
+    _require("the caveat is registered with its text",
+             caveats.CAVEAT_REGISTRY.get("frequency_scope") == getattr(caveats, "FREQUENCY_SCOPE_TEXT", ""))
+    for case in (_s3_case, _s3_prompt_case, _s3_gene_case):
+        with case() as (doc, _approved):
+            got = _s3_run(doc, ["--template-only"])
+            for section in got["report"]["sections"]:
+                if section["section_id"] in ("s_discussion_prompts", "s_pgx"):
+                    _require("never in %s" % section["section_id"], "frequency_scope" not in section["caveat_ids"])
+            for label, extra in ENDPOINTS:
+                for mode in ("full", "skeleton"):
+                    text = _s3_run(doc, ["--mode", mode, "--print-payload"] + extra)["stdout"]
+                    if mode == "full" and text:
+                        _require("%s: the caveat ids are offered" % label, "array_limits" in text)
+                    _require("%s %s: never offered to a model" % (mode, label),
+                             "frequency_scope" not in text and caveats.FREQUENCY_SCOPE_TEXT not in text)
+
+
+@gate("V060S3.T-APPROVED.stage_3_entry")
+def _s3_approved_entry():
+    """`run.main(argv, approved=...)` without the fixed loader: every route and both checks take the given list."""
+    approved = approved_list()
+    with _texts(list_texts()), _registered():
+        with _fixed_list(approved):  # the annotator only; stage 3 gets the list as its argument
+            doc = annotated(content_panel())
+        trait = _ids(doc)[1]
+        _s3_reply_doc.append(doc)
+        try:
+            for flags, replies in ((["--template-only"], "{}"), (["--mode", "skeleton"], "{}"),
+                                   (["--mode", "skeleton"], _no_model), (["--mode", "full"], _full_reply),
+                                   (["--mode", "full"], _no_model)):
+                got = _s3_run(doc, flags, replies, approved=approved)
+                if replies != _full_reply:
+                    _require("%r: the claims of the given list: %r" % (flags, _cx_ids(got["report"])),
+                             "cx_direction_" + trait in _cx_ids(got["report"]))
+                else:
+                    _require("an accepted full reply", not got["record"]["used_fallback"])
+            for mode in ("full", "skeleton"):
+                _require("the payload is printed", bool(_s3_run(doc, ["--mode", mode, "--print-payload"],
+                                                               approved=approved)["stdout"]))
+        finally:
+            _s3_reply_doc.pop()
+
+
+# The base projections (RD-85) of the template reports, taken at the commit before the template changed:
+# (sha256 of the report structure, sha256 of its Markdown in the inline layout).
+S3_BASE_PINS = {
+    ("new_type", "detected"): ("b9e7909535b7b3d270e2d600735cc435d69c54232c9147c027aa8deeb10e5279",
+                               "47e4feb12736c0d6589a68989a28bcadf0d99ab53666b1835c3a7fa9281dc7b3"),
+    ("new_type", "not_covered"): ("18a678fc6701a06e8ebf3fe0f676fc2425f79c14617e45b1440be6bb07fab7af",
+                                  "956d44fec7c14079c23a2e6b202d2ad56f3724e2e0b41165f1372f0e4816fbfb"),
+    ("new_type", "no_call"): ("7a7f9c33dd91c8cc442538f7f0babbda37b0a1867c2bf4f5241f611aa559f110",
+                              "9e0500769373a004a9dd73333525dd65dea759dbf0b3d6bfa4f62ab1d7d589e0"),
+    ("trait", "detected"): ("af75ff35d26658c2175812e0a1d9a3d86e1f9fa7fdb20079264aedbae9a0808b",
+                            "fb1ec54309eb421cf252d5873f018b11837da5657d714808bfb472a20ffaaddd"),
+    ("trait", "not_covered"): ("77ecdc481a5a8d6da8937b3ae3517ffe1c30f218554553aad58f22a5fdac725f",
+                               "112ad93262ba0fedaf963bffb567973915ce55478f309b9588bef7c13b9a6a0a"),
+    ("trait", "no_call"): ("96e4264e7da07d1f3310a91a2a9fc8d94884dae5a63119b6b62e07a17d56f6ca",
+                           "8bda22a82305167895ebbcd83cfc20593bcd724d26fcdc586bdc348ccd3cfe94")}
+S3_ONE_TRAIT_PIN = ("a35b1a1d059558338822abe009dddf7d0fe6c87ca9a8ee048845e005b92fa414",
+                    "b3da92cfb3bf64012f4a4763828d94156ef81f15fdab941c398ff677d4c27cc9")
+S3_SHIPPED_PINS = {
+    "raw.release.synthetic.txt": ("4c57cfc826d5fcbefe8b4f891330216b4db80130b19ac8cd62a7460aa6443198",
+                                  "f68251920fbc163845d5b5cebf478548b9505ed87ba7a8c0778f7960cd2fdd7a"),
+    "raw.release.synthetic.states.txt": ("158a395b8b2d6e1ab0e1dc0d5b2b8533619e1c8e9ea6a13f5cb57d232f99b7c4",
+                                         "0622dc5913257e30dd1a9c76e17d6ed32b9ce5fec0141ae35304f80c9bc3a6ce")}
+
+
+def _base_projection(doc, report, rows):
+    """The two digests of the base projection of one document and its report."""
+    return (_sha(project_structure(report)), _sha(project_markdown(project_findings(doc, rows), report)))
+
+
+@gate("V060S3.T-PROJ.structure_of_every_pinned_fixture")
+def _s3_proj_every():
+    with _registered():
+        for name, panel in PANELS:
+            for case in RAW_CASES:
+                doc = annotated(panel(), case)
+                report = _template(doc)
+                _holds_the_set("%s %s" % (name, case), report)
+                got = _base_projection(doc, report, [])
+                _require("%s %s: the base: %r" % (name, case, got), got == S3_BASE_PINS[name, case])
+    for case in RAW_CASES:
+        with _s3_case(case) as (doc, _approved):
+            report = _template(doc)
+            _holds_the_set("content %s" % case, report)
+            _require("content %s: it has claims" % case, bool(_cx_ids(report)))
+            got = _base_projection(doc, report, [PAYLOAD_ROW])
+            _require("content %s: the base of the same panel without content: %r" % (case, got),
+                     got == S3_BASE_PINS["new_type", case])
+            changed = _changed_report(report, lambda r: _claim(r, "cl_" + _ids(doc)[1]).update(text="Other."))
+            _require("a changed existing claim is caught",
+                     _base_projection(doc, changed, [PAYLOAD_ROW])[0] != got[0])
+            other = copy.deepcopy(doc)
+            other["provenance"]["manifest_row_count"] += 1
+            _require("a changed finding value is caught",
+                     _base_projection(other, report, [PAYLOAD_ROW])[1] != got[1])
+
+
+def _swap(items):
+    items[0], items[1] = items[1], items[0]
+
+
+@gate("V060S3.T-PROJ.shipped_panel_differs_only_as_permitted")
+def _s3_proj_shipped():
+    claims_seen = set()
+    for fixture, pin in sorted(S3_SHIPPED_PINS.items()):
+        doc, twin = shipped_pair(fixture)
+        for document, rows in ((doc, list_source_rows()), (twin, [])):
+            document["provenance"]["pipeline_version"] = "0.0.0"
+            report = _template(document)
+            _holds_the_set(fixture, report)
+            got = _base_projection(document, report, rows)
+            _require("%s: the base: %r" % (fixture, got), got == pin)
+        report = _template(doc)
+        claims_seen |= _cx_ids(report)
+        section = next(s["section_id"] for s in report["sections"][2:] if len(s["claims"]) > 1)
+        for label, edit in (
+                ("the text of a claim", lambda r: _sec(r, section)["claims"][0].update(text="Other.")),
+                ("the order of claims", lambda r: _swap(_sec(r, section)["claims"])),
+                ("the order of citations", lambda r: _sec(r, section)["claims"][0]["citations"].reverse()),
+                ("a title", lambda r: _sec(r, section).update(title="Other")),
+                ("the order of sections", lambda r: r["sections"].append(r["sections"].pop(-2))),
+                ("a caveat", lambda r: _sec(r, section)["caveat_ids"].pop()),
+                ("the Summary", lambda r: _sec(r, "s_summary")["claims"].pop())):
+            changed = _changed_report(report, edit)
+            _require("%s: %s is not seen" % (fixture, label),
+                     _base_projection(doc, changed, list_source_rows()) != pin)
+        for label, edit in (("a provenance value", lambda d: d["provenance"].update(manifest_row_count=1)),
+                            ("a source row that was there",
+                             lambda d: d["provenance"]["annotation_snapshots"].pop(0))):
+            other = copy.deepcopy(doc)
+            edit(other)
+            _require("%s: %s is not seen" % (fixture, label),
+                     _base_projection(other, report, list_source_rows()) != pin)
+    _require("the shipped content gives claims", bool(claims_seen))
+
+
+@gate("V060S3.T-PROJ.trait_only_panel")
+def _s3_proj_trait():
+    with _with_texts_and_list():
+        panel = _panel([content_panel()["variants"][1]])
+        panel["sources"].append(dict(PAYLOAD_ROW))
+        doc = annotated(panel)
+        twin = annotated(_panel([new_type_panel()["variants"][1]]))
+        for document, rows in ((doc, [PAYLOAD_ROW]), (twin, [])):
+            report = _template(document)
+            _holds_the_set("one trait", report)
+            got = _base_projection(document, report, rows)
+            _require("one trait: the base: %r" % (got,), got == S3_ONE_TRAIT_PIN)
+        _require("the content document has its claims", len(_cx_ids(_template(doc))) == 3)
+
+
+@gate("V060S3.T-PROJ.stray_dl_claim_is_an_error")
+def _s3_proj_stray():
+    with _s3_case() as (doc, _approved):
+        report = _template(doc)
+        _holds_the_set("content", report)
+        line = copy.deepcopy(_sec(report, "s_detected_first")["claims"][0])
+        for section_id in ("s_summary", "s_traits"):
+            stray = _changed_report(report, lambda r: _sec(r, section_id)["claims"].append(line))
+            before = copy.deepcopy(stray)
+            try:
+                project_structure(stray)
+            except AssertionError:
+                pass
+            else:
+                _require("a dl_ claim in %s is an error of the helper" % section_id, False)
+            _require("the helper changes nothing", stray == before)
+
+
+def _cited_condition(doc, claim):
+    """The label of the one finding a claim cites, or the empty string."""
+    cited = {c["finding_id"] for c in claim["citations"]}
+    labels = [f.get("condition") or "" for f in doc["findings"] if f["finding_id"] in cited]
+    return labels[0] if len(labels) == 1 else ""
+
+
+def _historical_hits(doc, claims):
+    """The hits of the historical word scan of the release-panel tests over the texts of `claims`."""
+    scan = _mod("test_release_panel")._s3_scan
+    return [hit for claim in claims for hit in scan(claim["text"], _cited_condition(doc, claim))]
+
+
+@gate("V060S3.T-PROJ.bche_fixture")
+def _s3_proj_bche():
+    approved = approved_list()
+    approved["entries"][0]["key"]["label"] = S3_BCHE
+    rows = list_texts()
+    rows["example-condition"]["applies_to"][0]["label"] = S3_BCHE
+    with _texts(rows), _fixed_list(approved), _registered():
+        panel = content_panel()
+        panel["variants"][0].update(gene="BCHE", condition=S3_BCHE)
+        doc = annotated(panel)
+        got = _s3_run(doc, ["--template-only"])
+        report = got["report"]
+        _holds_the_set("BCHE", report)
+        carrier = _ids(doc)[0]
+        _require("the frequency claim prints a percentage",
+                 "%" in _claim(report, "cx_frequency_" + carrier)["text"])
+        _require("the explanation starts with the label",
+                 _claim(report, "cx_about_" + carrier)["text"].startswith(S3_BCHE + " "))
+        printed = got["markdown"].split("\n")
+        for section in report["sections"]:
+            for claim in section["claims"]:
+                _require("%s is printed as it is in the structure" % claim["claim_id"],
+                         _inline_line(claim) in printed)
+        projected = [c for s in project_structure(report)["sections"] for c in s["claims"]]
+        listed = _sec(report, "s_detected_first")["claims"]
+        _require("the projected scan: %r" % _historical_hits(doc, projected), not _historical_hits(doc, projected))
+        _require("the list scan: %r" % _historical_hits(doc, listed), not _historical_hits(doc, listed))
+        _require("the new claims pass their frames", _s3_errors(doc, report, approved, "template") == [])
+        content = _mod("content")
+        for claim in (c for s in report["sections"] for c in s["claims"] if c["claim_id"].startswith("cx_")):
+            _require("%s: no per-copy claim" % claim["claim_id"], not content.PER_COPY_RE.search(claim["text"]))
+
+        def with_word(claim_id):
+            return _changed_report(report, lambda r: _claim(r, claim_id).update(
+                text=_claim(r, claim_id)["text"] + " You should treat it."))
+        changed = with_word("cl_" + carrier)
+        _require("a word in an existing claim is caught", _historical_hits(
+            doc, [c for s in project_structure(changed)["sections"] for c in s["claims"]]))
+        changed = with_word("dl_" + carrier)
+        _require("a word in a list line is caught",
+                 _historical_hits(doc, _sec(changed, "s_detected_first")["claims"]))
+        _says("a word in a cx_ claim is caught",
+              _s3_codes(doc, with_word("cx_about_" + carrier), approved, "R13"), "cx_about_" + carrier)
 
 
 # ---------------------------------------------------------------------------------------------------------------
