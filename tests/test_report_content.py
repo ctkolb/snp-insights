@@ -3688,6 +3688,49 @@ def _tdocs_malformed():
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# v0.6.0 S3 (template and layout). a0: characterization, green at the base commit; no later step edits these.
+# ---------------------------------------------------------------------------------------------------------------
+S3_REPORT_SCHEMA_SHA256 = "23d9d820d556dba804e3950a5e252e5dfa5b4d8fd402fff4c452fe9de36ec406"
+
+
+def _legacy_doc():
+    with open(os.path.join(ROOT, "data", "panel.sample.json"), encoding="utf-8") as fh:
+        return _mod("annotate").build_findings(os.path.join(ROOT, "fixtures", "raw.sample.txt"), json.load(fh))
+
+
+def _inline_line(claim):
+    """A claim as the inline layout prints it: the sentence, then every citation tag."""
+    return "- %s %s" % (claim["text"], " ".join("[%s \u00b7 %s]" % (c["finding_id"], c["field_path"])
+                                              for c in claim["citations"]))
+
+
+@gate("V060S3.T-MD.legacy_layout_is_inline")
+def _s3_legacy_inline():
+    doc = _legacy_doc()
+    report = _template(doc)
+    lines = _mod("render_report").render(doc, report).split("\n")
+    claims = [cl for section in report["sections"] for cl in section["claims"]]
+    _require("the legacy report has claims", len(claims) > 3)
+    for cl in claims:
+        _require("an inline line is missing: %s" % cl["claim_id"], _inline_line(cl) in lines)
+    _require("no marker and no reference list", not any("[ref " in line or line == "**References**" for line in lines))
+    _require("no reserved section", "s_detected_first" not in [s["section_id"] for s in report["sections"]])
+
+
+@gate("V060S3.T-IR.schema_file_unchanged")
+def _s3_ir_schema():
+    with open(os.path.join(ROOT, "schema", "report_ir.schema.json"), "rb") as fh:
+        got = hashlib.sha256(fh.read()).hexdigest()
+    _require("RD-50: the report schema changed: %s" % got, got == S3_REPORT_SCHEMA_SHA256)
+
+
+@gate("V060S3.T-REQUESTS.first_requests_of_every_route_are_as_at_base")
+def _s3_requests_base():
+    got = ch1_requests()
+    _require("RD-79: the requests of the S1 fixtures: %r" % got, got == CH1_REQUESTS)
+
+
+# ---------------------------------------------------------------------------------------------------------------
 def _run_gates(check, gates):
     for name, fn in gates:
         try:
