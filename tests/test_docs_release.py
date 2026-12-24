@@ -16,6 +16,7 @@ with a temporary output directory outside the checkout.
 import contextlib
 import hashlib
 import io
+import json
 import os
 import re
 import shlex
@@ -5683,6 +5684,50 @@ def _v060s2_curation_content_record():
     return True
 
 
+def _v060s2_reference_data_release_rebuild():
+    """E12, R346-1: docs/reference-data.md says, in its fetch table and in its release-format section, what a release
+    build needs beyond a cache of `fetch`. Its counts are those of the approved content list, and what it says about
+    `fetch` is read back from tools/fetch_reference.py."""
+    entries = json.loads(_read(os.path.join(ROOT, "data", "targets.release-content.json")))["entries"]
+    datasets = [e["frequency_record"]["historical_dataset"] for e in entries if "frequency_record" in e]
+    _require("the list holds eight frequency records, seven of them genome: %r" % datasets,
+             len(datasets) == 8 and datasets.count("genome") == 7)
+    fetch = _read(FETCH_TOOL)
+    _require("fetch writes no dataset key and takes the exomes file, as the page says",
+             "DATASET" not in fetch and "gnomad.exomes.r2.1.1.sites.vcf.bgz" in fetch)
+    page = _read(REFERENCE_DATA)
+    rows = [line for line in _section(page, "Do you need to fetch anything?").split("\n")
+            if line.startswith("| Rebuild or extend the release panel")]
+    _require("the fetch table holds one row for the release panel", len(rows) == 1)
+    for phrase in ("`fetch` does not write", "(#release-format-targets-and-the-release-panel)"):
+        _require("the release panel row lacks %r" % phrase, phrase in rows[0])
+    section = _flat(_section(page, "Release-format targets and the release panel"))
+    for phrase in ("A cache that `fetch` writes is not enough to build `data/targets.release.json`.",
+                   "checks eight entries against the approved content list (`data/targets.release-content.json`)",
+                   "`DATASET=exome` or `DATASET=genome`",
+                   "hold the frequency that the list records from that dataset",
+                   "A small `fetch` writes only `AF=` in that column and skips the CFTR deletion (`rs113993960`).",
+                   "`fetch --full` downloads the gnomAD exomes file as it is, while seven of the eight entries need the "
+                   "genome frequency.",
+                   "`rs1800562: dataset`",
+                   "[docs/panel-curation.md](panel-curation.md)"):
+        _require("the release-format section lacks %r" % phrase, phrase in section)
+    return True
+
+
+def _v060s2_report_content_moved_citation():
+    """E11, R346-2: the sentence on line numbers that opens section 1 of docs/report-content.md names the one citation
+    of its table that is not a line of that commit."""
+    section = _section(_read(REPORT_CONTENT_DOC), "1. Current behavior")
+    moved = "docs/panel-curation.md:1403-1404"
+    opening = ("Line numbers are those of commit `aa50d773b472d5180de381cd47e37d35474df153`, except %s, which are "
+               "those of the file after v0.6.0 S2a." % moved)
+    _require("section 1 does not open with the exception for %s" % moved, _flat(section).startswith(opening))
+    rows = [line for line in section.split("\n") if line.startswith("|") and moved in line]
+    _require("one row of the table cites the excepted lines", len(rows) == 1)
+    return True
+
+
 R292_V050_CONTEXTS = (
     r"merged for v0\.5\.0 \(tagged v0\.5\.0\) and unchanged in v0\.5\.1",
     r"merged for v0\.5\.0 and unchanged in v0\.5\.1",
@@ -6522,6 +6567,8 @@ R239_GATES = [
     ("V060S0.report_content_review_fixes", _v060s0_report_content_review_fixes),
     ("V060S2.report_content_rd26_additions", _v060s2_report_content_rd26_additions),
     ("V060S2.curation_content_record", _v060s2_curation_content_record),
+    ("V060S2.reference_data_release_rebuild", _v060s2_reference_data_release_rebuild),
+    ("V060S2.report_content_moved_citation", _v060s2_report_content_moved_citation),
 ]
 
 
