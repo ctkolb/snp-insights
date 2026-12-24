@@ -5659,6 +5659,30 @@ def _v060s2_report_content_rd26_additions():
     return True
 
 
+# v0.6.0 S2a: the direction table T11, the frequency-record table and the capture bullet of docs/panel-curation.md, each
+# as one whole line
+V060S2_CURATION_LINES = (
+    ("the T11 header", "| rsID | effect allele (fwd, GRCh37) | label | value | counted T4 rows | source ids | "
+                       "owner decision |"),
+    ("the frequency-record table header", "| rsID | variant id | gnomad_af dataset | dataset | found | filters | ac | "
+                                          "an | af | afr | amr | asj | eas | fin | nfe | sas |"),
+    ("the capture bullet", "- v0.6.0 frequency capture: gnomAD v2.1.1 (`gnomad_r2_1`) answers for eight variant ids and "
+                           "the gnomAD v2.1 news page, fetched 2026-12-24 (UTC) in the one approved network step of the "
+                           "run; outside the repository; manifest.json sha256 "
+                           "931cddbb0f5ebaeefb4c63cb7b59444ec8013b4a3bb5276c486f513ccaf214c8. The manifest names 18 "
+                           "files, the statement file gnomad-v2-1-news.html among them (sha256 "
+                           "bc4626df221eafb340bc49abcf2d5c76a293190e21327194033dda46ac664a79); with the manifest the "
+                           "capture holds 19 files. data/targets.release-content.json stores the manifest hash."),
+)
+
+
+def _v060s2_curation_content_record():
+    lines = _read(CURATION).splitlines()
+    for label, line in V060S2_CURATION_LINES:
+        _require("%s stands once: %d" % (label, lines.count(line)), lines.count(line) == 1)
+    return True
+
+
 R292_V050_CONTEXTS = (
     r"merged for v0\.5\.0 \(tagged v0\.5\.0\) and unchanged in v0\.5\.1",
     r"merged for v0\.5\.0 and unchanged in v0\.5\.1",
@@ -6497,6 +6521,7 @@ R239_GATES = [
     ("V060S0.report_content_contract", _v060s0_report_content_contract),
     ("V060S0.report_content_review_fixes", _v060s0_report_content_review_fixes),
     ("V060S2.report_content_rd26_additions", _v060s2_report_content_rd26_additions),
+    ("V060S2.curation_content_record", _v060s2_curation_content_record),
 ]
 
 

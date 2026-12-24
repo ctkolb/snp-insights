@@ -5356,10 +5356,43 @@ CYP2R1_ONE_PUBLICATION_PMID = "29343764"
 # v0.6.0 S2 (RD-71, RD-84, RD-85): what the approved content list adds to the shipped panel, and how the gates of earlier
 # releases read a panel that holds it. Each value is a literal of this file; none is read from the list.
 S2_EMPTY_LIST = {"content_version": 1, "capture": None, "source_rows": [], "entries": [], "genes": {}}
+def _s2_frequency(variant_id, effect_allele, high, *groups):
+    """One approved `frequency` field: seven groups counted, the lowest share below 0.1% (sheet r340 3.2)."""
+    return {"dataset": "gnomad_r2_1", "variant_id": variant_id, "effect_allele": effect_allele,
+            "groups": [{"group": code, "count": count, "total": total}
+                       for code, (count, total) in zip(("afr", "amr", "asj", "eas", "fin", "nfe", "sas"), groups)],
+            "groups_counted": 7, "low": "less than 0.1%", "high": high}
+
+
 # The content fields of each panel entry (by rsID) and gene table (by symbol), and the source rows that stand after the
-# build's own. Empty while the shipped list is empty.
-S2_ADDED_FIELDS = {}
-S2_ADDED_SOURCE_ROWS = []
+# build's own.
+S2_ADDED_FIELDS = {
+    "rs1800562": {"frequency": _s2_frequency("6-26093141-G-A", "A", "5.8%",
+                                 (260, 24962), (494, 35430), (124, 10366), (3, 19952),
+                                 (879, 25108), (7435, 128950), (68, 30616))},
+    "rs1799807": {"frequency": _s2_frequency("3-165548529-T-C", "C", "1.8%",
+                                 (85, 24962), (324, 35328), (178, 10358), (1, 19942),
+                                 (301, 25078), (2277, 128920), (99, 30606))},
+    "rs121908529": {"frequency": _s2_frequency("2-241810850-G-A", "A", "0.1%",
+                                 (4, 21542), (4, 31478), (2, 9550), (0, 17508),
+                                 (4, 21494), (116, 108028), (3, 26078))},
+    "rs185803104": {"frequency": _s2_frequency("10-99359925-G-T", "T", "0.2%",
+                                 (10, 24948), (46, 35438), (0, 10368), (0, 19948),
+                                 (14, 25120), (257, 129116), (0, 30616))},
+    "rs11591147": {"direction": {"value": "lower", "source_ids": ["gwas:GCST000134", "gwas:GCST006612", "gwas:GCST90239659",
+                                                  "gwas:GCST90827842", "pmid:18193044", "pmid:30275531",
+                                                  "pmid:34887591", "pmid:39091897"]},
+                   "frequency": _s2_frequency("1-55505647-G-T", "T", "4.3%",
+                                 (53, 20270), (193, 30198), (44, 9332), (0, 16302),
+                                 (880, 20664), (1501, 99592), (29, 25034))},
+    "rs10741657": {"direction": {"value": "higher", "source_ids": ["gwas:GCST005367", "gwas:GCST012014", "pmid:29343764",
+                                                   "pmid:33382404"]}},
+    "rs113993960": {"frequency": _s2_frequency("7-117199644-ATCT-A", "D", "1.2%",
+                                 (65, 24958), (135, 35426), (58, 10368), (0, 19948),
+                                 (61, 25074), (1598, 129034), (61, 30608))},
+}
+S2_ADDED_SOURCE_ROWS = [{"source": "gnomAD population groups", "release": "gnomad_r2_1 graphql-2026-12-24 (8 variants)",
+                         "retrieved_at": "2026-12-24T04:19:41Z", "license": "free (Broad)"}]
 # The dataset that the gnomAD row of each of the eight entries with a captured record names (RD-28), and the VCF form of
 # the one deletion, whose panel allele `D` is no allele of a VCF row.
 S2_GNOMAD_DATASETS = {"rs1800562": "genome", "rs1799963": "genome", "rs1799807": "genome", "rs121908529": "genome",
@@ -5474,17 +5507,21 @@ def _v030_write_cache(directory, panel, t4_rows):
         fh.write("\n".join(gwas) + "\n")
 
 
-def _v030_build(directory, panel, out):
+def _v030_argv(directory, panel, out):
+    """The arguments of the rebuild of the release panel from the cache in `directory`."""
     labels = {s["source"]: s for s in panel["sources"]}
     stamp = _v030_common_stamp(panel["sources"], S2_ADDED_SOURCE_ROWS)
-    cmd = [sys.executable, "-B", os.path.join(ROOT, "tools", "build_panel.py"),
-           "--targets", os.path.join(ROOT, "data", "targets.release.json"),
+    return ["--targets", os.path.join(ROOT, "data", "targets.release.json"),
            "--curated-evidence", os.path.join(ROOT, "data", "targets.release-evidence.json"),
            "--cache", directory, "--retrieved-at", stamp,
            "--dbsnp-release", labels["dbSNP"]["release"],
            "--clinvar-release", labels["ClinVar"]["release"],
            "--gnomad-release", labels["gnomAD"]["release"],
            "--gwas-release", labels["GWAS Catalog"]["release"], "-o", out]
+
+
+def _v030_build(directory, panel, out):
+    cmd = [sys.executable, "-B", os.path.join(ROOT, "tools", "build_panel.py")] + _v030_argv(directory, panel, out)
     proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
     _require("rebuild failed: " + proc.stderr.strip()[-300:], proc.returncode == 0)
 
@@ -8113,6 +8150,324 @@ def _run_s2_pairs(attempt):
     attempt("S2F.r203_new_categories_require_result_type", new_categories_require_result_type)
 
 
+# =============================================================================
+# v0.6.0 S2a: the data of the approved content list against T4, T11, the frequency-record table and the capture. None of
+# these reads the list as its own source: the expected values are literals of this file and the curation record.
+# =============================================================================
+S2_LIST_REL = "data/targets.release-content.json"
+S2_CAPTURE = {"dataset": "gnomad_r2_1",
+              "manifest_sha256": "931cddbb0f5ebaeefb4c63cb7b59444ec8013b4a3bb5276c486f513ccaf214c8",
+              "disjoint_samples": {"path": "gnomad-v2-1-news.html",
+                                   "sha256": "bc4626df221eafb340bc49abcf2d5c76a293190e21327194033dda46ac664a79"}}
+S2_ENTRY_ORDER = ("rs1800562", "rs1799963", "rs1799807", "rs121908529", "rs185803104", "rs180177314", "rs11591147",
+                  "rs10741657", "rs113993960")
+# sha256 of the canonical JSON of each frequency record, derived from the frozen capture by an offline check outside the
+# repository (sheet r340 6.4, C-SIDE), never from the list.
+S2_RECORD_DIGESTS = {
+    "rs1800562": "b639fe7bb8b9f76940ed7735d3b33ddd25ba0d9850b68dba1e579a4834e15140",
+    "rs1799963": "b388b2baec29fb0d81d960024832bb7b60ca2c7f35e755b18dc7344af4e8a7c7",
+    "rs1799807": "360e88dee8bdd129f7a6b2cfb82ae000b97d5f0b3a7192e68a711664d79e8214",
+    "rs121908529": "a81238fa169789bd2705950769a6e63fe67419ac3dad4bb21f948cd0308df7ca",
+    "rs185803104": "8b5a731e22ecde8913ae9096d56f0c3d0922504f597580511ec3514c2f7eecc7",
+    "rs180177314": "3764475b15aca0ba23897f7da4e23be0a5455e3c9e9c37ca2aed1f707c565fda",
+    "rs11591147": "1050eb54b27114522f57f92184a8dbbaa9783c751bd3ef5c4a8257083ddd6077",
+    "rs113993960": "a29e0929fa0151771f60b58694764734519c4532e247e9d09cb9786ff6961b76",
+}
+S2_T11_HEADER = ["rsID", "effect allele (fwd, GRCh37)", "label", "value", "counted T4 rows", "source ids",
+                 "owner decision"]
+S2_T11_OWNER = "E5, 2026-12-24"
+S2_RECORD_GROUPS = ("afr", "amr", "asj", "eas", "fin", "nfe", "sas")
+S2_RECORD_HEADER = ["rsID", "variant id", "gnomad_af dataset", "dataset", "found", "filters", "ac", "an", "af"] \
+    + list(S2_RECORD_GROUPS)
+
+
+def s2_derive_direction(t4_rows, t1_sources, rsid, effect_allele, label, aliases, pack_ids):
+    """RD-12: (value, counted row ids, source ids) of one entry, derived from the T4 rows of its rsID, or None. The
+    source ids are the gwas: and pmid: ids of counted rows that the T1 sources cell names, in T1 order."""
+    mine = [r for r in t4_rows if r["rsID"] == rsid]
+    status, _groups, drops = evaluate_replication(mine, effect_allele, label, aliases, pack_ids)
+    if status != "replicated":
+        return None
+    counted = [r for r in mine if drops[r["row id"]] is None]
+    directions = {r["direction"] for r in counted}
+    if len(directions) != 1:
+        return None
+    ids = {"gwas:" + r["study accession"] for r in counted} | {"pmid:" + r["PMID"] for r in counted}
+    return ({"up": "higher", "down": "lower"}[directions.pop()], [r["row id"] for r in counted],
+            [i for i in split_ids(t1_sources) if i in ids])
+
+
+def _s2_table(header):
+    return find_table(parse_tables(read_doc()), header)["rows"]
+
+
+def _s2_records():
+    approved = _v030_read_json(S2_LIST_REL)
+    return {e["key"]["rsid"]: e["frequency_record"] for e in approved["entries"] if "frequency_record" in e}
+
+
+def _s2_record_rows(records):
+    """The rows that the frequency-record table holds for these records."""
+    rows = []
+    for rsid, record in records.items():
+        for dataset in ("exome", "genome"):
+            side = record[dataset]
+            row = dict.fromkeys(S2_RECORD_HEADER, "-")
+            row.update({"rsID": rsid, "variant id": record["variant_id"],
+                        "gnomad_af dataset": record["historical_dataset"], "dataset": dataset,
+                        "found": "yes" if side["found"] else "no"})
+            if side["found"]:
+                row.update({"filters": ";".join(side["filters"]) or "none", "ac": str(side["ac"]),
+                            "an": str(side["an"]), "af": side["af"]})
+                for code, group in side["groups"].items():
+                    row[code] = "%d/%d" % (group["ac"], group["an"])
+            rows.append(row)
+    return rows
+
+
+def _run_v060s2(attempt):
+    def direction_rows_follow_from_t4():
+        import evidence
+        tables, aliases = doc_tables(read_doc()), evidence.load_aliases(ALIASES_PATH)
+        packs = pack_ids_from_inventory(tables["T5"])
+        t1 = {r["rsID"]: r for r in tables["T1"]}
+        t11 = _s2_table(S2_T11_HEADER)
+        _require("T11 has one row for each of the two entries: %r" % [r["rsID"] for r in t11],
+                 sorted(r["rsID"] for r in t11) == ["rs10741657", "rs11591147"])
+        listed = {e["key"]["rsid"]: e["direction"] for e in _v030_read_json(S2_LIST_REL)["entries"] if "direction" in e}
+        _require("the list holds a direction exactly for the T11 rows", set(listed) == {r["rsID"] for r in t11})
+        for row in t11:
+            rsid, effect, label = row["rsID"], row["effect allele (fwd, GRCh37)"], row["label"]
+            _require("%s: the allele and label are those of T1" % rsid, (effect, label)
+                     == (t1[rsid]["effect allele (fwd, GRCh37)"], t1[rsid]["label used in report"]))
+            derived = s2_derive_direction(tables["T4"], t1[rsid]["sources (typed ids)"], rsid, effect, label, aliases,
+                                          packs)
+            _require("%s: T4 gives a direction" % rsid, derived is not None)
+            value, counted, sources = derived
+            _require("%s: T11 is the derived value, rows and ids: %r" % (rsid, derived),
+                     (row["value"], split_ids(row["counted T4 rows"]), split_ids(row["source ids"]))
+                     == (value, counted, sources))
+            _require("%s: the owner decision cell is exact: %r" % (rsid, row["owner decision"]),
+                     row["owner decision"] == S2_T11_OWNER)
+            _require("%s: the list's direction is the row's" % rsid,
+                     listed[rsid] == {"value": value, "source_ids": sources} == S2_ADDED_FIELDS[rsid]["direction"])
+        return True
+    attempt("V060S2.T-DIR.direction_rows_follow_from_t4", direction_rows_follow_from_t4)
+
+    def direction_is_refused_on_invented_rows():
+        def row(rid, study, pmid, cohort):
+            return {"rsID": "rs9000001", "row id": rid, "study accession": study, "PMID": pmid,
+                    "trait (reported)": "Invented measure levels", "effect allele (fwd, GRCh37)": "T",
+                    "orientation": "verified", "orientation source": "dbsnp:rs9000001", "direction": "down",
+                    "p-value": "1e-10", "cohort id": cohort, "cohort source": "pmid:" + pmid, "overlap with": "-"}
+        first, second = row("a1", "GCST1", "1", "cohort-one"), row("a2", "GCST2", "2", "cohort-two")
+        packs = {"dbsnp:rs9000001", "pmid:1", "pmid:2"}
+        sources = "dbsnp:rs9000001;gwas:GCST1;pmid:2"
+
+        def derive(rows):
+            return s2_derive_direction(rows, sources, "rs9000001", "T", "Invented measure levels", {}, packs)
+
+        def both(column, value):
+            return [dict(first, **{column: value}), dict(second, **{column: value})]
+        _require("the accepted twin: %r" % (derive([first, second]),),
+                 derive([first, second]) == ("lower", ["a1", "a2"], ["gwas:GCST1", "pmid:2"]))
+        _require("both up gives higher", derive(both("direction", "up"))[0] == "higher")
+        for label, rows in (
+                ("no counted row", both("orientation", "unverified")),
+                ("one counted group", [first, dict(second, **{"cohort id": "cohort-one"})]),
+                ("mixed directions", [first, dict(second, direction="up")]),
+                ("rows for the other allele only", both("effect allele (fwd, GRCh37)", "G")),
+                ("a different measure", both("trait (reported)", "Other measure levels")),
+                ("another rsID with the same label", both("rsID", "rs9000002"))):
+            _require("%s: %r" % (label, derive(rows)), derive(rows) is None)
+        return True
+    attempt("V060S2.T-DIR.direction_is_refused_on_invented_rows", direction_is_refused_on_invented_rows)
+
+    def records_equal_the_table_and_the_capture():
+        import content
+        records = _s2_records()
+        _require("the list records the eight entries with a capture: %r" % sorted(records),
+                 set(records) == set(S2_RECORD_DIGESTS) == set(S2_GNOMAD_DATASETS))
+        effects = {e["key"]["rsid"]: e["key"]["effect_allele"] for e in _v030_read_json(S2_LIST_REL)["entries"]}
+        for rsid, record in records.items():
+            _require("%s: the record differs from the one derived from the capture" % rsid,
+                     _v030_digest(record) == S2_RECORD_DIGESTS[rsid])
+            if record["genome"]["found"]:
+                _require("%s: the genome record leaves out sas (E1)" % rsid,
+                         set(record["genome"]["groups"]) == set(S2_RECORD_GROUPS[:6]))
+            _require("%s: the field calculated from the record is the literal one" % rsid,
+                     content.frequency_field(record, effects[rsid], S2_CAPTURE)
+                     == S2_ADDED_FIELDS.get(rsid, {}).get("frequency"))
+        table = _s2_table(S2_RECORD_HEADER)
+
+        def order(r):
+            return r["rsID"], r["dataset"]
+        _require("the frequency-record table has two rows for each entry: %d" % len(table), len(table) == 16)
+        _require("the frequency-record table equals the list's records",
+                 sorted(table, key=order) == sorted(_s2_record_rows(records), key=order))
+        _require("two records give no field", sorted(r for r in records if "frequency" not in S2_ADDED_FIELDS.get(r, {}))
+                 == ["rs1799963", "rs180177314"])
+        return True
+    attempt("V060S2.T-FREQ.records_equal_the_table_and_the_capture", records_equal_the_table_and_the_capture)
+
+    def recorded_dataset_supplied_the_panel_frequency():
+        entries = {v["rsid"]: v for v in read_panel()["variants"]}
+        records = _s2_records()
+        column = {r["rsID"]: r["gnomad_af dataset"] for r in _s2_table(S2_RECORD_HEADER)}
+        _require("the eight entries are recorded", set(records) == set(column) == set(S2_GNOMAD_DATASETS))
+        for rsid, record in records.items():
+            dataset = record["historical_dataset"]
+            _require("%s: table, list and test name one dataset" % rsid,
+                     column[rsid] == dataset == S2_GNOMAD_DATASETS[rsid])
+            _require("%s: its af text is the panel's gnomad_af" % rsid,
+                     Decimal(record[dataset]["af"]) == Decimal(repr(entries[rsid]["gnomad_af"])))
+        return True
+    attempt("V060S2.T-RD28.recorded_dataset_supplied_the_panel_frequency", recorded_dataset_supplied_the_panel_frequency)
+
+    def build_refuses_a_record_that_does_not_fit_its_dataset():
+        import content
+        panel, shipped, prior = read_panel(), content.load_list(), b"an older panel\n"
+        directory = tempfile.mkdtemp(prefix="s2-rd28-")
+        try:
+            _v030_write_cache(directory, panel, doc_tables(read_doc())["T4"])
+            out = os.path.join(directory, "panel.json")
+
+            def build(approved):
+                with open(out, "wb") as fh:
+                    fh.write(prior)
+                code, error = _s2_build_in_process(_v030_argv(directory, panel, out), approved)
+                with open(out, "rb") as fh:
+                    return code, error, fh.read()
+            code, error, data = build(shipped)
+            with open(RELEASE_PANEL_PATH, "rb") as fh:
+                _require("the shipped list builds the shipped panel: %d %r" % (code, error[-200:]),
+                         code == 0 and data == fh.read())
+
+            def changed(rsid, fn):
+                approved = copy.deepcopy(shipped)
+                record = [e for e in approved["entries"] if e["key"]["rsid"] == rsid][0]["frequency_record"]
+                fn(record)
+                return approved
+
+            def digit(record):
+                side = record[record["historical_dataset"]]
+                side["af"] = side["af"][:-1] + str((int(side["af"][-1]) + 1) % 10)
+
+            def other(record):
+                record["historical_dataset"] = "genome"
+
+            def missing(record):
+                record[record["historical_dataset"]] = {"found": False}
+            for label, rsid, fn, item in (("one changed digit", "rs1800562", digit, "frequency"),
+                                          ("the other dataset", "rs180177314", other, "dataset"),
+                                          ("no record of the dataset", "rs1800562", missing, "historical-record")):
+                code, error, data = build(changed(rsid, fn))
+                _require("%s: refused, nothing written: %d %r" % (label, code, error[-200:]),
+                         code == 1 and data == prior and "%s: %s" % (rsid, item) in error)
+        finally:
+            shutil.rmtree(directory)
+        _require("the folder is removed", not os.path.exists(directory))
+        return True
+    attempt("V060S2.T-RD28.build_refuses_a_record_that_does_not_fit_its_dataset",
+            build_refuses_a_record_that_does_not_fit_its_dataset)
+
+    def capture_named_by_the_list_is_the_recorded_one():
+        import content
+        _require("the list names the capture", content.load_list()["capture"] == S2_CAPTURE)
+        bullet = [line for line in read_doc().splitlines() if line.startswith("- v0.6.0 frequency capture:")]
+        _require("one capture bullet", len(bullet) == 1)
+        for digest in (S2_CAPTURE["manifest_sha256"], S2_CAPTURE["disjoint_samples"]["sha256"]):
+            _require("the capture bullet records %s..." % digest[:12], digest in bullet[0])
+        return True
+    attempt("V060S2.T-CAP.capture_named_by_the_list_is_the_recorded_one", capture_named_by_the_list_is_the_recorded_one)
+
+    def panel_holds_exactly_the_approved_data():
+        import content
+        panel, approved = read_panel(), content.load_list()
+        got = {v["rsid"]: {f: v[f] for f in content.CONTENT_FIELDS if f in v} for v in panel["variants"]}
+        got = {rsid: fields for rsid, fields in got.items() if fields}
+        _require("the entries hold exactly the approved fields: %r" % sorted(got),
+                 _v030_digest(got) == _v030_digest(S2_ADDED_FIELDS))
+        _require("six frequencies, two directions, no explanation",
+                 [sum(name in f for f in got.values()) for name in ("frequency", "direction", "explanation")] == [6, 2, 0])
+        _require("no gene table holds a field", content._field_inside(panel["pgx_genes"]) is None)
+        _require("the source rows end with the approved one: %d" % len(panel["sources"]),
+                 len(panel["sources"]) == 6 and panel["sources"][5:] == S2_ADDED_SOURCE_ROWS)
+        _require("everything else is the panel before the list",
+                 _v030_digest(s2_without_additions(panel)) == S3B10_FT_DIGEST)
+        _require("the list is the approved inventory in panel order",
+                 tuple(e["key"]["rsid"] for e in approved["entries"]) == S2_ENTRY_ORDER and approved["genes"] == {}
+                 and approved["source_rows"] == S2_ADDED_SOURCE_ROWS)
+        entries = {v["rsid"]: v for v in panel["variants"]}
+        for record in approved["entries"]:
+            rsid = record["key"]["rsid"]
+            _require("%s: the locus is the panel's" % rsid,
+                     record["locus"] == {part: entries[rsid][part] for part in content.LOCUS_KEYS})
+        return True
+    attempt("V060S2.T-PANEL.panel_holds_exactly_the_approved_data", panel_holds_exactly_the_approved_data)
+
+    def every_fixture_gives_the_fields_of_the_panel():
+        sys.path.insert(0, os.path.join(ROOT, "stage2"))
+        annotate = importlib.import_module("annotate")
+        import content
+        panel = read_panel()
+        aliases = annotate.load_aliases(ALIASES_PATH)
+        fixtures = sorted(n for n in os.listdir(os.path.join(ROOT, "fixtures"))
+                          if n.startswith("raw.") and n.endswith(".txt"))
+        _require("the shipped raw fixtures: %d" % len(fixtures), len(fixtures) == 15)
+        for fixture in fixtures:
+            doc = annotate.build_findings(os.path.join(ROOT, "fixtures", fixture), panel, aliases)
+            got = {}
+            for finding in doc["findings"]:
+                fields = {f: finding[f] for f in content.CONTENT_FIELDS if f in finding}
+                if fields:
+                    got[finding.get("rsid")] = fields
+            _require("%s: the findings hold exactly the approved fields: %r" % (fixture, sorted(map(str, got))),
+                     _v030_digest(got) == _v030_digest(S2_ADDED_FIELDS))
+            _require("%s: schema %r" % (fixture, doc["schema_version"]), doc["schema_version"] == "1.4.0")
+        return True
+    attempt("V060S2.T-PANEL.every_fixture_gives_the_fields_of_the_panel", every_fixture_gives_the_fields_of_the_panel)
+
+    def partial_builds_refuse_the_shipped_list():
+        import content
+        report_content = importlib.import_module("test_report_content")
+        shipped, prior = content.load_list(), b"an older panel\n"
+
+        def refused(label, result, name):
+            code, error, data = result
+            _require("%s: refused, the output file is unchanged: %d %r" % (label, code, error[-200:]),
+                     code == 1 and data == prior and "%s: the key of a record matches no entry" % name in error)
+
+        refused("the nine entries and the staged PGx entries",
+                _staged_combined_build(_v030_read_json(STAGED_PGX_REL), approved=shipped, prior=prior), "rs113993960")
+        directory = tempfile.mkdtemp(prefix="s2-partial-")
+        try:
+            out = os.path.join(directory, "panel.json")
+
+            def run_build(argv):
+                with open(out, "wb") as fh:
+                    fh.write(prior)
+                code, error = _s2_build_in_process(argv + ["-o", out], shipped)
+                with open(out, "rb") as fh:
+                    return code, error, fh.read()
+            _v030_write_cache(directory, r255_nine_entry_panel(read_panel()), doc_tables(read_doc())["T4"])
+            paths = []
+            for name, obj in (("targets.json", r255_nine_targets()), ("evidence.json", r255_nine_evidence())):
+                paths.append(os.path.join(directory, name))
+                with open(paths[-1], "w", encoding="utf-8") as fh:
+                    json.dump(obj, fh)
+            refused("the nine entries", run_build(["--targets", paths[0], "--curated-evidence", paths[1],
+                                                   "--cache", directory]), "rs113993960")
+            invented = os.path.join(directory, "invented")
+            os.mkdir(invented)
+            refused("invented targets", run_build(report_content.write_build_inputs(invented)), "rs1800562")
+        finally:
+            shutil.rmtree(directory)
+        _require("the folder is removed", not os.path.exists(directory))
+        return True
+    attempt("V060S2.T-PANEL.partial_builds_refuse_the_shipped_list", partial_builds_refuse_the_shipped_list)
+
+
 def run(check):
     def attempt(name, fn):
         try:
@@ -8179,6 +8534,7 @@ def run(check):
     _run_r255_char(attempt)
     _run_r255_bound(attempt)
     _run_r255_merge(attempt)
+    _run_v060s2(attempt)
     _run_r255_retired(attempt)
     _run_r255_superset(attempt)
     _run_r255_adja(attempt)
@@ -8889,14 +9245,16 @@ def _s2_build_in_process(argv, approved):
     return code, err.getvalue()
 
 
-def _staged_combined_build(staged, fast_track=None, raw=False, approved=S2_EMPTY_LIST):
+def _staged_combined_build(staged, fast_track=None, raw=False, approved=S2_EMPTY_LIST, prior=None):
     """The nine shipped entries plus the staged ones, built offline into a temporary panel from the in-repository cache
     of the shipped panel and the staged build inputs (GRCh37 placement and the gnomAD frequency of the effect allele,
     from the frozen pack). With `fast_track` (the staged fast-track file, r233) its entries follow the staged PGx
     entries, merged by `merge_staged_fast_track`. Returns the combined panel (the bytes of the built file with `raw`).
     The base is the nine-entry base (r255, D-6), so the build is the same before and after the merge. The content list of
     these historical builds is `approved`, the empty one by default (v0.6.0 S2); with None the build is the real command
-    line in its own process, which reads the shipped list."""
+    line in its own process, which reads the shipped list. With `prior` the output file holds those bytes before the
+    build, and the result is (exit code, standard error, the file's bytes after it), for a build that is to be
+    refused."""
     merge = _s3b9_merge()
     shipped_panel = r255_nine_entry_panel(read_panel())
     directory = tempfile.mkdtemp(prefix="s3b9-combined-")
@@ -8938,12 +9296,18 @@ def _staged_combined_build(staged, fast_track=None, raw=False, approved=S2_EMPTY
                "--gnomad-release", r266_merged_label("gnomAD", *staged_files),
                "--gwas-release", labels["GWAS Catalog"]["release"],
                "-o", out]
+        if prior is not None:
+            with open(out, "wb") as fh:
+                fh.write(prior)
         if approved is None:
             cmd = [sys.executable, "-B", os.path.join(ROOT, "tools", "build_panel.py")] + argv
             proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
             code, error = proc.returncode, proc.stderr
         else:
             code, error = _s2_build_in_process(argv, approved)
+        if prior is not None:
+            with open(out, "rb") as fh:
+                return code, error, fh.read()
         _require("the combined build failed: " + error.strip()[-400:], code == 0)
         if raw:
             with open(out, "rb") as fh:

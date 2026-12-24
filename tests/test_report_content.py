@@ -2293,6 +2293,26 @@ def _tcapture_shipped():
     _require("it loads as the empty list", content.load_list() == json.loads(EMPTY_LIST_TEXT))
 
 
+SHIPPED_LIST_SHA256 = "c19ae471b80b8c193315106cab2f714f6eebe555bf7fe77a3f1f6b08f756ba5c"
+SHIPPED_LIST_KEYS = ["rs1800562", "rs1799963", "rs1799807", "rs121908529", "rs185803104", "rs180177314",
+                     "rs11591147", "rs10741657", "rs113993960"]
+
+
+@gate("V060S1.T-CAPTURE.the_shipped_list_is_the_approved_inventory")
+def _tcapture_shipped_inventory():
+    content = _content("load_list", "LIST_PATH")
+    path = os.path.join(ROOT, "data", "targets.release-content.json")
+    _require("the fixed path", os.path.realpath(content.LIST_PATH) == os.path.realpath(path))
+    text = _read("data/targets.release-content.json")
+    _require("the shipped bytes", hashlib.sha256(text.encode("utf-8")).hexdigest() == SHIPPED_LIST_SHA256)
+    approved = content.load_list()
+    _require("nine entries in panel order and no gene record",
+             [e["key"]["rsid"] for e in approved["entries"]] == SHIPPED_LIST_KEYS and approved["genes"] == {})
+    with _tmp() as folder:
+        _require("the empty list still loads as the empty list",
+                 content.load_list(_list_file(folder, EMPTY_LIST_TEXT)) == json.loads(EMPTY_LIST_TEXT))
+
+
 @gate("V060S1.T-CAPTURE.list_shape")
 def _tcapture_shape():
     content = _content("load_list")
