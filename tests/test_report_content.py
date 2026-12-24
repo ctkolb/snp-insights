@@ -2914,8 +2914,19 @@ def _tbuild_two_dataset_keys():
                  code == 0 and "frequency" in json.loads(data)["variants"][1])
         for label, info in (("the other dataset second", single + ";DATASET=exome"),
                             ("the other dataset first", "DATASET=exome;" + single),
-                            ("the same dataset twice", single + ";DATASET=genome")):
+                            ("the same dataset twice", single + ";DATASET=genome"),
+                            ("a bare key first", "DATASET;" + single),
+                            ("a bare key second", single + ";DATASET"),
+                            ("an empty value alone", "AF=0.5;DATASET=")):
             _command_refused(label, _build_list(), ("rs9000002", "dataset"), gnomad=rows.replace(single, info))
+        # neighbors of the key: only a key that is exactly DATASET names a dataset
+        for label, info in (("a longer key", single + ";DATASETS=exome"),
+                            ("a key with a prefix", "XDATASET=exome;" + single),
+                            ("another case", single + ";dataset=exome")):
+            with _tmp() as folder, _fixed_list(_build_list()):
+                code, err, data = _main_on(folder, _ch3_inputs()[0], None, gnomad=rows.replace(single, info))
+            _require("%s beside the key is accepted: %r %r" % (label, code, err),
+                     code == 0 and "frequency" in json.loads(data)["variants"][1])
 
 
 @gate("V060S1.T-BUILD.a_list_or_object_as_label_or_effect_allele_is_refused")
