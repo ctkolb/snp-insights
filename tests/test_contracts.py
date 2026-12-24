@@ -6142,13 +6142,26 @@ def _s2r7_assembly_matches_the_caller():
     return True
 
 
+def _s2_versions():
+    """(RD-72) the versions of two documents of the shipped panel: without and with a gene finding. Both are 1.4.0 once
+    the approved list adds a field to the panel, as the literal of tests/test_release_panel.py states it."""
+    filled = bool(_trp().S2_ADDED_FIELDS)
+    return ("1.4.0", "1.4.0") if filled else ("1.2.0", "1.3.0")
+
+
 def _s2r7_assembly_schema_version():
     """DP-6: the annotator emits 1.3.0 for a document that carries a pgx_gene finding, and the existing findings of
     that document are byte-identical to the 1.2.0 document of the same raw file without the gene."""
+    projection = importlib.import_module("test_report_content")  # RD-85: the statements about the earlier versions
+    plain_version, gene_version = _s2_versions()
     without = s2r7_pgx_doc({})
-    _require("without a new type: 1.2.0", without["schema_version"] == "1.2.0")
+    _require("the version as written without a new type: %r" % without["schema_version"],
+             without["schema_version"] == plain_version)
+    _require("without a new type: 1.2.0", projection.project_findings(without)["schema_version"] == "1.2.0")
     doc = s2r7_pgx_doc(s2r7_scenario_genes("confirmed_term"))
-    _require("with a pgx_gene finding: 1.3.0", doc["schema_version"] == "1.3.0")
+    _require("the version as written with a pgx_gene finding: %r" % doc["schema_version"],
+             doc["schema_version"] == gene_version)
+    _require("with a pgx_gene finding: 1.3.0", projection.project_findings(doc)["schema_version"] == "1.3.0")
     _require("the existing findings are unchanged", doc["findings"][:9] == without["findings"])
     _require("the contradictions are unchanged", doc["contradictions"] == without["contradictions"])
     only = s2r7_pgx_doc(s2r7_scenario_genes("reference"), base=False)
@@ -6678,6 +6691,19 @@ S2R7F_BASE_CAVEAT_IDS = ("array_limits", "no_call", "not_assayable", "not_covere
                          "strand_resolved", "uninterpretable")
 
 
+def _s2r7f_at_base_places(doc):
+    """RD-79: a copy of the real document with only the version value and the added source rows set to their values at
+    the base (the third place, the findings hash, is fixed by the caller). A row is removed only when it equals the
+    literal one; every other row stays."""
+    out = json.loads(json.dumps(doc))
+    added = _trp().S2_ADDED_SOURCE_ROWS
+    rows = out["provenance"]["annotation_snapshots"]
+    if added and rows[-len(added):] == added:
+        del rows[-len(added):]
+    out["schema_version"] = "1.2.0"
+    return out
+
+
 def _s2r7f_b2_full_payload_of_existing_documents_as_at_base():
     """B-2: the full-mode payload of an existing 1.2.0 document is byte-identical to base 5a50d12: the Allowed
     caveat_ids list leaves out the ids the registry added for the new types."""
@@ -6687,9 +6713,13 @@ def _s2r7f_b2_full_payload_of_existing_documents_as_at_base():
              set(caveats.CAVEAT_REGISTRY) - set(caveats.NEW_TYPE_CAVEAT_IDS) == set(S2R7F_BASE_CAVEAT_IDS)
              and set(caveats.NEW_TYPE_CAVEAT_IDS) <= set(caveats.CAVEAT_REGISTRY))
     from unittest import mock
+    trp = _trp()
+    bare = trp.s2_without_additions(trp.r255_nine_entry_panel(trp.read_panel()))
     for (raw, mode), want in S2R7F_BASE_PAYLOADS.items():
-        doc = s2r7_annotator_doc("targets.release-panel.json", raw)
-        _require("%s: a 1.2.0 document" % raw, doc["schema_version"] == "1.2.0")
+        real = s2r7_annotator_doc("targets.release-panel.json", raw)
+        _require("%s: the version as written %r" % (raw, real["schema_version"]),
+                 real["schema_version"] == _s2_versions()[0])
+        doc = _s2r7f_at_base_places(real)
         kw = {"redact_alleles": True, "omit_input_hash": True} if mode == "online" else {}
         # pin move r259 F-04: the base payload is reproduced with the header-value step (prompt.header_free) as the
         # identity, so nothing else changed since base 5a50d12; the payload as sent is pinned in S2R7F_R259_PAYLOADS.
@@ -6703,6 +6733,16 @@ def _s2r7f_b2_full_payload_of_existing_documents_as_at_base():
         allowed = [ln for ln in msgs[1]["content"].splitlines() if ln.startswith("Allowed caveat_ids")][0]
         _require("%s/%s: no new-type caveat id is offered" % (raw, mode),
                  not any(k in allowed for k in ("prompt_scope", "pgx_limits", "pgx_population", "g6pd_scope")))
+        # the control without content: the panel without the additions gives the pinned payload with nothing set
+        plain = s2r7_annotator_doc("targets.release-panel.json", raw, panel=bare)
+        _require("%s: the document without content is 1.2.0" % raw, plain["schema_version"] == "1.2.0")
+        got = hashlib.sha256(json.dumps(prompt.build_messages(plain, "0" * 64, **kw), sort_keys=True).encode()).hexdigest()
+        _require("%s/%s: without content the payload differs: %s" % (raw, mode, got), got == S2R7F_R259_PAYLOADS[(raw, mode)])
+        # a fourth difference is seen through the three places
+        seeded = json.loads(json.dumps(doc))
+        seeded["provenance"]["manifest_row_count"] += 1
+        got = hashlib.sha256(json.dumps(prompt.build_messages(seeded, "0" * 64, **kw), sort_keys=True).encode()).hexdigest()
+        _require("%s/%s: a fourth difference is not seen" % (raw, mode), got != S2R7F_R259_PAYLOADS[(raw, mode)])
     return True
 
 
@@ -9929,6 +9969,16 @@ def _r252_altered_medicine_sentence_refused():
     return True
 
 
+def _r252_gene_only(doc, *findings):
+    """F1 of the S2 plan review: a document of gene results of `doc` alone. They hold no content field, so it declares
+    1.3.0 (RD-72), while `doc` itself also holds the entries of the shipped panel."""
+    fields = importlib.import_module("content").CONTENT_FIELDS
+    _require("the parent's version as written: %r" % doc["schema_version"], doc["schema_version"] == _s2_versions()[1])
+    _require("gene results only, none with a content field",
+             all(f.get("result_type") == "pgx_gene" and not any(x in f for x in fields) for f in findings))
+    return dict(doc, findings=list(findings), schema_version="1.3.0")
+
+
 @r252_gate("R252.f1_no_medicine_sentence_without_an_actionable_confirmed_allele_or_with_other_citations")
 def _r252_no_sentence_without_actionable_or_with_other_citations():
     """F1: the sentence (and any medicine) is refused in a claim of a result with a confirmed allele but no actionable
@@ -9938,7 +9988,7 @@ def _r252_no_sentence_without_actionable_or_with_other_citations():
     with r246_registry({}):
         doc = r246_doc(r246_genes("rs9000801", "rs9000803"))
         g = next(f for f in doc["findings"] if f.get("gene") == "TESTG1")
-        one_doc = dict(doc, findings=[g])
+        one_doc = _r252_gene_only(doc, g)
         ir, claim = _r252_template(one_doc)
         _require("no actionable medicine: control has no sentence: %r" % claim["text"], "Mention this" not in claim["text"])
         _require("no actionable medicine: control validates", _r245_validate(one_doc, ir) == [])
@@ -9955,7 +10005,7 @@ def _r252_no_sentence_without_actionable_or_with_other_citations():
     with r246_registry(R246_ACT):
         doc = r246_doc(r246_genes("rs9000801", "rs9000803", drugs="otherdrug,zetadrug"))
         g = next(f for f in doc["findings"] if f.get("gene") == "TESTG1")
-        one_doc = dict(doc, findings=[g])
+        one_doc = _r252_gene_only(doc, g)
         ir, claim = _r252_template(one_doc)
         drugs = prompts.confirmed_drugs("TESTG1", g["pgx"]["alleles_detected"])
         sentence = R252_SENTENCE % prompts.drugs_phrase(drugs)
@@ -9966,7 +10016,7 @@ def _r252_no_sentence_without_actionable_or_with_other_citations():
         # two gene results, and none: the sentence is refused whatever it names
         other = r246_doc(r246_single_genes("rs9000801", "rs9000804", drugs="zetadrug"))
         g2 = next(f for f in other["findings"] if f.get("gene") == "TESTG2")
-        two_doc = dict(doc, findings=[g, g2])
+        two_doc = _r252_gene_only(doc, g, g2)
         two_ir = importlib.import_module("run").template_ir(two_doc, "0" * 64)
         base = [s for s in two_ir["sections"] if s["section_id"] == "s_pgx"][0]["claims"]
         first = next(c for c in base if c["citations"][0]["finding_id"] == g["finding_id"])
@@ -10042,7 +10092,7 @@ def _r252_only_level_a_or_b_names_a_medicine():
         pairs["cpic:testg1-zetadrug"] = {"gene": "TESTG1", "drug": "zetadrug", "level": "C"}
         doc = r246_doc(r246_genes("rs9000801", "rs9000803", drugs="otherdrug,zetadrug"))
         g = next(f for f in doc["findings"] if f.get("gene") == "TESTG1")
-        one_doc = dict(doc, findings=[g])
+        one_doc = _r252_gene_only(doc, g)
         ir, claim = _r252_template(one_doc)
         _require("no sentence for level C pairs: %r" % claim["text"], "Mention this" not in claim["text"]
                  and "medicine" not in claim["text"])
