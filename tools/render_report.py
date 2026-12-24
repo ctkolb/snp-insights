@@ -16,10 +16,15 @@ import sys
 
 from caveats import (CAVEAT_REGISTRY, NOTICE_RESULT_TYPES, STANDING_NOTICE, TEMPLATE_NOTICE, TIER_DEFINITIONS,
                      limitations_for)
+from prompts import DETECTED_SECTION_ID
 import validate_report
 
 
-def render(findings, report):
+def render(findings, report, layout=None):
+    """The Markdown of one report. `layout` is None (the layout of the document) or "inline" (citation tags on each
+    claim line); no command has an option for it."""
+    if layout not in (None, "inline"):
+        raise ValueError(f"unknown layout {layout!r}")
     p = findings["provenance"]
     contra_by_id = {c["contradiction_id"]: c for c in findings["contradictions"]}
     findings_by_id = {f["finding_id"]: f for f in findings["findings"]}
@@ -61,7 +66,8 @@ def render(findings, report):
             lines.append(f"- {CAVEAT_REGISTRY.get(cid, cid)}")
 
         cited = []
-        for claim in sec["claims"]:
+        # RD-48: the list of detected results repeats no links; each result's own section has them.
+        for claim in (() if sec.get("section_id") == DETECTED_SECTION_ID else sec["claims"]):
             for c in claim["citations"]:
                 fid = c["finding_id"]
                 if fid in findings_by_id and all(x["finding_id"] != fid for x in cited):
