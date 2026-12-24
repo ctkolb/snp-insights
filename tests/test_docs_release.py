@@ -3634,6 +3634,8 @@ def _v050p_loop_spec_part_p():
     want_v060s0 = "\n" + LOOP_SPEC_V060S0_HEADING + "\n\n" + "\n".join(LOOP_SPEC_V060S0_LINES) + "\n"
     # pin move (v0.6.0 S1, D10): the exact-tail assertion is extended by the one S1 record bullet
     want_v060s0 += LOOP_SPEC_V060S1_LINE + "\n"
+    # pin move (v0.6.0 S2b, E6 Q6): the exact-tail assertion is extended by the one S2 record bullet
+    want_v060s0 += LOOP_SPEC_V060S2_LINE + "\n"
     _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes, S1 code review, "
              "S1 confirm review, S2 foundation, S2 BUILD #4, the two S2 code review 1 fix, the S2 BUILD #5, the S2 BUILD #6, the S2 code review 2 fixes A, the S2 code review 2 fixes B, the S2 BUILD #7 and the S2 code review 3 fixes records, is not exactly the pinned text (a line was removed, "
              "changed, added or continued): %r" % tail[:200],
@@ -5515,7 +5517,12 @@ LOOP_SPEC_V060S0_LINES = (
 
 # v0.6.0 S1 (D10): one bullet under the S0 heading, the last line of that section
 LOOP_SPEC_V060S1_LINE = (
-    "- **S1 plan decisions (2026-12-23).** D1: every finding of the first plan review is applied to the plan sheet, with each variant's identity checked again on the panel actually used. D2: S1 is built in two tickets, with the validator rule in place before any content is accepted. D3: S3 adds the two explanation rows of RD-82; S1 does not. D4: S1 creates the projection helper and its points before any pin moves. D5: the content list stores the hash of the capture manifest, which binds every capture file and the disjointness statement; S2 verifies the actual bytes; the value is null only for the empty list. D6: each added sentence of RD-82 is its own paragraph between two comment lines. D7: the source ids of the gwas, genereviews and medgen forms and the text id have fixed patterns. D8: a record that contradicts its entry stops the build, too little comparable data gives no field, missing historical evidence stops the build, and rs6025 and rs10741657 get no frequency record. D9: no command and no option supplies its own approved list. D10: this record is a bullet under the current heading, without a new section. D11, which settles NQ-1: the build's gnomAD input row names its dataset (INFO key DATASET, exome or genome), and an entry with a frequency record whose row names none stops the build. D12: the eight findings of the second plan review are binding additions to the plan sheet. D14: the bound of the live temp-size measurement (TMP11) is 60,000,000 bytes, pinned by the check `TMP11.peak_bound_moved_to_60_mb_by_owner_decision_d14`. D13: README.md names the new test module in its Testing section. D15: rule R13 checks that a marker's explanation text is registered to that marker. D17: the sentence check reads a period inside a dotted abbreviation as no sentence end.")
+    "- **S1 plan decisions (2026-12-23).** D1: every finding of the first plan review is applied to the plan sheet, with each variant's identity checked again on the panel actually used. D2: S1 is built in two tickets, with the validator rule in place before any content is accepted. D3: S3 adds the two explanation rows of RD-82; S1 does not. D4: S1 creates the projection helper and its points before any pin moves. D5: the content list stores the hash of the capture manifest, which binds every capture file and the disjointness statement; S2 verifies the actual bytes; the value is null only for the empty list. D6: each added sentence of RD-82 is its own paragraph between two comment lines. D7: the source ids of the gwas, genereviews and medgen forms and the text id have fixed patterns. D8: a record that contradicts its entry stops the build, too little comparable data gives no field, missing historical evidence stops the build, and rs6025 and rs10741657 get no frequency record. D9: no command and no option supplies its own approved list. D10: this record is a bullet under the current heading, without a new section. D11, which settles NQ-1: the build's gnomAD input row names its dataset (INFO key DATASET, exome or genome), and an entry with a frequency record whose row names none stops the build. D12: the eight findings of the second plan review are binding additions to the plan sheet. D14: the bound of the live temp-size measurement (TMP11) is 60,000,000 bytes, pinned by the check `TMP11.peak_bound_moved_to_60_mb_by_owner_decision_d14`. D13: README.md names the new test module in its Testing section. D15: rule R13 checks that a marker's explanation text is registered to that marker. D17: the sentence check reads a period inside a dotted abbreviation as no sentence end. "
+    # v0.6.0 S2: D16 and D18 to D21 end the S1 bullet (E14)
+    "D16: the two older LOW problems that the S1b builder reported beside its work are recorded as known limits in S5 and are not fixed in this release. D18: the S1 record bullet is approved; a capital letter right after a dotted abbreviation still counts as a new sentence; the merge-map refusal covers content of a marker, not a gene-level explanation; a second model reviews S1b without seeing the first report. D19: the seven findings of the two S1b code reviews are fixed in one round. D20: three LOW findings beside that fix (an rsID written as a list ends the build in a TypeError; two test gaps) are recorded as known limits in S5. D21: the open MEDIUM finding G1 of the last S1 review (a gnomAD input row with a bare DATASET token beside a valued one is accepted) is fixed in the S2 build.")
+# v0.6.0 S2 (E14): the S2 record, the new last line, copied byte for byte
+LOOP_SPEC_V060S2_LINE = (
+    "- **S2 decisions (2026-12-23 and 2026-12-24).** E1: a genome `sas` group of exactly ac 0, an 0 is left out of the frequency record, and any other genome `sas` value stops S2. E2: RD-26 item 5 is met by the gnomAD v2.1 news page of the capture; the record quotes its relatedness sentences, and that no person is in both sets is this project's inference. E3: GeneReviews and guideline pages count as tier P2 confirming sources for explanation texts. E4: eleven explanation texts are approved, each bound to its sha256 in table T10 of docs/panel-curation.md. E5: the directions `lower` for rs11591147 (allele T) and `higher` for rs10741657 (allele A) are approved. E6: rs1799807 gets no explanation text in v0.6.0, which is recorded as an accepted limit; S2 is built in two tickets, the data first and the texts second, and the data pins move in each; the text for 25-hydroxyvitamin D levels stands as written; DPYD, NUDT15 and ABCG2 share the text `gene-medicine-effect`, and no new source-id form is registered; the group counts get one source row, `gnomAD population groups`; this record moves the tail pin of this file; the entries without a frequency sentence get one accepted-limit row in S5. E7: a build of legacy-format targets does not read the content list or open the file; a release-format build reads it and still refuses a record that matches no entry. E8: the accepted-limit row for rs1799807 is written in S5.")
 
 
 def _v060s1_loop_spec_plan_decisions():
@@ -5523,8 +5530,10 @@ def _v060s1_loop_spec_plan_decisions():
     text = _read(LOOP_SPEC)
     _require("the S1 record occurs once", text.count(LOOP_SPEC_V060S1_LINE) == 1
              and text.count("**S1 plan decisions") == 1)
-    _require("the S1 record is the last line of the S0 section and no heading follows it",
-             text.endswith("\n" + LOOP_SPEC_V060S1_LINE + "\n")
+    _require("the S2 record occurs once", text.count(LOOP_SPEC_V060S2_LINE) == 1
+             and text.count("**S2 decisions") == 1)
+    _require("the S2 record is the last line, the S1 record stands directly before it and no heading follows them",
+             text.endswith("\n" + LOOP_SPEC_V060S1_LINE + "\n" + LOOP_SPEC_V060S2_LINE + "\n")
              and [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_V060S0_HEADING)
     check = "TMP11.peak_bound_moved_to_60_mb_by_owner_decision_d14"
     for word in ("D11", "NQ-1", "DATASET", "60,000,000 bytes", "`%s`" % check):
@@ -5535,7 +5544,7 @@ def _v060s1_loop_spec_plan_decisions():
                                           ("Fa", "ble"), ("Ha", "iku"), ("GP", "T-"), ("Co", "dex"))]
     for banned in names + ["/Users/", "/private/", "/home/", "$", "EUR", "USD", "https://"]:
         _require("no model name, machine path, URL or amount (%d characters)" % len(banned),
-                 banned not in LOOP_SPEC_V060S1_LINE)
+                 banned not in LOOP_SPEC_V060S1_LINE + LOOP_SPEC_V060S2_LINE)
     return True
 
 
