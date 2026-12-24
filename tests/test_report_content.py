@@ -3731,6 +3731,383 @@ def _s3_requests_base():
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# a1: the closed frames, called by id (RD-7, RD-8). Every expected text and citation list is a literal of this
+# file; none is produced by the frame code (RD-76).
+# ---------------------------------------------------------------------------------------------------------------
+def _builder(frame_id):
+    builder = getattr(_mod("prompts"), "FRAME_IDS", {}).get(frame_id)
+    _require("no builder for %s" % frame_id, callable(builder))
+    return builder
+
+
+def _frame(name, *args):
+    function = getattr(_mod("prompts"), name, None)
+    _require("tools/prompts.py provides %s" % name, callable(function))
+    return function(*args)
+
+
+def _s3f(number=1, **changes):
+    """One invented typed single-marker finding; a change to None drops the key."""
+    finding = {"finding_id": "f_%012x" % number, "rsid": "rs9100001", "gene": "TESTG1",
+               "condition": "Example condition one", "result_type": "carrier_status", "effect_allele": "A",
+               "chromosome": "1", "state": "detected", "call": {"zygosity": "het"}}
+    finding.update(changes)
+    return {key: value for key, value in finding.items() if value is not None}
+
+
+def _s3g(number=2, alleles=("*2", "*3"), zygosity="het", chromosome="10", detected=None):
+    """One invented detected gene result."""
+    markers = [{"rsid": "rs9100002", "state": "detected", "zygosity": zygosity},
+               {"rsid": "rs9100003", "state": "covered_reference", "zygosity": "hom_ref"}]
+    return {"finding_id": "f_%012x" % number, "rsid": None, "gene": "TESTG1", "condition": None,
+            "result_type": "pgx_gene", "chromosome": chromosome, "state": "detected",
+            "call": {"state": "not_applicable"},
+            "pgx": {"alleles_detected": list(alleles), "defining_markers": markers,
+                    "detected_markers": ["rs9100002"] if detected is None else detected}}
+
+
+def _paths(claim, finding_id):
+    _require("%s cites one finding" % claim["claim_id"],
+             {c["finding_id"] for c in claim["citations"]} == {finding_id})
+    return [c["field_path"] for c in claim["citations"]]
+
+
+S3_LINE = "state call.zygosity chromosome effect_allele condition gene result_type"
+S3_LINES = {
+    "one copy": ("RDF-01", {}, "Example condition one (TESTG1): one copy of the effect allele A was detected. Details: "
+                 "Health-related: carrier status.", S3_LINE),
+    "two copies": ("RDF-02", {"call": {"zygosity": "hom_alt"}, "result_type": "risk_association", "chromosome": "22"},
+                   "Example condition one (TESTG1): two copies of the effect allele A were detected. Details: "
+                   "Health-related: associations.", S3_LINE),
+    "X with het": ("RDF-03", {"chromosome": "X", "result_type": "trait"},
+                   "Example condition one (TESTG1): the effect allele A was detected. Details: Traits.", S3_LINE),
+    "X with hom_alt": ("RDF-03", {"chromosome": "X", "call": {"zygosity": "hom_alt"}},
+                       "Example condition one (TESTG1): the effect allele A was detected. Details: Health-related: "
+                       "carrier status.", S3_LINE),
+    "no zygosity": ("RDF-03", {"call": {"state": "called"}, "result_type": "discussion_prompt"},
+                    "Example condition one (TESTG1): the effect allele A was detected. Details: Discussion prompts.",
+                    "state call chromosome effect_allele condition gene result_type"),
+    "no effect allele": ("RDF-04", {"effect_allele": None},
+                         "Example condition one (TESTG1): a tested allele was detected. Details: Health-related: "
+                         "carrier status.", "state condition gene result_type"),
+    "label from the rsid": ("RDF-01", {"condition": None},
+                            "rs9100001 (TESTG1): one copy of the effect allele A was detected. Details: Health-related: "
+                            "carrier status.", "state call.zygosity chromosome effect_allele rsid gene result_type"),
+    "label from the gene": ("RDF-01", {"condition": None, "rsid": None, "result_type": "discussion_prompt"},
+                            "TESTG1: one copy of the effect allele A was detected. Details: Discussion prompts.",
+                            "state call.zygosity chromosome effect_allele gene result_type"),
+    "no label field": ("RDF-01", {"condition": None, "rsid": None, "gene": None},
+                       "locus: one copy of the effect allele A was detected. Details: Health-related: carrier status.",
+                       "state call.zygosity chromosome effect_allele result_type"),
+    "untyped": ("RDF-01", {"result_type": None},
+                "rs9100001 (TESTG1): one copy of the effect allele A was detected. Details: Detected variants.",
+                "state call.zygosity chromosome effect_allele rsid gene"),
+    "untyped, gene label": ("RDF-01", {"result_type": None, "rsid": None},
+                            "TESTG1 (TESTG1): one copy of the effect allele A was detected. Details: Detected "
+                            "variants.", "state call.zygosity chromosome effect_allele gene"),
+}
+S3_GENE_LINES = {
+    "named": ("RDF-05", {}, "TESTG1: tested alleles detected: one copy of *2 and one copy of *3. Details: "
+              "Pharmacogenomics.", "state gene chromosome pgx.alleles_detected pgx.detected_markers "
+              "pgx.defining_markers result_type"),
+    "hemizygous": ("RDF-06", {"zygosity": "hemizygous"}, "TESTG1: a tested allele was detected. Details: "
+                   "Pharmacogenomics.", "state gene chromosome pgx.alleles_detected pgx.detected_markers "
+                   "pgx.defining_markers result_type"),
+    "chromosome X": ("RDF-06", {"chromosome": "X"}, "TESTG1: a tested allele was detected. Details: Pharmacogenomics.",
+                     "state gene chromosome pgx.alleles_detected pgx.detected_markers pgx.defining_markers result_type"),
+    "no named allele": ("RDF-07", {"alleles": ()}, "TESTG1: tested marker alleles were detected, but no named allele "
+                        "can be given. Details: Pharmacogenomics.", "state gene pgx.alleles_detected "
+                        "pgx.detected_markers pgx.defining_markers result_type"),
+}
+S3_DIRECTION = {
+    "higher": "In published studies, the effect allele A is associated with higher Example measure levels, on average "
+              "across the people studied. This is not a measurement or a prediction of your own value.",
+    "lower": "In published studies, the effect allele A is associated with lower Example measure levels, on average "
+             "across the people studied. This is not a measurement or a prediction of your own value.",
+}
+S3_FREQUENCY = {
+    ("less than 0.1%", "4.3%", 7): ("RDF-12", "In the gnomAD database, the effect allele A makes up from less than "
+        "0.1% to 4.3% of the recorded copies at this position, depending on the population group. These shares are "
+        "rounded, and seven population groups were counted."),
+    ("11%", "more than 99%", 2): ("RDF-12", "In the gnomAD database, the effect allele A makes up from 11% to more "
+        "than 99% of the recorded copies at this position, depending on the population group. These shares are "
+        "rounded, and two population groups were counted."),
+    ("10%", "10%", 2): ("RDF-13", "In the gnomAD database, the effect allele A makes up about 10% of the recorded "
+        "copies at this position in each population group that was counted. This share is rounded, and two population "
+        "groups were counted."),
+    ("less than 0.1%", "less than 0.1%", 6): ("RDF-15", "In the gnomAD database, the effect allele A makes up less "
+        "than 0.1% of the recorded copies at this position in each population group that was counted. In all, six "
+        "population groups were counted."),
+    ("more than 99%", "more than 99%", 3): ("RDF-15", "In the gnomAD database, the effect allele A makes up more than "
+        "99% of the recorded copies at this position in each population group that was counted. In all, three "
+        "population groups were counted."),
+}
+S3_FREQUENCY_PATHS = "state effect_allele frequency.low frequency.high frequency.groups_counted"
+S3_SCOPE_SENTENCE = ("This list only says which tested alleles were detected. A result left out of this list is not a "
+                     "reassurance.")
+S3_EMPTY_SENTENCE = "No line is listed, because no result in this report has a detected tested allele."
+S3_COUNTS_PREFIX = "Each result is counted once by its report state. The counts are "
+S3_COUNTS_SUFFIX = " classified as not assessable by array data. A gene can also have other missing or unusable markers."
+S3_GROUP_WORDS = ("afr", "amr", "asj", "eas", "fin", "nfe", "sas", "african", "american", "ashkenazi", "jewish",
+                  "asian", "finnish", "european", "latino")
+
+
+def _s3_frequency_claim(case):
+    low, high, counted = case
+    finding = _s3f(frequency={"low": low, "high": high, "groups_counted": counted})
+    return finding, _builder(S3_FREQUENCY[case][0])(finding)
+
+
+def _s3_counts(states):
+    """RDF-08 for one result per state."""
+    return _builder("RDF-08")([_s3f(number, state=state) for number, state in enumerate(states, 1)])
+
+
+def _counts_text(first, counts):
+    return ("%s %s%s classified as fully measured with no tested allele detected, %s classified as having a marker "
+            "that was not measured, %s classified as having a marker with no call or with a call that could not be "
+            "interpreted, and %s%s" % ((first, S3_COUNTS_PREFIX) + tuple(counts) + (S3_COUNTS_SUFFIX,)))
+
+
+@gate("V060S3.T-FRAME.inventory")
+def _s3_inventory():
+    got = sorted(getattr(_mod("prompts"), "FRAME_IDS", {}))
+    _require("RD-8: the frame table: %r" % got, got == ["RDF-%02d" % n for n in range(1, 16)])
+
+
+@gate("V060S3.T-DL.single_marker_lines")
+def _s3_lines():
+    for label, (frame_id, changes, text, paths) in S3_LINES.items():
+        finding = _s3f(**changes)
+        claim = _builder(frame_id)(finding)
+        _require("%s: %r" % (label, claim["text"]), claim["text"] == text)
+        _require("%s: id %s" % (label, claim["claim_id"]), claim["claim_id"] == "dl_000000000001")
+        _require("%s: citations %r" % (label, _paths(claim, finding["finding_id"])),
+                 _paths(claim, finding["finding_id"]) == paths.split())
+    for label, changes in (("with an effect allele", {}), ("without one", {"effect_allele": None})):
+        finding = _s3f(chromosome=None, **changes)
+        try:
+            _builder("RDF-01")(finding)
+        except ValueError as exc:
+            _require("%s: the refusal names the finding and the field: %s" % (label, exc),
+                     finding["finding_id"] in str(exc) and "chromosome" in str(exc))
+        else:
+            raise GateError("%s: a finding without chromosome is not refused" % label)
+
+
+@gate("V060S3.T-DL.gene_lines")
+def _s3_gene_lines():
+    for label, (frame_id, changes, text, paths) in S3_GENE_LINES.items():
+        finding = _s3g(**changes)
+        claim = _builder(frame_id)(finding)
+        _require("%s: %r" % (label, claim["text"]), claim["text"] == text)
+        _require("%s: citations" % label, _paths(claim, finding["finding_id"]) == paths.split())
+    for label, detected in (("an empty marker list", []), ("another marker", ["rs9100003"]),
+                            ("one marker too many", ["rs9100002", "rs9100003"])):
+        try:
+            _builder("RDF-05")(_s3g(detected=detected))
+        except ValueError as exc:
+            _require("%s: the refusal names the finding: %s" % (label, exc), "f_000000000002" in str(exc))
+        else:
+            raise GateError("%s: not refused" % label)
+
+
+@gate("V060S3.T-FRAME.direction")
+def _s3_direction():
+    for value, text in S3_DIRECTION.items():
+        finding = _s3f(result_type="trait", condition="Example measure levels",
+                       direction={"value": value, "source_ids": ["pmid:1"]})
+        claim = _builder("RDF-11")(finding)
+        _require("%s: %r" % (value, claim["text"]), claim["text"] == text)
+        _require("%s: id" % value, claim["claim_id"] == "cx_direction_000000000001")
+        _require("%s: citations" % value, _paths(claim, finding["finding_id"])
+                 == ["state", "direction.value", "direction.source_ids", "effect_allele", "condition"])
+
+
+@gate("V060S3.T-FRAME.frequency_range")
+def _s3_range():
+    for case, (frame_id, text) in S3_FREQUENCY.items():
+        finding, claim = _s3_frequency_claim(case)
+        _require("%r: %r" % (case, claim["text"]), claim["text"] == text)
+        _require("%r: id" % (case,), claim["claim_id"] == "cx_frequency_000000000001")
+        _require("%r: citations" % (case,), _paths(claim, finding["finding_id"]) == S3_FREQUENCY_PATHS.split())
+
+
+@gate("V060S3.T-FRAME.frequency_alike")
+def _s3_alike():
+    content = _content("frequency_field", "printed_share")
+    for counts, share in (((996, 1004), "10%"), ((0, 5), "less than 0.1%")):
+        totals = (10000, 10000) if counts[0] else (500, 2000)
+        printed = [content.printed_share(count, total) for count, total in zip(counts, totals)]
+        if not counts[0]:
+            printed = [content.printed_share(0, 500), content.printed_share(1, 2000)]
+        _require("both print %s: %r" % (share, printed), printed == [share, share])
+        finding = _s3f(frequency={"low": printed[0], "high": printed[1], "groups_counted": 2})
+        claim = _builder("RDF-13" if counts[0] else "RDF-15")(finding)
+        want = ("about %s of" % share) if counts[0] else ("makes up %s of" % share)
+        _require("%r: %r" % (counts, claim["text"]), want in claim["text"] and "from" not in claim["text"])
+
+
+@gate("V060S3.T-FRAME.frequency_unit")
+def _s3_unit():
+    for case in S3_FREQUENCY:
+        text = _s3_frequency_claim(case)[1]["text"]
+        for word in ("people", "carriers", "patients", "one in"):
+            _require("RD-22: %r in %r" % (word, text), word not in text.lower())
+        _require("recorded copies", "recorded copies at this position" in text)
+
+
+@gate("V060S3.T-FRAME.explanation_every_state")
+@_with_list_texts
+def _s3_about():
+    for state in ("detected", "covered_reference", "covered_nocall", "covered_uninterpretable", "not_covered",
+                  "not_assayable"):
+        finding = _s3f(rsid="rs9000001", state=state, explanation=_explanation("example-condition"))
+        claim = _builder("RDF-14")(finding)
+        _require("%s: %r" % (state, claim["text"]), claim["text"] == "Example condition one is a state of the body.")
+        _require("%s: id" % state, claim["claim_id"] == "cx_about_000000000001")
+        _require("%s: citations" % state, _paths(claim, finding["finding_id"])
+                 == ["condition", "explanation.text_id", "explanation.source_ids"])
+    gene = dict(_s3g(), explanation=_explanation("example-gene"))
+    claim = _builder("RDF-14")(gene)
+    want = _mod("content").TEXTS["example-gene"]["text"].replace("<gene>", "TESTG1")
+    _require("a gene result uses gene: %r" % claim["text"], claim["text"] == want and want.startswith("TESTG1 "))
+    _require("gene citations", _paths(claim, gene["finding_id"])
+             == ["gene", "explanation.text_id", "explanation.source_ids"])
+
+
+@gate("V060S3.T-FRAME.literals_do_not_call_the_frame_code")
+def _s3_literals_are_literals():
+    names = ("S3_LINES", "S3_GENE_LINES", "S3_DIRECTION", "S3_FREQUENCY")
+    found = {}
+    for node in ast.parse(_read("tests/test_report_content.py")).body:
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) in names:
+            calls = [n for n in ast.walk(node.value) if isinstance(n, ast.Call)]
+            found[node.targets[0].id] = calls
+    _require("the literal tables are defined: %r" % sorted(found), sorted(found) == sorted(names))
+    _require("a literal table calls a function: %r" % [k for k, v in found.items() if v], not any(found.values()))
+
+
+def _s3_every_frame_text():
+    """One claim text of each of the fifteen frames."""
+    texts = [_builder(frame_id)(_s3f(**changes))["text"] for frame_id, changes, _t, _p in S3_LINES.values()]
+    texts += [_builder(frame_id)(_s3g(**changes))["text"] for frame_id, changes, _t, _p in S3_GENE_LINES.values()]
+    texts += [_s3_frequency_claim(case)[1]["text"] for case in S3_FREQUENCY]
+    trait = _s3f(result_type="trait", condition="Example measure levels", direction={"value": "lower"})
+    texts.append(_builder("RDF-11")(trait)["text"])
+    with _texts(list_texts()):
+        texts.append(_builder("RDF-14")(_s3f(explanation=_explanation("example-condition")))["text"])
+    results = [_s3f(1, state="covered_reference"), _s3f(2, state="not_covered")]
+    texts += [_builder(frame_id)(results)["text"] for frame_id in ("RDF-08", "RDF-09", "RDF-10")]
+    scope = getattr(_mod("caveats"), "FREQUENCY_SCOPE_TEXT", None)
+    _require("tools/caveats.py provides FREQUENCY_SCOPE_TEXT", isinstance(scope, str))
+    return texts + [scope]
+
+
+@gate("V060S3.T-FRAME.no_per_copy_claim")
+def _s3_no_per_copy():
+    pattern = _content("PER_COPY_RE").PER_COPY_RE
+    for text in _s3_every_frame_text():
+        _require("RD-15: %r" % text, not pattern.search(text))
+
+
+@gate("V060S3.T-FRAME.no_group_named")
+def _s3_no_group():
+    for text in _s3_every_frame_text():
+        hits = [word for word in S3_GROUP_WORDS if re.search(r"(?i)\b%s\b" % word, text)]
+        _require("RD-18: %r in %r" % (hits, text), not hits)
+
+
+@gate("V060S3.T-DL.membership_and_order")
+def _s3_membership():
+    states = ("detected", "covered_reference", "covered_nocall", "covered_uninterpretable", "not_covered",
+              "not_assayable")
+    types = ("trait", None, "pgx_gene", "discussion_prompt", "risk_association", "carrier_status")
+    findings, number = [], 0
+    for result_type in types:  # document order: the reverse of the section order
+        for state in states + ("detected",):
+            number += 1
+            if result_type == "pgx_gene":
+                findings.append(dict(_s3g(number), state=state))
+            else:
+                findings.append(_s3f(number, result_type=result_type, state=state))
+    claims = _frame("detected_first_claims", findings)
+    got = [cl["claim_id"] for cl in claims]
+    # carrier, association, prompt, gene, trait, untyped; inside a type the document order (detected first and last)
+    want = ["dl_%012x" % n for n in (36, 42, 29, 35, 22, 28, 15, 21, 1, 7, 8, 14)] + ["dl_counts", "dl_scope"]
+    _require("RD-41: %r" % got, got == want)
+
+
+@gate("V060S3.T-DL.empty_list")
+def _s3_empty():
+    for states in (("covered_reference", "covered_nocall"), ("not_covered", "not_assayable")):
+        findings = [_s3f(n, state=state) for n, state in enumerate(states, 1)]
+        claims = _frame("detected_first_claims", findings)
+        _require("RD-45: %r" % [c["claim_id"] for c in claims],
+                 [c["claim_id"] for c in claims] == ["dl_empty", "dl_counts", "dl_scope"])
+        _require("RD-45: the sentence", claims[0]["text"] == S3_EMPTY_SENTENCE)
+        _require("cites every state", [(c["finding_id"], c["field_path"]) for c in claims[0]["citations"]]
+                 == [(f["finding_id"], "state") for f in findings])
+
+
+@gate("V060S3.T-DL.scope_sentence")
+def _s3_scope():
+    for states in (("detected", "covered_reference"), ("not_covered",)):
+        findings = [_s3f(n, state=state) for n, state in enumerate(states, 1)]
+        last = _frame("detected_first_claims", findings)[-1]
+        _require("RD-47: %r" % last["text"], last["claim_id"] == "dl_scope" and last["text"] == S3_SCOPE_SENTENCE)
+        _require("cites every state", [(c["finding_id"], c["field_path"]) for c in last["citations"]]
+                 == [(f["finding_id"], "state") for f in findings])
+    every = [_s3f(1), _s3f(2)]
+    ids = [c["claim_id"] for c in _frame("detected_first_claims", every)]
+    _require("no counts with every result listed: %r" % ids, ids == ["dl_000000000001", "dl_000000000002", "dl_scope"])
+
+
+def _s3_gene_result(first, second):
+    """The annotator's gene result of two invented markers; an allele pair per marker, None for a marker not on the
+    array."""
+    tc = _mod("test_contracts")
+    markers = [tc.s2r7_marker("rs9000801", "TESTG1"), tc.s2r7_marker("rs9000803", "TESTG1")]
+    table = tc.s2r7_gene_table("TESTG1", [tc.s2r7_t7("TESTG1", "rs9000801", "*2"),
+                                          tc.s2r7_t7("TESTG1", "rs9000803", "*3")])
+    panel = {"variants": markers, "genome_build": "GRCh37", "sources": [], "pgx_genes": {"TESTG1": table}}
+    alleles = {m["rsid"]: pair for m, pair in zip(markers, (first, second)) if pair}
+    with tc.s2r7_registry():
+        return _annotate_text(panel, _raw_with(panel, alleles))["findings"][0]
+
+
+@gate("V060S3.T-DL.counts")
+def _s3_counts_gate():
+    states = ["detected"] * 12 + ["covered_reference"] * 4 + ["not_covered"] * 2 + ["covered_nocall"]
+    claim = _s3_counts(states)
+    want = _counts_text("Seven of the nineteen results in this report are not in this list.",
+                        ("four", "two", "one", "zero"))
+    _require("RD-46: %r" % claim["text"], claim["text"] == want and claim["claim_id"] == "dl_counts")
+    _require("RD-46: every state is cited", [c["field_path"] for c in claim["citations"]] == ["state"] * 19)
+    for label, mixed, first, counts in (
+            ("singular", ["detected", "not_assayable"], "One of the two results in this report is not in this list.",
+             ("zero", "zero", "zero", "one")),
+            ("one result", ["covered_uninterpretable"], "The one result in this report is not in this list.",
+             ("zero", "zero", "one", "zero")),
+            ("nothing measured", ["not_covered", "covered_nocall"],
+             "Two of the two results in this report are not in this list.", ("zero", "one", "one", "zero"))):
+        got = _s3_counts(mixed)["text"]
+        _require("%s: %r" % (label, got), got == _counts_text(first, counts))
+    reference, nocall, other, absent = ("G", "G"), ("0", "0"), ("C", "C"), None
+    one = "The one result in this report is not in this list."
+    for label, pair, state, counts in (
+            ("reference and no call", (reference, nocall), "covered_nocall", ("zero", "zero", "one", "zero")),
+            ("reference and not covered", (reference, absent), "not_covered", ("zero", "one", "zero", "zero")),
+            ("uninterpretable and not covered", (other, absent), "covered_uninterpretable",
+             ("zero", "zero", "one", "zero")),
+            ("no call and not covered", (nocall, absent), "not_covered", ("zero", "one", "zero", "zero"))):
+        finding = _s3_gene_result(*pair)
+        _require("%s: the annotator's state %s" % (label, finding["state"]), finding["state"] == state)
+        got = _builder("RDF-08")([finding])["text"]
+        _require("%s: %r" % (label, got), got == _counts_text(one, counts))
+
+
+# ---------------------------------------------------------------------------------------------------------------
 def _run_gates(check, gates):
     for name, fn in gates:
         try:
