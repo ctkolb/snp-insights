@@ -39,6 +39,13 @@ CAVEAT_REGISTRY = {
 # full-mode payload lists the other ids, as before the new types (r218 B-2).
 NEW_TYPE_CAVEAT_IDS = ("prompt_scope", "pgx_limits", "pgx_population", "g6pd_scope", "dpyd_coverage", "tpmt_coverage")
 
+# RD-30: the caveat of a section that holds a frequency claim. It is never offered to a model and never stands in
+# s_discussion_prompts or s_pgx.
+FREQUENCY_SCOPE_TEXT = ("A frequency range describes groups of people in a public database, not the reader. Groups with "
+                        "few recorded copies are left out, and not every detected result has a range. This report does "
+                        "not infer ancestry, and it does not say which group applies.")
+CONTENT_CAVEAT_IDS = ("frequency_scope",)
+
 # PGX-21 (r259 F-06): the gene-specific caveats and the gene each belongs to. The validator accepts one in a section only
 # when the section cites a gene result of that gene. A new gene-specific caveat is added here; the annotator
 # (stage2/annotate.py) attaches it, and tests/test_contracts.py R259.f06 checks the two agree.

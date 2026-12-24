@@ -36,7 +36,7 @@ sys.path.insert(0, os.path.join(_HERE, "..", "tools"))
 import llm  # noqa: E402
 import prompt  # noqa: E402
 import validate_report  # noqa: E402
-from caveats import CAVEAT_REGISTRY, STATE_CAVEAT  # noqa: E402
+from caveats import CAVEAT_REGISTRY  # noqa: E402
 from render_report import render  # noqa: E402
 from prompts import (GUIDELINE_TOPICS, GUIDELINES, PGX_DRUG_SENTENCE, PHENOTYPE_TERMS, PROMPT_KINDS, TOPICS,  # noqa: E402
                      confirmed_drugs, drugs_phrase, pgf_02u_text, words)
@@ -48,10 +48,10 @@ from prompts import (  # noqa: E402,F401
     DP_QUESTION, DP_SOURCE, DP_SCOPE, DP_NS1, DP_FRAME_KINDS, prompt_registry_text, _prompt_detected_core,
     discussion_prompt_claim, PGX_SCOPE, PGX_MARKER_ONLY, PGX_MARKER_ONLY_ONE, AS_HEMIZYGOUS, AS_UNCOUNTED,
     PGX_REASONS, PGX_FIELDS, _pgx_alleles, _pgx_term_printed, _pgx_allele_statement, _pgx_reason, pgx_gene_claim,
-    pgx_missing_claim, new_type_claim)
+    pgx_missing_claim, new_type_claim, required_caveats, RESULT_TYPE_SECTIONS, STATE_ORDER, LEGACY_DETECTED_TITLE)
 
 SECTION_ORDER = [
-    ("detected", "Detected variants"),
+    ("detected", LEGACY_DETECTED_TITLE),
     ("covered_reference", "On the array, reference genotype"),
     ("covered_nocall", "On the array, no call"),
     ("covered_uninterpretable", "On the array, uninterpretable"),
@@ -107,21 +107,6 @@ def sha256_file(path):
     return h.hexdigest()
 
 
-def required_caveats(findings_cited):
-    keys = {"array_limits"}
-    for f in findings_cited:
-        if f["state"] in STATE_CAVEAT:
-            keys.add(STATE_CAVEAT[f["state"]])
-        if f.get("call", {}).get("strand") == "ambiguous":
-            keys.add("strand_ambiguous")
-        if f.get("call", {}).get("strand") == "resolved":
-            keys.add("strand_resolved")  # RC-1.2: orientation set from public data, not from the array
-        rarity = f.get("confidence", {}).get("array_reliability", {}).get("rarity_class")
-        if rarity in ("rare", "ultra_rare") and f["state"] == "detected":
-            keys.add("rare_ppv")
-    return sorted(keys)
-
-
 # --- readable claim wording (ticket 4A-1; C-1/C-3 + ADDENDUM A-3/A-4/A-7) ----
 # Numbers are always words so validator rule R1 holds; every sentence cites the
 # finding fields it uses so rule 7 holds. Nothing here is model-authored.
@@ -134,15 +119,6 @@ TIER_WORDS = {
     "unknown": "unknown",
 }
 
-RESULT_TYPE_SECTIONS = (
-    ("carrier_status", "Health-related: carrier status", "s_carrier_status"),
-    ("risk_association", "Health-related: associations", "s_associations"),
-    # DP-7: the two new result types, after the associations and before the traits.
-    # A section renders only when a finding of its type exists.
-    ("discussion_prompt", "Discussion prompts", "s_discussion_prompts"),
-    ("pgx_gene", "Pharmacogenomics", "s_pgx"),
-    ("trait", "Traits", "s_traits"),
-)
 RESULT_TYPE_LABELS = {"carrier_status": "carrier status", "risk_association": "association",
                       "discussion_prompt": "discussion prompt",
                       "pgx_gene": "pharmacogenomic result", "trait": "trait"}
@@ -151,9 +127,6 @@ NEW_RESULT_TYPES = ("discussion_prompt", "pgx_gene")
 MEASURED_STATES = ("detected", "covered_reference")
 NOT_MEASURED_STATES = ("not_covered", "not_assayable")
 NOCALL_STATES = ("covered_nocall", "covered_uninterpretable")
-# Order claims deterministically inside a result-type section.
-STATE_ORDER = ("detected", "covered_reference", "covered_nocall",
-               "covered_uninterpretable", "not_covered", "not_assayable")
 # Sections whose claims are never model-narrated (the skeleton keeps their text).
 # PGX-23, DP-25 (r217-F6): the two new-type sections are code-owned and never sent to a model.
 NON_STATE_SECTIONS = ("s_summary", "s_discussion_prompts", "s_pgx")
