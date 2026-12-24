@@ -19,10 +19,13 @@ Three families of ids:
               never read as coverage.
   R1B.char_*  characterization of files this work must not touch.
 """
+import contextlib
+import copy
 import datetime
 from decimal import Decimal
 import hashlib
 import importlib
+import io
 import itertools
 import json
 import os
@@ -4529,12 +4532,10 @@ def _run_r61(attempt):
             for rsid, (chrom, pos, ref, alt) in coords.items():
                 fh.write(f"{rsid}\t{chrom}\t{pos}\t{ref}\t{alt}\t{alt}\n")
         panel_path = os.path.join(d, "panel.json")
-        build = subprocess.run(
-            [sys.executable, os.path.join(ROOT, "tools", "build_panel.py"),
-             "--targets", targets_path, "--curated-evidence", evidence_path,
-             "--cache", cache, "-o", panel_path],
-            cwd=ROOT, capture_output=True, text=True)
-        _require(f"release build exits 0, stderr={build.stderr!r}", build.returncode == 0)
+        # v0.6.0 S2: the pass-through of result_type in a three-placement cache; it never carried content
+        code, error = _s2_build_in_process(["--targets", targets_path, "--curated-evidence", evidence_path,
+                                            "--cache", cache, "-o", panel_path], S2_EMPTY_LIST)
+        _require(f"release build exits 0, stderr={error!r}", code == 0)
         with open(panel_path, encoding="utf-8") as fh:
             panel = json.load(fh)
         for v in panel["variants"]:
@@ -5352,6 +5353,58 @@ CYP2R1_NOT_MAIN_EFFECT = ("GCST005366", "GCST005782", "GCST000697")
 CYP2R1_ONE_PUBLICATION_PMID = "29343764"
 
 
+# v0.6.0 S2 (RD-71, RD-84, RD-85): what the approved content list adds to the shipped panel, and how the gates of earlier
+# releases read a panel that holds it. Each value is a literal of this file; none is read from the list.
+S2_EMPTY_LIST = {"content_version": 1, "capture": None, "source_rows": [], "entries": [], "genes": {}}
+# The content fields of each panel entry (by rsID) and gene table (by symbol), and the source rows that stand after the
+# build's own. Empty while the shipped list is empty.
+S2_ADDED_FIELDS = {}
+S2_ADDED_SOURCE_ROWS = []
+# The dataset that the gnomAD row of each of the eight entries with a captured record names (RD-28), and the VCF form of
+# the one deletion, whose panel allele `D` is no allele of a VCF row.
+S2_GNOMAD_DATASETS = {"rs1800562": "genome", "rs1799963": "genome", "rs1799807": "genome", "rs121908529": "genome",
+                      "rs185803104": "genome", "rs180177314": "exome", "rs11591147": "genome", "rs113993960": "genome"}
+S2_GNOMAD_VCF_FORM = {"rs113993960": (117199644, "ATCT", "A")}
+
+
+def s2_without_additions(panel, fields=None, rows=None):
+    """A copy of `panel` without the verified additions: a content field of an entry or gene table is removed only when
+    it equals the literal one, and the source rows at the end only when they equal the literal ones."""
+    fields = S2_ADDED_FIELDS if fields is None else fields
+    rows = S2_ADDED_SOURCE_ROWS if rows is None else rows
+    out = copy.deepcopy(panel)
+    carriers = [(v.get("rsid"), v) for v in out.get("variants", [])] + list((out.get("pgx_genes") or {}).items())
+    for key, carrier in carriers:
+        for name, value in fields.get(key, {}).items():
+            if name in carrier and _v030_digest(carrier[name]) == _v030_digest(value):
+                del carrier[name]
+    sources = out.get("sources", [])
+    if rows and sources[-len(rows):] == list(rows):
+        del sources[-len(rows):]
+    return out
+
+
+def s2_gnomad_row(rsid, chromosome, position, reference, alternate, frequency):
+    """One row of the gnomAD input of a rebuild. A row of an entry with a captured record names its dataset, and the
+    deletion stands in its VCF form. The built panel takes the number only."""
+    position, reference, alternate = S2_GNOMAD_VCF_FORM.get(rsid, (position, reference, alternate))
+    info = "AF=%r" % frequency
+    if rsid in S2_GNOMAD_DATASETS:
+        info += ";DATASET=" + S2_GNOMAD_DATASETS[rsid]
+    return "\t".join([chromosome, str(position), rsid, reference, alternate, ".", "PASS", info])
+
+
+def _v030_common_stamp(sources, added):
+    """The one `retrieved_at` of the build's own source rows. The rows after them are exactly `added`, compared in
+    full, and no source name stands twice."""
+    own = sources[:len(sources) - len(added)]
+    _require("the source rows after the build's own are not the literal ones", sources[len(own):] == list(added))
+    _require("a source name stands twice", len({s["source"] for s in sources}) == len(sources))
+    stamps = {s["retrieved_at"] for s in own}
+    _require("the panel carries more than one retrieved_at", len(stamps) == 1)
+    return stamps.pop()
+
+
 def _v030_digest(obj):
     return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
@@ -5405,8 +5458,8 @@ def _v030_write_cache(directory, panel, t4_rows):
     for v in panel["variants"]:
         coords[v["rsid"]] = (v["chromosome"], v["position"], v["reference_allele"], v["alternate_alleles"])
         if v["gnomad_af"] is not None:
-            vcf.append("\t".join([v["chromosome"], str(v["position"]), v["rsid"], v["reference_allele"],
-                                  v["alternate_allele"], ".", "PASS", "AF=%r" % v["gnomad_af"]]))
+            vcf.append(s2_gnomad_row(v["rsid"], v["chromosome"], v["position"], v["reference_allele"],
+                                     v["alternate_allele"], v["gnomad_af"]))
         cv = v["clinvar"]
         if cv is not None and v["category"] == "trait":
             clinvar[v["rsid"]] = (cv["significance"], cv["review_status_text"], "not specified")
@@ -5423,12 +5476,11 @@ def _v030_write_cache(directory, panel, t4_rows):
 
 def _v030_build(directory, panel, out):
     labels = {s["source"]: s for s in panel["sources"]}
-    stamps = {s["retrieved_at"] for s in panel["sources"]}
-    _require("the panel carries more than one retrieved_at", len(stamps) == 1)
+    stamp = _v030_common_stamp(panel["sources"], S2_ADDED_SOURCE_ROWS)
     cmd = [sys.executable, "-B", os.path.join(ROOT, "tools", "build_panel.py"),
            "--targets", os.path.join(ROOT, "data", "targets.release.json"),
            "--curated-evidence", os.path.join(ROOT, "data", "targets.release-evidence.json"),
-           "--cache", directory, "--retrieved-at", stamps.pop(),
+           "--cache", directory, "--retrieved-at", stamp,
            "--dbsnp-release", labels["dbSNP"]["release"],
            "--clinvar-release", labels["ClinVar"]["release"],
            "--gnomad-release", labels["gnomAD"]["release"],
@@ -5462,7 +5514,8 @@ def _run_v030_s2(attempt):
         targets = _v030_read_json("data/targets.release.json")["variants"]
         # pin move r255 item 2: the evidence digest covers the seven curated entries (the merged CFTR entry follows them)
         evidence_entries = r255_nine_evidence()["entries"]
-        panel = _v030_read_json("data/targets.release-panel.json")["variants"]
+        # RD-85: the fields of the approved list are not part of the v0.2.0 entries that the digest pins
+        panel = s2_without_additions(_v030_read_json("data/targets.release-panel.json"))["variants"]
         _require("targets: the first eight rsIDs changed or were reordered",
                  tuple(v["rsid"] for v in targets[:8]) == V030_S2_FIRST_EIGHT)
         _require("panel: the first eight rsIDs changed or were reordered",
@@ -5474,6 +5527,69 @@ def _run_v030_s2(attempt):
                  [v["rsid"] for v in targets[8:9]] == [CYP2R1_RSID] and [v["rsid"] for v in panel[8:9]] == [CYP2R1_RSID])
         return True
     attempt("V030S2.first_eight_entries_unchanged", first_eight_entries_unchanged)
+
+    def removal_of_additions_keeps_every_other_change():
+        base = s2_without_additions(read_panel())
+        row = {"source": "Invented source", "release": "invented-1", "retrieved_at": "2026-01-01T00:00:00Z",
+               "license": "none"}
+        frequency = {"groups": [{"count": 5, "total": 900}]}
+        fields = {"rs1800562": {"frequency": frequency}, "CYP2C9": {"explanation": {"text_id": "invented-text"}}}
+        added = copy.deepcopy(base)
+        added["variants"][0]["frequency"] = copy.deepcopy(frequency)
+        added["pgx_genes"]["CYP2C9"]["explanation"] = {"text_id": "invented-text"}
+        added["sources"].append(dict(row))
+        _require("the fixture differs from the base and holds rs1800562 first",
+                 added != base and added["variants"][0]["rsid"] == "rs1800562")
+        _require("the additions are removed", s2_without_additions(added, fields, [row]) == base)
+
+        def letter(panel):
+            panel["variants"][0]["condition"] = panel["variants"][0]["condition"][:-1] + "x"
+
+        def digit(panel):
+            panel["sources"][0]["retrieved_at"] = panel["sources"][0]["retrieved_at"].replace("19:22:03", "19:22:04")
+
+        def number(panel):
+            panel["variants"][0]["frequency"]["groups"][0]["count"] = 6
+
+        def row_number(panel):
+            panel["sources"][-1]["release"] = "invented-2"
+
+        def moved_row(panel):
+            panel["sources"].insert(0, panel["sources"].pop())
+
+        for label, change in (("one letter of a condition", letter), ("one digit of a source row", digit),
+                              ("a field with one changed number", number), ("a changed appended row", row_number),
+                              ("the appended row at another place", moved_row)):
+            panel = copy.deepcopy(added)
+            change(panel)
+            _require("%s: the change survives the removal" % label, s2_without_additions(panel, fields, [row]) != base)
+        for label, change in (("one letter of a condition", letter),):
+            panel = copy.deepcopy(added)
+            change(panel)
+            _require("%s: the first-eight pin fails" % label, _v030_digest(
+                s2_without_additions(panel, fields, [row])["variants"][:8]) != V030_S2_DIGESTS["panel"])
+        return True
+    attempt("V060S2.a4.removal_of_additions_keeps_every_other_change", removal_of_additions_keeps_every_other_change)
+
+    def common_stamp_checks_the_appended_row_in_full():
+        sources = [{"source": "A", "retrieved_at": "t1", "license": "x"}, {"source": "B", "retrieved_at": "t1", "license": "x"}]
+        row = {"source": "C", "retrieved_at": "t2", "license": "y"}
+        _require("the build's rows alone", _v030_common_stamp(sources, []) == "t1")
+        _require("with the appended row", _v030_common_stamp(sources + [row], [row]) == "t1")
+        for label, rows, added in (
+                ("an appended row that is not expected", sources + [row], []),
+                ("the expected row is missing", sources, [row]),
+                ("another license", sources + [dict(row, license="z")], [row]),
+                ("the row is not last", [sources[0], row, sources[1]], [row]),
+                ("a name that stands twice", sources + [dict(row, source="A")], [dict(row, source="A")]),
+                ("two times of the build's own", [sources[0], dict(sources[1], retrieved_at="t3"), row], [row])):
+            try:
+                _v030_common_stamp(rows, added)
+            except AssertionError:
+                continue
+            _require("%s is accepted" % label, False)
+        return True
+    attempt("V060S2.a4.common_stamp_checks_the_appended_row_in_full", common_stamp_checks_the_appended_row_in_full)
 
     def version_literals():
         for rel in V030_S2_DATA_FILES:
@@ -8757,12 +8873,30 @@ def r266_merged_label(source, *staged_files):
     return "%s, %s and %s (%d %s)" % (head, tail, dates.pop(), len(served), "entry" if len(served) == 1 else "entries")
 
 
-def _staged_combined_build(staged, fast_track=None, raw=False):
+def _s2_build_in_process(argv, approved):
+    """`build_panel.main` in this process with the fixed loader of this module giving `approved`: (exit code, standard
+    error). The loader is restored on every exit."""
+    build_panel = importlib.import_module("build_panel")
+    content = build_panel.report_content
+    real = content.load_list
+    out, err = io.StringIO(), io.StringIO()
+    content.load_list = lambda path=None: copy.deepcopy(approved) if path is None else real(path)
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = build_panel.main(argv)
+    finally:
+        content.load_list = real
+    return code, err.getvalue()
+
+
+def _staged_combined_build(staged, fast_track=None, raw=False, approved=S2_EMPTY_LIST):
     """The nine shipped entries plus the staged ones, built offline into a temporary panel from the in-repository cache
     of the shipped panel and the staged build inputs (GRCh37 placement and the gnomAD frequency of the effect allele,
     from the frozen pack). With `fast_track` (the staged fast-track file, r233) its entries follow the staged PGx
     entries, merged by `merge_staged_fast_track`. Returns the combined panel (the bytes of the built file with `raw`).
-    The base is the nine-entry base (r255, D-6), so the build is the same before and after the merge."""
+    The base is the nine-entry base (r255, D-6), so the build is the same before and after the merge. The content list of
+    these historical builds is `approved`, the empty one by default (v0.6.0 S2); with None the build is the real command
+    line in its own process, which reads the shipped list."""
     merge = _s3b9_merge()
     shipped_panel = r255_nine_entry_panel(read_panel())
     directory = tempfile.mkdtemp(prefix="s3b9-combined-")
@@ -8790,23 +8924,27 @@ def _staged_combined_build(staged, fast_track=None, raw=False):
         lines = []
         for rs, b in build_inputs.items():
             coords[rs] = (b["chromosome"], b["position"], b["reference_allele"], b["alternate_alleles"])
-            lines.append("\t".join([b["chromosome"], str(b["position"]), rs, b["reference_allele"], effect[rs], ".",
-                                    "PASS", "AF=%r" % b["gnomad_af"]]))
+            lines.append(s2_gnomad_row(rs, b["chromosome"], b["position"], b["reference_allele"], effect[rs],
+                                       b["gnomad_af"]))
         fr.write_dbsnp_tsv(os.path.join(directory, "dbsnp.tsv"), coords)
         with open(os.path.join(directory, "gnomad.small.vcf"), "a", encoding="utf-8") as fh:
             fh.write("\n".join(lines) + "\n")
         labels = {s["source"]: s for s in shipped_panel["sources"]}
         out = os.path.join(directory, "combined.json")
-        cmd = [sys.executable, "-B", os.path.join(ROOT, "tools", "build_panel.py"), "--targets", paths["targets.json"],
-               "--curated-evidence", paths["evidence.json"], "--cache", directory,
+        argv = ["--targets", paths["targets.json"], "--curated-evidence", paths["evidence.json"], "--cache", directory,
                "--retrieved-at", shipped_panel["sources"][0]["retrieved_at"],
                "--dbsnp-release", r266_merged_label("dbSNP", *staged_files),
                "--clinvar-release", labels["ClinVar"]["release"],
                "--gnomad-release", r266_merged_label("gnomAD", *staged_files),
                "--gwas-release", labels["GWAS Catalog"]["release"],
                "-o", out]
-        proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
-        _require("the combined build failed: " + proc.stderr.strip()[-400:], proc.returncode == 0)
+        if approved is None:
+            cmd = [sys.executable, "-B", os.path.join(ROOT, "tools", "build_panel.py")] + argv
+            proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+            code, error = proc.returncode, proc.stderr
+        else:
+            code, error = _s2_build_in_process(argv, approved)
+        _require("the combined build failed: " + error.strip()[-400:], code == 0)
         if raw:
             with open(out, "rb") as fh:
                 return fh.read()
@@ -11083,11 +11221,16 @@ def _run_r255_merge(attempt):
                  _r255_dump(targets) == _r255_file_bytes("data/targets.release.json"))
         _require("data/targets.release-evidence.json is the merged evidence file, byte for byte",
                  _r255_dump(evidence) == _r255_file_bytes("data/targets.release-evidence.json"))
-        built = _staged_combined_build(pgx, ft, raw=True)
+        # v0.6.0 S2: the shipped panel is the command line's own build with the shipped list; the pinned digest is of the
+        # historical build with the empty list; without the verified additions the two are the same panel
+        built = _staged_combined_build(pgx, ft, raw=True, approved=None)
         _require("data/targets.release-panel.json is the offline rebuild of the merged files, byte for byte",
                  built == _r255_file_bytes("data/targets.release-panel.json"))
-        digest = hashlib.sha256(json.dumps(json.loads(built), sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
-        _require("the shipped panel has the pinned combined digest (got %s)" % digest, digest == S3B10_FT_DIGEST)
+        historical = json.loads(_staged_combined_build(pgx, ft, raw=True))
+        digest = hashlib.sha256(json.dumps(historical, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        _require("the historical rebuild has the pinned combined digest (got %s)" % digest, digest == S3B10_FT_DIGEST)
+        _require("the shipped panel without the verified additions is the historical rebuild",
+                 s2_without_additions(json.loads(built)) == historical)
         return True
     attempt("R255.the_three_files_reproduce_from_the_merge_and_the_rebuild",
             the_three_files_reproduce_from_the_merge_and_the_rebuild)
@@ -12024,6 +12167,8 @@ R292C_FIXTURES = {
 def r292c_data_without_stamp(rel):
     obj = _v030_read_json(rel)
     obj.pop("panel_version", None)
+    if rel == "data/targets.release-panel.json":
+        obj = s2_without_additions(obj)  # v0.6.0 S2: the pin is of everything but the verified additions
     return _r255_dump(obj)
 
 
