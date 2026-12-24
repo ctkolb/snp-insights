@@ -4108,6 +4108,393 @@ def _s3_counts_gate():
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# a3: rule R13 for claims, sections and routes (RD-2 to RD-5, RD-40, RD-75, RD-83). Every gate gives the rule one
+# report that it accepts and reports that differ from it in one place.
+# ---------------------------------------------------------------------------------------------------------------
+def strip_reserved(report):
+    """A copy of the report structure without what S3 adds: `s_detected_first`, every `cx_` claim and every
+    `frequency_scope`. Nothing else is removed or changed; the findings hash stays. The full-mode replies of the tests
+    are made with it (a model writes none of the reserved content)."""
+    out = copy.deepcopy(report)
+    out["sections"] = [s for s in out["sections"] if s["section_id"] != "s_detected_first"]
+    for section in out["sections"]:
+        section["claims"] = [c for c in section["claims"] if not c["claim_id"].startswith("cx_")]
+        section["caveat_ids"] = [c for c in section["caveat_ids"] if c != "frequency_scope"]
+    return out
+
+
+@contextlib.contextmanager
+def _s3_case(case="detected"):
+    """(document with approved content, its list) with the texts, the registry and the fixed loader in place."""
+    with _with_texts_and_list():
+        yield annotated(content_panel(), case), approved_list()
+
+
+def _assembled(doc, approved, generated_by="template"):
+    """The complete report of `doc`, put together from the frame functions."""
+    expected = getattr(_mod("prompts"), "expected_reserved", None)
+    _require("tools/prompts.py provides expected_reserved", callable(expected))
+    report = strip_reserved(_template(doc))
+    section, extra = expected(doc, approved)
+    for sec in report["sections"]:
+        claims = []
+        for claim in sec["claims"]:
+            claims.append(claim)
+            if sec["section_id"] != "s_summary":
+                claims += copy.deepcopy(extra.get(claim["citations"][0]["finding_id"], []))
+        sec["claims"] = claims
+        if any(c["claim_id"].startswith("cx_frequency_") for c in claims):
+            sec["caveat_ids"] = sorted(set(sec["caveat_ids"]) | {"frequency_scope"})
+    report["sections"].insert(0, copy.deepcopy(section))
+    if generated_by is None:
+        del report["generated_by"]
+    else:
+        report["generated_by"] = generated_by
+    return report
+
+
+def _reserved(doc, report, approved, route=None):
+    """The messages of `validate_report.reserved_errors`, all of them R13."""
+    function = getattr(_mod("validate_report"), "reserved_errors", None)
+    _require("tools/validate_report.py provides reserved_errors", callable(function))
+    errors = function(doc, report, approved, route).errors
+    _require("every code is R13: %r" % errors, all(code == "R13" for code, _message in errors))
+    return [message for _code, message in errors]
+
+
+def _sec(report, section_id):
+    found = [s for s in report["sections"] if s["section_id"] == section_id]
+    _require("one section %s" % section_id, len(found) == 1)
+    return found[0]
+
+
+def _claim(report, claim_id):
+    found = [c for s in report["sections"] for c in s["claims"] if c["claim_id"] == claim_id]
+    _require("one claim %s" % claim_id, len(found) == 1)
+    return found[0]
+
+
+def _changed_report(report, edit):
+    out = copy.deepcopy(report)
+    edit(out)
+    _require("the case changes the report", out != report)
+    return out
+
+
+def _says(label, messages, *parts):
+    """One message holds every part."""
+    _require("%s: want %r in %r" % (label, parts, messages), any(all(p in m for p in parts) for m in messages))
+
+
+def _ids(doc):
+    """(carrier, trait, prompt) hex ids of the documents of `content_panel`."""
+    return [f["finding_id"][2:] for f in doc["findings"]]
+
+
+def _cite(finding_id, path):
+    return {"finding_id": finding_id, "field_path": path}
+
+
+def _insert(report, section_id, after, claim):
+    claims = _sec(report, section_id)["claims"]
+    index = next((i for i, c in enumerate(claims) if c["claim_id"] == after), len(claims) - 1)
+    claims.insert(index + 1, claim)
+
+
+def _drop(report, claim_id):
+    for section in report["sections"]:
+        section["claims"] = [c for c in section["claims"] if c["claim_id"] != claim_id]
+
+
+@gate("V060S3.T-R13.the_complete_set_is_accepted")
+def _s3_accepted():
+    for case in ("detected", "no_call"):
+        with _s3_case(case) as (doc, approved):
+            for generated_by, route in (("template", "template"), ("model", "skeleton"), ("template", None),
+                                        ("model", None), (None, None)):
+                got = _reserved(doc, _assembled(doc, approved, generated_by), approved, route)
+                _require("%s, %s/%s: accepted: %r" % (case, generated_by, route, got), got == [])
+            report = _assembled(doc, approved)
+            ids = [c["claim_id"] for s in report["sections"] for c in s["claims"] if c["claim_id"].startswith("cx_")]
+            carrier, trait, _prompt = _ids(doc)
+            want = ["cx_about_" + carrier, "cx_frequency_" + carrier, "cx_about_" + trait, "cx_direction_" + trait,
+                    "cx_frequency_" + trait] if case == "detected" else ["cx_about_" + carrier, "cx_about_" + trait]
+            _require("%s: the claims the gates change: %r" % (case, ids), ids == want)
+
+
+@gate("V060S3.T-R13.unknown_reserved_id")
+def _s3_unknown_id():
+    with _s3_case() as (doc, approved):
+        carrier, _trait, _prompt = _ids(doc)
+        good = _assembled(doc, approved)
+        finding = doc["findings"][0]["finding_id"]
+        for bad in ("cx_other_" + carrier, "cx_about_000000000000", "dl_other", "dl_scope"):
+            claim = {"claim_id": bad, "text": "The array reported this marker.", "citations": [_cite(finding, "state")]}
+            report = _changed_report(good, lambda r: _insert(r, "s_carrier_status", "cx_frequency_" + carrier, claim))
+            for route in ("template", None):
+                _says("%s on %s" % (bad, route), _reserved(doc, report, approved, route), "s_carrier_status", bad)
+
+
+@gate("V060S3.T-R13.cx_cites_one_finding")
+def _s3_one_finding():
+    with _s3_case() as (doc, approved):
+        carrier, _trait, _prompt = _ids(doc)
+        cid = "cx_about_" + carrier
+        report = _changed_report(_assembled(doc, approved), lambda r: _claim(r, cid)["citations"].append(
+            _cite(doc["findings"][1]["finding_id"], "condition")))
+        _says("a second finding", _reserved(doc, report, approved, "template"), cid, "another finding")
+
+
+S3_CONTENT_PATHS = ("direction", "direction.value", "direction.source_ids[0]", "frequency", "frequency.low",
+                    "frequency.groups[0].count", "explanation", "explanation.text_id", "explanation.source_ids[0]")
+
+
+@gate("V060S3.T-R13.content_field_citations")
+def _s3_content_citations():
+    with _s3_case() as (doc, approved):
+        _carrier, trait, _prompt = _ids(doc)
+        finding = doc["findings"][1]["finding_id"]
+        for path in S3_CONTENT_PATHS:
+            other = "cx_about_" if not path.startswith("explanation") else "cx_direction_"
+            right = {"d": "cx_direction_", "f": "cx_frequency_", "e": "cx_about_"}[path[0]]
+            places = (("ordinary", "cl_" + trait), ("Summary", "cl_summary_total"), ("dl", "dl_" + trait),
+                      ("another kind", other + trait), ("the right kind", right + trait))
+            for place, cid in places:
+                for route, generated_by in (("template", "template"), ("skeleton", "model"), ("full", None),
+                                            (None, "template")):
+                    good = _assembled(doc, approved, generated_by)
+                    if route == "full":
+                        good = strip_reserved(good)
+                        if cid.startswith(("cx_", "dl_")):
+                            continue  # a full report holds no reserved claim
+                    cite = _cite(finding, path)
+                    if cite in _claim(good, cid)["citations"]:
+                        continue  # the claim's own citation
+                    report = _changed_report(good, lambda r: _claim(r, cid)["citations"].append(cite))
+                    _says("%s in %s on %s" % (path, place, route), _reserved(doc, report, approved, route), cid,
+                          "content field citation")
+
+
+@gate("V060S3.T-R13.numbers_and_slots")
+def _s3_numbers():
+    with _s3_case() as (doc, approved):
+        carrier, trait, _prompt = _ids(doc)
+        good = _assembled(doc, approved)
+        cases = (("cx_frequency_" + trait, "1.4%", "1.5%"), ("cx_frequency_" + trait, "1.4%", "less than 0.1%"),
+                 ("cx_frequency_" + trait, "from less than 0.1% to 1.4%", "from 1.4% to less than 0.1%"),
+                 ("cx_frequency_" + trait, "less than 0.1%", "more than 0.1%"),
+                 ("cx_direction_" + trait, "higher", "lower"), ("cx_about_" + carrier, "a state", "a part"),
+                 ("cx_about_" + carrier, ".", ""))
+        for cid, old, new in cases:
+            text = _claim(good, cid)["text"]
+            _require("%r holds %r" % (text, old), old in text)
+            report = _changed_report(good, lambda r: _claim(r, cid).update(text=text.replace(old, new, 1)))
+            _says("%s %r" % (cid, new), _reserved(doc, report, approved, "template"), cid, "text")
+        cid = "cx_direction_" + trait
+        for label, edit in (("a citation dropped", lambda c: c.pop()), ("two swapped", lambda c: c.reverse()),
+                            ("one more", lambda c: c.append(dict(c[0])))):
+            report = _changed_report(good, lambda r: edit(_claim(r, cid)["citations"]))
+            _says(label, _reserved(doc, report, approved, "template"), cid, "citations")
+
+
+@gate("V060S3.T-DL.a_line_holds_nothing_else")
+def _s3_line_only():
+    with _s3_case() as (doc, approved):
+        trait = _ids(doc)[1]
+        good = _assembled(doc, approved)
+        line = _claim(good, "dl_" + trait)["text"]
+        for extra in (" Evidence tier: replicated.", " " + _claim(good, "cx_frequency_" + trait)["text"],
+                      " " + _claim(good, "cx_direction_" + trait)["text"],
+                      " " + _claim(good, "cx_about_" + trait)["text"],
+                      " " + _mod("caveats").CAVEAT_REGISTRY["array_limits"]):
+            report = _changed_report(good, lambda r: _claim(r, "dl_" + trait).update(text=line + extra))
+            _says(extra[:30], _reserved(doc, report, approved, "template"), "s_detected_first", "claims")
+
+
+@gate("V060S3.T-R13.section_is_the_expected_object")
+def _s3_section_object():
+    with _s3_case() as (doc, approved):
+        first, second = doc["findings"][0]["finding_id"], doc["findings"][1]["finding_id"]
+        doc["contradictions"] = [{"contradiction_id": "c_00000000aa01", "finding_ids": [first, second],
+                                  "kind": "other", "description": "Invented: two records disagree."}]
+        good = _assembled(doc, approved)
+        sid = "s_detected_first"
+        _require("the contradiction is reported in its own section",
+                 _sec(good, "s_c_00000000aa01")["contradiction_ids"] == ["c_00000000aa01"])
+        _require("accepted with a contradiction", _reserved(doc, good, approved, "template") == [])
+
+        def move(r):
+            r["sections"].insert(1, r["sections"].pop(0))
+        cases = (
+            ("title", lambda r: _sec(r, sid).update(title="Results"), "title"),
+            ("a real contradiction id", lambda r: _sec(r, sid).update(contradiction_ids=["c_00000000aa01"]), "keys"),
+            ("an empty contradiction list", lambda r: _sec(r, sid).update(contradiction_ids=[]), "keys"),
+            ("another key", lambda r: _sec(r, sid).update(note="x"), "keys"),
+            ("a doubled caveat", lambda r: _sec(r, sid)["caveat_ids"].append("array_limits"), "caveat_ids"),
+            ("an extra caveat", lambda r: _sec(r, sid)["caveat_ids"].append("rare_ppv"), "caveat_ids"),
+            ("a missing caveat", lambda r: _sec(r, sid)["caveat_ids"].pop(), "caveat_ids"),
+            ("an ordinary claim inside", lambda r: _sec(r, sid)["claims"].append(
+                {"claim_id": "cl_extra", "text": "The array reported this marker.",
+                 "citations": [_cite(first, "state")]}), "claims"),
+            ("lines swapped", lambda r: _sec(r, sid)["claims"].reverse(), "claims"),
+            ("after the Summary", move, "place"),
+            ("twice", lambda r: r["sections"].insert(0, copy.deepcopy(r["sections"][0])), "more than once"))
+        for label, edit, item in cases:
+            report = _changed_report(good, edit)
+            _says(label, _reserved(doc, report, approved, "template"), sid, item)
+
+
+def _result_cases(doc, good):
+    """(label, edit, message part) for the claim and section rules of RD-75."""
+    carrier, trait, prompt = _ids(doc)
+    first = doc["findings"][0]["finding_id"]
+    plain = {"claim_id": "cl_extra", "text": "The array reported this marker.", "citations": [_cite(first, "state")]}
+    about, freq, direction = "cx_about_" + carrier, "cx_frequency_" + carrier, "cx_direction_" + trait
+
+    def moved(claim_id, section_id, after):
+        def edit(r):
+            claim = copy.deepcopy(_claim(r, claim_id))
+            _drop(r, claim_id)
+            _insert(r, section_id, after, claim)
+        return edit
+    def before_main(claim_id, section_id, main):
+        def edit(r):
+            claim = copy.deepcopy(_claim(r, claim_id))
+            _drop(r, claim_id)
+            claims = _sec(r, section_id)["claims"]
+            claims.insert([c["claim_id"] for c in claims].index(main), claim)
+        return edit
+    cases = []
+    for claim_id, section_id in ((about, "s_carrier_status"), (freq, "s_carrier_status"), (direction, "s_traits")):
+        cases += [
+            ("%s missing" % claim_id, lambda r, c=claim_id: _drop(r, c), section_id),
+            ("%s doubled" % claim_id, lambda r, c=claim_id, s=section_id: _insert(r, s, c, copy.deepcopy(_claim(r, c))),
+             claim_id),
+            ("%s in another section" % claim_id, moved(claim_id, "s_summary", "cl_summary_total"), claim_id),
+            ("%s before its main claim" % claim_id,
+             before_main(claim_id, section_id, "cl_" + claim_id.split("_")[-1]), section_id)]
+    cases += [
+        ("swapped kinds", moved(about, "s_carrier_status", freq), about),
+        ("a claim after the last cx_", lambda r: _insert(r, "s_carrier_status", freq, plain), "s_carrier_status"),
+        ("a claim between two findings", lambda r: _insert(r, "s_traits", "cx_frequency_" + trait, plain), "s_traits"),
+        ("an extra section with a claim", lambda r: r["sections"].append(
+            {"section_id": "s_extra", "title": "Extra", "claims": [plain], "caveat_ids": ["array_limits"]}), "s_extra"),
+        ("a main claim missing", lambda r: _drop(r, "cl_" + prompt), "s_discussion_prompts"),
+        ("a main claim of another finding", lambda r: _claim(r, "cl_" + carrier)["citations"].append(
+            _cite(doc["findings"][1]["finding_id"], "state")), "s_carrier_status"),
+        ("a result section twice", lambda r: r["sections"].append(copy.deepcopy(_sec(r, "s_traits"))), "s_traits"),
+        ("frequency_scope twice", lambda r: _sec(r, "s_traits")["caveat_ids"].append("frequency_scope"), "s_traits")]
+    return cases
+
+
+@gate("V060S3.T-R13.claims_and_sections")
+def _s3_claims_and_sections():
+    with _s3_case() as (doc, approved):
+        for route, generated_by in (("template", "template"), ("skeleton", "model")):
+            good = _assembled(doc, approved, generated_by)
+            for label, edit, part in _result_cases(doc, good):
+                report = _changed_report(good, edit)
+                _says("%s on %s" % (label, route), _reserved(doc, report, approved, route), part)
+    with _registered():
+        twin = annotated(trait_panel())
+    good = _assembled(twin, None)
+    _require("a document without content is accepted", _reserved(twin, good, None, "template") == [])
+    report = _changed_report(good, lambda r: _sec(r, "s_traits")["claims"].reverse())
+    _says("two findings swapped", _reserved(twin, report, None, "template"), "s_traits", "claim list")
+
+
+@gate("V060S3.T-R13.skeleton_prose_is_free_and_order_is_not")
+def _s3_prose():
+    with _s3_case() as (doc, approved):
+        carrier, trait, _prompt = _ids(doc)
+        for route in ("skeleton", None):
+            good = _assembled(doc, approved, "model")
+            _claim(good, "cl_" + trait)["text"] = "The array reported this marker."
+            _require("a narrated main claim is accepted on %s" % route, _reserved(doc, good, approved, route) == [])
+            report = _changed_report(good, lambda r: _sec(r, "s_traits")["claims"].append(
+                _sec(r, "s_traits")["claims"].pop(0)))
+            _says("the wrong order", _reserved(doc, report, approved, route), "s_traits", "claim list")
+            report = _changed_report(good, lambda r: _claim(r, "cl_" + trait).update(
+                citations=[_cite(doc["findings"][0]["finding_id"], "state")]))
+            _says("the wrong finding", _reserved(doc, report, approved, route), "s_traits", "claim list")
+
+
+@gate("V060S3.T-ROUTE.table")
+def _s3_routes():
+    with _s3_case() as (doc, approved):
+        twin = annotated(new_type_panel())
+        legacy = _legacy_doc()
+
+        def partial(r):
+            r["sections"] = [s for s in r["sections"] if s["section_id"] != "s_detected_first"]
+
+        def reports(document, generated_by):
+            complete = _assembled(document, approved, generated_by)
+            return {"complete": complete, "part": _changed_report(complete, partial),
+                    "none": strip_reserved(complete)}
+        rows = (  # route, generated_by, the sets that are accepted, for a 1.4.0 document and for a 1.3.0 document
+            ("template", "template", "complete", "complete"), ("skeleton", "model", "complete", "complete"),
+            ("full", None, "none", "none"), (None, "template", "complete", "complete none"),
+            (None, "model", "complete", "complete none"), (None, None, "complete none", "complete none"))
+        for route, generated_by, new, old in rows:
+            for document, accepted in ((doc, new), (twin, old)):
+                made = reports(document, generated_by)
+                if made["part"] == made["none"]:
+                    del made["part"]  # without a cx_ claim the section is the whole set
+                for name, report in made.items():
+                    got = _reserved(document, report, approved, route)
+                    _require("%s %s/%s %s: %r" % (document["schema_version"], route, generated_by, name, got),
+                             (got == []) == (name in accepted.split()))
+        for route, generated_by in (("template", "model"), ("skeleton", "template"), ("full", "template"),
+                                    ("full", "model"), ("template", None)):
+            report = reports(doc, generated_by)["none" if route == "full" else "complete"]
+            _says("%s with generated_by %s" % (route, generated_by), _reserved(doc, report, approved, route), "route")
+        plain = strip_reserved(_template(legacy))
+        for route, generated_by in (("template", "template"), ("skeleton", "model"), ("full", None), (None, "template")):
+            report = dict(plain, generated_by=generated_by) if generated_by else dict(plain)
+            if not generated_by:
+                del report["generated_by"]
+            _require("legacy %s: none" % route, _reserved(legacy, report, None, route) == [])
+            with_section = dict(report, sections=report["sections"] + [_assembled(twin, None)["sections"][0]])
+            _says("legacy %s with a section" % route, _reserved(legacy, with_section, None, route), "s_detected_first")
+
+
+@gate("V060S3.T-CAVEAT.frequency_scope")
+def _s3_caveat():
+    text = getattr(_mod("caveats"), "FREQUENCY_SCOPE_TEXT", None)
+    _require("RD-30: the text: %r" % text, text == (
+        "A frequency range describes groups of people in a public database, not the reader. Groups with few recorded "
+        "copies are left out, and not every detected result has a range. This report does not infer ancestry, and it "
+        "does not say which group applies."))
+    _require("the content caveat ids", _mod("caveats").CONTENT_CAVEAT_IDS == ("frequency_scope",))
+    with _s3_case() as (doc, approved):
+        carrier, trait, _prompt = _ids(doc)
+        good = _assembled(doc, approved)
+        _require("one in each section with a frequency claim and none else",
+                 {s["section_id"]: s["caveat_ids"].count("frequency_scope") for s in good["sections"]}
+                 == {"s_detected_first": 0, "s_summary": 0, "s_carrier_status": 1, "s_discussion_prompts": 0,
+                     "s_traits": 1})
+        report = _changed_report(good, lambda r: _sec(r, "s_traits")["caveat_ids"].remove("frequency_scope"))
+        _says("missing", _reserved(doc, report, approved, "template"), "s_traits", "frequency_scope")
+        for sid in ("s_summary", "s_discussion_prompts"):
+            report = _changed_report(good, lambda r: _sec(r, sid)["caveat_ids"].append("frequency_scope"))
+            _says("uncalled for", _reserved(doc, report, approved, "template"), sid, "frequency_scope")
+        report = _changed_report(good, lambda r: _claim(r, "cx_frequency_" + trait).update(text="A range."))
+        _says("beside a refused claim", _reserved(doc, report, approved, "template"), "s_traits", "frequency_scope")
+
+
+@gate("V060S3.T-CAVEAT.two_copies_refused")
+def _s3_two_copies():
+    with _s3_case() as (doc, approved):
+        good = _assembled(doc, approved)
+        report = _changed_report(good, lambda r: _sec(r, "s_carrier_status")["caveat_ids"].append("frequency_scope"))
+        for hidden in (False, True):
+            with patch.dict(sys.modules, {"jsonschema": None} if hidden else {}):
+                _says("two copies", _reserved(doc, report, approved, "template"), "s_carrier_status",
+                      "frequency_scope")
+
+
+# ---------------------------------------------------------------------------------------------------------------
 def _run_gates(check, gates):
     for name, fn in gates:
         try:
