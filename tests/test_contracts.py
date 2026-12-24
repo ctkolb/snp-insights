@@ -6720,12 +6720,13 @@ def _s2r7f_b2_full_payload_of_existing_documents_as_at_base():
         _require("%s: the version as written %r" % (raw, real["schema_version"]),
                  real["schema_version"] == _s2_versions()[0])
         doc = _s2r7f_at_base_places(real)
-        # the reader removes the literal source row only: a last row that differs from it stays (R346-3)
-        other = json.loads(json.dumps(real))
-        other["provenance"]["annotation_snapshots"][-1]["release"] += "x"
-        _require("%s: a source row that is not the literal one stays" % raw,
-                 _s2r7f_at_base_places(other)["provenance"]["annotation_snapshots"]
-                 == other["provenance"]["annotation_snapshots"])
+        # A last source row that differs in any one field must stay (R346-3).
+        for field in trp.S2_ADDED_SOURCE_ROWS[-1]:
+            other = json.loads(json.dumps(real))
+            other["provenance"]["annotation_snapshots"][-1][field] += "x"
+            _require("%s: a source row with a different %s stays" % (raw, field),
+                     _s2r7f_at_base_places(other)["provenance"]["annotation_snapshots"]
+                     == other["provenance"]["annotation_snapshots"])
         kw = {"redact_alleles": True, "omit_input_hash": True} if mode == "online" else {}
         # pin move r259 F-04: the base payload is reproduced with the header-value step (prompt.header_free) as the
         # identity, so nothing else changed since base 5a50d12; the payload as sent is pinned in S2R7F_R259_PAYLOADS.
