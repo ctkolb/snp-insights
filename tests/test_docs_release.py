@@ -5684,6 +5684,34 @@ def _v060s2_curation_content_record():
     return True
 
 
+V060S2_TEXT_RECORD_LINES = (
+    ("the T10 heading", "### T10 Explanation texts"),
+    ("the T10 header", "| text id | kind | text (with slot) | text sha256 | applies to | source ids | fact | "
+                       "support (source id or file, place) | passage sha256 | source sha256 | retrieved (UTC date) | "
+                       "tier | RD-32 reviewer | owner approval |"),
+    ("the omission line", "rs1799807 (\"Deficiency of butyrylcholinesterase\") has no explanation text in v0.6.0: its "
+                          "only captured support is a ClinVar record, whose id form a content field does not accept "
+                          "(owner decision E6, 2026-12-24)."),
+    ("the hand-saved bullet", "- v0.6.0 text sources saved by hand: two GeneReviews pages that no evidence pack holds, "
+                              "saved by the owner in a browser on 2026-12-23 and kept outside the repository: "
+                              "NBK1148.html (\"Prothrombin Thrombophilia\", "
+                              "https://www.ncbi.nlm.nih.gov/books/NBK1148/, sha256 "
+                              "02589a304c43405fb94f32365c5329633bfa2597b197fd88147e9b599cb5d78c) and NBK1368.html "
+                              "(\"Factor V Leiden Thrombophilia\", https://www.ncbi.nlm.nih.gov/books/NBK1368/, sha256 "
+                              "8bccd9441b27005b6adc30c9750895b24268db217a34c8dd42345abb86dc8145). They are in no pack "
+                              "manifest; these two hashes are their record."),
+)
+
+
+def _v060s2_curation_text_record():
+    """RD-35: the lines that stand once around table T10 of docs/panel-curation.md (its rows are judged by the release
+    panel tests)."""
+    lines = _read(CURATION).splitlines()
+    for label, line in V060S2_TEXT_RECORD_LINES:
+        _require("%s stands once: %d" % (label, lines.count(line)), lines.count(line) == 1)
+    return True
+
+
 def _v060s2_reference_data_release_rebuild():
     """E12, R346-1: docs/reference-data.md says, in its fetch table and in its release-format section, what a release
     build needs beyond a cache of `fetch`. Its counts are those of the approved content list, and what it says about
@@ -6573,6 +6601,7 @@ R239_GATES = [
     ("V060S0.report_content_review_fixes", _v060s0_report_content_review_fixes),
     ("V060S2.report_content_rd26_additions", _v060s2_report_content_rd26_additions),
     ("V060S2.curation_content_record", _v060s2_curation_content_record),
+    ("V060S2.curation_text_record", _v060s2_curation_text_record),
     ("V060S2.reference_data_release_rebuild", _v060s2_reference_data_release_rebuild),
     ("V060S2.report_content_moved_citation", _v060s2_report_content_moved_citation),
 ]

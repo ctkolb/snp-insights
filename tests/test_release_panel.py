@@ -8547,6 +8547,522 @@ def _run_v060s2(attempt):
     attempt("V060S2.T-PANEL.partial_builds_refuse_the_shipped_list", partial_builds_refuse_the_shipped_list)
 
 
+
+# =============================================================================
+# v0.6.0 S2b: the eleven approved explanation texts, table T10 and the explanations of the list and the panel. The
+# expected values are literals of this file (RD-33 to RD-36, RD-84; owner decisions E4 and E6); none is read from the
+# registry, the table or the list that they judge.
+# =============================================================================
+# text id -> (kind, text, sha256 of the text as E4 records it, owners)
+S2_TEXTS = {
+    "iron-uptake": (
+        "condition",
+        "<label> is an inherited condition in which the gut takes up more iron.",
+        "385686f230f047d26aff26d4531eaa4bc6340acc832000f23230c508defb1d83",
+        (("rs1800562", "Hereditary hemochromatosis"),)),
+    "vein-clot-tendency": (
+        "condition",
+        "<label> is an inherited tendency to form blood clots in the veins.",
+        "1c892b7d23cb6ec90998b7e0d85c87e2f9e2a54c101386d2a88bba5212e39370",
+        (("rs1799963", "Prothrombin thrombophilia"),
+         ("rs6025", "Factor V Leiden thrombophilia"),)),
+    "oxalate-stones": (
+        "condition",
+        "<label> is a condition in which stones made of calcium oxalate form.",
+        "6edc089966ce05ec45ede6e9a1b54438788d01e742b6b7a80a45c364796d6211",
+        (("rs121908529", "Primary hyperoxaluria, type I"),
+         ("rs185803104", "Primary hyperoxaluria type 3"),
+         ("rs180177314", "Primary hyperoxaluria, type II"),)),
+    "ldl-cholesterol": (
+        "measure",
+        "<label> are a measure of the cholesterol that LDL particles hold.",
+        "870b3982cb621844eeb522d07a1d3476a96c429337256cd7cb523d32f63815b8",
+        (("rs11591147", "LDL cholesterol levels"),)),
+    "hormone-precursor-form": (
+        "measure",
+        "<label> are a measure of a hormone precursor in its main circulating form.",
+        "780bb83c269cb6599cecbd090d3f65591e3fb2067f3387c52232285fd526c9bd",
+        (("rs10741657", "25-hydroxyvitamin D levels"),)),
+    "lpa-particle": (
+        "measure",
+        "<label> are a measure of a particle that is similar to LDL and has one added protein strand. Its "
+        "amount is set mostly by the LPA gene.",
+        "81590bf4809f6314ba7c009db101f4a1c45bca0df9dd7d223e503b90e4ca8c2c",
+        (("rs10455872", "Lipoprotein(a) levels"),)),
+    "aat-protein": (
+        "measure",
+        "<label> concerns alpha-one antitrypsin, a protein that circulates in the blood and blocks some "
+        "enzymes.",
+        "e355df0f5252ec4fdd71dd8d0b957edf1ef380eb4bff56ce8434f872ad860be3",
+        (("rs28929474", "Alpha-one antitrypsin PiZ marker"),)),
+    "cf-organs": (
+        "condition",
+        "<label> is a condition that affects several organ systems, among them the airways, the pancreas, the "
+        "intestine and the sweat glands.",
+        "d28a54bca252c2a91749ae4e38a5574a915ad65dbc8c48e9fa1328fe5f468bf1",
+        (("rs113993960", "Cystic fibrosis"),)),
+    "gene-enzyme-medicines": (
+        "gene",
+        "<gene> is a gene for an enzyme that helps the body process some medicines.",
+        "5fb377d52e9edd634dcd9137f6ac2585536d92d400d32ea4b0832d0a74cb441c",
+        ("CYP2C19",
+         "CYP2C9",
+         "TPMT",)),
+    "gene-transport-medicines": (
+        "gene",
+        "<gene> is a gene for a protein that transports some medicines.",
+        "84840d798ae9dde09360f0d76dea81bb54d9753b55510728ed3302eede872adc",
+        ("SLCO1B1",)),
+    "gene-medicine-effect": (
+        "gene",
+        "<gene> is a gene that influences what some medicines do in the body.",
+        "7703a9a6b56001d4cfe4da005dfded6e3de645eaa3948435bb5e748042b27d02",
+        ("DPYD",
+         "NUDT15",
+         "ABCG2",)),
+}
+# owner of a text (rsID or gene) -> its explanation.source_ids, in order
+S2_EXPLANATION_SOURCES = {
+    "rs1800562": ["genereviews:NBK1440", "medgen:C3469186"],
+    "rs1799963": ["genereviews:NBK1148"],
+    "rs6025": ["genereviews:NBK1368"],
+    "rs121908529": ["medgen:C0268164"],
+    "rs185803104": ["medgen:C3150878"],
+    "rs180177314": ["medgen:C0268165"],
+    "rs11591147": ["guideline:lpa-acc-aha-2026"],
+    "rs10741657": ["pmid:29343764", "pmid:37963177"],
+    "rs10455872": ["guideline:lpa-acc-aha-2026"],
+    "rs28929474": ["guideline:serpina1-alpha1-foundation-2016"],
+    "rs113993960": ["medgen:C0010674"],
+    "CYP2C19": ["guideline:cpic-cyp2c19-alleles", "cpic:cyp2c19-lansoprazole"],
+    "CYP2C9": ["guideline:cpic-cyp2c9-alleles", "cpic:cyp2c9-celecoxib"],
+    "TPMT": ["guideline:cpic-tpmt-alleles", "cpic:tpmt-mercaptopurine"],
+    "SLCO1B1": ["guideline:cpic-slco1b1-alleles"],
+    "DPYD": ["cpic:dpyd-fluorouracil"],
+    "NUDT15": ["cpic:nudt15-mercaptopurine"],
+    "ABCG2": ["guideline:cpic-abcg2-alleles", "cpic:abcg2-rosuvastatin"],
+}
+# source file -> (sha256 of the whole file, retrieval date, tier)
+S2_TEXT_SOURCE_FILES = {
+    "C3469186.html": ("51ae40a746dddc85a23ef1faca52937312cfb20f4ea11f870c7c82a8add4b2c5",
+        "2026-12-07", "P2"),
+    "NBK1440.html": ("dc5cba555cec8077c5d663b4cf8a70fd3ac3e7fb86a31010eeb8b1d2e28605bb",
+        "2026-12-07", "P2"),
+    "NBK1148.html": ("02589a304c43405fb94f32365c5329633bfa2597b197fd88147e9b599cb5d78c",
+        "2026-12-23", "P2"),
+    "NBK1368.html": ("8bccd9441b27005b6adc30c9750895b24268db217a34c8dd42345abb86dc8145",
+        "2026-12-23", "P2"),
+    "medgen-esummary-r89.xml": ("b3046d9d7359d72bbc85af8c53c047fcd4baa305ae0e7b96cda90462eb4961b4",
+        "2026-11-14", "P2"),
+    "acc_aha_2026.html": ("e64559b60badb1d7b2d2d2c1d5c3d02196cd5e30eeb71fa37cfeb2cc778b645b",
+        "2026-12-07", "P2"),
+    "pubmed-pmid-batch-aa.xml": ("1ae663e09a9efe62b7bd515cd047c937c9df7ba6ab5536f73fb2e264a0e3a4ef",
+        "2026-11-23", "P1"),
+    "pubmed-gwas.xml": ("d7e44678c94b8016ce57d4e580c4ea58d3b22453ae7b2ccdc5dde8068ad46d0b",
+        "2026-11-14", "P1"),
+    "alpha1_foundation_2016.html": ("16d2755df76fde450730176c17071999d341e4a0ddd36f6bfd986d64e9d24fa8",
+        "2026-12-07", "P2"),
+    "C0010674.html": ("6bb6fa8d873aac2f2a352e44cc2b5b65d4c9504a34fb3ba7b3f16e38e3baca1b",
+        "2026-12-07", "P2"),
+    "allele-CYP2C19.json": ("86c76fe35fbb6f1f48eb9b2c22c99c2c3eda01fbe6192d271699c1f2d7dae08c",
+        "2026-12-07", "P2"),
+    "recommendation-CYP2C19-RxNorm_17128.json": ("9ffe420f28aaabfa0ef6f540fc172cd777183019045e633b3e3cea2947dfca65",
+        "2026-12-07", "P2"),
+    "allele-CYP2C9.json": ("3c9a2d260b716151b6a421c48bbfa5d421914c386fa33dac3c36c58e0a678244",
+        "2026-12-07", "P2"),
+    "recommendation-CYP2C9-RxNorm_140587.json": ("a265f3338b4a6efd3007dbb32dc91e62fd914455fe630ec0b0325e1305a87a09",
+        "2026-12-07", "P2"),
+    "allele-TPMT.json": ("45ff0d8ddf19ee123efc39ebf50a2af508ddb31049a7ff4ecf9ec9a7af543b51",
+        "2026-12-07", "P2"),
+    "recommendation-TPMT-RxNorm_103.json": ("d23f61483e2ba15e95b34803708badcff96278b03997aa328b789887a3843ba6",
+        "2026-12-07", "P2"),
+    "gene-result-TPMT.json": ("834681db6a701035d2cf990e6063c18369c7c21785ed2f994790abcd28393b9a",
+        "2026-12-07", "P2"),
+    "allele-SLCO1B1.json": ("3e23e9acdfca3d34411c16c6972f91018c3c0b70a9c0342798336c48a0848d06",
+        "2026-12-07", "P2"),
+    "recommendation-DPYD-RxNorm_4492.json": ("0d8a5a15a769bb8d43c8f539595ef512f65764f717f5b950b7da23f82c4202c8",
+        "2026-12-07", "P2"),
+    "recommendation-NUDT15-RxNorm_103.json": ("d23f61483e2ba15e95b34803708badcff96278b03997aa328b789887a3843ba6",
+        "2026-12-07", "P2"),
+    "allele-ABCG2.json": ("99d24317f2013b6b207db9782d44a16e2ce3c0e4e8effb09123ffdd180a85e52",
+        "2026-12-07", "P2"),
+    "recommendation-ABCG2-RxNorm_301542.json": ("5ef4853e1b6eed1ae6d316250422028a03e9f9f551c3ca025dcefb9dd29fcd87",
+        "2026-12-07", "P2"),
+    "gene-result-DPYD.json": ("7006a1953897c840ab4330e1aedf4f9faf80927d014ed18776be63bb956db494",
+        "2026-12-07", "P2"),
+    "gene-result-NUDT15.json": ("f90b938bb42e678d194f5471066e4131c54e9a84b7783463a15ea80802a6603c",
+        "2026-12-07", "P2"),
+}
+# T10 row by row: (text id, owner, fact, source id or "-", source file, place, passage sha256)
+S2_T10_ROWS = (
+    ("iron-uptake", "rs1800562",
+     "the gut takes up more iron",
+     "medgen:C3469186", "C3469186.html",
+     "text line 77",
+     "5fb1b37fa2b1f64fb9224b1dbb53170c02f832873a4799a5cdfb6c2c7809f2a6"),
+    ("iron-uptake", "rs1800562",
+     "inherited",
+     "genereviews:NBK1440", "NBK1440.html",
+     "text line 73",
+     "f5f94f22fdecf7678d8c007e7e21598e9444053555227b2826e40e4709969c28"),
+    ("vein-clot-tendency", "rs1799963",
+     "blood clots in the veins",
+     "genereviews:NBK1148", "NBK1148.html",
+     "text line 58",
+     "1e970267f66910317e66a938f900be31aa880e08e9c007c2418ddf067a1a5659"),
+    ("vein-clot-tendency", "rs1799963",
+     "a tendency, not a certainty",
+     "genereviews:NBK1148", "NBK1148.html",
+     "text line 58",
+     "047153b0c0433b709da98721a768c597afbc6921c717c6007773e46285ee14da"),
+    ("vein-clot-tendency", "rs1799963",
+     "inherited",
+     "genereviews:NBK1148", "NBK1148.html",
+     "text line 67",
+     "efa0f0fd82823246efe1defcd3e4007f67ca88056399e49a181afea3cff2d3bc"),
+    ("vein-clot-tendency", "rs6025",
+     "blood clots in the veins",
+     "genereviews:NBK1368", "NBK1368.html",
+     "text line 69",
+     "ed8de60b5b1dfe50033aa2da0f87707f4a727ddff095babda3b964ab4ae85dbc"),
+    ("vein-clot-tendency", "rs6025",
+     "a tendency, not a certainty",
+     "genereviews:NBK1368", "NBK1368.html",
+     "text line 80",
+     "2714fcb34d9200920657333ab5f649894918479a461d1e87737043cfdf24b030"),
+    ("vein-clot-tendency", "rs6025",
+     "inherited",
+     "genereviews:NBK1368", "NBK1368.html",
+     "text line 80",
+     "e388c785f9811068c5b686f2e4097420306b031075265e9dad091baa4ec71fb2"),
+    ("oxalate-stones", "rs121908529",
+     "stones made of calcium oxalate form",
+     "medgen:C0268164", "medgen-esummary-r89.xml",
+     "C0268164 Definition",
+     "c32a108fcaf9b185fb193cd6af35f9b7891765db7d9e598104f6fff3505ded9e"),
+    ("oxalate-stones", "rs185803104",
+     "stones made of calcium oxalate form",
+     "medgen:C3150878", "medgen-esummary-r89.xml",
+     "C3150878 Definition",
+     "ab4d85dfef1b8252e5d0f228587929c0e2d4eeb2d555f895804fda87dda62700"),
+    ("oxalate-stones", "rs180177314",
+     "stones made of calcium oxalate form",
+     "medgen:C0268165", "medgen-esummary-r89.xml",
+     "C0268165 Definition",
+     "bb6ef00f5ca280712ef852f6be97118bb5b2ba7113987498a05feb56befcfeca"),
+    ("ldl-cholesterol", "rs11591147",
+     "the cholesterol that LDL particles hold",
+     "guideline:lpa-acc-aha-2026", "acc_aha_2026.html",
+     "text line 517",
+     "dc077d4c37412dd7a204dc164c55f4ad34e7f236d71713bde7ba95bd9a2e3958"),
+    ("ldl-cholesterol", "rs11591147",
+     "the cholesterol that LDL particles hold",
+     "guideline:lpa-acc-aha-2026", "acc_aha_2026.html",
+     "text line 521",
+     "64f6f240d5f13e86467b6a935961b60f20a5bea66dcefe718bed4338b3ff9473"),
+    ("hormone-precursor-form", "rs10741657",
+     "a hormone precursor",
+     "pmid:29343764", "pubmed-pmid-batch-aa.xml",
+     "PMID 29343764 abstract",
+     "2fa11c32d7b4789564b7db157cd3bbb3fcb998087c1ce485f9ef5c7369b760ba"),
+    ("hormone-precursor-form", "rs10741657",
+     "its main circulating form",
+     "pmid:37963177", "pubmed-gwas.xml",
+     "PMID 37963177 abstract",
+     "9816e0d6c3b58d2d316fc61c37def9779a066c1a2aebe4bc579989aaf26a13be"),
+    ("lpa-particle", "rs10455872",
+     "a particle similar to LDL with one added protein strand",
+     "guideline:lpa-acc-aha-2026", "acc_aha_2026.html",
+     "text line 538",
+     "afcf41b04dbc0086af4c9fad8ca07bce31ed4d46cf2a573c062778e21a94ee4c"),
+    ("lpa-particle", "rs10455872",
+     "its amount is set mostly by the LPA gene",
+     "guideline:lpa-acc-aha-2026", "acc_aha_2026.html",
+     "text line 538",
+     "55482a377a76d83a2726275cfce68f26ae2b297869eb77a128c0850b1da01e28"),
+    ("lpa-particle", "rs10455872",
+     "the Lp(a) of the passages is the Lipoprotein(a) of the label",
+     "guideline:lpa-acc-aha-2026", "acc_aha_2026.html",
+     "text lines 334-335",
+     "789a198d41409b0826724af447ab8a0bdd858ba1db37b116be0a139852d19ba3"),
+    ("aat-protein", "rs28929474",
+     "a protein that circulates in the blood and blocks some enzymes",
+     "guideline:serpina1-alpha1-foundation-2016", "alpha1_foundation_2016.html",
+     "text line 135",
+     "74c1311bc4cddf40f26c37e79e7640406f1b2f6f01d8e7a19ebad09348fcc4ed"),
+    ("cf-organs", "rs113993960",
+     "several organ systems: airways, pancreas, intestine, sweat glands",
+     "medgen:C0010674", "C0010674.html",
+     "text line 75",
+     "3ac75c2615e74cc8658028387ac3aaed334dc085e03770ccc82714eb244bb592"),
+    ("gene-enzyme-medicines", "CYP2C19",
+     "an enzyme",
+     "guideline:cpic-cyp2c19-alleles", "allele-CYP2C19.json",
+     "$[0].findings",
+     "4ab6c4a66a3eabf057bae602f6ad2a29528de0f500660481c7da52a24ebb40d5"),
+    ("gene-enzyme-medicines", "CYP2C19",
+     "helps the body process some medicines",
+     "cpic:cyp2c19-lansoprazole", "recommendation-CYP2C19-RxNorm_17128.json",
+     "$[2].implications.CYP2C19",
+     "25d39eba3930afc8e1bcf1c46132a296dbbb3655691975b02971c20e641198af"),
+    ("gene-enzyme-medicines", "CYP2C9",
+     "an enzyme",
+     "guideline:cpic-cyp2c9-alleles", "allele-CYP2C9.json",
+     "$[22].findings",
+     "35b564593e056439977d0b0d8ecd5e64dd4889817ac10811fa4b6d4aefc6623a"),
+    ("gene-enzyme-medicines", "CYP2C9",
+     "helps the body process some medicines",
+     "cpic:cyp2c9-celecoxib", "recommendation-CYP2C9-RxNorm_140587.json",
+     "$[2].implications.CYP2C9",
+     "11ca9f9fbe1200b105915f2b971522e405afe27a6d5785aeab48a1de44906cd5"),
+    ("gene-enzyme-medicines", "TPMT",
+     "an enzyme",
+     "guideline:cpic-tpmt-alleles", "allele-TPMT.json",
+     "$[0].findings",
+     "6e6f9d81e160228aaa6b9030b6480d51316d765b5b153694e2bbf4817d13a64d"),
+    ("gene-enzyme-medicines", "TPMT",
+     "helps the body process some medicines",
+     "cpic:tpmt-mercaptopurine", "recommendation-TPMT-RxNorm_103.json",
+     "$[0].implications.TPMT",
+     "1f19cc3289368f945513d7f850eb8829b7354f84ede9e3df06ccabb42b976147"),
+    ("gene-enzyme-medicines", "TPMT",
+     "helps the body process some medicines",
+     "-", "gene-result-TPMT.json",
+     "$[0].consultationtext",
+     "cfe97ae97aa506d5b824a063a393424a1ecced57b3ed14c3dd51e4ebee9e7db1"),
+    ("gene-transport-medicines", "SLCO1B1",
+     "a protein that transports some medicines",
+     "guideline:cpic-slco1b1-alleles", "allele-SLCO1B1.json",
+     "$[1].findings",
+     "35316103763b368bf07b01edd9fb05d0f26858ad2b3455afa67d7bb21daacbba"),
+    ("gene-transport-medicines", "SLCO1B1",
+     "a protein that transports some medicines",
+     "guideline:cpic-slco1b1-alleles", "allele-SLCO1B1.json",
+     "$[41].findings",
+     "ab9e6f03b170ed6ac43bfe9220846dc8e9ac962218e5656b857fe720728eb971"),
+    ("gene-medicine-effect", "DPYD",
+     "influences what some medicines do in the body",
+     "cpic:dpyd-fluorouracil", "recommendation-DPYD-RxNorm_4492.json",
+     "$[3].implications.DPYD",
+     "813d189d9d864dc515f1d7307c70c20cc4723d5691486eaf8254b684ef74a44e"),
+    ("gene-medicine-effect", "DPYD",
+     "influences what some medicines do in the body",
+     "-", "gene-result-DPYD.json",
+     "$[1].consultationtext",
+     "55fac43c7048747abc9bcb3d6265bb4151ee024709c090f48e5888ecdb0c9137"),
+    ("gene-medicine-effect", "NUDT15",
+     "influences what some medicines do in the body: one contrast of the two places $[0] and $[1] of one "
+     "file",
+     "cpic:nudt15-mercaptopurine", "recommendation-NUDT15-RxNorm_103.json",
+     "$[0]",
+     "21fd6cccf6d92249086a704e7e64a51b4c49e1f42a3234a370766d1d63d702c4"),
+    ("gene-medicine-effect", "NUDT15",
+     "influences what some medicines do in the body: one contrast of the two places $[0] and $[1] of one "
+     "file",
+     "cpic:nudt15-mercaptopurine", "recommendation-NUDT15-RxNorm_103.json",
+     "$[1]",
+     "3d699098c0540508fac438927978e6eacbcd2afaf234511f98175b4ab477d50a"),
+    ("gene-medicine-effect", "NUDT15",
+     "influences what some medicines do in the body",
+     "-", "gene-result-NUDT15.json",
+     "$[2].consultationtext",
+     "0dc19a8f669af175b613842a39c9630f391db0fe1ef66573b02e02eaacf673c3"),
+    ("gene-medicine-effect", "ABCG2",
+     "influences what some medicines do in the body",
+     "guideline:cpic-abcg2-alleles", "allele-ABCG2.json",
+     "$[1].findings",
+     "de9f1a9d94badbe74ba0ec981e78e97a338c05dfd4b794eacf8fa86c5639ab88"),
+    ("gene-medicine-effect", "ABCG2",
+     "influences what some medicines do in the body",
+     "cpic:abcg2-rosuvastatin", "recommendation-ABCG2-RxNorm_301542.json",
+     "$[1].implications.ABCG2",
+     "cfb45a72fdbd8f6fc4eee964cb8bb2602a997ade79bd14e04132348d6ca2ddcf"),
+)
+S2_T10_HEADER = ["text id", "kind", "text (with slot)", "text sha256", "applies to", "source ids", "fact",
+                 "support (source id or file, place)", "passage sha256", "source sha256", "retrieved (UTC date)",
+                 "tier", "RD-32 reviewer", "owner approval"]
+S2_T10_REVIEWER, S2_T10_OWNER = "snp-v060-S2-R-SPEC-r339", "E4, 2026-12-24"
+
+
+def s2_entry_owners():
+    """rsID -> (text id, label) of the single markers that own a text."""
+    return {rsid: (text_id, label) for text_id, (kind, _t, _h, owners) in S2_TEXTS.items() if kind != "gene"
+            for rsid, label in owners}
+
+
+def s2_gene_owners():
+    """gene -> text id."""
+    return {gene: text_id for text_id, (kind, _t, _h, owners) in S2_TEXTS.items() if kind == "gene" for gene in owners}
+
+
+def s2_explanation(owner):
+    """The approved `explanation` field of one rsID or gene."""
+    markers, genes = s2_entry_owners(), s2_gene_owners()
+    return {"text_id": markers[owner][0] if owner in markers else genes[owner],
+            "source_ids": list(S2_EXPLANATION_SOURCES[owner])}
+
+
+def s2_expected_registry():
+    return {text_id: {"kind": kind, "text": text,
+                      "applies_to": [{"gene": o} if kind == "gene" else {"rsid": o[0], "label": o[1]} for o in owners]}
+            for text_id, (kind, text, _hash, owners) in S2_TEXTS.items()}
+
+
+def s2_expected_t10():
+    """The rows of T10 as cells, in the order of the literals."""
+    rows, markers = [], s2_entry_owners()
+    for text_id, owner, fact, source_id, name, place, passage in S2_T10_ROWS:
+        kind, text, text_hash, _owners = S2_TEXTS[text_id]
+        digest, retrieved, tier = S2_TEXT_SOURCE_FILES[name]
+        rows.append(dict(zip(S2_T10_HEADER, (
+            text_id, kind, "`%s`" % text, text_hash, owner if kind == "gene" else "%s %s" % (owner, markers[owner][1]),
+            ";".join(S2_EXPLANATION_SOURCES[owner]), fact, "%s; %s; %s" % (source_id, name, place), passage, digest,
+            retrieved, tier, S2_T10_REVIEWER, S2_T10_OWNER))))
+    return rows
+
+
+def s2_text_record_problems(registry, rows):
+    """What differs between a text registry with its T10 rows (as cell mappings) and the approved literals."""
+    problems = []
+    if registry != s2_expected_registry():
+        problems.append("registry")
+    for text_id, row in registry.items():
+        if text_id not in S2_TEXTS or hashlib.sha256(row["text"].encode("utf-8")).hexdigest() != S2_TEXTS[text_id][2]:
+            problems.append("text hash of " + text_id)
+    want = s2_expected_t10()
+
+    def key(row):
+        return tuple(row.get(column, "") for column in S2_T10_HEADER)
+    if sorted(map(key, rows)) != sorted(map(key, want)):
+        problems.append("rows")
+    if any(not all(key(row)) for row in rows):
+        problems.append("empty cell")
+    shown, owned, typed, facts = set(), set(), set(), set()
+    for row in rows:
+        owner = row["applies to"].split(" ")[0]
+        shown.add((row["text id"], owner))
+        source_id = row["support (source id or file, place)"].split(";")[0]
+        fact = (row["text id"], owner, row["fact"])
+        facts.add(fact)
+        if source_id != "-":
+            typed.add(fact)
+            if source_id not in row["source ids"].split(";"):
+                problems.append("a support id outside the source ids of %s" % owner)
+    for text_id, row in registry.items():
+        owned.update((text_id, item.get("gene") or item.get("rsid")) for item in row["applies_to"])
+    if shown != owned:
+        problems.append("owners of T10 and registry")
+    # a typed id stands behind every fact of every item; the extra support of a gene-result table never stands alone
+    if any(fact not in typed and not any(t[:2] == fact[:2] for t in typed) for fact in facts):
+        problems.append("a fact without a typed id")
+    return problems
+
+
+def _run_v060s2b(attempt):
+    def registry_is_the_approved_one():
+        import content
+        _require("eleven texts, eighteen owners", len(S2_TEXTS) == 11
+                 and len(s2_entry_owners()) == 11 and len(s2_gene_owners()) == 7)
+        _require("the registry differs from the approved one: %r" % sorted(content.TEXTS),
+                 content.TEXTS == s2_expected_registry())
+        _require("the registry passes the form rules and bans", content.check_registry(content.TEXTS) == [])
+        for text_id, (_kind, text, digest, _owners) in S2_TEXTS.items():
+            _require("%s: the hash of E4" % text_id,
+                     hashlib.sha256(content.TEXTS[text_id]["text"].encode("utf-8")).hexdigest() == digest
+                     and hashlib.sha256(text.encode("utf-8")).hexdigest() == digest)
+        return True
+    attempt("V060S2.T-TEXT.registry_is_the_approved_one", registry_is_the_approved_one)
+
+    def t10_holds_exactly_the_approved_rows():
+        import content
+        rows = _s2_table(S2_T10_HEADER)
+        _require("T10 has %d rows, %d are approved" % (len(rows), len(S2_T10_ROWS)), len(rows) == len(S2_T10_ROWS) == 36)
+        problems = s2_text_record_problems(content.TEXTS, rows)
+        _require("T10 and the registry differ from the approved record: %r" % problems, not problems)
+        _require("rs1799807 has no row", not any(r["applies to"].startswith("rs1799807") for r in rows))
+        return True
+    attempt("V060S2.T-TEXT.t10_holds_exactly_the_approved_rows", t10_holds_exactly_the_approved_rows)
+
+    def record_check_refuses_each_change():
+        registry, rows = s2_expected_registry(), s2_expected_t10()
+        _require("the accepted twin: %r" % s2_text_record_problems(registry, rows),
+                 s2_text_record_problems(registry, rows) == [])
+
+        def extra_owner(reg, _rows):
+            reg["iron-uptake"]["applies_to"].append({"rsid": "rs9000001", "label": "Invented condition"})
+
+        def moved_owner(reg, _rows):
+            reg["cf-organs"]["applies_to"], reg["iron-uptake"]["applies_to"] = \
+                reg["iron-uptake"]["applies_to"], reg["cf-organs"]["applies_to"]
+
+        def letter(reg, _rows):
+            reg["cf-organs"]["text"] = reg["cf-organs"]["text"].replace("sweat", "sweet")
+
+        def twelfth(reg, _rows):
+            reg["invented-text"] = {"kind": "gene", "text": "<gene> is a gene.", "applies_to": [{"gene": "TESTG1"}]}
+
+        def date(_reg, table):
+            table[0]["retrieved (UTC date)"] = "2026-12-08"
+
+        def tier(_reg, table):
+            table[0]["tier"] = "P1"
+
+        def blank_owner(_reg, table):
+            table[0]["owner approval"] = ""
+
+        def blank_reviewer(_reg, table):
+            table[0]["RD-32 reviewer"] = ""
+
+        def inherited_row(_reg, table):
+            del table[1]
+
+        def nudt15_row(_reg, table):
+            del table[[i for i, r in enumerate(table) if r["support (source id or file, place)"].endswith("; $[1]")][0]]
+
+        def added_row(_reg, table):
+            table.append(dict(table[0], fact="an invented fact"))
+
+        def other_id(_reg, table):
+            table[0]["source ids"] = "pmid:990000001"
+        for change in (extra_owner, moved_owner, letter, twelfth, date, tier, blank_owner, blank_reviewer,
+                       inherited_row, nudt15_row, added_row, other_id):
+            reg, table = copy.deepcopy(registry), copy.deepcopy(rows)
+            change(reg, table)
+            _require("%s is accepted" % change.__name__, s2_text_record_problems(reg, table) != [])
+        return True
+    attempt("V060S2.T-TEXT.record_check_refuses_each_change", record_check_refuses_each_change)
+
+    def the_list_names_the_approved_texts():
+        import content
+        approved = content.load_list()
+        entries = {e["key"]["rsid"]: e for e in approved["entries"]}
+        order = [v["rsid"] for v in read_panel()["variants"] if v["rsid"] in entries]
+        _require("twelve entries in panel order: %r" % list(entries),
+                 [e["key"]["rsid"] for e in approved["entries"]] == order and len(order) == 12)
+        _require("the seven genes", sorted(approved["genes"]) == sorted(s2_gene_owners()))
+        got = {rsid: e["explanation"] for rsid, e in entries.items() if "explanation" in e}
+        _require("eleven entries hold the approved field",
+                 got == {rsid: s2_explanation(rsid) for rsid in s2_entry_owners()})
+        _require("rs1799807 is listed without a text", "rs1799807" in entries and "rs1799807" not in got)
+        for rsid, (_text_id, label) in s2_entry_owners().items():
+            _require("%s: the label is the listed one" % rsid, entries[rsid]["key"]["label"] == label)
+        _require("each gene record holds its explanation only",
+                 approved["genes"] == {gene: {"explanation": s2_explanation(gene)} for gene in s2_gene_owners()})
+        return True
+    attempt("V060S2.T-TEXT.the_list_names_the_approved_texts", the_list_names_the_approved_texts)
+
+    def panel_holds_the_approved_explanations():
+        panel = read_panel()
+        got = {v["rsid"]: v["explanation"] for v in panel["variants"] if "explanation" in v}
+        _require("the eleven entry explanations: %r" % sorted(got),
+                 got == {rsid: s2_explanation(rsid) for rsid in s2_entry_owners()})
+        genes = {g: t["explanation"] for g, t in panel["pgx_genes"].items() if "explanation" in t}
+        _require("the seven gene explanations: %r" % sorted(genes),
+                 genes == {gene: s2_explanation(gene) for gene in s2_gene_owners()})
+        return True
+    attempt("V060S2.T-PANEL.panel_holds_the_approved_explanations", panel_holds_the_approved_explanations)
+
+
 def run(check):
     def attempt(name, fn):
         try:
@@ -8614,6 +9130,7 @@ def run(check):
     _run_r255_bound(attempt)
     _run_r255_merge(attempt)
     _run_v060s2(attempt)
+    _run_v060s2b(attempt)
     _run_r255_retired(attempt)
     _run_r255_superset(attempt)
     _run_r255_adja(attempt)
