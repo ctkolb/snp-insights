@@ -5592,15 +5592,18 @@ def _run_v030_s2(attempt):
         def number(panel):
             panel["variants"][0]["frequency"]["groups"][0]["count"] = 6
 
-        def row_number(panel):
-            panel["sources"][-1]["release"] = "invented-2"
+        def row_field(field):
+            def change(panel):
+                panel["sources"][-1][field] += "x"
+            return change
 
         def moved_row(panel):
             panel["sources"].insert(0, panel["sources"].pop())
 
         for label, change in (("one letter of a condition", letter), ("one digit of a source row", digit),
-                              ("a field with one changed number", number), ("a changed appended row", row_number),
-                              ("the appended row at another place", moved_row)):
+                              ("a field with one changed number", number),
+                              ("the appended row at another place", moved_row),
+                              *(("the appended row with another %s" % field, row_field(field)) for field in row)):
             panel = copy.deepcopy(added)
             change(panel)
             _require("%s: the change survives the removal" % label, s2_without_additions(panel, fields, [row]) != base)
