@@ -9041,6 +9041,15 @@ def _run_v060s2b(attempt):
             reg, table = copy.deepcopy(registry), copy.deepcopy(rows)
             change(reg, table)
             _require("%s is accepted" % change.__name__, s2_text_record_problems(reg, table) != [])
+        # R350-1: a fact of its own on a row without a typed id is named as such, whatever else the item types; the
+        # changed row differs from the literals too, so the problem is read by its name
+        extras = [i for i, r in enumerate(rows) if r["support (source id or file, place)"].startswith("-;")]
+        _require("three rows of extra support: %d" % len(extras), len(extras) == 3)
+        for index in extras:
+            table = copy.deepcopy(rows)
+            table[index]["fact"] = "an invented separate fact"
+            _require("%s: a fact with untyped support only is accepted" % table[index]["applies to"],
+                     "a fact without a typed id" in s2_text_record_problems(registry, table))
         return True
     attempt("V060S2.T-TEXT.record_check_refuses_each_change", record_check_refuses_each_change)
 
