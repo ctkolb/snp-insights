@@ -1288,8 +1288,13 @@ record (amended: r224-D-A).
 The explanation texts that the content list may name (RD-33 to RD-36), bound to their exact wording. One row per
 fact, per item and per place. `text sha256` is the SHA-256 of the exact text with its slot. `passage sha256` is the
 SHA-256 of the supporting passage after case folding and reduction to alphanumeric words joined by one space; no
-passage text is stored here. A `-` in place of a source id marks extra support that has no typed id: it never stands
-alone. The NUDT15 fact is one contrast of two places of one file, so it has one row for each place; the passage of
+passage text is stored here. Words are runs of the letters a to z and the digits 0 to 9; every other character separates
+them. `text line N` counts, from 1, the non-empty lines of the text of a saved HTML page: the character data outside
+`script`, `style` and `noscript`, with character references decoded, broken at every line feed and at the start and end
+of the elements `p`, `div`, `li`, `h1` to `h6`, `tr`, `br`, `section`, `dt`, `dd`, `table`, `ul`, `ol`, `title`,
+`caption`, `article` and `header`, with each run of white space made one space and both ends trimmed. The passage hash,
+not the number, identifies the passage. A `-` in place of a source id marks extra support that has no typed id: it never
+stands alone. The NUDT15 fact is one contrast of two places of one file, so it has one row for each place; the passage of
 each of those rows is the TPMT phenotype, the NUDT15 phenotype and the NUDT15 implication of the place, in this order.
 A source id that the entry's T1 sources cell does not name (`guideline:lpa-acc-aha-2026` for rs11591147;
 `pmid:37963177`) is recorded in this table only, and T1 is not edited.
