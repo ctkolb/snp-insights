@@ -2284,15 +2284,6 @@ def _list_file(folder, approved_or_text):
     return path
 
 
-@gate("V060S1.T-CAPTURE.the_shipped_list_is_empty")
-def _tcapture_shipped():
-    content = _content("load_list", "LIST_PATH")
-    path = os.path.join(ROOT, "data", "targets.release-content.json")
-    _require("the fixed path", os.path.realpath(content.LIST_PATH) == os.path.realpath(path))
-    _require("the shipped bytes", os.path.exists(path) and _read("data/targets.release-content.json") == EMPTY_LIST_TEXT)
-    _require("it loads as the empty list", content.load_list() == json.loads(EMPTY_LIST_TEXT))
-
-
 SHIPPED_LIST_SHA256 = "c19ae471b80b8c193315106cab2f714f6eebe555bf7fe77a3f1f6b08f756ba5c"
 SHIPPED_LIST_KEYS = ["rs1800562", "rs1799963", "rs1799807", "rs121908529", "rs185803104", "rs180177314",
                      "rs11591147", "rs10741657", "rs113993960"]

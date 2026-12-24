@@ -1283,6 +1283,45 @@ record (amended: r224-D-A).
 |---|---|---|---|---|---|---|---|---|---|
 | doc:vendor-raw-data-strand | Downloading DNA Data (vendor help center page) | https://help.ancestry.com/hc/en-us/articles/53933317283603-Downloading-DNA-Data | 2026-12-07 | evidence/v0.5.0-supp2/array-manifest-search-queries.tsv | source name Ancestry help center, result found-forward-strand-statement | ee95eb493e0140780ca9ea5620ca754c049b6c4e0d1db749b12c478fa15b4953 | d84047776a81615a4d23a0007f72a0191a91bd5592096920738bdc951a4203a7 | forward strand, build GRCh37, as the convention for the SNP calls; no chip version, no date, no exception list; it does not establish coverage of every probe | the reviewer compares the saved page hash and reads the located sentences (the pack holds the hash only) |
 
+### T11 Direction table
+
+One row per panel entry that carries `direction` (RD-12). `value` is derived from the T4 rows of the entry that count
+for its effect allele and label: all of them must give one direction. `counted T4 rows` names those rows and
+`source ids` holds the GWAS Catalog accessions and PubMed ids of those rows that the entry's T1 sources cell names.
+The owner approves each value (`owner decision`). An entry without a row has no `direction` field.
+
+| rsID | effect allele (fwd, GRCh37) | label | value | counted T4 rows | source ids | owner decision |
+|---|---|---|---|---|---|---|
+| rs11591147 | T | LDL cholesterol levels | lower | a14755030;a80057298;a93377763;a93518615;a101329191;a101331236;a216839734 | gwas:GCST000134;gwas:GCST006612;gwas:GCST90239659;gwas:GCST90827842;pmid:18193044;pmid:30275531;pmid:34887591;pmid:39091897 | E5, 2026-12-24 |
+| rs10741657 | A | 25-hydroxyvitamin D levels | higher | a27362261;a64666345 | gwas:GCST005367;gwas:GCST012014;pmid:29343764;pmid:33382404 | E5, 2026-12-24 |
+
+### Frequency records
+
+One record per entry whose captured gnomAD v2.1.1 answer the content list stores (RD-26, RD-84): the variant id, the
+dataset that supplied `gnomad_af`, and for each of the two datasets whether the variant was found, its filters, `ac`,
+`an`, the `af` text as captured and `ac`/`an` of each group. `-` marks a value that the answer does not hold. The
+genome `sas` group is left out of a record where the capture gives it as 0 and 0 (RD-26 item 3). The values are
+checked against the capture by an offline check outside the repository, and the list is checked against this table.
+
+| rsID | variant id | gnomad_af dataset | dataset | found | filters | ac | an | af | afr | amr | asj | eas | fin | nfe | sas |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| rs1800562 | 6-26093141-G-A | genome | exome | yes | none | 8344 | 251236 | 0.033211800856565145 | 174/16256 | 469/34588 | 118/10076 | 2/18394 | 755/21636 | 6518/113534 | 68/30616 |
+| rs1800562 | 6-26093141-G-A | genome | genome | yes | none | 1200 | 31372 | 0.038250669386714266 | 86/8706 | 25/842 | 6/290 | 1/1558 | 124/3472 | 917/15416 | - |
+| rs1799963 | 11-46761055-G-A | genome | exome | no | - | - | - | - | - | - | - | - | - | - | - |
+| rs1799963 | 11-46761055-G-A | genome | genome | yes | none | 265 | 31396 | 0.008440565677156326 | 24/8716 | 15/848 | 4/290 | 0/1558 | 16/3476 | 192/15422 | - |
+| rs1799807 | 3-165548529-T-C | genome | exome | yes | none | 3044 | 250996 | 0.012127683309694179 | 60/16250 | 312/34480 | 175/10068 | 1/18382 | 265/21602 | 2026/113498 | 99/30606 |
+| rs1799807 | 3-165548529-T-C | genome | genome | yes | none | 341 | 31396 | 0.01086125621098229 | 25/8712 | 12/848 | 3/290 | 0/1560 | 36/3476 | 251/15422 | - |
+| rs121908529 | 2-241810850-G-A | genome | exome | yes | none | 118 | 210718 | 0.0005599901289875569 | 1/12844 | 4/30630 | 2/9260 | 0/15948 | 3/18020 | 102/92618 | 3/26078 |
+| rs121908529 | 2-241810850-G-A | genome | genome | yes | none | 18 | 31366 | 0.000573869795319773 | 3/8698 | 0/848 | 0/290 | 0/1560 | 1/3474 | 14/15410 | - |
+| rs185803104 | 10-99359925-G-T | genome | exome | yes | none | 312 | 251412 | 0.0012409908834900482 | 7/16252 | 45/34592 | 0/10078 | 0/18394 | 13/21644 | 239/113698 | 0/30616 |
+| rs185803104 | 10-99359925-G-T | genome | genome | yes | none | 25 | 31368 | 0.0007969905636317266 | 3/8696 | 1/846 | 0/290 | 0/1554 | 1/3476 | 18/15418 | - |
+| rs180177314 | 9-37429729-G-A | exome | exome | yes | none | 29 | 251456 | 0.00011532832781878341 | 0/16254 | 0/34592 | 0/10078 | 0/18392 | 0/21646 | 1/113738 | 28/30616 |
+| rs180177314 | 9-37429729-G-A | exome | genome | no | - | - | - | - | - | - | - | - | - | - | - |
+| rs11591147 | 1-55505647-G-T | genome | exome | yes | none | 2341 | 196220 | 0.011930486188971563 | 28/11560 | 189/29350 | 42/9042 | 0/14742 | 717/17188 | 1270/84162 | 29/25034 |
+| rs11591147 | 1-55505647-G-T | genome | genome | yes | none | 441 | 31400 | 0.014044585987261146 | 25/8710 | 4/848 | 2/290 | 0/1560 | 163/3476 | 231/15430 | - |
+| rs113993960 | 7-117199644-ATCT-A | genome | exome | yes | none | 1776 | 251256 | 0.007068487916706467 | 48/16248 | 127/34578 | 56/10078 | 0/18392 | 48/21600 | 1394/113626 | 61/30608 |
+| rs113993960 | 7-117199644-ATCT-A | genome | genome | yes | none | 251 | 31374 | 0.008000254988206796 | 17/8710 | 8/848 | 2/290 | 0/1556 | 13/3474 | 204/15408 | - |
+
 ## Reserves and goals
 
 Two to three reserves per group are fully sourced rows with decision `reserve`.
@@ -1327,6 +1366,7 @@ Facts for the whole panel, recorded once for each evidence pack.
 - v0.5.0 evidence packs (outside the repository, read-only, each verified with `shasum -a 256 -c MANIFEST.sha256` before use): `evidence/v0.5.0` (762 entries), frozen manifest sha256 7831cd381d84bff9bf4b543eb10bf75d2338895f8cb57f7bec99183a4fb30133, captured 2026-12-07T03:00:44Z to 2026-12-07T03:37:46Z; `evidence/v0.5.0-supp1` (5 entries), ee53afbf0c8f3a328400d1ab7a62c54e6ba319e24d3ae44a5cd994738db028a3, the CPIC license statement; `evidence/v0.5.0-supp2` (144 entries), 3e35093618e42ce8a037a9b824fb3e53dd3cb4918609eed6d29bfbd343432fa1, captured 2026-12-07T13:51:41Z to 2026-12-07T21:31:12Z, with the guideline records of the two staged discussion prompts (identifier and hashes only, record sha256 cfda83a04ad520191ad1705e609d64430330878cd7030d6fd65a45f1d73b45cb for lpa-acc-aha-2026 and c01c7d2d21c2eeb1e1875ffa6286897705248fe8ede2ff45baebdc21835875e5 for serpina1-alpha1-foundation-2016; no guideline text is stored). They back the PGx rows staged in `data/targets.release-pgx.json` and the fast-track and carrier-batch rows, whose two included prompts are staged in `data/targets.release-fast-track.json`; the shipped panel reads neither file
 - v0.5.0 supplement 3 (outside the repository, read-only, verified with `shasum -a 256 -c MANIFEST.sha256` before use): `evidence/v0.5.0-supp3` (9 entries), frozen manifest sha256 7d74affa19847cc048a249e8ad11c899504a30196e95e37cf9e8149bbb1086d4, captured 2026-12-08T13:10:21Z to 2026-12-08T13:11:19Z, holds the per-condition ClinVar records of VCV 15333 and VCV 7105 and the derived evidence entries; the staged CFTR evidence entry in `data/targets.release-fast-track.json` derives from it, and the shipped panel reads neither
 - v0.3.0 panel rebuild (S2): the ninth entry rs10741657 was added to the release panel from the packs above, with the eight v0.2.0 entries unchanged; the build inputs, cache assembly, capture times and pack digests are recorded under "Release panel build"
+- v0.6.0 frequency capture: gnomAD v2.1.1 (`gnomad_r2_1`) answers for eight variant ids and the gnomAD v2.1 news page, fetched 2026-12-24 (UTC) in the one approved network step of the run; outside the repository; manifest.json sha256 931cddbb0f5ebaeefb4c63cb7b59444ec8013b4a3bb5276c486f513ccaf214c8. The manifest names 18 files, the statement file gnomad-v2-1-news.html among them (sha256 bc4626df221eafb340bc49abcf2d5c76a293190e21327194033dda46ac664a79); with the manifest the capture holds 19 files. data/targets.release-content.json stores the manifest hash.
 - Source release identifiers: dbSNP GRCh37 placements and full refsnp allele sets (N0d), ClinVar variant_summary + VCV/RCV records, GWAS Catalog associations and study records, GeneReviews chapters and MedGen concepts, all captured 2026-11-09
 
 ## Curated evidence file
@@ -1382,4 +1422,17 @@ python3.12 -B tools/build_panel.py --targets data/targets.release.json \
 - v0.5.0 merge (amended: r255-MERGE; the merge of the release candidate): the shipped panel holds 24 entries: the nine curated entries above, unchanged and in their order, then the twelve pharmacogenomics markers of seven genes, the two discussion prompts (rs10455872, rs28929474) and the carrier CFTR rs113993960. The three data files `data/targets.release.json`, `data/targets.release-evidence.json` and this panel changed only by the merge (`merge_staged_pgx`, then `merge_staged_fast_track`, in `tools/build_panel.py`) and the offline rebuild with the command above, from the cache of the nine entries plus the build inputs of each staged file and the same `--retrieved-at` time and source labels; the test `R255.the_three_files_reproduce_from_the_merge_and_the_rebuild` redoes both from the nine-entry base and compares the three files byte for byte. `data/targets.release-pgx.json` and `data/targets.release-fast-track.json` stay byte-identical as the provenance record of the merge (owner decision D-6); the tests build the nine-entry base by dropping their rsIDs. The carrier bound is 8 and the trait bound stays 7 (owner decision D-1). `panel_version` stayed 0.4.0 until the release verification (the next bullet).
 - v0.5.0 release verification (amended: r266-RV; release candidate until the owner tags): `panel_version` is 0.5.0 in the three data files, and the package and pipeline versions are 0.5.0. The dbSNP and gnomAD source labels of the panel state what each source served: the three captures of the nine curated entries, then the frozen pack of 2026-12-07 with fifteen entries (the twelve pharmacogenomics entries, the two prompts and the carrier CFTR); the rebuild passes them through `--dbsnp-release` and `--gnomad-release`, and the test `R266.source_labels_count_the_entries_each_source_served` pins the counts (3, 5, 1 and 15) against the 24 entries of the panel. The panel is the offline rebuild with the same recipe as the merge (the test helper that `R255.the_three_files_reproduce_from_the_merge_and_the_rebuild` runs), and its only differences from the merged panel are the version stamp and those two labels.
 - v0.5.1 release verification (amended: r292-RV; release candidate until the owner tags): `panel_version` is 0.5.1 in the three data files, and the package and pipeline versions are 0.5.1. The panel is the offline rebuild with the same recipe as v0.5.0 (the test helper that `R255.the_three_files_reproduce_from_the_merge_and_the_rebuild` runs: the frozen inputs, the same flags and the same source labels), and its only difference from the v0.5.0 panel is the version stamp; the entries, the sources and the build command above are unchanged. `data/targets.release-pgx.json` and `data/targets.release-fast-track.json` and every other data file are byte-identical to v0.5.0, and the test `R292C.the_three_release_data_files_differ_from_their_bytes_only_in_panel_version` pins the bytes of the three release files with only `panel_version` removed.
-- Panel file sha256: 746f8d3c2f32be70febd8207acc2356d01f2f5298cbab30946e50fdfedd345ab
+- v0.6.0 content data: the panel is rebuilt offline with the approved content list `data/targets.release-content.json` among its inputs (the tool reads it from that path and has no flag for it). `panel_version` is unchanged, the entries differ only by their content fields and the sources by one added row. The gnomAD input rows of the eight entries with a captured answer name their dataset in `DATASET=` (exome for rs180177314, genome for the other seven) (D11), and the CFTR row is written in its VCF form `7 117199644 ATCT A`. The command (no network; `<CACHE>` is the assembled cache directory):
+
+```
+python3.12 -B tools/build_panel.py --targets data/targets.release.json \
+  --curated-evidence data/targets.release-evidence.json --cache <CACHE> \
+  --retrieved-at 2026-11-23T19:22:03Z \
+  --dbsnp-release "variation-api-2026-11-11 (3 entries), 2026-11-14 (5 entries), 2026-11-23 (1 entry) and 2026-12-07 (15 entries)" \
+  --clinvar-release "variant_summary-2026-11-14" \
+  --gnomad-release "graphql-2026-11-11 (3 entries), 2026-11-14 (5 entries), 2026-11-23 (1 entry) and 2026-12-07 (15 entries)" \
+  --gwas-release "opentargets-2026-11-11 (3 entries); opentargets-2026-11-14 (4 carriers); gwas-catalog-rest-2026-11-14 (rs11591147); gwas-catalog-rest-2026-11-23 (rs10741657)" \
+  -o data/targets.release-panel.json
+```
+
+- Panel file sha256: 1ed7523423bd9c4181b0276a7c4e83996e455e79ae9bd575487db4a785027cac

@@ -4948,7 +4948,8 @@ def _run_r65(attempt):
 # nine-entry panel of the owner-reviewed N1 artifact; the nine entries are byte-identical in the merged file (R255 tests).
 # pin move r266 item 4: the dbSNP and gnomAD source labels of the shipped panel state what each source served (was 678880be3631c7b72f4ea38f077b79f1405da2c41e2e2981b3cd84e98d00ec40)
 # pin move r292 item 2: the panel moved with its panel_version stamp only (was cdf4d15056399b0014fb778b1699ae8e94d180a0596cb6889b6b4350bbc463e3)
-REVIEWED_PANEL_SHA256 = "746f8d3c2f32be70febd8207acc2356d01f2f5298cbab30946e50fdfedd345ab"
+# pin move v0.6.0 S2a (RD-80 item 4): the panel holds the approved content fields and their source row (was 746f8d3c2f32be70febd8207acc2356d01f2f5298cbab30946e50fdfedd345ab)
+REVIEWED_PANEL_SHA256 = "1ed7523423bd9c4181b0276a7c4e83996e455e79ae9bd575487db4a785027cac"
 N1_DBSNP_ORACLE = {
     "rs1800562": {"chromosome": "6", "position": 26093141,
                   "reference_allele": "G", "alternate_alleles": ["A", "T"]},
@@ -5014,6 +5015,8 @@ R67_PANEL_SOURCES = {
     "GWAS Catalog": {"release": "opentargets-2026-11-11 (3 entries); opentargets-2026-11-14 (4 carriers); gwas-catalog-rest-2026-11-14 (rs11591147); gwas-catalog-rest-2026-11-23 (rs10741657)", "retrieved_at": "2026-11-23T19:22:03Z"},
     # pin move r255 item 2: the merge adds the CPIC source of the staged pgx tables
     "CPIC": {"release": "cpic-api-2026-12-07 (capture pack v0.5.0; drug names and allele locations from supplement 2)", "retrieved_at": "2026-11-23T19:22:03Z"},
+    # pin move v0.6.0 S2a: the source row of the approved content list (RD-80 items 3 and 4)
+    "gnomAD population groups": {"release": "gnomad_r2_1 graphql-2026-12-24 (8 variants)", "retrieved_at": "2026-12-24T04:19:41Z"},
 }
 
 
@@ -8176,6 +8179,55 @@ S2_RECORD_DIGESTS = {
 S2_T11_HEADER = ["rsID", "effect allele (fwd, GRCh37)", "label", "value", "counted T4 rows", "source ids",
                  "owner decision"]
 S2_T11_OWNER = "E5, 2026-12-24"
+# v0.6.0 S2a (RD-85): fixture -> (sha256 of the findings document as written, sha256 of the Markdown report as
+# printed) on the shipped panel, generated_at fixed. The projected control of each stands in R256_RELEASE_PINS.
+S2_ACTUAL_PINS = {
+    'raw.fast-track.cftr.synthetic.txt':
+        ('8726395623bd05aa712fe51da5b684a542c7f9238fee5b6e9229133a715db333',
+         '8935a5bc7abe358693bf49885a9cb9459cafa5e4184d29a998fb96fca32109cc'),
+    'raw.fast-track.states.synthetic.txt':
+        ('362f537e10a1f43380d09c81b3daf8288e15756718b0a3aa53544cd94dae88c6',
+         'eb90630f5c8ec43aad25ff662f4655f7830269adece28641ed95ea835587d767'),
+    'raw.fast-track.synthetic.txt':
+        ('054505818d0852db47e24d15f4cc05c78d6c29554822deb5e188992c1fcef83f',
+         'ea06a87348ba583daf15cafe9926e26962800d6a4929454322deda1f526d97d9'),
+    'raw.pgx-staged.synthetic.txt':
+        ('5e34763fd2196f8049c333e606d2b0f0bdff10b8514006522f646fa9d190c1ae',
+         '8ea7cdf673897a7a449ed15d31ac8df97cdb7e11c4fec15078acabea825956b5'),
+    'raw.pgx.synthetic.txt':
+        ('b1f6658fde2b9762560e129e3e6be12d7e2a740493597579f7263ef2a9b50535',
+         '0163583294e67f25d872355f048968526999f675d6186424ae2cd36a96a7ebdd'),
+    'raw.release.synthetic.states.txt':
+        ('37c84cad1ca73dcaefbf098888c4d0bd3165d375ccd398c547116121efef9a73',
+         'de88bf0b2ddbb5b8c30ddd25fed66c48f8368504267a36f6f88820f909f9ecd8'),
+    'raw.release.synthetic.txt':
+        ('d9763cd94fc936b206af8e009c31b27099290ef342a960b863e4aa0796ac00d4',
+         '398515a2e34f314bb1dbef971b3120fbfe5ff4f6a3ebd4a47cbedeeef8ac1686'),
+    'raw.sample.txt':
+        ('5bcc9ed3755244dc71ca0261d999f03cede026865091ba77b2beb09f0eb72f76',
+         '039bf1c9d939b279e922cf6856ca422f1a9ed3af64ace65e994bd68a22f28f86'),
+    'raw.sex.txt':
+        ('845ed7a21e4aa4a98ff7c935439f6244127dd3b9e57701ea6aec06fb22f90cc7',
+         'ac4f388fa41898794bf8508c4518d4fa6a0a14e58b67777cb92831590cf73dcf'),
+    'raw.v050.frames-female.synthetic.txt':
+        ('632141d24c7bbc80a87e300c52d5284c916c63dcfd60da9ea8608423e2ecc022',
+         '20e08b8f8873768aeb8eb67c9dc6c54726211771a1142b209efce6b503e5daf1'),
+    'raw.v050.frames-male.synthetic.txt':
+        ('c1e6d78809b364f45beb9e9bf6609ebe76c6425c75a5a9525139feb7cab9c925',
+         '19791a303955c8044acc6fef91cf1090ef05753275516ddab08749cc53fbc9f3'),
+    'raw.v050.frames.synthetic.txt':
+        ('5d83ad2b3a1cc8b3e186fc50b36f2eaa512df4e0cc265d6192dd8df197ffcdf1',
+         '30da1a1bed4ebd5133cf2825a613614dc85e9ff230ac77dd243985725e20fe02'),
+    'raw.v050.release-hom.synthetic.txt':
+        ('a7951765f085a21016b0f050bfd34be51572968d459fd3760ad85c01f380c6e6',
+         '7328d13c06c9650dd64579608c5d79731449d933f4cb064990149d8607500d28'),
+    'raw.v050.release-missing.synthetic.txt':
+        ('0fe885d1cc4ef986abe2eccb907f0b9aece588f9e6c1d42186fa11ce43875897',
+         '2b86dd8584a0a30c7f4351695518b9f989b88592561ada0f4cc32684e8f6d7b0'),
+    'raw.v050.release-named.synthetic.txt':
+        ('464fd6f72c6a97d5d816271e046f4b145a17a29a04ba3f75983ac9095311cf95',
+         'd175ac8ff446b6d5cca5c883494e149b2327c71679d77f9c1aef3fe287d94246'),
+}
 S2_RECORD_GROUPS = ("afr", "amr", "asj", "eas", "fin", "nfe", "sas")
 S2_RECORD_HEADER = ["rsID", "variant id", "gnomad_af dataset", "dataset", "found", "filters", "ac", "an", "af"] \
     + list(S2_RECORD_GROUPS)
@@ -8427,6 +8479,33 @@ def _run_v060s2(attempt):
             _require("%s: schema %r" % (fixture, doc["schema_version"]), doc["schema_version"] == "1.4.0")
         return True
     attempt("V060S2.T-PANEL.every_fixture_gives_the_fields_of_the_panel", every_fixture_gives_the_fields_of_the_panel)
+
+    def actual_outputs_of_every_fixture_are_pinned():
+        # RD-85: the findings as written and the Markdown as printed, beside the projected pins R256_RELEASE_PINS
+        annotate, run_stage3, _validate_report, _caveats = r256_modules()
+        panel = read_panel()
+        _require("every raw fixture is pinned", set(S2_ACTUAL_PINS) == set(r256_release_fixtures())
+                 == set(R256_RELEASE_PINS))
+        for fixture, want in S2_ACTUAL_PINS.items():
+            doc = annotate.build_findings(os.path.join(ROOT, "fixtures", fixture), panel,
+                                          annotate.load_aliases(ALIASES_PATH))
+            doc["provenance"]["generated_at"] = R256_FIXED_AT
+            directory = tempfile.mkdtemp(prefix="s2-actual-")
+            try:
+                path = os.path.join(directory, "findings.json")
+                with open(path, "w", encoding="utf-8") as fh:
+                    json.dump(doc, fh, indent=2)
+                ir = run_stage3.template_ir(doc, run_stage3.sha256_file(path))
+            finally:
+                shutil.rmtree(directory)
+            _require("%s: the folder is removed" % fixture, not os.path.exists(directory))
+            got = (r256_digest(doc), r256_digest(run_stage3.render(doc, ir)))
+            _require("%s: the actual outputs differ from their pins: %r" % (fixture, got), got == want)
+            projected = r256_build(fixture, panel)
+            _require("%s: the projected control differs" % fixture,
+                     (r256_digest(projected[0]), r256_digest(projected[2])) == R256_RELEASE_PINS[fixture])
+        return True
+    attempt("V060S2.T-PANEL.actual_outputs_of_every_fixture_are_pinned", actual_outputs_of_every_fixture_are_pinned)
 
     def partial_builds_refuse_the_shipped_list():
         import content
@@ -9416,7 +9495,7 @@ def _run_s3b9_curation(attempt):
 
     def combined_build():
         staged = _v030_read_json(STAGED_PGX_REL)
-        shipped_panel = read_nine_panel()
+        shipped_panel = s2_without_additions(read_nine_panel())
         combined = _staged_combined_build(staged)
         digest = hashlib.sha256(json.dumps(combined, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
         _require("the combined build digest is pinned (got %s)" % digest, digest == STAGED_COMBINED_DIGEST)
@@ -9541,7 +9620,8 @@ S3B10_SHIPPED_SHA256 = {
     # pin move r255 item 2: the three files after the merge and the rebuild (were 25ea15ff..., 40231a7b... and f9ef7d59...)
     "data/targets.release.json": "2dbaf05329993abd3d476f157b1cc7c0f985de011d47df3326305f6147131543",
     # pin move r266 item 4: the dbSNP and gnomAD source labels (was 678880be3631c7b72f4ea38f077b79f1405da2c41e2e2981b3cd84e98d00ec40)
-    "data/targets.release-panel.json": "746f8d3c2f32be70febd8207acc2356d01f2f5298cbab30946e50fdfedd345ab",
+    # pin move v0.6.0 S2a: the content fields and their source row (was 746f8d3c2f32be70febd8207acc2356d01f2f5298cbab30946e50fdfedd345ab)
+    "data/targets.release-panel.json": "1ed7523423bd9c4181b0276a7c4e83996e455e79ae9bd575487db4a785027cac",
     "data/targets.release-evidence.json": "b4bd496b921d992a2f422a77b43a238edc6832fe2e04180e7179a6f79049684c",
 }
 S3B10_FT_KEYS = ("note", "variants", "evidence", "build_inputs", "provenance")
@@ -9746,7 +9826,7 @@ def _run_s3b10_staged(attempt):
 
     def combined_build():
         staged_pgx, staged_ft = _v030_read_json(STAGED_PGX_REL), _v030_read_json(S3B10_FT_REL)
-        shipped_panel = read_nine_panel()
+        shipped_panel = s2_without_additions(read_nine_panel())
         combined = _staged_combined_build(staged_pgx, staged_ft)
         digest = hashlib.sha256(json.dumps(combined, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
         _require("the combined build digest is pinned (got %s)" % digest, digest == S3B10_FT_DIGEST)
@@ -12311,7 +12391,9 @@ R266C_UNCHANGED_DATA = {
     'data/condition_aliases.json': 'bc233a8d5642530ae829cfbfb1833f0136186340ad51df81c70a6964726d04ce',
     'data/panel.sample.json': '4dfa749fb7df944e661981207a429ade39e8b1337c0cc5fcca5784e0021519cc',
     'data/targets.carrier.json': 'e9e7453a440ce51609b350b62a2f321c12374286355178edd3a52b47698c4f10',
-    'data/targets.release-content.json': '4ed926b70bba34463e88927c9c125abc0c101b50324ab1c24b0e34a8016d6064',
+    # pin move v0.6.0 S2a: the list holds the nine approved entries (was the empty list,
+    # 4ed926b70bba34463e88927c9c125abc0c101b50324ab1c24b0e34a8016d6064)
+    'data/targets.release-content.json': 'c19ae471b80b8c193315106cab2f714f6eebe555bf7fe77a3f1f6b08f756ba5c',
     'data/targets.release-fast-track.json': '16d4cc2fb3ccc61b28b46472726588c789c2d798c479f7e4f59367cc9dcfc961',
     'data/targets.release-pgx.json': 'ea1e26315b64a0325aceaf3d376dc4e52f0147c36465fa3ae20aa8e1e6286bc0',
     'data/targets.sample.json': '0f1ae6151508f8bafeb3c64986d5f59c4cd0704f4ee6a859d795fe97047a93ad',
@@ -12319,7 +12401,9 @@ R266C_UNCHANGED_DATA = {
 }
 R266C_NORMALIZED_DATA = {
     'data/targets.release-evidence.json': '400e9f1a35e2e49d7bc0e8ba40b0977f20b80e97c091ae986ddacf67aadf9aa1',
-    'data/targets.release-panel.json': '42296111b1af688cbf75450e79c99f7ca5ba603ea76188d1920cb390b8f6d44b',
+    # pin move v0.6.0 S2a: the content fields and their source row (was
+    # 42296111b1af688cbf75450e79c99f7ca5ba603ea76188d1920cb390b8f6d44b)
+    'data/targets.release-panel.json': '3a98eae54bd0158f5b04e9620f3200555cd533fe65a1ff53558102d131e5bfe9',
     'data/targets.release.json': 'c9805abe733958f4f3f4abdf6d29c61921ad177c69195a05165ef252bfa75926',
 }
 R266C_FIXTURES = {

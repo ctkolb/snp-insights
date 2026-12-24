@@ -1,7 +1,707 @@
 {
   "content_version": 1,
-  "capture": null,
-  "source_rows": [],
-  "entries": [],
+  "capture": {
+    "dataset": "gnomad_r2_1",
+    "manifest_sha256": "931cddbb0f5ebaeefb4c63cb7b59444ec8013b4a3bb5276c486f513ccaf214c8",
+    "disjoint_samples": {
+      "path": "gnomad-v2-1-news.html",
+      "sha256": "bc4626df221eafb340bc49abcf2d5c76a293190e21327194033dda46ac664a79"
+    }
+  },
+  "source_rows": [
+    {
+      "source": "gnomAD population groups",
+      "release": "gnomad_r2_1 graphql-2026-12-24 (8 variants)",
+      "retrieved_at": "2026-12-24T04:19:41Z",
+      "license": "free (Broad)"
+    }
+  ],
+  "entries": [
+    {
+      "key": {
+        "rsid": "rs1800562",
+        "effect_allele": "A",
+        "result_type": "carrier_status",
+        "label": "Hereditary hemochromatosis"
+      },
+      "locus": {
+        "chromosome": "6",
+        "position": 26093141,
+        "reference_allele": "G",
+        "alternate_allele": "A",
+        "strand": "forward"
+      },
+      "frequency_record": {
+        "variant_id": "6-26093141-G-A",
+        "historical_dataset": "genome",
+        "exome": {
+          "found": true,
+          "filters": [],
+          "ac": 8344,
+          "an": 251236,
+          "af": "0.033211800856565145",
+          "groups": {
+            "afr": {
+              "ac": 174,
+              "an": 16256
+            },
+            "amr": {
+              "ac": 469,
+              "an": 34588
+            },
+            "asj": {
+              "ac": 118,
+              "an": 10076
+            },
+            "eas": {
+              "ac": 2,
+              "an": 18394
+            },
+            "fin": {
+              "ac": 755,
+              "an": 21636
+            },
+            "nfe": {
+              "ac": 6518,
+              "an": 113534
+            },
+            "sas": {
+              "ac": 68,
+              "an": 30616
+            }
+          }
+        },
+        "genome": {
+          "found": true,
+          "filters": [],
+          "ac": 1200,
+          "an": 31372,
+          "af": "0.038250669386714266",
+          "groups": {
+            "afr": {
+              "ac": 86,
+              "an": 8706
+            },
+            "amr": {
+              "ac": 25,
+              "an": 842
+            },
+            "asj": {
+              "ac": 6,
+              "an": 290
+            },
+            "eas": {
+              "ac": 1,
+              "an": 1558
+            },
+            "fin": {
+              "ac": 124,
+              "an": 3472
+            },
+            "nfe": {
+              "ac": 917,
+              "an": 15416
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": {
+        "rsid": "rs1799963",
+        "effect_allele": "A",
+        "result_type": "risk_association",
+        "label": "Prothrombin thrombophilia"
+      },
+      "locus": {
+        "chromosome": "11",
+        "position": 46761055,
+        "reference_allele": "G",
+        "alternate_allele": "A",
+        "strand": "forward"
+      },
+      "frequency_record": {
+        "variant_id": "11-46761055-G-A",
+        "historical_dataset": "genome",
+        "exome": {
+          "found": false
+        },
+        "genome": {
+          "found": true,
+          "filters": [],
+          "ac": 265,
+          "an": 31396,
+          "af": "0.008440565677156326",
+          "groups": {
+            "afr": {
+              "ac": 24,
+              "an": 8716
+            },
+            "amr": {
+              "ac": 15,
+              "an": 848
+            },
+            "asj": {
+              "ac": 4,
+              "an": 290
+            },
+            "eas": {
+              "ac": 0,
+              "an": 1558
+            },
+            "fin": {
+              "ac": 16,
+              "an": 3476
+            },
+            "nfe": {
+              "ac": 192,
+              "an": 15422
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": {
+        "rsid": "rs1799807",
+        "effect_allele": "C",
+        "result_type": "carrier_status",
+        "label": "Deficiency of butyrylcholinesterase"
+      },
+      "locus": {
+        "chromosome": "3",
+        "position": 165548529,
+        "reference_allele": "T",
+        "alternate_allele": "C",
+        "strand": "forward"
+      },
+      "frequency_record": {
+        "variant_id": "3-165548529-T-C",
+        "historical_dataset": "genome",
+        "exome": {
+          "found": true,
+          "filters": [],
+          "ac": 3044,
+          "an": 250996,
+          "af": "0.012127683309694179",
+          "groups": {
+            "afr": {
+              "ac": 60,
+              "an": 16250
+            },
+            "amr": {
+              "ac": 312,
+              "an": 34480
+            },
+            "asj": {
+              "ac": 175,
+              "an": 10068
+            },
+            "eas": {
+              "ac": 1,
+              "an": 18382
+            },
+            "fin": {
+              "ac": 265,
+              "an": 21602
+            },
+            "nfe": {
+              "ac": 2026,
+              "an": 113498
+            },
+            "sas": {
+              "ac": 99,
+              "an": 30606
+            }
+          }
+        },
+        "genome": {
+          "found": true,
+          "filters": [],
+          "ac": 341,
+          "an": 31396,
+          "af": "0.01086125621098229",
+          "groups": {
+            "afr": {
+              "ac": 25,
+              "an": 8712
+            },
+            "amr": {
+              "ac": 12,
+              "an": 848
+            },
+            "asj": {
+              "ac": 3,
+              "an": 290
+            },
+            "eas": {
+              "ac": 0,
+              "an": 1560
+            },
+            "fin": {
+              "ac": 36,
+              "an": 3476
+            },
+            "nfe": {
+              "ac": 251,
+              "an": 15422
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": {
+        "rsid": "rs121908529",
+        "effect_allele": "A",
+        "result_type": "carrier_status",
+        "label": "Primary hyperoxaluria, type I"
+      },
+      "locus": {
+        "chromosome": "2",
+        "position": 241810850,
+        "reference_allele": "G",
+        "alternate_allele": "A",
+        "strand": "forward"
+      },
+      "frequency_record": {
+        "variant_id": "2-241810850-G-A",
+        "historical_dataset": "genome",
+        "exome": {
+          "found": true,
+          "filters": [],
+          "ac": 118,
+          "an": 210718,
+          "af": "0.0005599901289875569",
+          "groups": {
+            "afr": {
+              "ac": 1,
+              "an": 12844
+            },
+            "amr": {
+              "ac": 4,
+              "an": 30630
+            },
+            "asj": {
+              "ac": 2,
+              "an": 9260
+            },
+            "eas": {
+              "ac": 0,
+              "an": 15948
+            },
+            "fin": {
+              "ac": 3,
+              "an": 18020
+            },
+            "nfe": {
+              "ac": 102,
+              "an": 92618
+            },
+            "sas": {
+              "ac": 3,
+              "an": 26078
+            }
+          }
+        },
+        "genome": {
+          "found": true,
+          "filters": [],
+          "ac": 18,
+          "an": 31366,
+          "af": "0.000573869795319773",
+          "groups": {
+            "afr": {
+              "ac": 3,
+              "an": 8698
+            },
+            "amr": {
+              "ac": 0,
+              "an": 848
+            },
+            "asj": {
+              "ac": 0,
+              "an": 290
+            },
+            "eas": {
+              "ac": 0,
+              "an": 1560
+            },
+            "fin": {
+              "ac": 1,
+              "an": 3474
+            },
+            "nfe": {
+              "ac": 14,
+              "an": 15410
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": {
+        "rsid": "rs185803104",
+        "effect_allele": "T",
+        "result_type": "carrier_status",
+        "label": "Primary hyperoxaluria type 3"
+      },
+      "locus": {
+        "chromosome": "10",
+        "position": 99359925,
+        "reference_allele": "G",
+        "alternate_allele": "T",
+        "strand": "forward"
+      },
+      "frequency_record": {
+        "variant_id": "10-99359925-G-T",
+        "historical_dataset": "genome",
+        "exome": {
+          "found": true,
+          "filters": [],
+          "ac": 312,
+          "an": 251412,
+          "af": "0.0012409908834900482",
+          "groups": {
+            "afr": {
+              "ac": 7,
+              "an": 16252
+            },
+            "amr": {
+              "ac": 45,
+              "an": 34592
+            },
+            "asj": {
+              "ac": 0,
+              "an": 10078
+            },
+            "eas": {
+              "ac": 0,
+              "an": 18394
+            },
+            "fin": {
+              "ac": 13,
+              "an": 21644
+            },
+            "nfe": {
+              "ac": 239,
+              "an": 113698
+            },
+            "sas": {
+              "ac": 0,
+              "an": 30616
+            }
+          }
+        },
+        "genome": {
+          "found": true,
+          "filters": [],
+          "ac": 25,
+          "an": 31368,
+          "af": "0.0007969905636317266",
+          "groups": {
+            "afr": {
+              "ac": 3,
+              "an": 8696
+            },
+            "amr": {
+              "ac": 1,
+              "an": 846
+            },
+            "asj": {
+              "ac": 0,
+              "an": 290
+            },
+            "eas": {
+              "ac": 0,
+              "an": 1554
+            },
+            "fin": {
+              "ac": 1,
+              "an": 3476
+            },
+            "nfe": {
+              "ac": 18,
+              "an": 15418
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": {
+        "rsid": "rs180177314",
+        "effect_allele": "A",
+        "result_type": "carrier_status",
+        "label": "Primary hyperoxaluria, type II"
+      },
+      "locus": {
+        "chromosome": "9",
+        "position": 37429729,
+        "reference_allele": "G",
+        "alternate_allele": "A",
+        "strand": "forward"
+      },
+      "frequency_record": {
+        "variant_id": "9-37429729-G-A",
+        "historical_dataset": "exome",
+        "exome": {
+          "found": true,
+          "filters": [],
+          "ac": 29,
+          "an": 251456,
+          "af": "0.00011532832781878341",
+          "groups": {
+            "afr": {
+              "ac": 0,
+              "an": 16254
+            },
+            "amr": {
+              "ac": 0,
+              "an": 34592
+            },
+            "asj": {
+              "ac": 0,
+              "an": 10078
+            },
+            "eas": {
+              "ac": 0,
+              "an": 18392
+            },
+            "fin": {
+              "ac": 0,
+              "an": 21646
+            },
+            "nfe": {
+              "ac": 1,
+              "an": 113738
+            },
+            "sas": {
+              "ac": 28,
+              "an": 30616
+            }
+          }
+        },
+        "genome": {
+          "found": false
+        }
+      }
+    },
+    {
+      "key": {
+        "rsid": "rs11591147",
+        "effect_allele": "T",
+        "result_type": "trait",
+        "label": "LDL cholesterol levels"
+      },
+      "locus": {
+        "chromosome": "1",
+        "position": 55505647,
+        "reference_allele": "G",
+        "alternate_allele": "T",
+        "strand": "forward"
+      },
+      "direction": {
+        "value": "lower",
+        "source_ids": [
+          "gwas:GCST000134",
+          "gwas:GCST006612",
+          "gwas:GCST90239659",
+          "gwas:GCST90827842",
+          "pmid:18193044",
+          "pmid:30275531",
+          "pmid:34887591",
+          "pmid:39091897"
+        ]
+      },
+      "frequency_record": {
+        "variant_id": "1-55505647-G-T",
+        "historical_dataset": "genome",
+        "exome": {
+          "found": true,
+          "filters": [],
+          "ac": 2341,
+          "an": 196220,
+          "af": "0.011930486188971563",
+          "groups": {
+            "afr": {
+              "ac": 28,
+              "an": 11560
+            },
+            "amr": {
+              "ac": 189,
+              "an": 29350
+            },
+            "asj": {
+              "ac": 42,
+              "an": 9042
+            },
+            "eas": {
+              "ac": 0,
+              "an": 14742
+            },
+            "fin": {
+              "ac": 717,
+              "an": 17188
+            },
+            "nfe": {
+              "ac": 1270,
+              "an": 84162
+            },
+            "sas": {
+              "ac": 29,
+              "an": 25034
+            }
+          }
+        },
+        "genome": {
+          "found": true,
+          "filters": [],
+          "ac": 441,
+          "an": 31400,
+          "af": "0.014044585987261146",
+          "groups": {
+            "afr": {
+              "ac": 25,
+              "an": 8710
+            },
+            "amr": {
+              "ac": 4,
+              "an": 848
+            },
+            "asj": {
+              "ac": 2,
+              "an": 290
+            },
+            "eas": {
+              "ac": 0,
+              "an": 1560
+            },
+            "fin": {
+              "ac": 163,
+              "an": 3476
+            },
+            "nfe": {
+              "ac": 231,
+              "an": 15430
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": {
+        "rsid": "rs10741657",
+        "effect_allele": "A",
+        "result_type": "trait",
+        "label": "25-hydroxyvitamin D levels"
+      },
+      "locus": {
+        "chromosome": "11",
+        "position": 14914878,
+        "reference_allele": "A",
+        "alternate_allele": "C",
+        "strand": "forward"
+      },
+      "direction": {
+        "value": "higher",
+        "source_ids": [
+          "gwas:GCST005367",
+          "gwas:GCST012014",
+          "pmid:29343764",
+          "pmid:33382404"
+        ]
+      }
+    },
+    {
+      "key": {
+        "rsid": "rs113993960",
+        "effect_allele": "D",
+        "result_type": "carrier_status",
+        "label": "Cystic fibrosis"
+      },
+      "locus": {
+        "chromosome": "7",
+        "position": 117199645,
+        "reference_allele": "TCTT",
+        "alternate_allele": "T",
+        "strand": "forward"
+      },
+      "frequency_record": {
+        "variant_id": "7-117199644-ATCT-A",
+        "historical_dataset": "genome",
+        "exome": {
+          "found": true,
+          "filters": [],
+          "ac": 1776,
+          "an": 251256,
+          "af": "0.007068487916706467",
+          "groups": {
+            "afr": {
+              "ac": 48,
+              "an": 16248
+            },
+            "amr": {
+              "ac": 127,
+              "an": 34578
+            },
+            "asj": {
+              "ac": 56,
+              "an": 10078
+            },
+            "eas": {
+              "ac": 0,
+              "an": 18392
+            },
+            "fin": {
+              "ac": 48,
+              "an": 21600
+            },
+            "nfe": {
+              "ac": 1394,
+              "an": 113626
+            },
+            "sas": {
+              "ac": 61,
+              "an": 30608
+            }
+          }
+        },
+        "genome": {
+          "found": true,
+          "filters": [],
+          "ac": 251,
+          "an": 31374,
+          "af": "0.008000254988206796",
+          "groups": {
+            "afr": {
+              "ac": 17,
+              "an": 8710
+            },
+            "amr": {
+              "ac": 8,
+              "an": 848
+            },
+            "asj": {
+              "ac": 2,
+              "an": 290
+            },
+            "eas": {
+              "ac": 0,
+              "an": 1556
+            },
+            "fin": {
+              "ac": 13,
+              "an": 3474
+            },
+            "nfe": {
+              "ac": 204,
+              "an": 15408
+            }
+          }
+        }
+      }
+    }
+  ],
   "genes": {}
 }

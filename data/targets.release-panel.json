@@ -32,6 +32,12 @@
       "release": "cpic-api-2026-12-07 (capture pack v0.5.0; drug names and allele locations from supplement 2)",
       "retrieved_at": "2026-11-23T19:22:03Z",
       "license": "CC0 1.0 (CPIC curated content)"
+    },
+    {
+      "source": "gnomAD population groups",
+      "release": "gnomad_r2_1 graphql-2026-12-24 (8 variants)",
+      "retrieved_at": "2026-12-24T04:19:41Z",
+      "license": "free (Broad)"
     }
   ],
   "merges": {},
@@ -61,7 +67,52 @@
         "source_version": "curated clinvar:rcv:RCV000000019"
       },
       "snpedia": null,
-      "association": "replicated"
+      "association": "replicated",
+      "frequency": {
+        "dataset": "gnomad_r2_1",
+        "variant_id": "6-26093141-G-A",
+        "effect_allele": "A",
+        "groups": [
+          {
+            "group": "afr",
+            "count": 260,
+            "total": 24962
+          },
+          {
+            "group": "amr",
+            "count": 494,
+            "total": 35430
+          },
+          {
+            "group": "asj",
+            "count": 124,
+            "total": 10366
+          },
+          {
+            "group": "eas",
+            "count": 3,
+            "total": 19952
+          },
+          {
+            "group": "fin",
+            "count": 879,
+            "total": 25108
+          },
+          {
+            "group": "nfe",
+            "count": 7435,
+            "total": 128950
+          },
+          {
+            "group": "sas",
+            "count": 68,
+            "total": 30616
+          }
+        ],
+        "groups_counted": 7,
+        "low": "less than 0.1%",
+        "high": "5.8%"
+      }
     },
     {
       "rsid": "rs1799963",
@@ -142,7 +193,52 @@
         "source_version": "curated clinvar:rcv:RCV000277104"
       },
       "snpedia": null,
-      "association": "replicated"
+      "association": "replicated",
+      "frequency": {
+        "dataset": "gnomad_r2_1",
+        "variant_id": "3-165548529-T-C",
+        "effect_allele": "C",
+        "groups": [
+          {
+            "group": "afr",
+            "count": 85,
+            "total": 24962
+          },
+          {
+            "group": "amr",
+            "count": 324,
+            "total": 35328
+          },
+          {
+            "group": "asj",
+            "count": 178,
+            "total": 10358
+          },
+          {
+            "group": "eas",
+            "count": 1,
+            "total": 19942
+          },
+          {
+            "group": "fin",
+            "count": 301,
+            "total": 25078
+          },
+          {
+            "group": "nfe",
+            "count": 2277,
+            "total": 128920
+          },
+          {
+            "group": "sas",
+            "count": 99,
+            "total": 30606
+          }
+        ],
+        "groups_counted": 7,
+        "low": "less than 0.1%",
+        "high": "1.8%"
+      }
     },
     {
       "rsid": "rs121908529",
@@ -170,7 +266,52 @@
         "source_version": "curated clinvar:rcv:RCV000032681"
       },
       "snpedia": null,
-      "association": "replicated"
+      "association": "replicated",
+      "frequency": {
+        "dataset": "gnomad_r2_1",
+        "variant_id": "2-241810850-G-A",
+        "effect_allele": "A",
+        "groups": [
+          {
+            "group": "afr",
+            "count": 4,
+            "total": 21542
+          },
+          {
+            "group": "amr",
+            "count": 4,
+            "total": 31478
+          },
+          {
+            "group": "asj",
+            "count": 2,
+            "total": 9550
+          },
+          {
+            "group": "eas",
+            "count": 0,
+            "total": 17508
+          },
+          {
+            "group": "fin",
+            "count": 4,
+            "total": 21494
+          },
+          {
+            "group": "nfe",
+            "count": 116,
+            "total": 108028
+          },
+          {
+            "group": "sas",
+            "count": 3,
+            "total": 26078
+          }
+        ],
+        "groups_counted": 7,
+        "low": "less than 0.1%",
+        "high": "0.1%"
+      }
     },
     {
       "rsid": "rs185803104",
@@ -196,7 +337,52 @@
         "source_version": "curated clinvar:rcv:RCV000186492"
       },
       "snpedia": null,
-      "association": "replicated"
+      "association": "replicated",
+      "frequency": {
+        "dataset": "gnomad_r2_1",
+        "variant_id": "10-99359925-G-T",
+        "effect_allele": "T",
+        "groups": [
+          {
+            "group": "afr",
+            "count": 10,
+            "total": 24948
+          },
+          {
+            "group": "amr",
+            "count": 46,
+            "total": 35438
+          },
+          {
+            "group": "asj",
+            "count": 0,
+            "total": 10368
+          },
+          {
+            "group": "eas",
+            "count": 0,
+            "total": 19948
+          },
+          {
+            "group": "fin",
+            "count": 14,
+            "total": 25120
+          },
+          {
+            "group": "nfe",
+            "count": 257,
+            "total": 129116
+          },
+          {
+            "group": "sas",
+            "count": 0,
+            "total": 30616
+          }
+        ],
+        "groups_counted": 7,
+        "low": "less than 0.1%",
+        "high": "0.2%"
+      }
     },
     {
       "rsid": "rs180177314",
@@ -249,7 +435,65 @@
         "source_version": "ClinVar variant_summary-2026-11-14"
       },
       "snpedia": null,
-      "association": "replicated"
+      "association": "replicated",
+      "direction": {
+        "value": "lower",
+        "source_ids": [
+          "gwas:GCST000134",
+          "gwas:GCST006612",
+          "gwas:GCST90239659",
+          "gwas:GCST90827842",
+          "pmid:18193044",
+          "pmid:30275531",
+          "pmid:34887591",
+          "pmid:39091897"
+        ]
+      },
+      "frequency": {
+        "dataset": "gnomad_r2_1",
+        "variant_id": "1-55505647-G-T",
+        "effect_allele": "T",
+        "groups": [
+          {
+            "group": "afr",
+            "count": 53,
+            "total": 20270
+          },
+          {
+            "group": "amr",
+            "count": 193,
+            "total": 30198
+          },
+          {
+            "group": "asj",
+            "count": 44,
+            "total": 9332
+          },
+          {
+            "group": "eas",
+            "count": 0,
+            "total": 16302
+          },
+          {
+            "group": "fin",
+            "count": 880,
+            "total": 20664
+          },
+          {
+            "group": "nfe",
+            "count": 1501,
+            "total": 99592
+          },
+          {
+            "group": "sas",
+            "count": 29,
+            "total": 25034
+          }
+        ],
+        "groups_counted": 7,
+        "low": "less than 0.1%",
+        "high": "4.3%"
+      }
     },
     {
       "rsid": "rs10741657",
@@ -271,7 +515,16 @@
       "gnomad_af": 0.6375207349751181,
       "clinvar": null,
       "snpedia": null,
-      "association": "replicated"
+      "association": "replicated",
+      "direction": {
+        "value": "higher",
+        "source_ids": [
+          "gwas:GCST005367",
+          "gwas:GCST012014",
+          "pmid:29343764",
+          "pmid:33382404"
+        ]
+      }
     },
     {
       "rsid": "rs4244285",
@@ -625,7 +878,52 @@
         "source_version": "curated clinvar:rcv:RCV000007523"
       },
       "snpedia": null,
-      "association": "established"
+      "association": "established",
+      "frequency": {
+        "dataset": "gnomad_r2_1",
+        "variant_id": "7-117199644-ATCT-A",
+        "effect_allele": "D",
+        "groups": [
+          {
+            "group": "afr",
+            "count": 65,
+            "total": 24958
+          },
+          {
+            "group": "amr",
+            "count": 135,
+            "total": 35426
+          },
+          {
+            "group": "asj",
+            "count": 58,
+            "total": 10368
+          },
+          {
+            "group": "eas",
+            "count": 0,
+            "total": 19948
+          },
+          {
+            "group": "fin",
+            "count": 61,
+            "total": 25074
+          },
+          {
+            "group": "nfe",
+            "count": 1598,
+            "total": 129034
+          },
+          {
+            "group": "sas",
+            "count": 61,
+            "total": 30608
+          }
+        ],
+        "groups_counted": 7,
+        "low": "less than 0.1%",
+        "high": "1.2%"
+      }
     }
   ],
   "pgx_genes": {
