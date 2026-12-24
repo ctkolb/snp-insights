@@ -484,7 +484,8 @@ def ch3_panels():
     with _tmp() as folder:
         argv = write_build_inputs(folder)
         out = os.path.join(folder, "panel.json")
-        code, err = run_build_main(argv + ["-o", out])
+        with _fixed_list(json.loads(EMPTY_LIST_TEXT)):  # the invented targets are no entry of the shipped list
+            code, err = run_build_main(argv + ["-o", out])
         _require("the clean build ends with 0: %r %r" % (code, err), code == 0)
         with open(out, "rb") as fh:
             written = hashlib.sha256(fh.read()).hexdigest()
@@ -1689,11 +1690,11 @@ def _messages_text(run):
     return [message["content"] for request in run["requests"] for message in request]
 
 
-def normalized(text, run, has_content):
+def normalized(text, run, has_content, row=None):
     """A request text with exactly the three places of RD-79 set to fixed values: the findings hash, the schema version
-    value and the added source row (which must be exactly the list's row)."""
+    value and the added source row (which must be exactly the list's row; `row`, by default the invented one)."""
     text = text.replace(run["hash"], "<HASH>")
-    compact = json.dumps(PAYLOAD_ROW, separators=(",", ":"))
+    compact = json.dumps(PAYLOAD_ROW if row is None else row, separators=(",", ":"))
     text = text.replace('"schema_version":"%s"' % ("1.4.0" if has_content else "1.3.0"), '"schema_version":"<V>"')
     if has_content and '"annotation_snapshots":' in text:
         _require("the added row is the list's row, once", text.count("," + compact) == 1)
@@ -1794,6 +1795,49 @@ def _tcut_payload():
             texts = _messages_text(got) + [got["stdout"] if "--print-payload" in flags else ""]
             _require("%s %s: something was built" % (label, flags), any(texts))
             _no_content("%s %s" % (label, " ".join(flags)), texts)
+
+
+def shipped_pair(fixture):
+    """(the document of one shipped raw fixture on the shipped panel, its twin on that panel without the verified
+    additions), with the clock fixed."""
+    trp, annotate = _mod("test_release_panel"), _mod("annotate")
+    out = []
+    for panel in (trp.read_panel(), trp.s2_without_additions(trp.read_panel())):
+        doc = annotate.build_findings(os.path.join(ROOT, "fixtures", fixture), panel,
+                                      annotate.load_aliases(os.path.join(ROOT, "data", "condition_aliases.json")))
+        doc["provenance"]["generated_at"] = FIXED_AT
+        out.append(doc)
+    return tuple(out)
+
+
+@gate("V060S2.T-REQ.shipped_fixture_requests_differ_in_three_places_only")
+def _treq_shipped():
+    trp = _mod("test_release_panel")
+    row = trp.S2_ADDED_SOURCE_ROWS[0] if trp.S2_ADDED_SOURCE_ROWS else None
+    for fixture in ("raw.release.synthetic.txt", "raw.release.synthetic.states.txt"):
+        doc, twin = shipped_pair(fixture)
+        has_content = bool(trp.S2_ADDED_FIELDS)
+        _require("%s: the versions as written %r and %r" % (fixture, doc["schema_version"], twin["schema_version"]),
+                 (doc["schema_version"], twin["schema_version"]) == ("1.4.0" if has_content else "1.3.0", "1.3.0"))
+        seeded = copy.deepcopy(doc)
+        seeded["provenance"]["manifest_row_count"] += 1
+        for label, extra in ENDPOINTS:
+            for flags in (["--mode", "full"], ["--mode", "full", "--print-payload"], ["--mode", "skeleton"],
+                          ["--mode", "skeleton", "--print-payload"]):
+                name = "%s %s %s" % (fixture, label, " ".join(flags))
+                runs = [stage3_run(d, flags + extra) for d in (doc, twin, seeded)]
+                texts = [_messages_text(run) + [run["stdout"] if "--print-payload" in flags else ""] for run in runs]
+                _require("%s: something was built" % name, any(texts[0]) and len(texts[0]) == len(texts[1]))
+                if flags == ["--mode", "full"]:
+                    _require("%s: a first and a repair request" % name,
+                             len(runs[0]["requests"]) > 1 and len(runs[0]["requests"][-1]) > 2)
+                    _no_content_field(name, _payload_view(runs[0]["requests"][0][1]["content"]))
+                mine = [normalized(t, runs[0], has_content, row) for t in texts[0]]
+                base = [normalized(t, runs[1], False) for t in texts[1]]
+                _require("%s differs outside the three places" % name, mine == base)
+                if "full" in flags:  # the skeleton requests hold no provenance
+                    _require("%s: a fourth difference is not seen" % name,
+                             [normalized(t, runs[2], has_content, row) for t in texts[2]] != mine)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -2687,8 +2731,9 @@ def _tbuild_list_file():
                     code, err, data = _main_on(folder, _ch3_inputs()[0], existing)
                 _require("%s: exit 1 and nothing written: %r %r" % (label, code, err),
                          code == 1 and data == existing and "content list" in err)
-        code, err, data = _main_on(folder, _ch3_inputs()[0], None)
-        _require("the clean build with the shipped list gives the bytes of CH-3: %r %r" % (code, err),
+        with _fixed_list(json.loads(EMPTY_LIST_TEXT)):
+            code, err, data = _main_on(folder, _ch3_inputs()[0], None)
+        _require("the clean build with the empty list gives the bytes of CH-3: %r %r" % (code, err),
                  code == 0 and hashlib.sha256(data).hexdigest() == CH3_PANELS["main"])
 
 
