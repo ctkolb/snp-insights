@@ -2952,6 +2952,88 @@ def _tbuild_nested_key_value():
                              code == 1 and not os.path.exists(out) and "rs9000002" in err and part in err)
 
 
+@contextlib.contextmanager
+def _list_watch(path):
+    """The fixed list is the file at `path`. Yields what the block did with it: the calls of the fixed loader and
+    every open of the fixed path."""
+    import builtins
+    content = _content("load_list", "LIST_PATH")
+    real_load, real_open = content.load_list, builtins.open
+    seen, fixed = [], os.path.realpath(path)
+
+    def load_list(path=None):
+        if path is None:
+            seen.append("load")
+        return real_load(path)
+
+    def opened(file, *args, **kwargs):
+        if isinstance(file, (str, os.PathLike)) and os.path.realpath(file) == fixed:
+            seen.append("open")
+        return real_open(file, *args, **kwargs)
+    with _patched(content, "LIST_PATH", path), _patched(content, "load_list", load_list), \
+            _patched(builtins, "open", opened):
+        yield seen
+
+
+def _legacy_targets():
+    """The invented targets without any `result_type`: the format before the result types."""
+    targets = _ch3_inputs()[0]
+    for target in targets["variants"]:
+        del target["result_type"]
+    return targets
+
+
+@gate("V060S2.T-Q8.a_legacy_build_never_opens_the_list")
+def _tq8_legacy():
+    with _build_texts(), _tmp() as folder:
+        empty, filled = os.path.join(folder, "empty.json"), os.path.join(folder, "filled.json")
+        for path, text in ((empty, EMPTY_LIST_TEXT), (filled, json.dumps(_build_list()))):
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(text)
+        broken = os.path.join(folder, "broken.json")
+        with open(broken, "w", encoding="utf-8") as fh:
+            fh.write("{")
+        with _patched(_content("LIST_PATH"), "LIST_PATH", empty):
+            code, err, expected = _main_on(folder, _legacy_targets(), None)
+        _require("the legacy build with the empty list: %r %r" % (code, err), code == 0)
+        for label, path in (("a filled list", filled), ("the empty list", empty),
+                            ("no list file", os.path.join(folder, "none.json")), ("a folder", folder),
+                            ("a broken list", broken)):
+            for existing in (None, b"an older panel\n"):
+                with _list_watch(path) as seen:
+                    code, err, data = _main_on(folder, _legacy_targets(), existing)
+                _require("%s: exit 0 and the same bytes: %r %r" % (label, code, err), code == 0 and data == expected)
+                _require("%s: the list is not read and not opened: %r" % (label, seen), seen == [])
+        targets = _legacy_targets()
+        targets["variants"][1]["direction"] = copy.deepcopy(DIRECTION)
+        for existing in (None, b"an older panel\n"):
+            with _list_watch(filled) as seen:
+                code, err, data = _main_on(folder, targets, existing)
+            _require("a carried field is refused and nothing is written: %r %r" % (code, err),
+                     code == 1 and data == existing and "rs9000002: direction" in err)
+            _require("the list is not read for the refusal: %r" % seen, seen == [])
+
+
+@gate("V060S2.T-Q8.a_release_build_reads_the_list_and_refuses_an_unmatched_record")
+def _tq8_release():
+    mixed = _ch3_inputs()[0]
+    del mixed["variants"][0]["result_type"]  # the second target alone declares a result type
+    fewer = _ch3_inputs()[0]
+    del fewer["variants"][1]
+    with _build_texts(), _tmp() as folder:
+        filled = os.path.join(folder, "filled.json")
+        with open(filled, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(_build_list()))
+        for label, targets, name in (("a mixed file", mixed, "rs9000001"),
+                                     ("targets that lack an entry", fewer, "rs9000002")):
+            for existing in (None, b"an older panel\n"):
+                with _list_watch(filled) as seen:
+                    code, err, data = _main_on(folder, targets, existing)
+                _require("%s: refused and nothing written: %r %r" % (label, code, err),
+                         code == 1 and data == existing and "%s: the key of a record matches no entry" % name in err)
+                _require("%s: the list is read once: %r" % (label, seen), seen == ["load", "open"])
+
+
 @gate("V060S1.T-BUILD.too_little_comparable_data_gives_no_field_and_no_error")
 def _tbuild_no_field():
     def one_group():
