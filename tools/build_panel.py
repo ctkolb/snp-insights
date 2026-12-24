@@ -767,6 +767,11 @@ def apply_content(variants, genes, content, merges, gnomad):
     return tables
 
 
+def _is_release_format(targets):
+    """Whether the targets are release format: an entry declares `result_type`."""
+    return any("result_type" in t for t in targets)
+
+
 def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, snpedia=None, merges=None, aliases=None, curated=None,
           pgx=None, content=None):
     refuse_draft(targets)
@@ -779,7 +784,7 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
     curated = curated or {}
     target_list = targets["variants"]
     refuse_nested_key_values(target_list)
-    release_format = any("result_type" in t for t in target_list)
+    release_format = _is_release_format(target_list)
     for t in target_list:
         category = t.get("category")
         if category is not None and category not in CATEGORIES:
@@ -959,11 +964,15 @@ def main(argv=None):
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 1
-    try:
-        approved = report_content.load_list()
-    except report_content.ContentError as exc:
-        print(exc, file=sys.stderr)
-        return 1
+    # A build of legacy-format targets carries no content and does not open the list; a content field that its input
+    # already carries is still refused, since no list approves it.
+    approved = None
+    if _is_release_format(targets["variants"]):
+        try:
+            approved = report_content.load_list()
+        except report_content.ContentError as exc:
+            print(exc, file=sys.stderr)
+            return 1
 
     curated = None
     pgx = None
