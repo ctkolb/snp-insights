@@ -31,6 +31,13 @@
         "alternate_allele": "A",
         "strand": "forward"
       },
+      "explanation": {
+        "text_id": "iron-uptake",
+        "source_ids": [
+          "genereviews:NBK1440",
+          "medgen:C3469186"
+        ]
+      },
       "frequency_record": {
         "variant_id": "6-26093141-G-A",
         "historical_dataset": "genome",
@@ -120,6 +127,12 @@
         "alternate_allele": "A",
         "strand": "forward"
       },
+      "explanation": {
+        "text_id": "vein-clot-tendency",
+        "source_ids": [
+          "genereviews:NBK1148"
+        ]
+      },
       "frequency_record": {
         "variant_id": "11-46761055-G-A",
         "historical_dataset": "genome",
@@ -159,6 +172,27 @@
             }
           }
         }
+      }
+    },
+    {
+      "key": {
+        "rsid": "rs6025",
+        "effect_allele": "T",
+        "result_type": "risk_association",
+        "label": "Factor V Leiden thrombophilia"
+      },
+      "locus": {
+        "chromosome": "1",
+        "position": 169519049,
+        "reference_allele": "T",
+        "alternate_allele": "C",
+        "strand": "forward"
+      },
+      "explanation": {
+        "text_id": "vein-clot-tendency",
+        "source_ids": [
+          "genereviews:NBK1368"
+        ]
       }
     },
     {
@@ -264,6 +298,12 @@
         "alternate_allele": "A",
         "strand": "forward"
       },
+      "explanation": {
+        "text_id": "oxalate-stones",
+        "source_ids": [
+          "medgen:C0268164"
+        ]
+      },
       "frequency_record": {
         "variant_id": "2-241810850-G-A",
         "historical_dataset": "genome",
@@ -352,6 +392,12 @@
         "reference_allele": "G",
         "alternate_allele": "T",
         "strand": "forward"
+      },
+      "explanation": {
+        "text_id": "oxalate-stones",
+        "source_ids": [
+          "medgen:C3150878"
+        ]
       },
       "frequency_record": {
         "variant_id": "10-99359925-G-T",
@@ -442,6 +488,12 @@
         "alternate_allele": "A",
         "strand": "forward"
       },
+      "explanation": {
+        "text_id": "oxalate-stones",
+        "source_ids": [
+          "medgen:C0268165"
+        ]
+      },
       "frequency_record": {
         "variant_id": "9-37429729-G-A",
         "historical_dataset": "exome",
@@ -512,6 +564,12 @@
           "pmid:30275531",
           "pmid:34887591",
           "pmid:39091897"
+        ]
+      },
+      "explanation": {
+        "text_id": "ldl-cholesterol",
+        "source_ids": [
+          "guideline:lpa-acc-aha-2026"
         ]
       },
       "frequency_record": {
@@ -611,6 +669,55 @@
           "pmid:29343764",
           "pmid:33382404"
         ]
+      },
+      "explanation": {
+        "text_id": "hormone-precursor-form",
+        "source_ids": [
+          "pmid:29343764",
+          "pmid:37963177"
+        ]
+      }
+    },
+    {
+      "key": {
+        "rsid": "rs10455872",
+        "effect_allele": "G",
+        "result_type": "discussion_prompt",
+        "label": "Lipoprotein(a) levels"
+      },
+      "locus": {
+        "chromosome": "6",
+        "position": 161010118,
+        "reference_allele": "A",
+        "alternate_allele": "G",
+        "strand": "forward"
+      },
+      "explanation": {
+        "text_id": "lpa-particle",
+        "source_ids": [
+          "guideline:lpa-acc-aha-2026"
+        ]
+      }
+    },
+    {
+      "key": {
+        "rsid": "rs28929474",
+        "effect_allele": "T",
+        "result_type": "discussion_prompt",
+        "label": "Alpha-one antitrypsin PiZ marker"
+      },
+      "locus": {
+        "chromosome": "14",
+        "position": 94844947,
+        "reference_allele": "C",
+        "alternate_allele": "T",
+        "strand": "forward"
+      },
+      "explanation": {
+        "text_id": "aat-protein",
+        "source_ids": [
+          "guideline:serpina1-alpha1-foundation-2016"
+        ]
       }
     },
     {
@@ -626,6 +733,12 @@
         "reference_allele": "TCTT",
         "alternate_allele": "T",
         "strand": "forward"
+      },
+      "explanation": {
+        "text_id": "cf-organs",
+        "source_ids": [
+          "medgen:C0010674"
+        ]
       },
       "frequency_record": {
         "variant_id": "7-117199644-ATCT-A",
@@ -703,5 +816,66 @@
       }
     }
   ],
-  "genes": {}
+  "genes": {
+    "CYP2C19": {
+      "explanation": {
+        "text_id": "gene-enzyme-medicines",
+        "source_ids": [
+          "guideline:cpic-cyp2c19-alleles",
+          "cpic:cyp2c19-lansoprazole"
+        ]
+      }
+    },
+    "CYP2C9": {
+      "explanation": {
+        "text_id": "gene-enzyme-medicines",
+        "source_ids": [
+          "guideline:cpic-cyp2c9-alleles",
+          "cpic:cyp2c9-celecoxib"
+        ]
+      }
+    },
+    "TPMT": {
+      "explanation": {
+        "text_id": "gene-enzyme-medicines",
+        "source_ids": [
+          "guideline:cpic-tpmt-alleles",
+          "cpic:tpmt-mercaptopurine"
+        ]
+      }
+    },
+    "DPYD": {
+      "explanation": {
+        "text_id": "gene-medicine-effect",
+        "source_ids": [
+          "cpic:dpyd-fluorouracil"
+        ]
+      }
+    },
+    "SLCO1B1": {
+      "explanation": {
+        "text_id": "gene-transport-medicines",
+        "source_ids": [
+          "guideline:cpic-slco1b1-alleles"
+        ]
+      }
+    },
+    "ABCG2": {
+      "explanation": {
+        "text_id": "gene-medicine-effect",
+        "source_ids": [
+          "guideline:cpic-abcg2-alleles",
+          "cpic:abcg2-rosuvastatin"
+        ]
+      }
+    },
+    "NUDT15": {
+      "explanation": {
+        "text_id": "gene-medicine-effect",
+        "source_ids": [
+          "cpic:nudt15-mercaptopurine"
+        ]
+      }
+    }
+  }
 }

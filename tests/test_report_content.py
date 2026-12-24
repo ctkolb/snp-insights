@@ -1541,11 +1541,30 @@ def _explanation(text_id):
     return {"text_id": text_id, "source_ids": ["pmid:990000001"]}
 
 
+# owner decision E4: the sha256 of each approved text with its slot
+SHIPPED_TEXT_SHA256 = {
+    "iron-uptake": "385686f230f047d26aff26d4531eaa4bc6340acc832000f23230c508defb1d83",
+    "vein-clot-tendency": "1c892b7d23cb6ec90998b7e0d85c87e2f9e2a54c101386d2a88bba5212e39370",
+    "oxalate-stones": "6edc089966ce05ec45ede6e9a1b54438788d01e742b6b7a80a45c364796d6211",
+    "ldl-cholesterol": "870b3982cb621844eeb522d07a1d3476a96c429337256cd7cb523d32f63815b8",
+    "hormone-precursor-form": "780bb83c269cb6599cecbd090d3f65591e3fb2067f3387c52232285fd526c9bd",
+    "lpa-particle": "81590bf4809f6314ba7c009db101f4a1c45bca0df9dd7d223e503b90e4ca8c2c",
+    "aat-protein": "e355df0f5252ec4fdd71dd8d0b957edf1ef380eb4bff56ce8434f872ad860be3",
+    "cf-organs": "d28a54bca252c2a91749ae4e38a5574a915ad65dbc8c48e9fa1328fe5f468bf1",
+    "gene-enzyme-medicines": "5fb377d52e9edd634dcd9137f6ac2585536d92d400d32ea4b0832d0a74cb441c",
+    "gene-transport-medicines": "84840d798ae9dde09360f0d76dea81bb54d9753b55510728ed3302eede872adc",
+    "gene-medicine-effect": "7703a9a6b56001d4cfe4da005dfded6e3de645eaa3948435bb5e748042b27d02",
+}
+
+
 @gate("V060S1.T-TEXT.registry_self_test")
 def _ttext_registry():
     content = _content("check_registry", "TEXTS")
-    _require("the shipped registry is empty", content.TEXTS == {})
+    _require("the shipped registry holds exactly the eleven approved ids, each with its sha256",
+             {text_id: hashlib.sha256(row["text"].encode("utf-8")).hexdigest()
+              for text_id, row in content.TEXTS.items()} == SHIPPED_TEXT_SHA256)
     _require("the shipped registry passes", content.check_registry(content.TEXTS) == [])
+    _require("the empty registry passes", content.check_registry({}) == [])
     good = good_texts()
     _require("invented rows pass: %r" % content.check_registry(good), content.check_registry(good) == [])
     measure = good["example-measure"]
@@ -2285,9 +2304,11 @@ def _list_file(folder, approved_or_text):
     return path
 
 
-SHIPPED_LIST_SHA256 = "c19ae471b80b8c193315106cab2f714f6eebe555bf7fe77a3f1f6b08f756ba5c"
-SHIPPED_LIST_KEYS = ["rs1800562", "rs1799963", "rs1799807", "rs121908529", "rs185803104", "rs180177314",
-                     "rs11591147", "rs10741657", "rs113993960"]
+# pin move v0.6.0 S2b (E6): the explanations (was c19ae471b80b8c193315106cab2f714f6eebe555bf7fe77a3f1f6b08f756ba5c)
+SHIPPED_LIST_SHA256 = "9852ab5070d84386bb9478f1aed58b39c8ff8325ff9966cbe9b1108286da6271"
+SHIPPED_LIST_KEYS = ["rs1800562", "rs1799963", "rs6025", "rs1799807", "rs121908529", "rs185803104", "rs180177314",
+                     "rs11591147", "rs10741657", "rs10455872", "rs28929474", "rs113993960"]
+SHIPPED_LIST_GENES = ["ABCG2", "CYP2C19", "CYP2C9", "DPYD", "NUDT15", "SLCO1B1", "TPMT"]
 
 
 @gate("V060S1.T-CAPTURE.the_shipped_list_is_the_approved_inventory")
@@ -2298,8 +2319,9 @@ def _tcapture_shipped_inventory():
     text = _read("data/targets.release-content.json")
     _require("the shipped bytes", hashlib.sha256(text.encode("utf-8")).hexdigest() == SHIPPED_LIST_SHA256)
     approved = content.load_list()
-    _require("nine entries in panel order and no gene record",
-             [e["key"]["rsid"] for e in approved["entries"]] == SHIPPED_LIST_KEYS and approved["genes"] == {})
+    _require("twelve entries in panel order and seven gene records",
+             [e["key"]["rsid"] for e in approved["entries"]] == SHIPPED_LIST_KEYS
+             and sorted(approved["genes"]) == SHIPPED_LIST_GENES)
     with _tmp() as folder:
         _require("the empty list still loads as the empty list",
                  content.load_list(_list_file(folder, EMPTY_LIST_TEXT)) == json.loads(EMPTY_LIST_TEXT))

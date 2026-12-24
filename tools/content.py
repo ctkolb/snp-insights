@@ -71,8 +71,64 @@ _AFTER_ABBREVIATION_RE = re.compile(r"""["')]*\s*["'(]*[A-Z]|(?!'s\b)["')(]*[A-Z
 TEXT_LIMIT = 240
 
 # The registry of explanation texts: {text_id: {"kind": "condition" | "measure" | "gene", "text": "...",
-# "applies_to": [{"rsid": ..., "label": ...} or {"gene": ...}]}}. It ships empty: no text is approved.
-TEXTS = {}
+# "applies_to": [{"rsid": ..., "label": ...} or {"gene": ...}]}}. Each text is approved in its exact wording
+# (table T10 of docs/panel-curation.md binds it to its hash).
+TEXTS = {
+    "iron-uptake": {
+        "kind": "condition",
+        "text": "<label> is an inherited condition in which the gut takes up more iron.",
+        "applies_to": [{"rsid": "rs1800562", "label": "Hereditary hemochromatosis"}]},
+    "vein-clot-tendency": {
+        "kind": "condition",
+        "text": "<label> is an inherited tendency to form blood clots in the veins.",
+        "applies_to": [{"rsid": "rs1799963", "label": "Prothrombin thrombophilia"},
+                       {"rsid": "rs6025", "label": "Factor V Leiden thrombophilia"}]},
+    "oxalate-stones": {
+        "kind": "condition",
+        "text": "<label> is a condition in which stones made of calcium oxalate form.",
+        "applies_to": [{"rsid": "rs121908529", "label": "Primary hyperoxaluria, type I"},
+                       {"rsid": "rs185803104", "label": "Primary hyperoxaluria type 3"},
+                       {"rsid": "rs180177314", "label": "Primary hyperoxaluria, type II"}]},
+    "ldl-cholesterol": {
+        "kind": "measure",
+        "text": "<label> are a measure of the cholesterol that LDL particles hold.",
+        "applies_to": [{"rsid": "rs11591147", "label": "LDL cholesterol levels"}]},
+    "hormone-precursor-form": {
+        "kind": "measure",
+        "text": "<label> are a measure of a hormone precursor in its main circulating form.",
+        "applies_to": [{"rsid": "rs10741657", "label": "25-hydroxyvitamin D levels"}]},
+    "lpa-particle": {
+        "kind": "measure",
+        "text": "<label> are a measure of a particle that is similar to LDL and has one added protein strand. Its "
+                "amount is set mostly by the LPA gene.",
+        "applies_to": [{"rsid": "rs10455872", "label": "Lipoprotein(a) levels"}]},
+    "aat-protein": {
+        "kind": "measure",
+        "text": "<label> concerns alpha-one antitrypsin, a protein that circulates in the blood and blocks some "
+                "enzymes.",
+        "applies_to": [{"rsid": "rs28929474", "label": "Alpha-one antitrypsin PiZ marker"}]},
+    "cf-organs": {
+        "kind": "condition",
+        "text": "<label> is a condition that affects several organ systems, among them the airways, the pancreas, "
+                "the intestine and the sweat glands.",
+        "applies_to": [{"rsid": "rs113993960", "label": "Cystic fibrosis"}]},
+    "gene-enzyme-medicines": {
+        "kind": "gene",
+        "text": "<gene> is a gene for an enzyme that helps the body process some medicines.",
+        "applies_to": [{"gene": "CYP2C19"},
+                       {"gene": "CYP2C9"},
+                       {"gene": "TPMT"}]},
+    "gene-transport-medicines": {
+        "kind": "gene",
+        "text": "<gene> is a gene for a protein that transports some medicines.",
+        "applies_to": [{"gene": "SLCO1B1"}]},
+    "gene-medicine-effect": {
+        "kind": "gene",
+        "text": "<gene> is a gene that influences what some medicines do in the body.",
+        "applies_to": [{"gene": "DPYD"},
+                       {"gene": "NUDT15"},
+                       {"gene": "ABCG2"}]},
+}
 
 SCHEMA_VERSION = "1.4.0"  # RD-72: the version of a findings document exactly when a finding holds a content field
 # D9: the one list the commands read. No command option or environment value names another file.

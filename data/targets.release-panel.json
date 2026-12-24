@@ -68,6 +68,13 @@
       },
       "snpedia": null,
       "association": "replicated",
+      "explanation": {
+        "text_id": "iron-uptake",
+        "source_ids": [
+          "genereviews:NBK1440",
+          "medgen:C3469186"
+        ]
+      },
       "frequency": {
         "dataset": "gnomad_r2_1",
         "variant_id": "6-26093141-G-A",
@@ -138,7 +145,13 @@
         "source_version": "curated clinvar:rcv:RCV005419865"
       },
       "snpedia": null,
-      "association": "replicated"
+      "association": "replicated",
+      "explanation": {
+        "text_id": "vein-clot-tendency",
+        "source_ids": [
+          "genereviews:NBK1148"
+        ]
+      }
     },
     {
       "rsid": "rs6025",
@@ -166,7 +179,13 @@
         "source_version": "curated clinvar:rcv:RCV000454249"
       },
       "snpedia": null,
-      "association": "replicated"
+      "association": "replicated",
+      "explanation": {
+        "text_id": "vein-clot-tendency",
+        "source_ids": [
+          "genereviews:NBK1368"
+        ]
+      }
     },
     {
       "rsid": "rs1799807",
@@ -267,6 +286,12 @@
       },
       "snpedia": null,
       "association": "replicated",
+      "explanation": {
+        "text_id": "oxalate-stones",
+        "source_ids": [
+          "medgen:C0268164"
+        ]
+      },
       "frequency": {
         "dataset": "gnomad_r2_1",
         "variant_id": "2-241810850-G-A",
@@ -338,6 +363,12 @@
       },
       "snpedia": null,
       "association": "replicated",
+      "explanation": {
+        "text_id": "oxalate-stones",
+        "source_ids": [
+          "medgen:C3150878"
+        ]
+      },
       "frequency": {
         "dataset": "gnomad_r2_1",
         "variant_id": "10-99359925-G-T",
@@ -408,7 +439,13 @@
         "source_version": "curated clinvar:rcv:RCV000186442"
       },
       "snpedia": null,
-      "association": "replicated"
+      "association": "replicated",
+      "explanation": {
+        "text_id": "oxalate-stones",
+        "source_ids": [
+          "medgen:C0268165"
+        ]
+      }
     },
     {
       "rsid": "rs11591147",
@@ -447,6 +484,12 @@
           "pmid:30275531",
           "pmid:34887591",
           "pmid:39091897"
+        ]
+      },
+      "explanation": {
+        "text_id": "ldl-cholesterol",
+        "source_ids": [
+          "guideline:lpa-acc-aha-2026"
         ]
       },
       "frequency": {
@@ -523,6 +566,13 @@
           "gwas:GCST012014",
           "pmid:29343764",
           "pmid:33382404"
+        ]
+      },
+      "explanation": {
+        "text_id": "hormone-precursor-form",
+        "source_ids": [
+          "pmid:29343764",
+          "pmid:37963177"
         ]
       }
     },
@@ -821,7 +871,13 @@
       "gnomad_af": 0.044403389182646365,
       "clinvar": null,
       "snpedia": null,
-      "association": "none"
+      "association": "none",
+      "explanation": {
+        "text_id": "lpa-particle",
+        "source_ids": [
+          "guideline:lpa-acc-aha-2026"
+        ]
+      }
     },
     {
       "rsid": "rs28929474",
@@ -852,7 +908,13 @@
       "gnomad_af": 0.012076986807724174,
       "clinvar": null,
       "snpedia": null,
-      "association": "none"
+      "association": "none",
+      "explanation": {
+        "text_id": "aat-protein",
+        "source_ids": [
+          "guideline:serpina1-alpha1-foundation-2016"
+        ]
+      }
     },
     {
       "rsid": "rs113993960",
@@ -879,6 +941,12 @@
       },
       "snpedia": null,
       "association": "established",
+      "explanation": {
+        "text_id": "cf-organs",
+        "source_ids": [
+          "medgen:C0010674"
+        ]
+      },
       "frequency": {
         "dataset": "gnomad_r2_1",
         "variant_id": "7-117199644-ATCT-A",
@@ -1110,7 +1178,14 @@
         "*44": "*17",
         "*45": "*17"
       },
-      "unresolved_markers": []
+      "unresolved_markers": [],
+      "explanation": {
+        "text_id": "gene-enzyme-medicines",
+        "source_ids": [
+          "guideline:cpic-cyp2c19-alleles",
+          "cpic:cyp2c19-lansoprazole"
+        ]
+      }
     },
     "CYP2C9": {
       "topic_id": "cpic-cyp2c9-medicines",
@@ -1242,7 +1317,14 @@
         "*68": "*3",
         "*92": "*2"
       },
-      "unresolved_markers": []
+      "unresolved_markers": [],
+      "explanation": {
+        "text_id": "gene-enzyme-medicines",
+        "source_ids": [
+          "guideline:cpic-cyp2c9-alleles",
+          "cpic:cyp2c9-celecoxib"
+        ]
+      }
     },
     "TPMT": {
       "topic_id": "cpic-tpmt-medicines",
@@ -1469,7 +1551,14 @@
       "superset_alleles": {},
       "unresolved_markers": [
         "rs1800462"
-      ]
+      ],
+      "explanation": {
+        "text_id": "gene-enzyme-medicines",
+        "source_ids": [
+          "guideline:cpic-tpmt-alleles",
+          "cpic:tpmt-mercaptopurine"
+        ]
+      }
     },
     "DPYD": {
       "topic_id": "cpic-dpyd-medicines",
@@ -1521,7 +1610,13 @@
       "t8": [],
       "allele_functions": {},
       "superset_alleles": {},
-      "unresolved_markers": []
+      "unresolved_markers": [],
+      "explanation": {
+        "text_id": "gene-medicine-effect",
+        "source_ids": [
+          "cpic:dpyd-fluorouracil"
+        ]
+      }
     },
     "SLCO1B1": {
       "topic_id": "cpic-slco1b1-medicines",
@@ -1588,7 +1683,13 @@
         "*47": "No function"
       },
       "superset_alleles": {},
-      "unresolved_markers": []
+      "unresolved_markers": [],
+      "explanation": {
+        "text_id": "gene-transport-medicines",
+        "source_ids": [
+          "guideline:cpic-slco1b1-alleles"
+        ]
+      }
     },
     "ABCG2": {
       "topic_id": "cpic-abcg2-medicines",
@@ -1622,7 +1723,14 @@
         "rs2231142 variant (T)": "Decreased function"
       },
       "superset_alleles": {},
-      "unresolved_markers": []
+      "unresolved_markers": [],
+      "explanation": {
+        "text_id": "gene-medicine-effect",
+        "source_ids": [
+          "guideline:cpic-abcg2-alleles",
+          "cpic:abcg2-rosuvastatin"
+        ]
+      }
     },
     "NUDT15": {
       "topic_id": "cpic-nudt15-medicines",
@@ -1664,7 +1772,13 @@
       "t8": [],
       "allele_functions": {},
       "superset_alleles": {},
-      "unresolved_markers": []
+      "unresolved_markers": [],
+      "explanation": {
+        "text_id": "gene-medicine-effect",
+        "source_ids": [
+          "cpic:nudt15-mercaptopurine"
+        ]
+      }
     }
   }
 }

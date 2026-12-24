@@ -4949,7 +4949,8 @@ def _run_r65(attempt):
 # pin move r266 item 4: the dbSNP and gnomAD source labels of the shipped panel state what each source served (was 678880be3631c7b72f4ea38f077b79f1405da2c41e2e2981b3cd84e98d00ec40)
 # pin move r292 item 2: the panel moved with its panel_version stamp only (was cdf4d15056399b0014fb778b1699ae8e94d180a0596cb6889b6b4350bbc463e3)
 # pin move v0.6.0 S2a (RD-80 item 4): the panel holds the approved content fields and their source row (was 746f8d3c2f32be70febd8207acc2356d01f2f5298cbab30946e50fdfedd345ab)
-REVIEWED_PANEL_SHA256 = "1ed7523423bd9c4181b0276a7c4e83996e455e79ae9bd575487db4a785027cac"
+# pin move v0.6.0 S2b (E6, E10): the approved explanations of the entries and gene tables (was 1ed7523423bd9c4181b0276a7c4e83996e455e79ae9bd575487db4a785027cac)
+REVIEWED_PANEL_SHA256 = "c729f6377388c9053763df1928be9668c24cade0d197aba1ece3dd7b421fc10b"
 N1_DBSNP_ORACLE = {
     "rs1800562": {"chromosome": "6", "position": 26093141,
                   "reference_allele": "G", "alternate_alleles": ["A", "T"]},
@@ -8162,8 +8163,8 @@ S2_CAPTURE = {"dataset": "gnomad_r2_1",
               "manifest_sha256": "931cddbb0f5ebaeefb4c63cb7b59444ec8013b4a3bb5276c486f513ccaf214c8",
               "disjoint_samples": {"path": "gnomad-v2-1-news.html",
                                    "sha256": "bc4626df221eafb340bc49abcf2d5c76a293190e21327194033dda46ac664a79"}}
-S2_ENTRY_ORDER = ("rs1800562", "rs1799963", "rs1799807", "rs121908529", "rs185803104", "rs180177314", "rs11591147",
-                  "rs10741657", "rs113993960")
+S2_ENTRY_ORDER = ("rs1800562", "rs1799963", "rs6025", "rs1799807", "rs121908529", "rs185803104", "rs180177314",
+                  "rs11591147", "rs10741657", "rs10455872", "rs28929474", "rs113993960")
 # sha256 of the canonical JSON of each frequency record, derived from the frozen capture by an offline check outside the
 # repository (sheet r340 6.4, C-SIDE), never from the list.
 S2_RECORD_DIGESTS = {
@@ -8181,51 +8182,52 @@ S2_T11_HEADER = ["rsID", "effect allele (fwd, GRCh37)", "label", "value", "count
 S2_T11_OWNER = "E5, 2026-12-24"
 # v0.6.0 S2a (RD-85): fixture -> (sha256 of the findings document as written, sha256 of the Markdown report as
 # printed) on the shipped panel, generated_at fixed. The projected control of each stands in R256_RELEASE_PINS.
+# pin move v0.6.0 S2b (E6): the findings as written hold the explanations; each Markdown digest is that of S2a
 S2_ACTUAL_PINS = {
     'raw.fast-track.cftr.synthetic.txt':
-        ('8726395623bd05aa712fe51da5b684a542c7f9238fee5b6e9229133a715db333',
+        ('9ac0fb1bf765d38bf0123139ac3161a54f35d8ed75a9842a128bed178e56a809',
          '8935a5bc7abe358693bf49885a9cb9459cafa5e4184d29a998fb96fca32109cc'),
     'raw.fast-track.states.synthetic.txt':
-        ('362f537e10a1f43380d09c81b3daf8288e15756718b0a3aa53544cd94dae88c6',
+        ('f1a2f3ef51239ed18775f1fdb334e94a2fbd69b228e03bf427d81c21393a4a32',
          'eb90630f5c8ec43aad25ff662f4655f7830269adece28641ed95ea835587d767'),
     'raw.fast-track.synthetic.txt':
-        ('054505818d0852db47e24d15f4cc05c78d6c29554822deb5e188992c1fcef83f',
+        ('9595690f7dcf5e4f3fe7d9b0b5ad2df136630a422d4ffbc8ef39fac177d6ec91',
          'ea06a87348ba583daf15cafe9926e26962800d6a4929454322deda1f526d97d9'),
     'raw.pgx-staged.synthetic.txt':
-        ('5e34763fd2196f8049c333e606d2b0f0bdff10b8514006522f646fa9d190c1ae',
+        ('bebb32e7edc8efbe257311697cf2ae7924f6a4fee898c266c1e80fa3e8e949a3',
          '8ea7cdf673897a7a449ed15d31ac8df97cdb7e11c4fec15078acabea825956b5'),
     'raw.pgx.synthetic.txt':
-        ('b1f6658fde2b9762560e129e3e6be12d7e2a740493597579f7263ef2a9b50535',
+        ('aead17549cb61809250bcab28c1d83fe2a9716c229b88b351479c70fceef6ff7',
          '0163583294e67f25d872355f048968526999f675d6186424ae2cd36a96a7ebdd'),
     'raw.release.synthetic.states.txt':
-        ('37c84cad1ca73dcaefbf098888c4d0bd3165d375ccd398c547116121efef9a73',
+        ('10df8138ca5e6cd0373c76d02acc2759b05257624a948946d02e24c82bc5aea4',
          'de88bf0b2ddbb5b8c30ddd25fed66c48f8368504267a36f6f88820f909f9ecd8'),
     'raw.release.synthetic.txt':
-        ('d9763cd94fc936b206af8e009c31b27099290ef342a960b863e4aa0796ac00d4',
+        ('4512f8188241f9bfe53c110911196ab877f05510b43a030ec75bb1b59bbeed71',
          '398515a2e34f314bb1dbef971b3120fbfe5ff4f6a3ebd4a47cbedeeef8ac1686'),
     'raw.sample.txt':
-        ('5bcc9ed3755244dc71ca0261d999f03cede026865091ba77b2beb09f0eb72f76',
+        ('c109508f2f49119b452022550b45a2455f6b98b15f279f8bf7f7c8acbea8f482',
          '039bf1c9d939b279e922cf6856ca422f1a9ed3af64ace65e994bd68a22f28f86'),
     'raw.sex.txt':
-        ('845ed7a21e4aa4a98ff7c935439f6244127dd3b9e57701ea6aec06fb22f90cc7',
+        ('9821cf5fccf64362dbaa1d8422a48d6cf4a6eadeb38174ac17b4108c4d1cebe2',
          'ac4f388fa41898794bf8508c4518d4fa6a0a14e58b67777cb92831590cf73dcf'),
     'raw.v050.frames-female.synthetic.txt':
-        ('632141d24c7bbc80a87e300c52d5284c916c63dcfd60da9ea8608423e2ecc022',
+        ('3a2269f7df320cfd5d46f3fef375a916b65a63bea4f04ea85a75417b85cfdf49',
          '20e08b8f8873768aeb8eb67c9dc6c54726211771a1142b209efce6b503e5daf1'),
     'raw.v050.frames-male.synthetic.txt':
-        ('c1e6d78809b364f45beb9e9bf6609ebe76c6425c75a5a9525139feb7cab9c925',
+        ('29043d905e25ac0aa08d7a994338eb34e64d9bb61452af90deafd984d6d24c64',
          '19791a303955c8044acc6fef91cf1090ef05753275516ddab08749cc53fbc9f3'),
     'raw.v050.frames.synthetic.txt':
-        ('5d83ad2b3a1cc8b3e186fc50b36f2eaa512df4e0cc265d6192dd8df197ffcdf1',
+        ('f4f564c355e31aeb0f7b09ab180e5afcb5de6d7f126318389be71a97c6955a2f',
          '30da1a1bed4ebd5133cf2825a613614dc85e9ff230ac77dd243985725e20fe02'),
     'raw.v050.release-hom.synthetic.txt':
-        ('a7951765f085a21016b0f050bfd34be51572968d459fd3760ad85c01f380c6e6',
+        ('6ce947410236393abe90c6e64173f72a245cbf17f1bd2cb6f4c7c220331b2934',
          '7328d13c06c9650dd64579608c5d79731449d933f4cb064990149d8607500d28'),
     'raw.v050.release-missing.synthetic.txt':
-        ('0fe885d1cc4ef986abe2eccb907f0b9aece588f9e6c1d42186fa11ce43875897',
+        ('b70222c9df8d129c75e2eb7c19d638463147b5d7ee8fc93e5550303b2be4ffeb',
          '2b86dd8584a0a30c7f4351695518b9f989b88592561ada0f4cc32684e8f6d7b0'),
     'raw.v050.release-named.synthetic.txt':
-        ('464fd6f72c6a97d5d816271e046f4b145a17a29a04ba3f75983ac9095311cf95',
+        ('6744808af03c28124a49b8aaa3be83b46dccf92065544229264365244371235e',
          'd175ac8ff446b6d5cca5c883494e149b2327c71679d77f9c1aef3fe287d94246'),
 }
 S2_RECORD_GROUPS = ("afr", "amr", "asj", "eas", "fin", "nfe", "sas")
@@ -8436,19 +8438,24 @@ def _run_v060s2(attempt):
     def panel_holds_exactly_the_approved_data():
         import content
         panel, approved = read_panel(), content.load_list()
-        got = {v["rsid"]: {f: v[f] for f in content.CONTENT_FIELDS if f in v} for v in panel["variants"]}
-        got = {rsid: fields for rsid, fields in got.items() if fields}
-        _require("the entries hold exactly the approved fields: %r" % sorted(got),
+        carriers = [(v["rsid"], v) for v in panel["variants"]] + list(panel["pgx_genes"].items())
+        got = {key: {f: c[f] for f in content.CONTENT_FIELDS if f in c} for key, c in carriers}
+        got = {key: fields for key, fields in got.items() if fields}
+        _require("the entries and gene tables hold exactly the approved fields: %r" % sorted(got),
                  _v030_digest(got) == _v030_digest(S2_ADDED_FIELDS))
-        _require("six frequencies, two directions, no explanation",
-                 [sum(name in f for f in got.values()) for name in ("frequency", "direction", "explanation")] == [6, 2, 0])
-        _require("no gene table holds a field", content._field_inside(panel["pgx_genes"]) is None)
+        _require("six frequencies, two directions, eleven and seven explanations",
+                 [sum(name in f for f in got.values()) for name in ("frequency", "direction", "explanation")]
+                 == [6, 2, 18])
+        _require("no row of a gene table holds a field", content._field_inside(
+            [value for table in panel["pgx_genes"].values() for value in table.values()
+             if isinstance(value, list)]) is None)
         _require("the source rows end with the approved one: %d" % len(panel["sources"]),
                  len(panel["sources"]) == 6 and panel["sources"][5:] == S2_ADDED_SOURCE_ROWS)
         _require("everything else is the panel before the list",
                  _v030_digest(s2_without_additions(panel)) == S3B10_FT_DIGEST)
         _require("the list is the approved inventory in panel order",
-                 tuple(e["key"]["rsid"] for e in approved["entries"]) == S2_ENTRY_ORDER and approved["genes"] == {}
+                 tuple(e["key"]["rsid"] for e in approved["entries"]) == S2_ENTRY_ORDER
+                 and sorted(approved["genes"]) == sorted(s2_gene_owners())
                  and approved["source_rows"] == S2_ADDED_SOURCE_ROWS)
         entries = {v["rsid"]: v for v in panel["variants"]}
         for record in approved["entries"]:
@@ -8473,7 +8480,7 @@ def _run_v060s2(attempt):
             for finding in doc["findings"]:
                 fields = {f: finding[f] for f in content.CONTENT_FIELDS if f in finding}
                 if fields:
-                    got[finding.get("rsid")] = fields
+                    got[finding.get("rsid") or finding.get("gene")] = fields
             _require("%s: the findings hold exactly the approved fields: %r" % (fixture, sorted(map(str, got))),
                      _v030_digest(got) == _v030_digest(S2_ADDED_FIELDS))
             _require("%s: schema %r" % (fixture, doc["schema_version"]), doc["schema_version"] == "1.4.0")
@@ -8518,7 +8525,7 @@ def _run_v060s2(attempt):
                      code == 1 and data == prior and "%s: the key of a record matches no entry" % name in error)
 
         refused("the nine entries and the staged PGx entries",
-                _staged_combined_build(_v030_read_json(STAGED_PGX_REL), approved=shipped, prior=prior), "rs113993960")
+                _staged_combined_build(_v030_read_json(STAGED_PGX_REL), approved=shipped, prior=prior), "rs10455872")
         directory = tempfile.mkdtemp(prefix="s2-partial-")
         try:
             out = os.path.join(directory, "panel.json")
@@ -8536,7 +8543,7 @@ def _run_v060s2(attempt):
                 with open(paths[-1], "w", encoding="utf-8") as fh:
                     json.dump(obj, fh)
             refused("the nine entries", run_build(["--targets", paths[0], "--curated-evidence", paths[1],
-                                                   "--cache", directory]), "rs113993960")
+                                                   "--cache", directory]), "rs10455872")
             invented = os.path.join(directory, "invented")
             os.mkdir(invented)
             refused("invented targets", run_build(report_content.write_build_inputs(invented)), "rs1800562")
@@ -8956,6 +8963,11 @@ def s2_text_record_problems(registry, rows):
     if any(fact not in typed and not any(t[:2] == fact[:2] for t in typed) for fact in facts):
         problems.append("a fact without a typed id")
     return problems
+
+
+# S2b (E6, E10): the explanation of each owner stands among the approved additions, beside the data fields of S2a
+for _owner in sorted(s2_entry_owners()) + sorted(s2_gene_owners()):
+    S2_ADDED_FIELDS.setdefault(_owner, {})["explanation"] = s2_explanation(_owner)
 
 
 def _run_v060s2b(attempt):
@@ -10138,7 +10150,8 @@ S3B10_SHIPPED_SHA256 = {
     "data/targets.release.json": "2dbaf05329993abd3d476f157b1cc7c0f985de011d47df3326305f6147131543",
     # pin move r266 item 4: the dbSNP and gnomAD source labels (was 678880be3631c7b72f4ea38f077b79f1405da2c41e2e2981b3cd84e98d00ec40)
     # pin move v0.6.0 S2a: the content fields and their source row (was 746f8d3c2f32be70febd8207acc2356d01f2f5298cbab30946e50fdfedd345ab)
-    "data/targets.release-panel.json": "1ed7523423bd9c4181b0276a7c4e83996e455e79ae9bd575487db4a785027cac",
+    # pin move v0.6.0 S2b: the approved explanations (was 1ed7523423bd9c4181b0276a7c4e83996e455e79ae9bd575487db4a785027cac)
+    "data/targets.release-panel.json": "c729f6377388c9053763df1928be9668c24cade0d197aba1ece3dd7b421fc10b",
     "data/targets.release-evidence.json": "b4bd496b921d992a2f422a77b43a238edc6832fe2e04180e7179a6f79049684c",
 }
 S3B10_FT_KEYS = ("note", "variants", "evidence", "build_inputs", "provenance")
@@ -12910,7 +12923,9 @@ R266C_UNCHANGED_DATA = {
     'data/targets.carrier.json': 'e9e7453a440ce51609b350b62a2f321c12374286355178edd3a52b47698c4f10',
     # pin move v0.6.0 S2a: the list holds the nine approved entries (was the empty list,
     # 4ed926b70bba34463e88927c9c125abc0c101b50324ab1c24b0e34a8016d6064)
-    'data/targets.release-content.json': 'c19ae471b80b8c193315106cab2f714f6eebe555bf7fe77a3f1f6b08f756ba5c',
+    # pin move v0.6.0 S2b: the eleven explanations, three entries and seven genes added (was
+    # c19ae471b80b8c193315106cab2f714f6eebe555bf7fe77a3f1f6b08f756ba5c)
+    'data/targets.release-content.json': '9852ab5070d84386bb9478f1aed58b39c8ff8325ff9966cbe9b1108286da6271',
     'data/targets.release-fast-track.json': '16d4cc2fb3ccc61b28b46472726588c789c2d798c479f7e4f59367cc9dcfc961',
     'data/targets.release-pgx.json': 'ea1e26315b64a0325aceaf3d376dc4e52f0147c36465fa3ae20aa8e1e6286bc0',
     'data/targets.sample.json': '0f1ae6151508f8bafeb3c64986d5f59c4cd0704f4ee6a859d795fe97047a93ad',
@@ -12920,7 +12935,9 @@ R266C_NORMALIZED_DATA = {
     'data/targets.release-evidence.json': '400e9f1a35e2e49d7bc0e8ba40b0977f20b80e97c091ae986ddacf67aadf9aa1',
     # pin move v0.6.0 S2a: the content fields and their source row (was
     # 42296111b1af688cbf75450e79c99f7ca5ba603ea76188d1920cb390b8f6d44b)
-    'data/targets.release-panel.json': '3a98eae54bd0158f5b04e9620f3200555cd533fe65a1ff53558102d131e5bfe9',
+    # pin move v0.6.0 S2b: the approved explanations (was
+    # 3a98eae54bd0158f5b04e9620f3200555cd533fe65a1ff53558102d131e5bfe9)
+    'data/targets.release-panel.json': '1764c3b24d6ccd327b8b3d6906f0c29cb29eb3c95548858a4e21415d3388577a',
     'data/targets.release.json': 'c9805abe733958f4f3f4abdf6d29c61921ad177c69195a05165ef252bfa75926',
 }
 R266C_FIXTURES = {
