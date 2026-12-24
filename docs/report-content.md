@@ -35,7 +35,7 @@ Line numbers are those of commit `aa50d773b472d5180de381cd47e37d35474df153`.
 | The rarity class of an entry whose effect allele is the reference allele uses one minus the alternate frequency | stage2/annotate.py:112-113 |
 | The build copies `gnomad_af` from the supplied record of the rsID and does not check which record it was | tools/build_panel.py:811 |
 | The fetch route for small variants asks for the genome frequency and takes the exome frequency only without it | tools/fetch_reference.py:396-405 |
-| The curation record names the source per entry: rs180177314 has an exome frequency only; rs10741657 holds the frequency of G, although the panel names C as its alternate | docs/panel-curation.md:1363-1364; stage2/annotate.py:117-122 |
+| The curation record names the source per entry: rs180177314 has an exome frequency only; rs10741657 holds the frequency of G, although the panel names C as its alternate | docs/panel-curation.md:1403-1404; stage2/annotate.py:117-122 |
 | Trait direction is recorded only in the curation record: T1 (prose) and T4 (a `direction` cell per row) | docs/panel-curation.md:688, 693, 801-843 |
 | The Replication rule counts only rows with the entry's trait, effect allele, verified orientation and a direction, and refuses mixed directions | docs/panel-curation.md:394-439; tests/test_release_panel.py:1219-1286 |
 | Each finding of a result-type section gets exactly one claim | stage3/run.py:223-244, 367-393 |
