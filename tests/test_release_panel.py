@@ -12500,7 +12500,7 @@ def r256_build(fixture, panel):
     # document and report as they are
     projection = importlib.import_module("test_report_content")
     doc, ir = projection.project_findings(doc), projection.project_structure(ir)
-    return doc, ir, projection.project_markdown(run.render(doc, ir)), errors, notice
+    return doc, ir, projection.project_markdown(doc, ir), errors, notice
 
 
 def r256_digest(obj):

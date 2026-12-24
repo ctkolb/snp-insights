@@ -1350,7 +1350,6 @@ def char9_artifacts(name):
     """(findings document, template IR, rendered Markdown) of one synthetic release fixture."""
     annotate = importlib.import_module("annotate")
     stage3 = importlib.import_module("run")
-    render_report = importlib.import_module("render_report")
     panel = char9_panel()
     doc = annotate.build_findings(os.path.join(ROOT, "fixtures", name), panel, {})
     doc["provenance"]["generated_at"] = CHAR9_FIXED_AT
@@ -1358,7 +1357,7 @@ def char9_artifacts(name):
     projection = importlib.import_module("test_report_content")
     ir = projection.project_structure(stage3.template_ir(doc, "0" * 64))
     doc = projection.project_findings(doc)
-    return doc, ir, projection.project_markdown(render_report.render(doc, ir))
+    return doc, ir, projection.project_markdown(doc, ir)
 
 
 def _char9_nine_entry_document_and_report_unchanged():
@@ -3823,7 +3822,7 @@ def s2c5_raw_sex_artifacts():
             # RD-85 projection points; the sex-chromosome panel is a legacy panel and is compared directly
             projection = importlib.import_module("test_report_content")
             doc, ir = projection.project_findings(doc), projection.project_structure(ir)
-            md = projection.project_markdown(render_report.render(doc, ir))
+            md = projection.project_markdown(doc, ir)
         out[name] = {"doc": _canon_sha(doc), "ir": _canon_sha(ir),
                      "md": hashlib.sha256((md or render_report.render(doc, ir)).encode("utf-8")).hexdigest()}
     return out

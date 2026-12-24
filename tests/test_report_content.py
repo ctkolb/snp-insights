@@ -325,13 +325,19 @@ def project_findings(doc, rows=None):
 
 
 def project_structure(report):
-    """The report-structure part. The identity in S1: S3 removes the new section, claims and caveat here."""
-    return report
+    """The report-structure part: a copy without `s_detected_first`, every `cx_` claim and `frequency_scope`, with
+    `findings_hash` set to one constant. A `dl_` claim outside that section is an error, so that a stray line cannot
+    vanish in a comparison."""
+    out = strip_reserved(report)
+    stray = [c["claim_id"] for s in out["sections"] for c in s["claims"] if c["claim_id"].startswith("dl_")]
+    _require("a dl_ claim outside s_detected_first: %r" % stray, not stray)
+    out["findings_hash"] = ZERO_HASH
+    return out
 
 
-def project_markdown(markdown):
-    """The Markdown part. The identity in S1: S3 renders the projected structure with the inline layout here."""
-    return markdown
+def project_markdown(doc, report):
+    """The Markdown part: the projected structure rendered with the inline layout."""
+    return _mod("render_report").render(doc, project_structure(report), layout="inline")
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -698,6 +704,12 @@ def _spy_structure(ir):
     return out
 
 
+def _spy_markdown():
+    """`project_markdown` with a mark added; made before the helper is patched."""
+    real = _helper().project_markdown
+    return lambda doc, report: real(doc, report) + "SPY"
+
+
 def _spy_proof(label, name, spy, read):
     """An identity part of the helper: the reader's value changes when the part changes what it returns."""
     helper = _helper()
@@ -758,7 +770,7 @@ def _tproj_char9():
                     "md": hashlib.sha256(md.encode("utf-8")).hexdigest()}
         _sentinel_proof("char9_artifacts %s" % name, read, want)
         _spy_proof("char9_artifacts", "project_structure", _spy_structure, read)
-        _spy_proof("char9_artifacts", "project_markdown", lambda md: md + "SPY", read)
+        _spy_proof("char9_artifacts", "project_markdown", _spy_markdown(), read)
 
 
 @gate("V060S1.T-PROJ.point.raw_sex_release_branch")
@@ -766,7 +778,7 @@ def _tproj_raw_sex():
     tc = _mod("test_contracts")
     _sentinel_proof("s2c5_raw_sex_artifacts", tc.s2c5_raw_sex_artifacts, tc.S2C5_RAW_SEX_DIGESTS)
     _spy_proof("s2c5_raw_sex_artifacts", "project_structure", _spy_structure, tc.s2c5_raw_sex_artifacts)
-    _spy_proof("s2c5_raw_sex_artifacts", "project_markdown", lambda md: md + "SPY", tc.s2c5_raw_sex_artifacts)
+    _spy_proof("s2c5_raw_sex_artifacts", "project_markdown", _spy_markdown(), tc.s2c5_raw_sex_artifacts)
 
 
 @gate("V060S1.T-PROJ.point.s2r7_annotator_digest_gate")
@@ -816,7 +828,7 @@ def _tproj_r256():
         with _patched(helper, "project_findings", lambda d, rows=None: d):
             _require("the direct build does not use the helper", dropped()[:2] != base[:2])
     _spy_proof("r256_build", "project_structure", _spy_structure, dropped)
-    _spy_proof("r256_build", "project_markdown", lambda md: md + "SPY", dropped)
+    _spy_proof("r256_build", "project_markdown", _spy_markdown(), dropped)
 
 
 @gate("V060S1.T-PROJ.point.shipped_panel_direct_build")
