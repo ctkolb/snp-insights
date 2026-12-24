@@ -1220,6 +1220,17 @@ def detected_first_section(fs):
             "caveat_ids": required_caveats(fs)}
 
 
+def expected_reserved(findings, approved):
+    """(the expected `s_detected_first` section, {finding id: its expected cx_ claims}) of a release-format document;
+    (None, {}) for a legacy one. The template and rule R13 ask this one function (RD-75)."""
+    fs = findings["findings"]
+    if not any("result_type" in f for f in fs):
+        return None, {}
+    approved = resolved_list(findings, approved)
+    extra = {f["finding_id"]: cx_claims(f, approved) for f in fs}
+    return detected_first_section(fs), extra
+
+
 # RD-8: the frame table. Each id names the function that builds its frame.
 FRAME_IDS = dict(
     [("RDF-%02d" % n, detected_line) for n in (1, 2, 3, 4)] + [("RDF-%02d" % n, gene_line) for n in (5, 6, 7)]
