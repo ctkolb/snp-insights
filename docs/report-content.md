@@ -231,9 +231,16 @@ the exome and genome datasets. The entry has a `frequency` field only if all of 
 2. Neither record has a gnomAD filter flag.
 3. The exome record has all seven groups, and the genome record has the six groups without `sas`, which that dataset does
    not cover (docs/panel-curation.md:693). Each group has whole numbers with 0 <= count <= total. If the capture shows
-   another set of groups, S2 stops.
+   another set of groups, S2 stops. A genome `sas` group that the capture gives as exactly `ac` 0 and `an` 0 is how the
+   capture writes a group that the dataset does not cover; it is left out of the frequency record and is not a frequency
+   of zero. Any other genome `sas` value stops S2 (owner decision E1, 2026-12-23).
 4. In each dataset, the sums over the groups are not above the overall count and the overall total of the record.
 5. The capture holds a public gnomAD statement that the exome and genome samples of this release are different people.
+   For v0.6.0 the statement is the gnomAD v2.1 news page of the capture. Its relatedness section says: "Relatedness was
+   computed amongst all samples that passed the hard filters in both exomes and genomes together." and "After running
+   pc_relate, we used the maximal_independent_set method in Hail to get the largest set of samples with no pair of
+   samples related at the 2nd degree or closer." That no person is in both sets is this project's inference from these
+   two sentences, not a sentence of the page (owner decision E2, 2026-12-23).
 
 If one condition fails, there is no field for the entry. No dataset is used alone. Check: one case for each condition,
 and one complete case whose sums are written as literals [S1]; condition 5 is a recorded source with its hash [S2].
