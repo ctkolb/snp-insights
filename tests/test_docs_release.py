@@ -5630,6 +5630,35 @@ def _v060s0_report_content_review_fixes():
     return True
 
 
+# v0.6.0 S2: the two additions to RD-26 that record the owner decisions E1 and E2, each as (item of the clause, text)
+V060S2_RD26_ADDITIONS = (
+    (3, "A genome `sas` group that the capture gives as exactly `ac` 0 and `an` 0 is how the capture writes a group that "
+        "the dataset does not cover; it is left out of the frequency record and is not a frequency of zero. Any other "
+        "genome `sas` value stops S2 (owner decision E1, 2026-12-23)."),
+    (5, "For v0.6.0 the statement is the gnomAD v2.1 news page of the capture. Its relatedness section says: "
+        "\"Relatedness was computed amongst all samples that passed the hard filters in both exomes and genomes "
+        "together.\" and \"After running pc_relate, we used the maximal_independent_set method in Hail to get the "
+        "largest set of samples with no pair of samples related at the 2nd degree or closer.\" That no person is in "
+        "both sets is this project's inference from these two sentences, not a sentence of the page (owner decision "
+        "E2, 2026-12-23)."),
+)
+
+
+def _v060s2_report_content_rd26_additions():
+    """Each addition stands once in docs/report-content.md, at the end of its item of RD-26."""
+    text = _read(REPORT_CONTENT_DOC)
+    clause = text[text.index("\n**RD-26 "):text.index("\n**RD-27 ")]
+    block = [part for part in clause.split("\n\n") if part.startswith("1. ")]
+    _require("RD-26 holds one numbered list", len(block) == 1)
+    items = [" ".join(item.split()) for item in re.split(r"(?m)^(?=[0-9]\. )", block[0]) if item.strip()]
+    _require("RD-26 has its five items", [item[:2] for item in items] == ["1.", "2.", "3.", "4.", "5."])
+    folded = " ".join(text.split())
+    for number, addition in V060S2_RD26_ADDITIONS:
+        _require("the addition to item %d stands once: %d" % (number, folded.count(addition)), folded.count(addition) == 1)
+        _require("item %d ends with its addition" % number, items[number - 1].endswith(" " + addition))
+    return True
+
+
 R292_V050_CONTEXTS = (
     r"merged for v0\.5\.0 \(tagged v0\.5\.0\) and unchanged in v0\.5\.1",
     r"merged for v0\.5\.0 and unchanged in v0\.5\.1",
@@ -6467,6 +6496,7 @@ R239_GATES = [
     ("V060S1.loop_spec_plan_decisions", _v060s1_loop_spec_plan_decisions),
     ("V060S0.report_content_contract", _v060s0_report_content_contract),
     ("V060S0.report_content_review_fixes", _v060s0_report_content_review_fixes),
+    ("V060S2.report_content_rd26_additions", _v060s2_report_content_rd26_additions),
 ]
 
 
