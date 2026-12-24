@@ -164,7 +164,8 @@ def parse_af(info):
 def _info_dataset(info):
     """The dataset that a row of the gnomAD input names (INFO key DATASET: exome or genome), or None. A row that
     writes the key more than once names no single dataset (D11)."""
-    values = [kv[len("DATASET="):] for kv in info.split(";") if kv.startswith("DATASET=")]
+    attributes = (part.partition("=") for part in info.split(";"))
+    values = [value if separator else None for key, separator, value in attributes if key == "DATASET"]
     return values[0] if len(values) == 1 else None
 
 
