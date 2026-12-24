@@ -18,6 +18,7 @@ import importlib.util
 import inspect
 import json
 import os
+import pathlib
 import re
 import shutil
 import sys
@@ -3011,10 +3012,11 @@ def _tbuild_nested_key_value():
 @contextlib.contextmanager
 def _list_watch(path):
     """The fixed list is the file at `path`. Yields what the block did with it: the calls of the fixed loader and
-    every open of the fixed path."""
+    every open of the fixed path, through `open` or through `io.open` (which pathlib uses)."""
     import builtins
+    import io
     content = _content("load_list", "LIST_PATH")
-    real_load, real_open = content.load_list, builtins.open
+    real_load, real_open, real_io_open = content.load_list, builtins.open, io.open
     seen, fixed = [], os.path.realpath(path)
 
     def load_list(path=None):
@@ -3022,12 +3024,14 @@ def _list_watch(path):
             seen.append("load")
         return real_load(path)
 
-    def opened(file, *args, **kwargs):
-        if isinstance(file, (str, os.PathLike)) and os.path.realpath(file) == fixed:
-            seen.append("open")
-        return real_open(file, *args, **kwargs)
+    def watched(opener):
+        def opened(file, *args, **kwargs):
+            if isinstance(file, (str, os.PathLike)) and os.path.realpath(file) == fixed:
+                seen.append("open")
+            return opener(file, *args, **kwargs)
+        return opened
     with _patched(content, "LIST_PATH", path), _patched(content, "load_list", load_list), \
-            _patched(builtins, "open", opened):
+            _patched(builtins, "open", watched(real_open)), _patched(io, "open", watched(real_io_open)):
         yield seen
 
 
@@ -3052,6 +3056,10 @@ def _tq8_legacy():
         with _patched(_content("LIST_PATH"), "LIST_PATH", empty):
             code, err, expected = _main_on(folder, _legacy_targets(), None)
         _require("the legacy build with the empty list: %r %r" % (code, err), code == 0)
+        # the control of the watcher: a read through pathlib is seen, once
+        with _list_watch(filled) as seen:
+            pathlib.Path(filled).read_bytes()
+        _require("the watcher misses a read through pathlib: %r" % seen, seen == ["open"])
         for label, path in (("a filled list", filled), ("the empty list", empty),
                             ("no list file", os.path.join(folder, "none.json")), ("a folder", folder),
                             ("a broken list", broken)):
