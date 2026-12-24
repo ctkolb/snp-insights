@@ -8952,7 +8952,11 @@ def s2_text_record_problems(registry, rows):
         owner = row["applies to"].split(" ")[0]
         shown.add((row["text id"], owner))
         source_id = row["support (source id or file, place)"].split(";")[0]
-        fact = (row["text id"], owner, row["fact"])
+        description = row["fact"]
+        if owner == "NUDT15":
+            # the two rows of the contrast say so in their fact cell; it is the fact of the gene-result row
+            description = description.removesuffix(": one contrast of the two places $[0] and $[1] of one file")
+        fact = (row["text id"], owner, description)
         facts.add(fact)
         if source_id != "-":
             typed.add(fact)
@@ -8963,7 +8967,7 @@ def s2_text_record_problems(registry, rows):
     if shown != owned:
         problems.append("owners of T10 and registry")
     # a typed id stands behind every fact of every item; the extra support of a gene-result table never stands alone
-    if any(fact not in typed and not any(t[:2] == fact[:2] for t in typed) for fact in facts):
+    if facts - typed:
         problems.append("a fact without a typed id")
     return problems
 
