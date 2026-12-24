@@ -48,7 +48,7 @@ is never auto-fetched or redistributed. OMIM is not downloaded (link-only).
 | Run v0.5.1 on your own file | **No.** The built release panel, `data/targets.release-panel.json`, is already in the repository. |
 | Try the tool on synthetic data | No. |
 | Rebuild `data/panel.sample.json` from the tiny samples | No. See [The synthetic samples](#the-synthetic-samples). |
-| Rebuild or extend the release panel, or add variants | Yes, by one of the three ways below. |
+| Rebuild or extend the release panel, or add variants | Yes, by one of the three ways below. The release panel also needs gnomAD rows that `fetch` does not write: see [Release-format targets and the release panel](#release-format-targets-and-the-release-panel). |
 
 The three ways to get real reference data:
 
@@ -238,6 +238,18 @@ python -m snp_insights build-panel --targets data/targets.release.json \
 its curated per-condition ClinVar record instead of the aggregate row. The
 command above shows the shape only; it is not the recorded rebuild command and
 needs real reference files.
+
+A cache that `fetch` writes is not enough to build `data/targets.release.json`.
+The build checks eight entries against the approved content list
+(`data/targets.release-content.json`). The gnomAD row of each of them must name its
+dataset in the INFO column (`DATASET=exome` or `DATASET=genome`) and hold the
+frequency that the list records from that dataset. A small `fetch` writes only
+`AF=` in that column and skips the CFTR deletion (`rs113993960`). `fetch --full`
+downloads the gnomAD exomes file as it is, while seven of the eight entries need
+the genome frequency. Where such a row is missing or differs, the build stops with
+a message that names the entry, such as `rs1800562: dataset`. The rows are
+described under "Release panel build" in
+[docs/panel-curation.md](panel-curation.md).
 
 You do not need to rebuild the release panel to run v0.5.1:
 `data/targets.release-panel.json` is already built and tracked. A rebuild is

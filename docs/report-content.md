@@ -27,7 +27,8 @@ Conventions:
 
 ## 1. Current behavior this contract starts from
 
-Line numbers are those of commit `aa50d773b472d5180de381cd47e37d35474df153`.
+Line numbers are those of commit `aa50d773b472d5180de381cd47e37d35474df153`, except docs/panel-curation.md:1403-1404,
+which are those of the file after v0.6.0 S2a.
 
 | behavior | evidence |
 |---|---|
