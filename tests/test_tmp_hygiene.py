@@ -48,6 +48,8 @@ PENDING_ACTIVATION = set()
 # tree measured 48.16 MB, above 48 MB.
 # Moved again from 54 * 1000 * 1000 by owner decision D14 (2026-12-23, S1a): the live peak measured 55.03 MB, above
 # 54 MB, after the tracked tree the guard test copies grew.
+# Moved again from 60 * 1000 * 1000 by owner decision E16 (2026-12-24, S2b fix): the peak measured 57.84 MB, about
+# 2 MB under 60 MB, and the tracked tree the guard test copies still grows.
 # r279 (D6, issue 28), the cause of the variance. The audit's --sample-peak is a timed sample: every 0.5 s a thread sums
 # every file under the measured parent (it counts everything in that parent, not only what the child made). The parent
 # is a fresh empty directory made for this test, so a neighbor in the surrounding temp directory is never counted (a
@@ -62,7 +64,7 @@ PENDING_ACTIVATION = set()
 # review r290 under-reported by 90 to 200 bytes in synthetic children; no undercount was shown in the real guard
 # child. That figure is bounded by PEAK_LIVE_BYTES too. The bound itself is the owner's decision (TMP11) and is
 # unchanged.
-PEAK_LIVE_BYTES = 60 * 1000 * 1000
+PEAK_LIVE_BYTES = 66 * 1000 * 1000
 MAX_FULL_COPIES = 14
 
 # Shared by this process and the child programs below: a byte-level picture of
@@ -1093,10 +1095,10 @@ def test_guard_standalone(check):
     peak = summary.get("peak_bytes", 10 ** 12)
     check("TMP11.peak_live_bytes_bounded (peak %s)" % peak if peak > PEAK_LIVE_BYTES else
           "TMP11.peak_live_bytes_bounded", peak <= PEAK_LIVE_BYTES)
-    # pin move: raised from 54 MB to 60 MB by owner decision D14 (2026-12-23); the earlier moves are listed above
+    # pin move: raised from 60 MB to 66 MB by owner decision E16 (2026-12-24); the earlier moves are listed above
     # PEAK_LIVE_BYTES
-    check("TMP11.peak_bound_moved_to_60_mb_by_owner_decision_d14 (was 54 MB; 2026-12-23)",
-          PEAK_LIVE_BYTES == 60 * 1000 * 1000)
+    check("TMP11.peak_bound_moved_to_66_mb_by_owner_decision_e16 (was 60 MB; 2026-12-24)",
+          PEAK_LIVE_BYTES == 66 * 1000 * 1000)
     # r279 (D6, issue 28): the sampled peak above is a timed sample (0.5 s) of the measured parent and varies from run to
     # run; the child also reports the largest live total it read before each removal and at the end, a sampled lower
     # bound of the live peak that does not depend on a timer.

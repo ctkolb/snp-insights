@@ -5538,8 +5538,10 @@ def _v060s1_loop_spec_plan_decisions():
     check = "TMP11.peak_bound_moved_to_60_mb_by_owner_decision_d14"
     for word in ("D11", "NQ-1", "DATASET", "60,000,000 bytes", "`%s`" % check):
         _require("the S1 record lacks %r" % word, word in LOOP_SPEC_V060S1_LINE)
+    # pin move (E16): the S1 record keeps the name it was written with; the bound is pinned by the check of E16
     _require("the named check pins the bound",
-             check in _read(os.path.join(ROOT, "tests", "test_tmp_hygiene.py")))
+             "TMP11.peak_bound_moved_to_66_mb_by_owner_decision_e16"
+             in _read(os.path.join(ROOT, "tests", "test_tmp_hygiene.py")))
     names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol "),
                                           ("Fa", "ble"), ("Ha", "iku"), ("GP", "T-"), ("Co", "dex"))]
     for banned in names + ["/Users/", "/private/", "/home/", "$", "EUR", "USD", "https://"]:
