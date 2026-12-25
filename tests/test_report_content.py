@@ -5480,6 +5480,157 @@ def _s3_decoded_replies():
                 _require("%s: the reply reached %r" % (label, used), used == [])
 
 
+@gate("V060S3.T-DL.detected_without_zygosity_renders")
+def _s3_without_zygosity():
+    """RD-42, RDF-03: a detected single-marker finding without `call.zygosity` renders; no copy count is guessed and
+    the main claim cites the call object in the place of the absent field."""
+    uncounted = "was detected; this report does not interpret the number of copies for this call."
+    with _s3_case() as (doc, _approved):
+        older = project_findings(doc)
+        older["findings"] = [f for f in older["findings"] if f.get("result_type") == "trait"]
+        older["contradictions"] = []
+        older["schema_version"] = "1.2.0"
+        for label, document in (("with content", doc), ("older format", older)):
+            counted = _s3_run(document, ["--template-only"])
+            bare = copy.deepcopy(document)
+            for finding in bare["findings"]:
+                _require("%s: the case is detected, with a zygosity" % label,
+                         finding["state"] == "detected" and "zygosity" in finding["call"])
+                del finding["call"]["zygosity"]
+            got = _s3_run(bare, ["--template-only"])
+            for finding in bare["findings"]:
+                cid = "cl_" + finding["finding_id"][2:]
+                where = "%s, %s" % (label, finding["result_type"])
+                claim = _claim(got["report"], cid)
+                paths = [c["field_path"] for c in claim["citations"]]
+                _require("%s: no copy count is guessed: %r" % (where, claim["text"]),
+                         uncounted in claim["text"] and "copy of" not in claim["text"]
+                         and "copies of" not in claim["text"])
+                _require("%s: the call object is cited: %r" % (where, paths),
+                         paths[:3] == ["state", "call", "result_type"] and "call.zygosity" not in paths)
+                with_it = [c["field_path"] for c in _claim(counted["report"], cid)["citations"]]
+                _require("%s: with a zygosity the citation stays: %r" % (where, with_it),
+                         with_it == ["state", "call.zygosity"] + paths[2:])
+
+
+@gate("V060S3.T-R13.main_claim_stands_once")
+def _s3_main_claim_once():
+    """RD-49, RD-75: a main claim id stands exactly once, in its result section."""
+    with _s3_case() as (doc, approved):
+        first, second = doc["findings"][0]["finding_id"], doc["findings"][1]["finding_id"]
+        doc["contradictions"] = [{"contradiction_id": "c_00000000aa01", "finding_ids": [first, second],
+                                  "kind": "other", "description": "Invented: two records disagree."}]
+        for hex_id in _ids(doc):
+            cid = "cl_" + hex_id
+            for route, author in (("template", "template"), ("skeleton", "model"), (None, "model")):
+                good = _assembled(doc, approved, author)
+                _require("the control passes on %s" % route, not _s3_errors(doc, good, approved, route))
+                for sid in ("s_summary", "s_c_00000000aa01", "s_detected_first"):
+                    bad = _changed_report(good, lambda r: _sec(r, sid)["claims"].append(
+                        copy.deepcopy(_claim(good, cid))))
+                    _says("%s copied into %s on %s" % (cid, sid, route),
+                          [m for code, m in _s3_errors(doc, bad, approved, route) if code == "R13"],
+                          "%s/%s" % (sid, cid), "main claim")
+        full = strip_reserved(_assembled(doc, approved, None))
+        _sec(full, "s_summary")["claims"].append(copy.deepcopy(_claim(full, "cl_" + _ids(doc)[1])))
+        got = _reserved(doc, full, approved, "full")
+        _require("a full report keeps the rules of today: %r" % got, got == [])
+
+
+@gate("V060S3.T-R13.indexed_content_path")
+def _s3_indexed_path():
+    """RD-5: an index on the first path component does not hide a content field."""
+    with _s3_case() as (doc, approved):
+        trait = _ids(doc)[1]
+        finding = doc["findings"][1]["finding_id"]
+        good = _assembled(doc, approved)
+        for path in ("direction[0]", "frequency[0].low", "explanation[1].text_id"):
+            for cid in ("cl_" + trait, "cl_summary_total"):
+                report = _changed_report(good, lambda r: _claim(r, cid)["citations"].append(_cite(finding, path)))
+                _says("%s in %s" % (path, cid), _reserved(doc, report, approved, "template"), cid,
+                      "content field citation")
+
+
+def _discarded_at_once(doc, label, reply):
+    """In both narration modes: one request, one R13 attempt, and the reply reaches no later function."""
+    run = _mod("run")
+    for mode in ("full", "skeleton"):
+        used = []
+
+        def seen(name):
+            real = getattr(run, name)
+
+            def call(*args, **kwargs):
+                used.append(name)
+                return real(*args, **kwargs)
+            return call
+        with contextlib.ExitStack() as stack:
+            for name in ("parse_object", "merge_prose", "parse_and_check", "restore_code_owned"):
+                stack.enter_context(_patched(run, name, seen(name)))
+            got = _s3_run(doc, ["--mode", mode, "--attempts", "3"], reply)
+        where = "%s, %s mode" % (label, mode)
+        _require("%s: discarded at once: %r, %d requests"
+                 % (where, got["record"]["attempt_violations"], len(got["requests"])),
+                 got["record"]["attempt_violations"] == [["R13"]] and len(got["requests"]) == 1)
+        _require("%s: the reply reached %r" % (where, used), used == [])
+
+
+@gate("V060S3.T-REPLY.escape_in_invalid_reply")
+def _s3_invalid_escapes():
+    """RD-6, RD-79: a short JSON escape before a reserved id hides it in a reply that is not valid JSON."""
+    run = _mod("run")
+    for escape in ("b", "f", "n", "r", "t"):
+        for label, reply in (("a value", '{"t":"a\\%scx_about_000000000000"' % escape),
+                             ("a key", '{"a\\%sdl_scope":1' % escape),
+                             ("in a code fence", '```json\n{"t":"a\\%scx_about_000000000000"\n```' % escape),
+                             ("after an escaped backslash", '{"t":"a\\\\\\%scx_about_000000000000"' % escape)):
+            _require("escape %s, %s: the word stands behind it" % (escape, label), escape + "cx_" in reply
+                     or escape + "dl_" in reply)
+            _require("escape %s, %s is reserved: %r" % (escape, label, reply), run.reserved_reply(reply))
+    near = '{"t":"a\\\\ncx_1 b\\\\tdl_2"'
+    _require("an escaped backslash is no break: %r" % near, not run.reserved_reply(near))
+    with _s3_case() as (doc, _approved):
+        _discarded_at_once(doc, "a newline escape in invalid JSON", '{"t":"a\\ncx_about_000000000000"')
+
+
+@gate("V060S3.T-REPLY.decoded_tab_is_a_break")
+def _s3_decoded_tab():
+    """RD-79: a reply that is valid JSON is read decoded, where a tab before a reserved id starts a word."""
+    value = json.dumps("a\tcx_about_000000000000")
+    with _s3_case() as (doc, _approved):
+        for label, reply in (("a value", '{"title":%s}' % value), ("a key", '{%s:1}' % value),
+                             ("under a doubled key", '{"title":%s,"title":"y"}' % value)):
+            _require("%s: the word stands behind a tab escape" % label, "\\tcx_" in reply)
+            _discarded_at_once(doc, label, reply)
+
+
+@gate("V060S3.T-REPLY.field_path_first_component")
+def _s3_field_path_rule():
+    """RD-5, RD-79: a field_path read from the raw text is reserved by the rule of the decoded path."""
+    run = _mod("run")
+
+    def forms(path):
+        valid = '{"metadata":{"field_path":"%s"}}' % path
+        return (("valid", valid), ("invalid", valid[:-1]))
+    for path in ("direction", "direction.value", "frequency", "frequency[0]", "frequency[0].low",
+                 "frequency.groups[0].count", "explanation[1][2]", "explanation.text_id"):
+        for label, reply in forms(path):
+            _require("%s, %s JSON: reserved" % (path, label), run.reserved_reply(reply))
+    for path in ("frequency-note", "direction of travel", "explanation:short", "frequency[x]", "frequency[0]x",
+                 "frequency/low", "directions.x", "frequencyx"):
+        for label, reply in forms(path):
+            _require("%s, %s JSON: an ordinary field name" % (path, label), not run.reserved_reply(reply))
+    for path in ("direction", "frequency", "explanation"):
+        _require("%s: a reply cut off after the name stays reserved" % path,
+                 run.reserved_reply('{"field_path":"%s' % path))
+    with _s3_case() as (doc, _approved):
+        got = _s3_run(doc, ["--mode", "full", "--attempts", "3"],
+                      '{"sections":[],"metadata":{"field_path":"frequency-note"}}')
+        _require("an ordinary field name gets the repair requests: %d %r"
+                 % (len(got["requests"]), got["record"]["attempt_violations"]),
+                 len(got["requests"]) == 3 and all("R13" not in a for a in got["record"]["attempt_violations"]))
+
+
 @gate("V060S3.T-MD.unknown_layout_is_refused")
 def _s3_unknown_layout():
     with _s3_case() as (doc, approved):
