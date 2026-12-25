@@ -12,12 +12,24 @@ from findings.json. By default it refuses to render an IR that fails validation.
 """
 import argparse
 import json
+import re
 import sys
 
 from caveats import (CAVEAT_REGISTRY, NOTICE_RESULT_TYPES, STANDING_NOTICE, TEMPLATE_NOTICE, TIER_DEFINITIONS,
                      limitations_for)
 from prompts import DETECTED_SECTION_ID
 import validate_report
+
+# The line endings of CommonMark, and the blank lines before and after a text.
+LINE_BREAK = re.compile(r"\r\n?|\n")
+OUTER_BLANK_LINES = re.compile(r"\A(?:[ \t]*(?:\r\n?|\n))+|(?:(?:\r\n?|\n)[ \t]*)+\Z")
+
+
+def _in_item(text, indent):
+    """`text` as the text of a list item at `indent`: each later line is indented to the content of the item, so
+    the marker and the sub-items stay with the claim (RD-51, RD-54). An item cannot begin with two blank lines,
+    so the outer ones are not printed. A text without a line break is returned as it is."""
+    return ("\n" + indent + "  ").join(LINE_BREAK.split(OUTER_BLANK_LINES.sub("", text)))
 
 
 def _tag(findings_by_id, cite):
@@ -72,7 +84,7 @@ def render(findings, report, layout=None):
                              for c in claim["citations"])
             if references:
                 indent = "  " if claim["claim_id"].startswith("cx_") else ""  # RD-54
-                lines.append(f"{indent}- {claim['text']} [ref {number}]")
+                lines.append(f"{indent}- {_in_item(claim['text'], indent)} [ref {number}]")
                 reference_rows.append(f"- [ref {number}] {cites}")
             else:
                 lines.append(f"- {claim['text']} {cites}")
