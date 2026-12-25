@@ -29,7 +29,14 @@ def _in_item(text, indent):
     """`text` as the text of a list item at `indent`: each later line is indented to the content of the item, so
     the marker and the sub-items stay with the claim (RD-51, RD-54). An item cannot begin with two blank lines,
     so the outer ones are not printed. A text without a line break is returned as it is."""
-    return ("\n" + indent + "  ").join(LINE_BREAK.split(OUTER_BLANK_LINES.sub("", text)))
+    lines = LINE_BREAK.split(OUTER_BLANK_LINES.sub("", text))
+    if len(lines) > 1:
+        first = lines[0].lstrip(" \t")
+        # CommonMark reads one to four columns after a list marker as its separator and starts the content of the
+        # item after them, past the indent of the later lines. With more, the first line is indented code: kept.
+        if len((indent + "- " + lines[0][:len(lines[0]) - len(first)]).expandtabs(4)) <= len(indent) + 5:
+            lines[0] = first
+    return ("\n" + indent + "  ").join(lines)
 
 
 def _tag(findings_by_id, cite):
