@@ -225,12 +225,31 @@ RD82_SENTENCES = {
                "place of 1.3.0 or 1.2.0.",
     "preservation": "For v0.6.0 release-format output, the byte guarantees of this clause apply after the base "
                     "projection RD-85 of docs/report-content.md, with only the differences of its RD-80 permitted.",
+    # v0.6.0 S3b: the rows of RD-82 marked "layout" and "explanation" (D3, D6).
+    "layout_detected_section": "The section `s_detected_first` of docs/report-content.md stands before the Summary and "
+                               "holds one line for each detected finding of every type.",
+    "layout_no_second_home": "A citation in `s_detected_first` or by a `cx_` claim does not count as the finding's "
+                             "section.",
+    "layout_detected_line": "A detected finding also has one line in `s_detected_first`, which is a closed frame of "
+                            "docs/report-content.md; it states the detected allele and nothing else, and it changes no "
+                            "frame of this clause.",
+    "layout_line_caveats": "A line in `s_detected_first` carries the caveats of the Summary; `prompt_scope` stands in "
+                           "the finding's own section, which the line names.",
+    "explanation_ceiling": "The report may also say, in one or two general sentences of docs/report-content.md, what "
+                           "the measure or condition is.",
+    "explanation_claim": "One explanation claim of docs/report-content.md may follow the main claim; R12 scans it in "
+                         "full, and it names no medicine, allele or phenotype term.",
 }
 # The clauses that receive a marked sentence, in the order of their document.
 RD82_PLACES = {
-    "docs/discussion-prompts.md": (("DP-6", ("version", "preservation")), ("DP-7", ("preservation",)),
+    "docs/discussion-prompts.md": (("DP-6", ("version", "preservation")),
+                                   ("DP-7", ("preservation", "layout_detected_section")),
+                                   ("DP-8", ("layout_no_second_home",)), ("DP-15", ("explanation_ceiling",)),
+                                   ("DP-16", ("layout_detected_line", "explanation_claim")),
+                                   ("DP-22", ("layout_line_caveats",)),
                                    ("DP-23", ("preservation",)), ("DP-30", ("preservation",))),
     "docs/disease-associations.md": (("C-42", ("preservation",)),),
+    "docs/pharmacogenomics.md": (("PGX-20", ("layout_detected_line", "explanation_claim")),),
 }
 
 
@@ -416,6 +435,7 @@ CH4_SCHEMA_ERRORS = {
 CH5_DOCUMENTS = {
     "docs/disease-associations.md": "614ed330e3747795ccb8f75d147efd197d19bde4b4bfe4c9e02971d4d0d8cfa7",
     "docs/discussion-prompts.md": "9d6135acc6a7bc24e31749d21a447ac568344131ff3fe21c945a8a64dbf50f4e",
+    "docs/pharmacogenomics.md": "917ab96356ed5a2a166717922850becf9a39d976a9312f4e4cb7ff0e5107e616",
 }
 CH6_BASE_SCHEMA = "e9ec14452b94d8230a0f20bd75758d6b55acb30f9619d7d6f5f78fa031baecf5"
 
@@ -5850,6 +5870,29 @@ def _s3_block_order():
         _require("the omission was printed",
                  "- `%s`: An example." % doc["findings"][0]["finding_id"] in cases[-1][3].split("\n"))
         _require("a Read more block was printed", "**Read more**" in cases[0][3])
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# S3b, step b3: the sentences of RD-82 that S3 adds. The expected sentences and clauses are read from the table of
+# the contract itself, not from the rows of this module. Behavioral red until step b4.
+# ---------------------------------------------------------------------------------------------------------------
+@gate("V060S3.T-DOCS.s3_sentences")
+def _s3_docs_sentences():
+    rows = re.findall(r"(?m)^\| (layout|explanation) \| ([A-Z0-9, -]+) \| (.+) \|$", _read("docs/report-content.md"))
+    _require("RD-82 has six sentences of the two kinds: %d" % len(rows), len(rows) == 6)
+    placed = 0
+    for _kind, clauses, sentence in rows:
+        for clause in clauses.split(", "):
+            rel = "docs/pharmacogenomics.md" if clause.startswith("PGX-") else "docs/discussion-prompts.md"
+            text = _read(rel)
+            head = re.search(r"(?m)^\*\*%s " % re.escape(clause), text)
+            _require("%s: clause %s is there" % (rel, clause), head)
+            following = re.compile(r"(?m)^(?:\*\*%s-[0-9]+ |#)" % clause.split("-")[0]).search(text, head.end())
+            block = text[head.start():following.start() if following else len(text)]
+            _require("%s: the sentence stands marked in its clause: %s" % (clause, sentence),
+                     block.count(rd82_block(sentence)) == 1)
+            placed += 1
+    _require("eight marked paragraphs: %d" % placed, placed == 8)
 
 
 # ---------------------------------------------------------------------------------------------------------------
