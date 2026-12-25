@@ -185,6 +185,7 @@ fixture (`...` marks skipped lines). Its genotypes are invented:
 
 ```report
 ## Summary
+
 - six carrier status markers were examined: four were measured, two were not measured, and zero returned no call or an uninterpretable result. [ref 1]
 ...
 - Prothrombin thrombophilia (F2): two copies of the effect allele A were detected. Evidence tier: replicated, from ClinVar's review level: ClinVar lists this record as Pathogenic with two review stars (criteria provided, multiple submitters, no conflicts); this is a review level, not a count of independent studies. This is an association with Prothrombin thrombophilia; this report does not diagnose the condition. [ref 1]
