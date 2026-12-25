@@ -712,9 +712,14 @@ def reserved_errors(findings, report, approved=None, route=None):
         other = {DETECTED_SECTION_ID, "s_summary"}
         other |= {"s_" + c["contradiction_id"] for c in findings.get("contradictions", ())}
         found = collections.Counter()
+        main_ids = {"cl_" + f["finding_id"][2:] for f in findings["findings"]}
         for section, listed in claims:
             sid = section.get("section_id", "?")
             if sid in other:
+                for claim in listed:  # RD-49: a main claim has no second home
+                    cid = claim.get("claim_id")
+                    if isinstance(cid, str) and cid in main_ids:
+                        err(f"{sid}/{cid}: a main claim belongs only to its result section")
                 continue
             if sid not in lists:
                 if listed:
