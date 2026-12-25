@@ -479,7 +479,9 @@ def _tier_clinvar(f):
 
 
 def _detected_citations(f):
-    paths = ["state", "call.zygosity", "result_type"]
+    # RD-42: without a zygosity the call object is cited; a citation of an absent field does not resolve
+    call_path = "call.zygosity" if "zygosity" in (f.get("call") or {}) else "call"
+    paths = ["state", call_path, "result_type"]
     if f.get("effect_allele"):
         paths.append("effect_allele")
     if f.get("condition") is not None:
