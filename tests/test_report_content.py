@@ -5847,6 +5847,58 @@ def _s3_multiline_claim():
         _require("outer blank lines and a sub-item with a break: %r" % markdown, want in markdown)
 
 
+@gate("V060S3.T-MD.padded_first_line_stays_in_its_item")
+def _s3_padded_first_line():
+    """RD-51, RD-54: in a claim with line breaks, the spaces and tabs before the first line that CommonMark reads as
+    part of the list marker (one to four columns after it) are not printed, so the later lines stay in the item. With
+    more columns the first line is indented code and is printed as it is."""
+    render = _mod("render_report").render
+    with _s3_case() as (doc, approved):
+        cid = "cl_" + _ids(doc)[1]
+        for label, padding in (("one space", " "), ("two spaces", "  "), ("three spaces", "   "), ("tab", "\t"),
+                               ("space tab", " \t")):
+            text = padding + "First part.\n\nSecond part."
+
+            def reply(digest):
+                report = strip_reserved(_mod("run").template_ir(doc, digest))
+                del report["generated_by"]
+                _claim(report, cid)["text"] = text
+                return json.dumps(report)
+
+            got = _s3_run(doc, ["--mode", "full"], reply, approved)
+            _require("%s: the narration is accepted" % label, not got["record"]["used_fallback"])
+            _require("%s: the structure keeps the text" % label, _claim(got["report"], cid)["text"] == text)
+            claims = _sec(got["report"], "s_traits")["claims"]
+            number = next(i for i, claim in enumerate(claims, 1) if claim["claim_id"] == cid)
+            want = "\n- First part.\n  \n  Second part. [ref %d]\n" % number
+            _require("%s: the claim: %r" % (label, got["markdown"]), want in got["markdown"])
+
+        # `render` is asked directly for the other forms. A tab reaches further after the marker of a sub-item.
+        report = _assembled(doc, approved)
+        claims = _sec(report, "s_traits")["claims"]
+        index = next(i for i, claim in enumerate(claims) if claim["claim_id"] == cid)
+        _require("the next claim is a detail", claims[index + 1]["claim_id"].startswith("cx_"))
+        main, detail = "\n- %%s [ref %d]\n" % (index + 1), "\n  - %%s [ref %d]\n" % (index + 2)
+        for label, position, text, line, printed in (
+                ("sub-item spaces", index + 1, "   Detail.\n\nMore.", detail, "Detail.\n    \n    More."),
+                ("CR LF", index, "  First.\r\nSecond.", main, "First.\n  Second."),
+                ("CR", index, "\tFirst.\rSecond.", main, "First.\n  Second."),
+                ("after a blank line", index, "\n  First.\nSecond.", main, "First.\n  Second."),
+                ("later padding kept", index, "  First.\n  Second.", main, "First.\n    Second."),
+                ("indented code", index, "    code\nText.", main, "    code\n  Text."),
+                ("indented code by tabs", index, "  \tcode\nText.", main, "  \tcode\n  Text."),
+                ("sub-item indented code", index + 1, "    code\nText.", detail, "    code\n    Text."),
+                ("sub-item tab is code", index + 1, "\tcode\nText.", detail, "\tcode\n    Text."),
+                ("no line break", index, "  \tOne line.", main, "  \tOne line."),
+                ("sub-item no line break", index + 1, "  One line.", detail, "  One line.")):
+            changed = copy.deepcopy(report)
+            _sec(changed, "s_traits")["claims"][position]["text"] = text
+            markdown = render(doc, changed)
+            _require("%s: %r" % (label, markdown), line % printed in markdown)
+            _require("%s: the inline layout prints the text as it is" % label,
+                     "\n- %s [" % text in render(doc, changed, "inline"))
+
+
 def _without_claims_and_references(markdown, report):
     """The lines of a report without its claim lines and its reference lists."""
     texts = [claim["text"] for section in report["sections"] for claim in section["claims"]]
