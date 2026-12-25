@@ -5810,6 +5810,43 @@ def _s3_sub_items():
             _require("%s: the sub-items were seen: %d" % (route, seen), seen == 5)
 
 
+@gate("V060S3.T-MD.multiline_claim_stays_in_its_item")
+def _s3_multiline_claim():
+    """RD-51, RD-54: every line of a claim with line breaks is indented to the content of its list item, so the
+    marker and the sub-items stay with the claim. The line endings are those of CommonMark: LF, CR LF and CR."""
+    render = _mod("render_report").render
+    with _s3_case() as (doc, approved):
+        cid = "cl_" + _ids(doc)[1]
+        for label, text, printed in (
+                ("LF", "First line.\nSecond line.", "First line.\n  Second line."),
+                ("CR LF", "First line.\r\nSecond line.", "First line.\n  Second line."),
+                ("CR", "First line.\rSecond line.", "First line.\n  Second line."),
+                ("blank line", "First part.\n\nSecond part.", "First part.\n  \n  Second part."),
+                ("CR LF blank lines", "First part.\r\n\r\n\r\nSecond part.",
+                 "First part.\n  \n  \n  Second part.")):
+            got = _s3_run(doc, ["--mode", "skeleton"], json.dumps({cid: text}), approved)
+            _require("%s: the narration is accepted" % label, not got["record"]["used_fallback"])
+            _require("%s: the structure keeps the text" % label, _claim(got["report"], cid)["text"] == text)
+            claims = _sec(got["report"], "s_traits")["claims"]
+            index = next(i for i, claim in enumerate(claims) if claim["claim_id"] == cid)
+            detail = claims[index + 1]
+            _require("%s: a detail follows the claim" % label, detail["claim_id"].startswith("cx_"))
+            want = "\n- %s [ref %d]\n  - %s [ref %d]\n" % (printed, index + 1, detail["text"], index + 2)
+            _require("%s: the claim and its detail: %r" % (label, got["markdown"]), want in got["markdown"])
+
+        # Breaks in a sub-item, and blank lines around a claim: an item cannot begin with two blank lines and
+        # its marker ends the last line of the text. `render` is asked directly: skeleton mode strips the ends.
+        report = _assembled(doc, approved)
+        claims = _sec(report, "s_traits")["claims"]
+        index = next(i for i, claim in enumerate(claims) if claim["claim_id"] == cid)
+        claims[index]["text"] = "\n \r\n\rOuter lines.\r\n\n \n"
+        claims[index + 1]["text"] = "Detail part.\r\n\r\nMore detail."
+        want = ("\n- Outer lines. [ref %d]\n  - Detail part.\n    \n    More detail. [ref %d]\n"
+                % (index + 1, index + 2))
+        markdown = render(doc, report)
+        _require("outer blank lines and a sub-item with a break: %r" % markdown, want in markdown)
+
+
 def _without_claims_and_references(markdown, report):
     """The lines of a report without its claim lines and its reference lists."""
     texts = [claim["text"] for section in report["sections"] for claim in section["claims"]]
