@@ -6444,10 +6444,22 @@ def _run_v030_s3_fix2(attempt):
         doc, path, digest = _model_case(directory)
         template = stage3_run.template_ir(doc, digest)
         by = {f["finding_id"]: f for f in doc["findings"]}
-        ref_claims = {cl["claim_id"]: cl["text"] for sec in template["sections"] for cl in sec["claims"]
-                      if cl["citations"] and by.get(cl["citations"][0]["finding_id"], {}).get("state") == "covered_reference"
-                      and sec["section_id"] != "s_summary"}
+        # v0.6.0 RD-3, RD-40: left out are only the list of detected results and the cx_ claims of these findings
+        reserved = {"cx_%s_%s" % (kind, fid[2:]) for fid, f in by.items() if f.get("state") == "covered_reference"
+                    for kind in ("about", "direction", "frequency")}
+
+        def collect(report):
+            return {cl["claim_id"]: cl["text"] for sec in report["sections"] for cl in sec["claims"]
+                    if cl["citations"]
+                    and by.get(cl["citations"][0]["finding_id"], {}).get("state") == "covered_reference"
+                    and sec["section_id"] not in ("s_summary", "s_detected_first") and cl["claim_id"] not in reserved}
+        ref_claims = collect(template)
         _require("the case lacks four covered_reference claims: %r" % sorted(ref_claims), len(ref_claims) == 4)
+        more = json.loads(json.dumps(template))
+        section = next(s for s in more["sections"] if any(c["claim_id"] in ref_claims for c in s["claims"]))
+        section["claims"].append(dict(next(c for c in section["claims"] if c["claim_id"] in ref_claims),
+                                      claim_id="xx_extra"))
+        _require("another claim that cites such a finding is counted", len(collect(more)) == 5)
         system = " ".join(stage3_run.SKELETON_SYSTEM.split())
         _require("the skeleton prompt still asks for a reference genotype",
                  "reference genotype was observed" not in system
@@ -6479,7 +6491,9 @@ def _run_v030_s3_fix2(attempt):
                                      "this position; the effect allele was not found in the genotype."),
                           ("rs1800562", "rs1800562 is on the array and shows the reference genotype.")):
             fid = [f["finding_id"] for f in doc["findings"] if f["rsid"] == rsid][0]
-            report = stage3_run.template_ir(doc, digest)
+            # v0.6.0 RD-79: a model reply holds none of the reserved content that only code writes
+            report = importlib.import_module("test_report_content").strip_reserved(
+                stage3_run.template_ir(doc, digest))
             for sec in report["sections"]:
                 for cl in sec["claims"]:
                     if sec["section_id"] != "s_summary" and cl["citations"] and cl["citations"][0]["finding_id"] == fid:
@@ -6493,7 +6507,7 @@ def _run_v030_s3_fix2(attempt):
             _require("%s: no attempt names the reference-claim guard: %r" % (rsid, violations),
                      all("G3" in v for v in violations))
         # a covered_reference claim on two reference alleles keeps its true sentence
-        report = stage3_run.template_ir(doc, digest)
+        report = importlib.import_module("test_report_content").strip_reserved(stage3_run.template_ir(doc, digest))
         report.pop("generated_by", None)
         out, used, violations, fallback = _with_chat(
             lambda kw: json.dumps(report), lambda: stage3_run.run_full(doc, path, digest, types.SimpleNamespace(attempts=1), [], {}))
@@ -8186,52 +8200,69 @@ S2_T11_OWNER = "E5, 2026-12-24"
 # v0.6.0 S2a (RD-85): fixture -> (sha256 of the findings document as written, sha256 of the Markdown report as
 # printed) on the shipped panel, generated_at fixed. The projected control of each stands in R256_RELEASE_PINS.
 # pin move v0.6.0 S2b (E6): the findings as written hold the explanations; each Markdown digest is that of S2a
+# pin move v0.6.0 S3a (RD-80): the Markdown as printed holds the list of detected results and the cx_ claims; each
+# findings digest stands, and the earlier Markdown digest is kept in the comment beside the new one
 S2_ACTUAL_PINS = {
     'raw.fast-track.cftr.synthetic.txt':
         ('9ac0fb1bf765d38bf0123139ac3161a54f35d8ed75a9842a128bed178e56a809',
-         '8935a5bc7abe358693bf49885a9cb9459cafa5e4184d29a998fb96fca32109cc'),
+         # was '8935a5bc7abe358693bf49885a9cb9459cafa5e4184d29a998fb96fca32109cc'
+         'ea6062eae1ce2ca738705058b8853897a2c84bcd5ccf7e2fce90762a31ebdd6d'),
     'raw.fast-track.states.synthetic.txt':
         ('f1a2f3ef51239ed18775f1fdb334e94a2fbd69b228e03bf427d81c21393a4a32',
-         'eb90630f5c8ec43aad25ff662f4655f7830269adece28641ed95ea835587d767'),
+         # was 'eb90630f5c8ec43aad25ff662f4655f7830269adece28641ed95ea835587d767'
+         'edbd514cada55e1c8fccbb1a0a4357a472b55dfeb6948789be675d2508df1ecb'),
     'raw.fast-track.synthetic.txt':
         ('9595690f7dcf5e4f3fe7d9b0b5ad2df136630a422d4ffbc8ef39fac177d6ec91',
-         'ea06a87348ba583daf15cafe9926e26962800d6a4929454322deda1f526d97d9'),
+         # was 'ea06a87348ba583daf15cafe9926e26962800d6a4929454322deda1f526d97d9'
+         'db39e172e16534e43bf774a0d919616c4d4d9c70d1f0b9eacfe78dacba3ca070'),
     'raw.pgx-staged.synthetic.txt':
         ('bebb32e7edc8efbe257311697cf2ae7924f6a4fee898c266c1e80fa3e8e949a3',
-         '8ea7cdf673897a7a449ed15d31ac8df97cdb7e11c4fec15078acabea825956b5'),
+         # was '8ea7cdf673897a7a449ed15d31ac8df97cdb7e11c4fec15078acabea825956b5'
+         '043691740120ebed8e2fe6ebc7782e18edc1b8c35e51326d16c876440d67f074'),
     'raw.pgx.synthetic.txt':
         ('aead17549cb61809250bcab28c1d83fe2a9716c229b88b351479c70fceef6ff7',
-         '0163583294e67f25d872355f048968526999f675d6186424ae2cd36a96a7ebdd'),
+         # was '0163583294e67f25d872355f048968526999f675d6186424ae2cd36a96a7ebdd'
+         '9ee4143ea84e698f17833af0ce161bd8d8f68545e3d6f44cdb760264e668b0d7'),
     'raw.release.synthetic.states.txt':
         ('10df8138ca5e6cd0373c76d02acc2759b05257624a948946d02e24c82bc5aea4',
-         'de88bf0b2ddbb5b8c30ddd25fed66c48f8368504267a36f6f88820f909f9ecd8'),
+         # was 'de88bf0b2ddbb5b8c30ddd25fed66c48f8368504267a36f6f88820f909f9ecd8'
+         '0a56f3a235f466b3bdef51a0e4daa68124ee4adc0b80aa4be991ef868d2266c4'),
     'raw.release.synthetic.txt':
         ('4512f8188241f9bfe53c110911196ab877f05510b43a030ec75bb1b59bbeed71',
-         '398515a2e34f314bb1dbef971b3120fbfe5ff4f6a3ebd4a47cbedeeef8ac1686'),
+         # was '398515a2e34f314bb1dbef971b3120fbfe5ff4f6a3ebd4a47cbedeeef8ac1686'
+         'c6e9a5cc95cf8dbd5073a8351870bfe41ff90400585fd00cfd6332c1c12c3b0d'),
     'raw.sample.txt':
         ('c109508f2f49119b452022550b45a2455f6b98b15f279f8bf7f7c8acbea8f482',
-         '039bf1c9d939b279e922cf6856ca422f1a9ed3af64ace65e994bd68a22f28f86'),
+         # was '039bf1c9d939b279e922cf6856ca422f1a9ed3af64ace65e994bd68a22f28f86'
+         'e0e848ef7785e5a433a0708f7624eb3b675bf4ca0542db49bf94c698fe4c9dc4'),
     'raw.sex.txt':
         ('9821cf5fccf64362dbaa1d8422a48d6cf4a6eadeb38174ac17b4108c4d1cebe2',
-         'ac4f388fa41898794bf8508c4518d4fa6a0a14e58b67777cb92831590cf73dcf'),
+         # was 'ac4f388fa41898794bf8508c4518d4fa6a0a14e58b67777cb92831590cf73dcf'
+         'eea153a097a66b92e8887ffc72d43b7f53fb32c36bc5b32f9a59eee11993659a'),
     'raw.v050.frames-female.synthetic.txt':
         ('3a2269f7df320cfd5d46f3fef375a916b65a63bea4f04ea85a75417b85cfdf49',
-         '20e08b8f8873768aeb8eb67c9dc6c54726211771a1142b209efce6b503e5daf1'),
+         # was '20e08b8f8873768aeb8eb67c9dc6c54726211771a1142b209efce6b503e5daf1'
+         '59301da449ab446cc5be4024ac21831a28af3877bb0d4a1fb97b863215c19615'),
     'raw.v050.frames-male.synthetic.txt':
         ('29043d905e25ac0aa08d7a994338eb34e64d9bb61452af90deafd984d6d24c64',
-         '19791a303955c8044acc6fef91cf1090ef05753275516ddab08749cc53fbc9f3'),
+         # was '19791a303955c8044acc6fef91cf1090ef05753275516ddab08749cc53fbc9f3'
+         'f76987b6103b92b559952aff32d0a6518bccca9f7d886855d5c111d7cfa457c5'),
     'raw.v050.frames.synthetic.txt':
         ('f4f564c355e31aeb0f7b09ab180e5afcb5de6d7f126318389be71a97c6955a2f',
-         '30da1a1bed4ebd5133cf2825a613614dc85e9ff230ac77dd243985725e20fe02'),
+         # was '30da1a1bed4ebd5133cf2825a613614dc85e9ff230ac77dd243985725e20fe02'
+         '98b421ed977e7c168f97701f1bbf2049c418c6040020cc30fedfcbd6f52d7696'),
     'raw.v050.release-hom.synthetic.txt':
         ('6ce947410236393abe90c6e64173f72a245cbf17f1bd2cb6f4c7c220331b2934',
-         '7328d13c06c9650dd64579608c5d79731449d933f4cb064990149d8607500d28'),
+         # was '7328d13c06c9650dd64579608c5d79731449d933f4cb064990149d8607500d28'
+         'f95d4e2746848373779218eed50c2d55e997c15b1befdb75d43eb13129e58f91'),
     'raw.v050.release-missing.synthetic.txt':
         ('b70222c9df8d129c75e2eb7c19d638463147b5d7ee8fc93e5550303b2be4ffeb',
-         '2b86dd8584a0a30c7f4351695518b9f989b88592561ada0f4cc32684e8f6d7b0'),
+         # was '2b86dd8584a0a30c7f4351695518b9f989b88592561ada0f4cc32684e8f6d7b0'
+         'e973f261c070d13d6cb4394efe84d32a4fa500af24c632b634de3261b1647eab'),
     'raw.v050.release-named.synthetic.txt':
         ('6744808af03c28124a49b8aaa3be83b46dccf92065544229264365244371235e',
-         'd175ac8ff446b6d5cca5c883494e149b2327c71679d77f9c1aef3fe287d94246'),
+         # was 'd175ac8ff446b6d5cca5c883494e149b2327c71679d77f9c1aef3fe287d94246'
+         '94f7eb0a5aaadd67b0544f954e6eb0382d20ae10080410d8e4b3e3e4f50f86b5'),
 }
 S2_RECORD_GROUPS = ("afr", "amr", "asj", "eas", "fin", "nfe", "sas")
 S2_RECORD_HEADER = ["rsID", "variant id", "gnomad_af dataset", "dataset", "found", "filters", "ac", "an", "af"] \

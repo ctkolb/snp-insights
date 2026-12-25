@@ -14,6 +14,7 @@ optional jsonschema package are skipped visibly (a SKIP line on stdout) when it
 is absent, never silently.
 """
 import contextlib
+import importlib
 import io
 import json
 import os
@@ -1646,7 +1647,8 @@ def _dp_model_ir(doc, findings_hash, edit=None):
     """A model reply for the filtered document: the template report of the kept findings, relabelled as model text."""
     run, _prompt, _prompts, _caveats = _dp_modules()
     view = dict(doc, findings=_dp_kept(doc))
-    ir = run.template_ir(view, findings_hash)
+    # v0.6.0 RD-79: a model reply holds none of the reserved content that only code writes
+    ir = importlib.import_module("test_report_content").strip_reserved(run.template_ir(view, findings_hash))
     ir.pop("generated_by")
     if edit:
         edit(ir)

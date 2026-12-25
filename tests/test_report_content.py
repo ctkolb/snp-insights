@@ -163,8 +163,8 @@ def annotated(panel, case="detected", **kwargs):
     return doc
 
 
-def _template(doc):
-    return _mod("run").template_ir(doc, ZERO_HASH)
+def _template(doc, approved=None):
+    return _mod("run").template_ir(doc, ZERO_HASH, approved)
 
 
 def _validate(doc, report, **kwargs):
@@ -507,7 +507,7 @@ def ch4_errors(hidden=True, more=lambda report: ()):
     with _registered(), schema_package:
         for name, panel in PANELS:
             doc = annotated(panel())
-            report = _template(doc)
+            report = project_structure(_template(doc))  # RD-85 projection point: the report of the stored digests
             caveat = copy.deepcopy(report)
             caveat["sections"][0]["caveat_ids"].remove("array_limits")
             number = copy.deepcopy(report)
@@ -2014,7 +2014,7 @@ def _tr13_accept():
     _expect("the approved document", doc, approved_list(), [])
     _expect("its twin", twin, approved_list(), [])
     with _registered():
-        report = _template(doc)
+        report = _template(doc, approved=approved_list())
     errors = _validate(doc, report, approved=approved_list())
     _require("the template report of the approved document validates: %r" % errors[:3], errors == [])
 
@@ -3404,7 +3404,7 @@ def _tstage2_schema():
             doc = annotated(content_panel(), case)
             _require("%s: the document holds content" % case, doc["schema_version"] == "1.4.0")
             _valid("the %s document" % case, doc)
-            report = _template(doc)
+            report = _template(doc, approved=approved_list())
             errors = _validate(doc, report, approved=approved_list())
             _require("%s: the validator: %r" % (case, errors[:3]), errors == [])
 
@@ -5178,8 +5178,9 @@ def _s3_proj_every():
                      _base_projection(other, report, [PAYLOAD_ROW])[1] != got[1])
 
 
-def _swap(items):
-    items[0], items[1] = items[1], items[0]
+def _swap_main_claims(claims):
+    first, second = [i for i, c in enumerate(claims) if not c["claim_id"].startswith("cx_")][:2]
+    claims[first], claims[second] = claims[second], claims[first]
 
 
 @gate("V060S3.T-PROJ.shipped_panel_differs_only_as_permitted")
@@ -5195,10 +5196,11 @@ def _s3_proj_shipped():
             _require("%s: the base: %r" % (fixture, got), got == pin)
         report = _template(doc)
         claims_seen |= _cx_ids(report)
-        section = next(s["section_id"] for s in report["sections"][2:] if len(s["claims"]) > 1)
+        section = next(s["section_id"] for s in report["sections"][2:]
+                       if len([c for c in s["claims"] if not c["claim_id"].startswith("cx_")]) > 1)
         for label, edit in (
                 ("the text of a claim", lambda r: _sec(r, section)["claims"][0].update(text="Other.")),
-                ("the order of claims", lambda r: _swap(_sec(r, section)["claims"])),
+                ("the order of claims", lambda r: _swap_main_claims(_sec(r, section)["claims"])),
                 ("the order of citations", lambda r: _sec(r, section)["claims"][0]["citations"].reverse()),
                 ("a title", lambda r: _sec(r, section).update(title="Other")),
                 ("the order of sections", lambda r: r["sections"].append(r["sections"].pop(-2))),

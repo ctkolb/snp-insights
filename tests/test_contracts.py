@@ -1464,7 +1464,9 @@ def _dp8_every_known_result_type_has_a_section():
         ir = stage3.template_ir(one, "0" * 64)
         _require("a %s finding is cited by its own section %s" % (rt, by_type[rt]),
                  fid in _section_citations(ir, by_type[rt]))
-        others = {s["section_id"] for s in ir["sections"] if s["section_id"] not in ("s_summary", by_type[rt])
+        # v0.6.0 RD-49: the list of detected results is no result section, and its citations are not counted
+        others = {s["section_id"] for s in ir["sections"]
+                  if s["section_id"] not in ("s_summary", "s_detected_first", by_type[rt])
                   and fid in _section_citations(ir, s["section_id"])}
         _require("a %s finding is in no other result section: %r" % (rt, others), not others)
     return True
@@ -2105,6 +2107,15 @@ def r247_marker_only(f):
     return r246_text("PGF-02m", f["gene"], _WORDS[pgx["measured_count"]], _WORDS[pgx["defining_total"]])
 
 
+def _r203_result_claims(ir, finding_id):
+    """The claims that state the result of one finding: every claim that cites it outside the Summary, without exactly
+    the v0.6.0 additions (the list of detected results, and the finding's own cx_ claims of RD-3)."""
+    added = {"cx_%s_%s" % (kind, finding_id[2:]) for kind in ("about", "direction", "frequency")}
+    return [cl for s in ir["sections"] if s["section_id"] not in ("s_summary", "s_detected_first")
+            for cl in s["claims"]
+            if cl["claim_id"] not in added and finding_id in {c["finding_id"] for c in cl["citations"]}]
+
+
 def _r203_detected_claim(kind, zygosity, alleles=None):
     stage3 = importlib.import_module("run")
     doc = new_type_doc(kind) if kind in ("test", "drug") else char9_artifacts("raw.release.synthetic.txt")[0]
@@ -2120,9 +2131,13 @@ def _r203_detected_claim(kind, zygosity, alleles=None):
     if alleles is not None:
         f["pgx"]["alleles_detected"] = alleles
     ir = stage3.template_ir(doc, "0" * 64)
-    claims = [cl for s in ir["sections"] if s["section_id"] != "s_summary" for cl in s["claims"]
-              if f["finding_id"] in {c["finding_id"] for c in cl["citations"]}]
+    claims = _r203_result_claims(ir, f["finding_id"])
     _require("%s/%s: one result claim" % (kind, zygosity), len(claims) == 1)
+    more = json.loads(json.dumps(ir))
+    section = next(s for s in more["sections"] if claims[0]["claim_id"] in [c["claim_id"] for c in s["claims"]])
+    section["claims"].append(dict(claims[0], claim_id="xx_extra"))
+    _require("%s/%s: another claim that cites the finding is counted" % (kind, zygosity),
+             len(_r203_result_claims(more, f["finding_id"])) == 2)
     return doc, ir, claims[0]
 
 
@@ -6708,9 +6723,12 @@ def _s2r7f_b2_full_payload_of_existing_documents_as_at_base():
     caveat_ids list leaves out the ids the registry added for the new types."""
     prompt = importlib.import_module("prompt")
     caveats = importlib.import_module("caveats")
-    _require("the new-type ids are exactly the registry's additions since base 5a50d12",
-             set(caveats.CAVEAT_REGISTRY) - set(caveats.NEW_TYPE_CAVEAT_IDS) == set(S2R7F_BASE_CAVEAT_IDS)
-             and set(caveats.NEW_TYPE_CAVEAT_IDS) <= set(caveats.CAVEAT_REGISTRY))
+    # pin move v0.6.0 S3 (RD-30): the additions were exactly NEW_TYPE_CAVEAT_IDS; the content caveat joins them
+    _require("the content caveat ids", caveats.CONTENT_CAVEAT_IDS == ("frequency_scope",))
+    added = set(caveats.NEW_TYPE_CAVEAT_IDS) | set(caveats.CONTENT_CAVEAT_IDS)
+    _require("the new-type and content ids are exactly the registry's additions since base 5a50d12",
+             set(caveats.CAVEAT_REGISTRY) - added == set(S2R7F_BASE_CAVEAT_IDS)
+             and added <= set(caveats.CAVEAT_REGISTRY))
     from unittest import mock
     trp = _trp()
     bare = trp.s2_without_additions(trp.r255_nine_entry_panel(trp.read_panel()))
