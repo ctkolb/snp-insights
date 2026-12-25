@@ -3636,6 +3636,8 @@ def _v050p_loop_spec_part_p():
     want_v060s0 += LOOP_SPEC_V060S1_LINE + "\n"
     # pin move (v0.6.0 S2b, E6 Q6): the exact-tail assertion is extended by the one S2 record bullet
     want_v060s0 += LOOP_SPEC_V060S2_LINE + "\n"
+    # pin move (v0.6.0 S3b, P5, P6, P12): the exact-tail assertion is extended by the two S3b record bullets
+    want_v060s0 += LOOP_SPEC_V060S2_CLOSING_LINE + "\n" + LOOP_SPEC_V060S3_LINE + "\n"
     _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes, S1 code review, "
              "S1 confirm review, S2 foundation, S2 BUILD #4, the two S2 code review 1 fix, the S2 BUILD #5, the S2 BUILD #6, the S2 code review 2 fixes A, the S2 code review 2 fixes B, the S2 BUILD #7 and the S2 code review 3 fixes records, is not exactly the pinned text (a line was removed, "
              "changed, added or continued): %r" % tail[:200],
@@ -5524,16 +5526,29 @@ LOOP_SPEC_V060S1_LINE = (
 LOOP_SPEC_V060S2_LINE = (
     "- **S2 decisions (2026-12-23 and 2026-12-24).** E1: a genome `sas` group of exactly ac 0, an 0 is left out of the frequency record, and any other genome `sas` value stops S2. E2: RD-26 item 5 is met by the gnomAD v2.1 news page of the capture; the record quotes its relatedness sentences, and that no person is in both sets is this project's inference. E3: GeneReviews and guideline pages count as tier P2 confirming sources for explanation texts. E4: eleven explanation texts are approved, each bound to its sha256 in table T10 of docs/panel-curation.md. E5: the directions `lower` for rs11591147 (allele T) and `higher` for rs10741657 (allele A) are approved. E6: rs1799807 gets no explanation text in v0.6.0, which is recorded as an accepted limit; S2 is built in two tickets, the data first and the texts second, and the data pins move in each; the text for 25-hydroxyvitamin D levels stands as written; DPYD, NUDT15 and ABCG2 share the text `gene-medicine-effect`, and no new source-id form is registered; the group counts get one source row, `gnomAD population groups`; this record moves the tail pin of this file; the entries without a frequency sentence get one accepted-limit row in S5. E7: a build of legacy-format targets does not read the content list or open the file; a release-format build reads it and still refuses a record that matches no entry. E8: the accepted-limit row for rs1799807 is written in S5.")
 
+# v0.6.0 S3b (P5, P6, P12): the two approved bullets after the S2 record, byte for byte; the second is the last line
+LOOP_SPEC_V060S2_CLOSING_LINE = (
+    "- **S2 closing decisions (2026-12-24).** E14: the wording of the S2 record above is approved. E15: for the second S2 build ticket only, the stop for the live temp-size peak was 59,500,000 bytes in place of 58,000,000; the bound of the measurement was unchanged then. E16: the bound of the live temp-size measurement (TMP11) moves from 60,000,000 to 66,000,000 bytes, pinned by the check `TMP11.peak_bound_moved_to_66_mb_by_owner_decision_e16`. For the S2b fix ticket the orchestrator set the stop at 64,000,000 bytes. The S1 record above still names the check of D14, which no longer exists under that name.")
+LOOP_SPEC_V060S3_LINE = (
+    "- **S3 decisions (2026-12-24).** P1: the plan sheet is accepted with the five corrections of its second review. P2: the template refuses a detected single-marker finding without a chromosome. P3: the user guide states which reports have the list of detected results. P4: S3 is built in two tickets. P7: the S3 build tickets stop above 64,000,000 bytes of live temp-size peak, under the 66,000,000 byte bound. P8: two fixture lines of tests/test_report_readability.py take their report copy without the new content, with no change to an assertion. P9: a code review that stopped before its last extra check is accepted, and its findings are fixed. P10: a reserved field name followed by a line break in a reply that is not valid JSON is not discarded; this is a known limit.")
+
 
 def _v060s1_loop_spec_plan_decisions():
-    """D10: the S1 record is one bullet under the current last heading of docs/loop-spec.md, and nothing follows it."""
+    """D10: the S1 record and the records after it are bullets under the current last heading of docs/loop-spec.md,
+    in this order, and nothing follows them."""
     text = _read(LOOP_SPEC)
     _require("the S1 record occurs once", text.count(LOOP_SPEC_V060S1_LINE) == 1
              and text.count("**S1 plan decisions") == 1)
     _require("the S2 record occurs once", text.count(LOOP_SPEC_V060S2_LINE) == 1
              and text.count("**S2 decisions") == 1)
-    _require("the S2 record is the last line, the S1 record stands directly before it and no heading follows them",
-             text.endswith("\n" + LOOP_SPEC_V060S1_LINE + "\n" + LOOP_SPEC_V060S2_LINE + "\n")
+    _require("the S2 closing record occurs once", text.count(LOOP_SPEC_V060S2_CLOSING_LINE) == 1
+             and text.count("**S2 closing decisions") == 1)
+    _require("the S3 record occurs once", text.count(LOOP_SPEC_V060S3_LINE) == 1
+             and text.count("**S3 decisions") == 1)
+    # pin move v0.6.0 S3b (edit 13): was `text.endswith("\n" + S1 + "\n" + S2 + "\n")`, the S2 record last
+    tail = (LOOP_SPEC_V060S1_LINE, LOOP_SPEC_V060S2_LINE, LOOP_SPEC_V060S2_CLOSING_LINE, LOOP_SPEC_V060S3_LINE)
+    _require("the four records end the file in their order and no heading follows them",
+             text.endswith("\n" + "\n".join(tail) + "\n")
              and [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_V060S0_HEADING)
     check = "TMP11.peak_bound_moved_to_60_mb_by_owner_decision_d14"
     for word in ("D11", "NQ-1", "DATASET", "60,000,000 bytes", "`%s`" % check):
@@ -5546,7 +5561,7 @@ def _v060s1_loop_spec_plan_decisions():
                                           ("Fa", "ble"), ("Ha", "iku"), ("GP", "T-"), ("Co", "dex"))]
     for banned in names + ["/Users/", "/private/", "/home/", "$", "EUR", "USD", "https://"]:
         _require("no model name, machine path, URL or amount (%d characters)" % len(banned),
-                 banned not in LOOP_SPEC_V060S1_LINE + LOOP_SPEC_V060S2_LINE)
+                 banned not in "".join(tail))
     return True
 
 
