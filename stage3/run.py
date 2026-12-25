@@ -486,6 +486,7 @@ def _unfenced(text):
 RESERVED_WORD = re.compile(r"(?<![A-Za-z0-9_])(?:cx_|dl_)|s_detected_first|frequency_scope")
 RESERVED_PATH = re.compile(r'"field_path"\s*:\s*"(?:direction|frequency|explanation)(?![A-Za-z0-9_])')
 UNICODE_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
+SHORT_ESCAPE = re.compile(r"\\\\|\\[bfnrt]")  # an escaped backslash, matched first so it is kept, or a short escape
 
 
 def _reserved_in(text):
@@ -500,7 +501,9 @@ def _reserved_in(text):
     try:
         todo = [json.loads(text, object_pairs_hook=keep)]
     except (ValueError, RecursionError):
-        return False
+        # No decoded text to read: a short escape such as \n is a break, so a reserved id behind it starts a word
+        return bool(RESERVED_WORD.search(SHORT_ESCAPE.sub(
+            lambda found: found.group() if found.group() == "\\\\" else " ", text)))
     for key, value in pairs:
         if (key == "field_path" and isinstance(value, str)
                 and validate_report.split_path(value)[0] in content.CONTENT_FIELDS):
