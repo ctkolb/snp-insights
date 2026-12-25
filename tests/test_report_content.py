@@ -5311,6 +5311,196 @@ def _s3_proj_bche():
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# S3a, after the mutant run: each gate here states one rule that no earlier gate told apart from its removal.
+# ---------------------------------------------------------------------------------------------------------------
+def _s3_refused(label, build, finding, *parts):
+    try:
+        build(finding)
+    except ValueError as exc:
+        _require("%s: the refusal names %r: %s" % (label, parts, exc),
+                 all(part in str(exc) for part in (finding["finding_id"],) + parts))
+    else:
+        raise GateError("%s: not refused" % label)
+
+
+@gate("V060S3.T-DL.builder_refusals")
+def _s3_builder_refusals():
+    _s3_refused("a result type without a section", _builder("RDF-01"), _s3f(result_type="other_type"),
+                "result_type")
+    _s3_refused("a gene result with alleles and no chromosome", _builder("RDF-05"), _s3g(chromosome=None),
+                "chromosome")
+    nothing = _s3g(detected=[])
+    for marker in nothing["pgx"]["defining_markers"]:
+        marker["state"] = "covered_reference"
+    _s3_refused("a detected gene result with no detected marker", _builder("RDF-05"), nothing,
+                "pgx.detected_markers")
+
+
+@gate("V060S3.T-R13.failed_items_are_named")
+def _s3_named_items():
+    with _s3_case() as (doc, approved):
+        carrier, _trait, _prompt = _ids(doc)
+        good = _assembled(doc, approved)
+        about = "cx_about_" + carrier
+
+        def says(label, edit, *parts):
+            report = _changed_report(good, edit)
+            _says(label, _reserved(doc, report, approved, "template"), *parts)
+
+        says("one more key", lambda r: _claim(r, about).update(note="x"), about, "keys differ")
+        says("a finding's claims twice in its section", lambda r: _sec(r, "s_carrier_status")["claims"].extend(
+            copy.deepcopy(_sec(r, "s_carrier_status")["claims"])), about, "stands more than once")
+        says("a claim missing", lambda r: _drop(r, about), about, "is missing")
+        says("a result section twice", lambda r: r["sections"].append(copy.deepcopy(_sec(r, "s_traits"))),
+             "s_traits", "claim list expected once")
+        for label, value in (("a string", "frequency_scope"), ("a mapping", {"frequency_scope": True})):
+            says("caveat_ids as %s" % label, lambda r: _sec(r, "s_summary").update(caveat_ids=value),
+                 "s_summary", "frequency_scope")
+
+
+@gate("V060S3.T-R13.unbuildable_section")
+def _s3_unbuildable():
+    """A list section beside a finding that no frame accepts is refused, and no amendment is granted to it."""
+    with _s3_case() as (doc, approved):
+        good = _assembled(doc, approved)
+        broken = copy.deepcopy(doc)
+        del broken["findings"][0]["chromosome"]
+        got = _reserved(broken, good, approved, "template")
+        _says("the failed frame is named", got, "s_detected_first", "cannot be built",
+              broken["findings"][0]["finding_id"])
+        _says("the section is not accepted", got, "s_detected_first", "presence")
+        result = _mod("validate_report").reserved_errors(broken, good, approved, "template")
+        _require("no section is accepted", result.section is None)
+
+
+@gate("V060S3.T-ROUTE.routes_without_the_set")
+def _s3_none_routes():
+    with _s3_case() as (doc, approved):
+        complete = _assembled(doc, approved, None)
+        about = "cx_about_" + _ids(doc)[0]
+        one = strip_reserved(complete)
+        _insert(one, "s_carrier_status", "cl_" + _ids(doc)[0], copy.deepcopy(_claim(complete, about)))
+        _says("one true cx_ claim", _reserved(doc, one, approved, "full"), about, "route that has none")
+        empty = strip_reserved(complete)
+        empty["sections"].insert(0, dict(_sec(complete, "s_detected_first"), claims=[]))
+        _says("an empty list section", _reserved(doc, empty, approved, "full"), "s_detected_first",
+              "route that has none")
+    legacy = _legacy_doc()
+    report = _template(legacy)
+    finding = legacy["findings"][0]["finding_id"]
+    _require("the legacy template report", _reserved(legacy, report, None, "template") == [])
+    extra = _changed_report(report, lambda r: r["sections"].append(
+        {"section_id": "s_extra", "title": "Extra", "caveat_ids": ["array_limits"],
+         "claims": [{"claim_id": "cl_extra", "text": "The array reported this marker.",
+                     "citations": [_cite(finding, "state")]}]}))
+    got = _reserved(legacy, extra, None, "template")
+    _require("a legacy document has no expected claim list: %r" % got, got == [])
+    reserved = _changed_report(extra, lambda r: _claim(r, "cl_extra").update(claim_id="cx_about_000000000000"))
+    _says("a reserved claim for a legacy document", _reserved(legacy, reserved, None), "cx_about_000000000000",
+          "route that has none")
+
+
+@gate("V060S3.T-RULES.only_what_r13_accepted_is_exempt")
+def _s3_exempt_only_accepted():
+    validator = _mod("validate_report")
+    with _s3_case() as (doc, approved):
+        trait, finding = _ids(doc)[1], doc["findings"][1]["finding_id"]
+        for kind, exempt in (("about", True), ("direction", False), ("frequency", False)):
+            claim = {"claim_id": "cx_%s_%s" % (kind, trait)}
+            accepted = validator.Reserved([], None, {id(claim)})
+            _require("accepted %s claim: exempt %s" % (kind, exempt),
+                     validator.accepted_about(claim, accepted) is exempt)
+        good = _assembled(doc, approved)
+        plain = {"claim_id": "cl_extra", "text": "The array reported this marker.",
+                 "citations": [_cite(finding, "state")]}
+
+        def only_in_the_list(r):
+            _sec(r, "s_traits")["claims"] = []
+            _sec(r, "s_detected_first")["claims"].append(copy.deepcopy(plain))
+        report = _changed_report(good, only_in_the_list)
+        _says("an ordinary claim in the list section is no own section", _s3_codes(doc, report, approved, "R7"),
+              finding, "is cited only by the Summary")
+
+        def nowhere_else(r):
+            only_in_the_list(r)
+            for section in r["sections"]:
+                if section["section_id"] != "s_detected_first":
+                    for claim in section["claims"]:
+                        claim["citations"] = [c for c in claim["citations"] if c["finding_id"] != finding]
+                    section["claims"] = [c for c in section["claims"] if c["citations"]]
+        report = _changed_report(good, nowhere_else)
+        _says("nor a citation at all", _s3_codes(doc, report, approved, "R7"), finding, "neither cited nor listed")
+        # R5 is as it was: an id named in the refused list section counts as reported, and R13 refuses the key
+        first, second = doc["findings"][0]["finding_id"], finding
+        doc["contradictions"] = [{"contradiction_id": "c_00000000aa01", "finding_ids": [first, second],
+                                  "kind": "other", "description": "Invented: two records disagree."}]
+        good = _assembled(doc, approved)
+
+        def moved(r):
+            r["sections"] = [s for s in r["sections"] if s["section_id"] != "s_c_00000000aa01"]
+            _sec(r, "s_detected_first")["contradiction_ids"] = ["c_00000000aa01"]
+        report = _changed_report(good, moved)
+        _says("the key", _s3_codes(doc, report, approved, "R13"), "s_detected_first", "keys")
+        got = _s3_codes(doc, report, approved, "R5")
+        _require("R5 is unchanged: %r" % got, got == [])
+
+
+@gate("V060S3.T-REPLY.decoded_and_before_any_use")
+def _s3_decoded_replies():
+    """RD-79: a reserved word behind a JSON escape shows only in the decoded text; a discarded reply reaches no
+    later function."""
+    hidden = "a\ncx_about_000000000000"
+    value = json.dumps(hidden)
+    replies = (("a value", '{"title":%s}' % value), ("a key", '{%s:1}' % value),
+               ("a list item", '{"x":[["y"],[%s]]}' % value),
+               ("under a doubled key", '{"title":%s,"title":"y"}' % value),
+               ("in a code fence", '```json\n{"title":%s}\n```' % value))
+    run = _mod("run")
+    with _s3_case() as (doc, _approved):
+        for place, reply in replies:
+            _require("%s: the word stands behind an escape" % place, "\\ncx_" in reply)
+            for mode in ("full", "skeleton"):
+                used = []
+
+                def seen(name):
+                    real = getattr(run, name)
+
+                    def call(*args, **kwargs):
+                        used.append(name)
+                        return real(*args, **kwargs)
+                    return call
+                names = ("parse_object", "merge_prose", "parse_and_check", "restore_code_owned")
+                with contextlib.ExitStack() as stack:
+                    for name in names:
+                        stack.enter_context(_patched(run, name, seen(name)))
+                    got = _s3_run(doc, ["--mode", mode, "--attempts", "3"], reply)
+                label = "%s, %s mode" % (place, mode)
+                _require("%s: discarded at once: %r" % (label, got["record"]["attempt_violations"]),
+                         got["record"]["attempt_violations"] == [["R13"]] and len(got["requests"]) == 1)
+                _require("%s: the reply reached %r" % (label, used), used == [])
+
+
+@gate("V060S3.T-MD.unknown_layout_is_refused")
+def _s3_unknown_layout():
+    with _s3_case() as (doc, approved):
+        report = _assembled(doc, approved)
+        try:
+            _mod("render_report").render(doc, report, layout="reference")
+        except ValueError as exc:
+            _require("the refusal names the layout: %s" % exc, "layout" in str(exc))
+        else:
+            raise GateError("an unknown layout is rendered")
+
+
+@gate("V060S3.T-PROJ.helper_sets_the_hash")
+def _s3_helper_hash():
+    report = {"findings_hash": "1" * 64, "sections": []}
+    got = project_structure(report)
+    _require("the hash is the constant: %r" % got["findings_hash"], got["findings_hash"] == ZERO_HASH)
+    _require("the given report is not changed", report["findings_hash"] == "1" * 64)
+
+
+# ---------------------------------------------------------------------------------------------------------------
 def _run_gates(check, gates):
     for name, fn in gates:
         try:
