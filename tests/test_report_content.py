@@ -5289,11 +5289,9 @@ def _s3_proj_bche():
                  "%" in _claim(report, "cx_frequency_" + carrier)["text"])
         _require("the explanation starts with the label",
                  _claim(report, "cx_about_" + carrier)["text"].startswith(S3_BCHE + " "))
-        printed = got["markdown"].split("\n")
-        for section in report["sections"]:
-            for claim in section["claims"]:
-                _require("%s is printed as it is in the structure" % claim["claim_id"],
-                         _inline_line(claim) in printed)
+        # pin move v0.6.0 S3b (RD-51): was `_inline_line(claim) in printed` for every claim; the printed line is now
+        # the claim text with its marker, checked per section and in order (the sheet's row RD-85)
+        _check_markers(got["markdown"], report)
         projected = [c for s in project_structure(report)["sections"] for c in s["claims"]]
         listed = _sec(report, "s_detected_first")["claims"]
         _require("the projected scan: %r" % _historical_hits(doc, projected), not _historical_hits(doc, projected))

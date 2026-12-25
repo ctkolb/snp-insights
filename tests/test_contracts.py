@@ -11835,7 +11835,8 @@ def _r260_f10_readme_excerpt():
     line = r260_expected_summary(doc)["cl_summary_total"]
     _require("the expected total line names the findings: %r" % line, line.startswith("nineteen findings were examined: "))
     readme = _read(os.path.join(ROOT, "README.md"))
-    _require("README.md quotes %r" % line, "- " + line + " [f_" in readme)
+    # pin move v0.6.0 S3b (RD-51): the excerpt ends with its marker; was `"- " + line + " [f_" in readme`
+    _require("README.md quotes %r" % line, "- " + line + " [ref " in readme)
     _require("README.md no longer quotes the old line", "nineteen curated markers" not in readme)
     return True
 

@@ -160,27 +160,40 @@ The template report has these parts, in order:
 
 - **Provenance:** the input hash, the array, the build, and the date and source of
   every reference snapshot.
+- **Results with a detected allele:** one line for each result in which a
+  tested allele was detected. A report of a release-format document has this
+  list when the code builds or keeps its structure: the template report, a
+  narrated report whose structure the code keeps, and any report that falls
+  back to the template text. A report that a model wrote in full and that was
+  accepted does not, and neither does a report of a legacy-format document. A
+  result that is not in this list is not a reassurance.
 - **Summary:** how many findings were examined and measured (a pharmacogenomic gene result counts once, although it stands for several markers), then caveats and
   "Read more" links to public records.
 - **Health-related: carrier status** and **Health-related: associations:** one
-  line per marker.
+  main claim per marker, which can be followed by indented details: what the
+  condition is and, for a detected allele, how common the allele is.
 - **Evidence and sources:** what each evidence tier means.
 - **Limitations:** what this report cannot tell you.
 
-The text in square brackets after a claim, such as `[f_065a9790e8ec · state]`,
-names the finding and the field in `findings.json` the claim comes from. A claim
-with no source cannot appear. These are short excerpts of a real run on the
-synthetic fixture (`...` marks skipped lines). Its genotypes are invented:
+In a report of a release-format document each claim ends with a marker such as
+`[ref 1]`. The **References** list at the end of the section gives, for that
+marker, the finding and the one or more fields in `findings.json` the claim
+comes from, such as `[f_065a9790e8ec · state]`. A report of a legacy-format
+document prints these tags directly after the claim instead. A claim with no
+source cannot appear. These are short excerpts of a real run on the synthetic
+fixture (`...` marks skipped lines). Its genotypes are invented:
 
 ```report
 ## Summary
-- six carrier status markers were examined: four were measured, two were not measured, and zero returned no call or an uninterpretable result. [f_065a9790e8ec · state] [f_a96ae54fd3b4 · state] [f_45738a4169e2 · state] [f_267e6220ca25 · state] [f_9c828d9896e4 · state] [f_21ea0a072dd1 · state]
+- six carrier status markers were examined: four were measured, two were not measured, and zero returned no call or an uninterpretable result. [ref 1]
 ...
-- Prothrombin thrombophilia (F2): two copies of the effect allele A were detected. Evidence tier: replicated, from ClinVar's review level: ClinVar lists this record as Pathogenic with two review stars (criteria provided, multiple submitters, no conflicts); this is a review level, not a count of independent studies. This is an association with Prothrombin thrombophilia; this report does not diagnose the condition. [f_b7dae4647a6b · state] [f_b7dae4647a6b · call.zygosity] [f_b7dae4647a6b · result_type] [f_b7dae4647a6b · effect_allele] [f_b7dae4647a6b · condition] [f_b7dae4647a6b · evidence.association] [f_b7dae4647a6b · evidence.clinvar.significance] [f_b7dae4647a6b · evidence.clinvar.review_stars] [f_b7dae4647a6b · evidence.clinvar.review_status_text]
+- Prothrombin thrombophilia (F2): two copies of the effect allele A were detected. Evidence tier: replicated, from ClinVar's review level: ClinVar lists this record as Pathogenic with two review stars (criteria provided, multiple submitters, no conflicts); this is a review level, not a count of independent studies. This is an association with Prothrombin thrombophilia; this report does not diagnose the condition. [ref 1]
 ...
-- Factor V Leiden thrombophilia (F5): no copy of the effect allele was found in the genotype at this position. [f_bfc3a4f653bb · state] [f_bfc3a4f653bb · condition] [f_bfc3a4f653bb · rsid] [f_bfc3a4f653bb · gene] [f_bfc3a4f653bb · effect_allele] [f_bfc3a4f653bb · effect_allele_is_reference]
+- Factor V Leiden thrombophilia (F5): no copy of the effect allele was found in the genotype at this position. [ref 3]
 ...
-- LDL cholesterol levels (PCSK9): one copy of the effect allele T was detected. Evidence tier: replicated, from the GWAS Catalog association count. This is a statistical association with LDL cholesterol levels in published studies; it is not a measurement of LDL cholesterol levels and not a diagnosis. [f_1d985d06c208 · state] [f_1d985d06c208 · call.zygosity] [f_1d985d06c208 · result_type] [f_1d985d06c208 · effect_allele] [f_1d985d06c208 · condition] [f_1d985d06c208 · evidence.association]
+- [ref 3] [f_bfc3a4f653bb · state] [f_bfc3a4f653bb · condition] [f_bfc3a4f653bb · rsid] [f_bfc3a4f653bb · gene] [f_bfc3a4f653bb · effect_allele] [f_bfc3a4f653bb · effect_allele_is_reference]
+...
+- LDL cholesterol levels (PCSK9): one copy of the effect allele T was detected. Evidence tier: replicated, from the GWAS Catalog association count. This is a statistical association with LDL cholesterol levels in published studies; it is not a measurement of LDL cholesterol levels and not a diagnosis. [ref 1]
 ```
 
 **Call states.** Each marker ends in one of these:
@@ -197,7 +210,7 @@ This is how the report words the last case, from the second synthetic fixture,
 `fixtures/raw.release.synthetic.states.txt`:
 
 ```report
-- Factor V Leiden thrombophilia (F5): this marker was not measured by this array. That gives no information about whether the effect allele is present. [f_bfc3a4f653bb · state] [f_bfc3a4f653bb · condition] [f_bfc3a4f653bb · rsid] [f_bfc3a4f653bb · gene] [f_bfc3a4f653bb · effect_allele]
+- Factor V Leiden thrombophilia (F5): this marker was not measured by this array. That gives no information about whether the effect allele is present. [ref 3]
 ```
 
 **Evidence tiers** come from the public record, not from your result:
