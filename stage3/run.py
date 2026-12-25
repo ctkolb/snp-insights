@@ -484,7 +484,8 @@ def _unfenced(text):
 
 # RD-79: what only code writes. A model reply that holds any of it is discarded whole.
 RESERVED_WORD = re.compile(r"(?<![A-Za-z0-9_])(?:cx_|dl_)|s_detected_first|frequency_scope")
-RESERVED_PATH = re.compile(r'"field_path"\s*:\s*"(?:direction|frequency|explanation)(?![A-Za-z0-9_])')
+# The first path component as validate_report.split_path reads it: the name, with or without indexes
+RESERVED_PATH = re.compile(r'"field_path"\s*:\s*"(?:direction|frequency|explanation)(?:\[\d+\])*(?=[".]|\Z)')
 UNICODE_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
 SHORT_ESCAPE = re.compile(r"\\\\|\\[bfnrt]")  # an escaped backslash, matched first so it is kept, or a short escape
 
