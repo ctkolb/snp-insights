@@ -4727,6 +4727,12 @@ def _s3_section_caveats():
         _require("no Read more in the printed section", "**Read more**" not in printed)
         _require("other sections keep it",
                  "**Read more**" in _printed_section(got["markdown"], "Traits"))
+        # step b1: the reference layout ends the section with its list, and neither layout prints "Read more" there
+        _require("the reference layout: the list of the section", S3_REFERENCES in printed)
+        inline = _printed_section(_mod("render_report").render(doc, got["report"], layout="inline"),
+                                  "Results with a detected allele")
+        _require("the inline layout: no Read more and no list",
+                 "**Read more**" not in inline and S3_REFERENCES not in inline)
 
 
 @gate("V060S3.T-R13.check_reports_the_rule")
@@ -5649,6 +5655,203 @@ def _s3_helper_hash():
     got = project_structure(report)
     _require("the hash is the constant: %r" % got["findings_hash"], got["findings_hash"] == ZERO_HASH)
     _require("the given report is not changed", report["findings_hash"] == "1" * 64)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# S3b, step b1: the reference layout of the Markdown report (RD-51 to RD-54). Behavioral red until step b2. Every
+# expected line is put together here from the report structure and the findings, not by the renderer.
+# ---------------------------------------------------------------------------------------------------------------
+S3_REFERENCES = "**References**"
+S3_LINK_SHAPE = re.compile("(?:\\[ref [0-9]+\\]|\\[f_[0-9a-f]+ \u00b7 [^\\]]*\\])[(\\[:]")
+
+
+def _claim_line(claim, number):
+    """A claim as the reference layout prints it: a cx_ claim is a sub-item (RD-54)."""
+    indent = "  " if claim["claim_id"].startswith("cx_") else ""
+    return "%s- %s [ref %d]" % (indent, claim["text"], number)
+
+
+def _reference_line(doc, number, claim):
+    """RD-52: every tag in claim order; the ids follow the two source_ids tags."""
+    tags = []
+    for cite in claim["citations"]:
+        tag = "[%s \u00b7 %s]" % (cite["finding_id"], cite["field_path"])
+        if cite["field_path"] in ("direction.source_ids", "explanation.source_ids"):
+            finding = next(f for f in doc["findings"] if f["finding_id"] == cite["finding_id"])
+            tag += " = " + ", ".join(finding[cite["field_path"].split(".")[0]]["source_ids"])
+        tags.append(tag)
+    return "- [ref %d] %s" % (number, " ".join(tags))
+
+
+def _printed_bodies(markdown, report):
+    """[(section of the structure, its printed lines after the heading and the blank line)], in order."""
+    lines = markdown.split("\n")
+    heads = [i for i, line in enumerate(lines) if line.startswith("## ")] + [len(lines)]
+    _require("Provenance is the first part", lines[heads[0]] == "## Provenance")
+    out = []
+    for index, section in enumerate(report["sections"], 1):
+        start, end = heads[index], heads[index + 1]
+        _require("the heading of section %d is %r: %r" % (index, section["title"], lines[start]),
+                 lines[start] == "## " + section["title"])
+        _require("a blank line follows the heading", lines[start + 1] == "")
+        out.append((section, lines[start + 2:end]))
+    return out
+
+
+def _check_markers(markdown, report):
+    """RD-51, RD-54: one line per claim, in claim order, with its number in the section and no citation tag."""
+    for section, body in _printed_bodies(markdown, report):
+        want = [_claim_line(claim, number) for number, claim in enumerate(section["claims"], 1)]
+        got = body[:body.index("")]
+        _require("%s: the claim lines: %r" % (section["section_id"], got), got == want)
+
+
+def _check_references(doc, markdown, report):
+    """RD-52: the list of a section with claims holds one line per claim, after everything else of the section."""
+    for section, body in _printed_bodies(markdown, report):
+        sid = section["section_id"]
+        if not section["claims"]:
+            _require("%s: no claim, no list" % sid, S3_REFERENCES not in body)
+            continue
+        _require("%s: one reference list" % sid, body.count(S3_REFERENCES) == 1)
+        start = body.index(S3_REFERENCES)
+        _require("%s: a blank line before the list" % sid, body[start - 1] == "")
+        end = body.index("", start)
+        want = [_reference_line(doc, number, claim) for number, claim in enumerate(section["claims"], 1)]
+        _require("%s: the reference lines: %r" % (sid, body[start + 1:end]), body[start + 1:end] == want)
+        _require("%s: the list ends the section: %r" % (sid, body[end:]), set(body[end:]) == {""})
+    found = S3_LINK_SHAPE.search(markdown)
+    _require("RD-52: a tag or marker reads as a link: %r" % (found and found.group()), not found)
+
+
+@contextlib.contextmanager
+def _s3_written_reports():
+    """(document, list, {route: the run}) of the three ways a release-format report is written."""
+    with _s3_case() as (doc, approved):
+        trait = _ids(doc)[1]
+        _s3_reply_doc.append(doc)
+        try:
+            runs = {"template": _s3_run(doc, ["--template-only"]),
+                    "skeleton": _s3_run(doc, ["--mode", "skeleton"],
+                                        json.dumps({"cl_" + trait: "The array reported this marker."})),
+                    "full": _s3_run(doc, ["--mode", "full"], _full_reply)}
+        finally:
+            _s3_reply_doc.pop()
+        for route in ("skeleton", "full"):
+            _require("%s: the model's report is used" % route, not runs[route]["record"]["used_fallback"])
+        _require("the full report is written by the model", "generated_by" not in runs["full"]["report"])
+        yield doc, approved, runs
+
+
+@gate("V060S3.T-MD.markers")
+def _s3_markers():
+    with _s3_written_reports() as (_doc, _approved, runs):
+        for route, got in runs.items():
+            _require("%s: two sections or more" % route, len(got["report"]["sections"]) >= 2)
+            _check_markers(got["markdown"], got["report"])
+
+
+@gate("V060S3.T-MD.reference_lists")
+def _s3_reference_lists():
+    with _s3_written_reports() as (doc, _approved, runs):
+        for got in runs.values():
+            _check_references(doc, got["markdown"], got["report"])
+        markdown, report = runs["template"]["markdown"], runs["template"]["report"]
+        trait = _ids(doc)[1]
+        direction = "[f_%s \u00b7 direction.source_ids] = pmid:990000001, gwas:GCST000001 [f_%s " % (trait, trait)
+        _require("the ids follow the tag of the direction sources", markdown.count(direction) == 1)
+        _require("the ids follow the tag of the explanation sources",
+                 " \u00b7 explanation.source_ids] = " in markdown)
+        rows = [line for line in markdown.split("\n") if line.startswith("- [ref ")]
+        _require("two different lines to swap", len(rows) > 1 and rows[0] != rows[1])
+        swapped = markdown.replace(rows[0], "\0").replace(rows[1], rows[0]).replace("\0", rows[1])
+        try:
+            _check_references(doc, swapped, report)
+        except GateError:
+            pass
+        else:
+            raise GateError("two swapped reference lines pass the check")
+
+
+@gate("V060S3.T-MD.sub_items")
+def _s3_sub_items():
+    with _s3_written_reports() as (_doc, _approved, runs):
+        for route in ("template", "skeleton"):
+            seen = 0
+            for section, body in _printed_bodies(runs[route]["markdown"], runs[route]["report"]):
+                main = None
+                for claim, line in zip(section["claims"], body):
+                    if claim["claim_id"].startswith("cx_"):
+                        seen += 1
+                        _require("%s: a sub-item: %r" % (route, line), line.startswith("  - "))
+                        _require("%s: after its claim: %s" % (route, claim["claim_id"]),
+                                 main is not None and claim["claim_id"].endswith(main))
+                    else:
+                        _require("%s: an item: %r" % (route, line), line.startswith("- "))
+                        main = claim["claim_id"].split("_")[-1]
+            _require("%s: the sub-items were seen: %d" % (route, seen), seen == 5)
+
+
+def _without_claims_and_references(markdown, report):
+    """The lines of a report without its claim lines and its reference lists."""
+    texts = [claim["text"] for section in report["sections"] for claim in section["claims"]]
+    out, skipping = [], False
+    for line in markdown.split("\n"):
+        if line == S3_REFERENCES:
+            _require("a blank line before the list", out.pop() == "")
+            skipping = True
+            continue
+        skipping = skipping and line != ""
+        if not skipping and not any(line.lstrip().startswith("- %s [" % text) for text in texts):
+            out.append(line)
+    return out
+
+
+@gate("V060S3.T-MD.block_order")
+def _s3_block_order():
+    """RD-53: every other block as today and in the order of the structure; the references after "Read more"."""
+    render = _mod("render_report").render
+    caveats = _mod("caveats")
+    with _s3_written_reports() as (doc, _approved, runs):
+        cases = [(route, doc, got["report"], got["markdown"]) for route, got in runs.items()]
+        changed = copy.deepcopy(doc)
+        changed["contradictions"] = [{"contradiction_id": "c_1", "description": "Two records differ.",
+                                      "finding_ids": [doc["findings"][0]["finding_id"]]}]
+        report = _mod("run").template_ir(changed, ZERO_HASH)
+        report["omitted_findings"] = [{"finding_id": doc["findings"][0]["finding_id"], "reason": "An example."}]
+        cases.append(("contradiction and omission", changed, report, render(changed, report)))
+        for label, document, report, markdown in cases:
+            lines = markdown.split("\n")
+            inline = render(document, report, layout="inline")
+            _require("%s: the other lines are those of the inline layout" % label,
+                     _without_claims_and_references(markdown, report)
+                     == _without_claims_and_references(inline, report))
+            headings = ["## Provenance"] + ["## " + s["title"] for s in report["sections"]]
+            headings += ["## Findings intentionally omitted"] if report.get("omitted_findings") else []
+            headings += ["## Evidence and sources"] if report.get("generated_by") == "template" else []
+            headings += ["## Limitations"]
+            got = [line for line in lines if line.startswith("## ")]
+            _require("%s: the headings: %r" % (label, got), got == headings)
+            for section, body in _printed_bodies(markdown, report):
+                sid = section["section_id"]
+                blocks = [line for line in body if line.startswith("**")]
+                want = ["**Contradictions reported (not reconciled):**"] if section.get("contradiction_ids") else []
+                want += ["**Caveats**"]
+                cited = [c["finding_id"] for cl in section["claims"] for c in cl["citations"]]
+                if sid != "s_detected_first" and any(
+                        f.get("references") for f in document["findings"] if f["finding_id"] in cited):
+                    want += ["**Read more**"]
+                want += [S3_REFERENCES] if section["claims"] else []
+                _require("%s, %s: the blocks: %r" % (label, sid, blocks), blocks == want)
+                start = body.index("**Caveats**") + 1
+                _require("%s, %s: the caveats" % (label, sid),
+                         body[start:body.index("", start)]
+                         == ["- " + caveats.CAVEAT_REGISTRY[c] for c in section["caveat_ids"]])
+        _require("a section with a contradiction was printed",
+                 "> Two records differ. _(c_1)_" in cases[-1][3].split("\n"))
+        _require("the omission was printed",
+                 "- `%s`: An example." % doc["findings"][0]["finding_id"] in cases[-1][3].split("\n"))
+        _require("a Read more block was printed", "**Read more**" in cases[0][3])
 
 
 # ---------------------------------------------------------------------------------------------------------------
