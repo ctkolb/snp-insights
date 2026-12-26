@@ -60,7 +60,9 @@ def _patch_main(module_name, ret=0, record=None):
     mod = importlib.import_module(module_name)
     orig = mod.main
 
-    def fake(argv):
+    def fake(argv, **kwargs):
+        if kwargs and (module_name != "run" or sorted(kwargs) != ["html"]):
+            raise TypeError("unexpected keyword for %s: %s" % (module_name, sorted(kwargs)))
         if record is not None:
             record.append(list(argv))
         return ret

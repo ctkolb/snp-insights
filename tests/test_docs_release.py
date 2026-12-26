@@ -1359,7 +1359,7 @@ def _symlink_statements_match_cli():
     """Each claim in the symlink statements, run through the real CLI in a
     temporary directory outside the checkout."""
     base = ["run", RAW_FIXTURE, "data/targets.release-panel.json", "--template-only"]
-    names = ("findings.json", "report.md", "report.ir.json", "report.run.json")
+    names = ("findings.json", "report.md", "report.ir.json", "report.run.json", "report.html")
     cwd = os.getcwd()
     with tempfile.TemporaryDirectory() as tmp:
         _require("temp dir outside checkout",

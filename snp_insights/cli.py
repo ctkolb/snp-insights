@@ -43,7 +43,7 @@ _SUBCOMMAND_HELP = [
 _SUBCOMMANDS = tuple(name for name, _ in _SUBCOMMAND_HELP)
 
 DEFAULT_OUT_DIR = "./snp-insights-out"
-_OUTPUT_NAMES = ("findings.json", "report.md", "report.ir.json", "report.run.json")
+_OUTPUT_NAMES = ("findings.json", "report.md", "report.ir.json", "report.run.json", "report.html")
 
 _REMINDER = ("reminder: findings.json is private health data; it stays local on "
              "this machine and is only sent to an online model if you opt in.")
@@ -284,7 +284,8 @@ def _run_pipeline_body(raw, panel, out_dir, force, forwarded, after):
     else:
         narrate_args = [findings] + forwarded + ["-o", report] + ["--"] + after
     try:
-        return _call(_tool_module("run"), narrate_args)
+        rc = _tool_module("run").main(list(narrate_args), html={"path": paths["report.html"], "force": force})
+        return 0 if rc is None else rc
     except _ToolIntegrityError as exc:
         print(_integrity_message(exc), file=sys.stderr)
         return 1

@@ -26,6 +26,7 @@ import argparse
 import copy
 import hashlib
 import json
+import locale
 import os
 import re
 import sys
@@ -35,6 +36,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(_HERE, "..", "tools"))
 
 import llm  # noqa: E402
+import render_html  # noqa: E402
 import prompt  # noqa: E402
 import validate_report  # noqa: E402
 import content  # noqa: E402
@@ -706,7 +708,7 @@ def run_skeleton(findings, findings_path, findings_hash, args, chat_kwargs, appr
     return accepted, attempts_used, attempt_violations, False, prose_used, fell_back
 
 
-def main(argv=None, approved=None):
+def main(argv=None, approved=None, html=None):
     """The command. `approved` is the content list of rule R13 for a caller in the same process (D9); no option,
     environment value or file name gives one, so a command reads the fixed list."""
     ap = argparse.ArgumentParser(description="Synthesize a report from findings.json.")
@@ -724,7 +726,7 @@ def main(argv=None, approved=None):
     ap.add_argument("--keep-input-hash", action="store_true", help="online: include the raw file hash (not recommended)")
     args = ap.parse_args(argv)
     try:
-        return _run_main(args, approved)
+        return _run_main(args, approved, html)
     except ReportRefused as exc:
         # r255 (ADJ-A): a finding the template refuses is one message and exit 1 in every mode; nothing is written
         # (the output files are written after the report is built)
@@ -732,7 +734,7 @@ def main(argv=None, approved=None):
         return 1
 
 
-def _run_main(args, approved=None):
+def _run_main(args, approved=None, html=None):
     with open(args.findings) as fh:
         findings = json.load(fh)
     findings_hash = sha256_file(args.findings)
@@ -811,6 +813,29 @@ def _run_main(args, approved=None):
         print("rendered report failed the notice rule (bug):", file=sys.stderr)
         print_template_violations(notice_errors)
         return 1
+    if html is not None:
+        # Test the encoding used by the existing text writer before publishing any file.
+        try:
+            markdown.encode(locale.getpreferredencoding(False))
+        except UnicodeError as exc:
+            print("error: the report text cannot be written in the encoding of this system "
+                  f"({type(exc).__name__}); no report file was written", file=sys.stderr)
+            return 1
+        try:
+            page = render_html.write(render_html.blocks(findings, report))
+            codes = render_html.check(page, findings, report, markdown)
+        except Exception:
+            codes = ["RD-67"]
+        if codes:
+            print(f"error: the HTML report failed its self-check ({', '.join(codes)}); no report file was written",
+                  file=sys.stderr)
+            return 1
+        try:
+            render_html.publish(html["path"], page.encode("utf-8"), html["force"])
+        except OSError as exc:
+            print(f"error: the HTML report could not be written ({type(exc).__name__}); no report file was written",
+                  file=sys.stderr)
+            return 1
     base_out = os.path.splitext(args.out)[0]
     ir_path = base_out + ".ir.json"
     run_path = base_out + ".run.json"
@@ -840,6 +865,8 @@ def _run_main(args, approved=None):
     else:
         mode = f"{args.mode}:{args.model} in {attempts_used} attempt(s)" + \
                (f", {fell_back} claim(s) fell back" if fell_back else "")
+    if html is not None:
+        print(f"wrote {html['path']}")
     print(f"wrote {args.out}, {ir_path}, {run_path}  [{mode}]")
     return 0
 
