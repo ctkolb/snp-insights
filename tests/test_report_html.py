@@ -787,6 +787,58 @@ def guides(check):
         check(f"documents_state_five_files[{name}]", bool(ok))
 
 
+def binding_checks(check):
+    doc, ir = small()
+    page = h.write(h.blocks(doc, ir))
+    md = render_report.render(doc, ir)
+    marker = '<a href="#ref-1-2">[ref 2]</a>'
+    moved = page.replace(' id="ref-1-1"', '').replace('<li class="claim">', '<li id="ref-1-1" class="claim">', 1)
+    merged = re.sub(r'(<a href="https:[^>]+>)([^<]+)</a>( \u00b7 )(<a [^>]+>)([^<]+)</a>',
+                    r'\1\2\3\5</a>\4</a>', page, count=1)
+    for name, changed in (
+        ("marker_caption", page.replace("no copy " + marker, '<a href="#ref-1-2">no copy</a> [ref 2]')),
+        ("reference_row", moved), ("source_caption", merged),
+        ("reference_order", page.replace('id="ref-1-1"', 'id="temp"').replace('id="ref-1-2"', 'id="ref-1-1"')
+         .replace('id="temp"', 'id="ref-1-2"')),
+    ):
+        check(name, changed != page and "RD-62" in h.check(changed, doc, ir, md))
+    for name, changed in (
+        ("heading_role", page.replace("<h2>Provenance</h2>", "<p>Provenance</p>")),
+        ("second_head", page.replace("</main>", "<head>Extra sentence.</head></main>")),
+        ("line_order", re.sub(r"(<li>Build: .*?</li>)\n(<li>.*?</li>)", r"\2\n\1", page, count=1)),
+    ):
+        check(name, changed != page and "RD-58" in h.check(changed, doc, ir, md))
+    check("li_attribute", "RD-59" in h.check(page.replace("<li>", '<li style="color:red">', 1), doc, ir, md))
+    check("converter_format", "RD-66" in h.check(page.replace("converter not shown", "converter private"), doc, ir, md))
+    for pair in (LEGACY, RELEASE):
+        d, r = documents(pair)
+        d["provenance"]["array_version"] = "not   shown"
+        claim = r["sections"][0]["claims"][0]
+        claim["text"] = SUMMARY.replace("not shown", "not   shown")
+        rendered = h.write(h.blocks(d, r))
+        check("placeholder_spacing_" + pair[0], SUMMARY in rendered and "not   shown" not in rendered
+              and h.check(rendered, d, r, render_report.render(d, r)) == [])
+        d["provenance"]["array_version"] = "unknown"
+        for suffix in (" More text.", " [f_test \u00b7 state]"):
+            claim["text"] = SUMMARY.replace("not shown", "unknown") + suffix
+            rendered = h.write(h.blocks(d, r))
+            check("summary_prefix_" + pair[0] + suffix, claim["text"] in rendered
+                  and h.check(rendered, d, r, render_report.render(d, r)) == [])
+
+    for field in ("title", "reason"):
+        for value in (None, 7):
+            d, r = small()
+            target = r["sections"] if field == "title" else r["omitted_findings"]
+            target[0][field] = value
+            try:
+                rendered = h.write(h.blocks(d, r))
+                ok = h.check(rendered, d, r, render_report.render(d, r)) == []
+            except TypeError:
+                ok = False
+            check(f"model_{field}_{value}", ok and (f"<h2>{value}</h2>" if field == "title"
+                                                   else f"</code>: {value}</li>") in rendered)
+
+
 def run(check):
     before = set(Path(tempfile.gettempdir()).iterdir())
 
@@ -794,6 +846,7 @@ def run(check):
         check("V060S4." + name, ok)
 
     unit(record)
+    binding_checks(record)
     publication(record)
     routes(record)
     options(record)
