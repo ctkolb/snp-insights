@@ -328,6 +328,90 @@ def links_and_headers(check):
         [{"kind": "links", "md": "", "parts": [("a", "value", SPECIAL)], "finding_id": "test"}]))
 
 
+def snapshot(folder):
+    """Names, link destinations, modes and bytes without following links."""
+    return {p.name: ("link", os.readlink(p)) if p.is_symlink() else
+            (p.stat().st_mode, snapshot(p) if p.is_dir() else p.read_bytes()) for p in folder.iterdir()}
+
+
+def publication(check):
+    publish = getattr(h, "publish", None)
+    for mask in (0, 0o777):
+        for force in (False, True):
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "report.html"
+                if force:
+                    path.write_bytes(b"old")
+                    path.chmod(0o644)
+                previous = os.umask(mask)
+                try:
+                    if publish:
+                        publish(path, b"finished", force)
+                finally:
+                    os.umask(previous)
+                ok = (path.is_file() and path.stat().st_mode & 0o777 == 0o600
+                      and path.read_bytes() == b"finished" and list(path.parent.iterdir()) == [path])
+                check(f"mode_0600_under_umask_{format(mask, '04o') if mask else '000'}[{force}]", ok)
+                if force and not mask:
+                    check("force_over_0644_gives_0600", ok)
+    if not publish:
+        return
+    for kind in ("file", "directory", "symlink", "dangling"):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            path = folder / "report.html"
+            if kind == "file":
+                path.write_bytes(b"old")
+            elif kind == "directory":
+                path.mkdir()
+            else:
+                target = folder / "target"
+                if kind == "symlink":
+                    target.write_bytes(b"untouched")
+                path.symlink_to(target)
+            before = snapshot(folder)
+            try:
+                publish(path, b"new", False)
+            except OSError as error:
+                refused = isinstance(error, FileExistsError)
+            else:
+                refused = False
+            check(f"publish_without_force_fails_on_an_existing_name[{kind}]", refused and before == snapshot(folder))
+    real_write = os.write
+    for force in (False, True):
+        for failure in (OSError, KeyboardInterrupt, SystemExit, None):
+            with tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                path = folder / "report.html"
+                if force:
+                    path.write_bytes(b"keep")
+                before = snapshot(folder)
+                descriptors = []
+
+                def short(fd, data):
+                    if descriptors and failure:
+                        raise failure()
+                    descriptors.append(fd)
+                    return real_write(fd, data[:1])
+
+                with patch.object(os, "write", short):
+                    try:
+                        publish(path, b"abc", force)
+                    except (OSError, KeyboardInterrupt, SystemExit) as exc:
+                        caught = type(exc)
+                    else:
+                        caught = None
+                try:
+                    os.fstat(descriptors[0])
+                except OSError:
+                    closed = True
+                else:
+                    closed = False
+                check(f"failed_write_leaves_nothing[{force}-{failure}]", closed and caught is failure and
+                      (snapshot(folder) == before if failure else path.read_bytes() == b"abc"))
+
+
+
 def run(check):
     before = set(Path(tempfile.gettempdir()).iterdir())
 
@@ -335,6 +419,7 @@ def run(check):
         check("V060S4." + name, ok)
 
     unit(record)
+    publication(record)
     record("no_temp_entry_left", set(Path(tempfile.gettempdir()).iterdir()) == before)
 
 
