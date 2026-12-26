@@ -5,7 +5,9 @@ import base64
 import hashlib
 import html
 import html.parser
+import os
 import re
+import tempfile
 from urllib.parse import quote
 
 import caveats
@@ -540,3 +542,28 @@ def check(page, findings, report, markdown):
     if not _style_ok():
         errors.add("RD-58")
     return sorted(errors)
+
+
+def publish(path, data, force):
+    """Create exclusively or replace with a complete private file in the same directory."""
+    if force:
+        fd, created = tempfile.mkstemp(prefix=".report.html.", suffix=".tmp", dir=os.path.dirname(path) or ".")
+    else:
+        created = path
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        try:
+            os.fchmod(fd, 0o600)
+            remaining = memoryview(data)
+            while remaining:
+                written = os.write(fd, remaining)
+                if not written:
+                    raise OSError("short write")
+                remaining = remaining[written:]
+        finally:
+            os.close(fd)
+        if force:
+            os.replace(created, path)
+    except BaseException:
+        os.unlink(created)
+        raise
