@@ -111,6 +111,7 @@ python -m snp_insights check-raw fixtures/raw.release.synthetic.txt --panel data
 | **findings.json** | Your raw file compared with the panel: one record per marker with its state, your call and its evidence. | `annotate`. | **Yes.** |
 | **report IR** (`report.ir.json`) | The report's intermediate form: the structure and every cited claim. | `narrate`. | **Yes.** |
 | **report.md** | The report you read. | `narrate`. | **Yes.** |
+| **report.html** | The same report as one web page for a browser. It loads nothing from the network when you open it. | `run`. | **Yes.** |
 | **run record** (`report.run.json`) | An audit record of how the report was made. | `narrate`. | **Yes.** |
 
 Names can mislead. Three kinds of file sit in `data/`:
@@ -131,7 +132,7 @@ Names can mislead. Three kinds of file sit in `data/`:
 | `check-raw` | Your raw file, and a panel (`--panel`). | The inspection to the screen, or to `-o`. | No. |
 | `annotate` | Your raw file and a panel. | `findings.json` (`-o`, or the screen). | No. |
 | `narrate` | `findings.json`. | `report.md`, `report.ir.json` and `report.run.json`, named after `-o`. | No with `--template-only`. A local model is on your own machine. Yes only with `--endpoint openrouter` after you accept the privacy risk. |
-| `run` | Your raw file and a panel. | Four files in `--out-dir`: `findings.json`, `report.md`, `report.ir.json`, `report.run.json`. | Same as `narrate`. |
+| `run` | Your raw file and a panel. | Five files in `--out-dir`: `findings.json`, `report.md`, `report.html`, `report.ir.json`, `report.run.json`. | Same as `narrate`. |
 | `build-panel` | Targets and reference files. | A panel. | No. |
 | `fetch` | Targets files. | A cache of reference files. | **Yes.** |
 | `suggest-targets` | The cached ClinVar `variant_summary` file, and optionally a public array rsID list. | A draft list of candidates for curators (`-o`, or the screen). | No. |
@@ -151,7 +152,7 @@ python -m snp_insights run fixtures/raw.release.synthetic.txt data/targets.relea
 ```
 
 `narrate` writes its three files next to the `-o` path. `run` does both steps and
-writes all four files. It never overwrites existing output unless you add
+writes all five files; `report.html` is written only by `run`. It never overwrites existing output unless you add
 `--force`.
 
 ## Reading the report
@@ -174,6 +175,13 @@ The template report has these parts, in order:
   condition is and, for a detected allele, how common the allele is.
 - **Evidence and sources:** what each evidence tier means.
 - **Limitations:** what this report cannot tell you.
+
+`report.html` holds the same report as one web page. Opening it contacts no site.
+Its "Read more" links go to public databases, and a click on one tells that site
+which public variant was opened. The page shows the array version and the converter
+version only when they look like a vendor version label such as `V2.0`; otherwise it
+prints `not shown` in their place. `report.md` prints them as they stand in your raw
+file.
 
 In a report of a release-format document each claim ends with a marker such as
 `[ref 1]`. The **References** list at the end of the section gives, for that
@@ -309,12 +317,20 @@ against the synthetic fixture, unless the line says it was read from the code.
   codes, and never the findings file, the report or your raw file. Look at each
   line first and leave out anything that is a file path. If you can, reproduce it
   with a synthetic file and share that instead.
+- **`the HTML report failed its self-check`, `the HTML report could not be written` or
+  `the report text cannot be written in the encoding of this system`.** `run` builds
+  `report.html` and checks it before it writes any report file. The first message means
+  that the page failed that check: a bug in the tool, not in your file. The second means
+  that the file could not be created, for example because something appeared at that
+  name during the run. The third means that the report holds a character that
+  `report.md` cannot store. In each case no report file is written or changed and the
+  command stops with exit code 1 (`run` has already written the findings file).
 - **No `jsonschema`.** Nothing breaks; it only turns on extra checks.
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Success. |
-| 1 | A refusal: existing output, an output file that is a symlink, an `--out-dir` that is a file, a failed integrity check of the tool files, a template report that fails its own check, or a `--full` download over the 5 GB limit without `--yes`. |
+| 1 | A refusal: existing output, an output file that is a symlink, an `--out-dir` that is a file, a failed integrity check of the tool files, a template report that fails its own check, a `report.html` that fails its own check or cannot be written, or a `--full` download over the 5 GB limit without `--yes`. |
 | 2 | A usage error or the privacy gate: bad or missing options, `-o` with `run`, an online endpoint without `--accept-privacy-risk`. |
 
 ## Next steps

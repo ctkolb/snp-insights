@@ -1091,7 +1091,7 @@ def run(check):
             "`report.md` also includes the input hash",
             "`report.run.json` records it",
             "`report.ir.json` contains the findings-file hash",
-            "all four files contain private health-relevant data",
+            "all five files contain private health-relevant data",
         )
         return all(phrase in flat for phrase in required)
     attempt("R3A.checkpoint_doc_output_file_descriptions",

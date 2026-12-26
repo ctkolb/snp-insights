@@ -49,22 +49,25 @@ Read the result locally (never move or copy it out of `$PRIV`):
 less "$PRIV/out-<commit>/report.md"
 ```
 
-## What the four output files are
+## What the five output files are
 
-`run` writes four files into `--out-dir` (created if needed):
+`run` writes five files into `--out-dir` (created if needed):
 
 - `findings.json` — structured findings and health-relevant data. It always
   contains the raw-file SHA-256 in `provenance.input_hash`; `--keep-input-hash`
   does not remove it from this file. In template-only/local runs, `report.md`
-  also includes the input hash, and `report.run.json` records it.
+  also includes the input hash, and `report.run.json` records it. `report.html`
+  shows the input hash whenever `report.md` does.
   `report.ir.json` contains the findings-file hash.
 - `report.md` — the human-readable report.
+- `report.html` — the same report as one web page. It loads nothing from the
+  network when it is opened.
 - `report.ir.json` — the report's intermediate representation.
 - `report.run.json` — the run audit record.
 
-A directory the run creates is mode `0700`; the four files are mode `0600`, so
+A directory the run creates is mode `0700`; the five files are mode `0600`, so
 the output stays private to your user. `run` never overwrites existing output
-without `--force`. All four files contain private health-relevant data.
+without `--force`. All five files contain private health-relevant data.
 
 ## No-sharing rule
 

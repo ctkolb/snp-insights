@@ -62,8 +62,9 @@ python -m snp_insights run fixtures/raw.release.synthetic.txt data/targets.relea
     --out-dir "$OUT/report" --template-only
 ```
 
-It writes four files into `$OUT/report`: `findings.json` (the structured
-findings), `report.md` (the report you read), `report.ir.json` (the report's
+It writes five files into `$OUT/report`: `findings.json` (the structured
+findings), `report.md` (the report you read), `report.html` (the same report as
+one web page that loads nothing from the network), `report.ir.json` (the report's
 structure) and `report.run.json` (an audit record). The fixture is **synthetic**:
 its genotypes are invented, so the report describes synthetic genotypes and says
 nothing about you. A piece of the report:
