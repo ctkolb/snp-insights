@@ -600,7 +600,8 @@ def _accepted_limits_rows_append_only():
     appended = [l for l in appended if l.strip()]
     # pin move r243: AL-065 to AL-068 (owner answer "accept all") extend the appended rows
     # pin move r266 item 6: AL-069 to AL-071 (owner answer "Approve all.") extend them again
-    _require("only the approved rows AL-014..AL-071 were appended",
+    # pin move v0.6.0 S5b: AL-072 to AL-088 extend them again
+    _require("only the approved rows AL-014..AL-088 were appended",
              [l[2:8] for l in appended]
              == sorted(NEW_ROW_SHA256) + sorted(CLOSURE_ROWS) + sorted(APPENDED_ROWS))
     return True
@@ -1342,7 +1343,8 @@ def _symlink_statements_text():
     _require("exit-code row qualifies the symlink: %r" % rows[0],
              "an output file that is a symlink" in rows[0]
              and rows[0].count("symlink") == 1)
-    para = [b for b in readme.split("\n- ") if b.startswith("It **never overwrites**")]
+    # pin move v0.6.0 S5b (owner decision G5): the refusal of existing output is a check made before writing
+    para = [b for b in readme.split("\n- ") if b.startswith("Before writing, `run` checks for existing output")]
     _require("one README bullet on overwriting", len(para) == 1)
     rflat = _flat(para[0])
     for phrase in ("refuses an output file that is a symlink",
@@ -1935,6 +1937,60 @@ AL_071_ROW = (
     '| AL-071 | S4 | The PGX-5 shape check is a checker for the subset of JSON Schema that the `pgx` definition of schema 1.3.0 uses (type, enum, const, pattern, maxLength, minimum, maximum, minItems, uniqueItems, items, required, properties, additionalProperties, anyOf, allOf, local $ref). A schema change that adds another keyword to that definition stops the template, the routes and the validator with a SchemaSubsetError (a loud error, not a refusal of a finding) until the checker implements it; it is never ignored. The check covers the shape and the values of the object, not the agreement of `pgx.gene` with the gene of the finding. Two rules are stricter than the schema by design: a count is an integer, never a float, and `measured_count` does not exceed `defining_total`. A hand-edited findings document is outside the supported inputs; this is hardening scope, not a data-integrity guarantee. | LOW | Owner decision (2026-12-09, option A). | 2026-12-09 | The `pgx` definition gains a keyword, or jsonschema becomes a required dependency. |'
 )
 
+# pin move v0.6.0 S5b (owner decisions G1, G2, G4, G6 to G10): the release records append AL-072 to AL-088; the row
+# texts are the approved ones, byte for byte
+AL_072_ROW = (
+    '| AL-072 | S2 | Six of the twelve single-marker findings of the shipped panel get no frequency sentence when they are detected. rs6025 and rs10741657 have no frequency record. rs1799963 and rs180177314 have a record, but the capture of gnomAD v2.1.1 found each in only one of the two datasets, so the panel carries no `frequency` field for them (docs/report-content.md, RD-26). The two discussion prompts, rs10455872 and rs28929474, get no frequency sentence by decision. A pharmacogenomic gene result never gets one. The report prints nothing in place of the sentence. | LOW | Owner decisions C2 and C6 (2026-12-22) and E6 (2026-12-24): no sentence rather than one from counts that are not comparable. | 2026-12-24 | A later capture holds comparable counts for one of these entries, or a reader takes a missing frequency sentence to mean that the allele is rare or that it is common. |'
+)
+AL_073_ROW = (
+    '| AL-073 | S2 | rs1799807 (Deficiency of butyrylcholinesterase) has no explanation text: its only captured support is a ClinVar record, whose id form a content field does not accept. A report shows the finding without an explanation sentence. | LOW | Owner decisions E6 and E8 (2026-12-24). | 2026-12-24 | A source with an accepted id form is captured for the condition, or the id forms of a content field change. |'
+)
+AL_074_ROW = (
+    '| AL-074 | S1 | Two older limits concern finding identifiers. When finding identifiers are not all text, the report validator can stop with a TypeError. Messages for rules R12, R2 and R7 can include an identifier supplied in the input. Such an identifier can also appear in a repair request to the model. | LOW | Owner decision D16 (2026-12-23) leaves both limits in place for this release. | 2026-12-23 | A findings document from outside the pipeline is checked, or model narration is used with identifiers that contain private text. |'
+)
+AL_075_ROW = (
+    '| AL-075 | S1 | The sentence check of an explanation text reads a period inside a dotted abbreviation as no sentence end, but a capital letter right after the abbreviation still counts as the start of a new sentence. A valid text with a dotted abbreviation before a capitalized word is counted as one sentence more and can be refused. The check fails closed, and no approved text has this form. | LOW | Owner decision D18 (2026-12-23). | 2026-12-23 | A curated text needs a dotted abbreviation before a capitalized word. |'
+)
+AL_076_ROW = (
+    "| AL-076 | S1 | The panel build refuses approved content for a marker that the merge map renames, in either direction. The refusal covers the content of a marker, not a gene-level explanation: a gene explanation is keyed by the gene symbol and stays when one of the gene's markers is renamed. | LOW | Owner decision D18 (2026-12-23). | 2026-12-23 | A merge map renames a marker of a pharmacogenomic gene. |"
+)
+AL_077_ROW = (
+    "| AL-077 | S1 | Three observations beside the S1 fix round (report r332) are not fixed. The loader of the approved content list refuses a key value that is not text, with the build's own message. The check of content that a build input already carries (`check_preloaded` in tools/content.py) does not: when it is given a list object directly, without the loader, and an rsID in it is written as a list, it ends in a TypeError, a loud stop without the build's message. At r332 no test covered one explanation object shared by two genes. | LOW | Owner decision D20 (2026-12-23). | 2026-12-23 | Code passes a content list to that check without the loader, or the code of either untested case changes. |"
+)
+AL_078_ROW = (
+    '| AL-078 | S3 | A model reply with reserved content is discarded whole, with no repair request (docs/report-content.md, RD-79). One form is not recognized: a reply that is not valid JSON and whose `field_path` value holds a reserved field name followed at once by a line break. Such a reply is not accepted as report text; it fails the ordinary parse, and the model gets a repair request. Model narration is outside the verified scope (AL-016). | LOW | Owner decision P10 (2026-12-24). | 2026-12-24 | Model narration enters the verified scope, or the reserved-content check is changed. |'
+)
+AL_079_ROW = (
+    '| AL-079 | S3 | Four print forms of model-written narration in the Markdown report are not handled. Markdown block syntax in a narrated claim can detach its marker or its details. In the inline layout of a legacy-format document a narrated claim with a blank line leaves its tags outside the list item. A later claim line that starts with a tab prints in an unintended way, and so does a claim that is all indented code. A template report has none of these forms, and model narration is outside the verified scope (AL-016). | LOW | Owner decision P15 (2026-12-25). | 2026-12-25 | Model narration enters the verified scope. |'
+)
+AL_080_ROW = (
+    '| AL-080 | S3 | No gate pins, word for word, the approved wording of docs/getting-started.md about the list of detected results and the new sentences. tests/test_report_html.py checks a few phrases of the guide about the page; a later edit of the other prose fails no check. | LOW | Owner decision P15 (2026-12-25). | 2026-12-25 | The guide is edited after the release. |'
+)
+AL_081_ROW = (
+    '| AL-081 | S4 | `run` publishes `report.html` first and then writes `report.md`, `report.ir.json` and `report.run.json`, one after the other. If one of those writes fails after the page is published, the run ends with an error and the new page stays in the output directory. Beside it, each of the three files can be absent, partly written or complete, and with `--force` a file of the earlier run can remain. | LOW | Owner decision F3 (2026-12-25). | 2026-12-25 | A reader opens a page or a report file that a failed run left behind, or the report files are written as one set. |'
+)
+AL_082_ROW = (
+    "| AL-082 | S4 | The page links a gnomAD address only when the address is among the finding's references and its chromosome equals the finding's chromosome. The position and the two letters of the address are checked for their form only, not against the finding. The references are generated by code, not read from the raw file. | LOW | Owner decision F16 (2026-12-26): as the plan asks. | 2026-12-26 | A findings document from outside the pipeline is rendered, or the reference links stop being generated by code. |"
+)
+AL_083_ROW = (
+    "| AL-083 | S4 | The self-check of the page (docs/report-content.md, RD-67) makes two comparisons. The text of each row of the page is compared with its expected text after each run of white space is collapsed to one space, so two words joined into one are still reported. The Markdown rebuilt from the page's blocks is compared with the Markdown report after all white space is removed from both, so in that comparison a difference that is only white space is not reported. | LOW | Owner decision F16 (2026-12-26): by design. | 2026-12-26 | White space carries meaning in a report line. |"
+)
+AL_084_ROW = (
+    '| AL-084 | S4 | With `--force`, `run` replaces `report.html` by a new file of mode 0600, but writes `findings.json`, `report.md`, `report.ir.json` and `report.run.json` into the existing files, which keep the mode they had: an existing file of mode 0644 stays 0644. A file that `run` newly creates is mode 0600. docs/owner-checkpoint.md says so. | MEDIUM | Owner decision F16 (2026-12-26): the sentence is corrected. The behavior is older than v0.6.0, and the mode and overwrite behavior of the four older files may not change in this release (docs/report-content.md, RD-81). | 2026-12-26 | A user reruns with `--force` over output whose modes were widened, in a directory that others can read. |'
+)
+AL_085_ROW = (
+    '| AL-085 | S4 | The standalone `narrate` command writes `report.md`, `report.ir.json` and `report.run.json` with the ordinary file writer: a new file gets the mode the umask gives, an existing file is overwritten, and a symbolic link at the output name is followed. Before writing, `run` checks for existing output and refuses it unless `--force` was given. It also checks for a symbolic link at an output name and refuses it, with or without `--force`, and it sets the umask so that a file it newly creates is mode 0600 (an existing file keeps its mode, AL-084). These are checks made before the write. `findings.json` and the three report files are written with the ordinary writer, not created exclusively as `report.html` is without `--force`, so a file or a link that appears at one of their names after the checks is overwritten or followed without notice. | MEDIUM | Older than v0.6.0; found in the S4 reviews; not changed in this release (docs/report-content.md, RD-81). | 2026-12-26 | `narrate` is used on a real findings file with `-o` in a shared directory, or another process can place a file or a link in the output directory during a run. |'
+)
+AL_086_ROW = (
+    '| AL-086 | REL | Supersedes AL-049 from v0.6.0 on. The direction of a trait association is no longer recorded only in docs/panel-curation.md: for rs11591147 (T, lower) and rs10741657 (A, higher) it is also in the approved content list, in the shipped panel and in the findings document, whatever the call state. A report states it (docs/report-content.md, RD-10 to RD-15) only for such a finding in state `detected`, and only where the result sections are written by code (the template report, and a skeleton report) from a release-format document. The sentence gives no amount and no per-copy claim. In any other state, for a trait entry without an approved direction, in a report of a legacy-format document and in an accepted full-mode report there is no direction sentence. AL-049 stays as recorded. | LOW | Owner decision O3 (2026-12-22), which supersedes decision D-6 of the v0.3.0 plan; the directions are owner decision E5 (2026-12-24). | 2026-12-22 | A trait entry is added without an approved direction, or a reader takes the direction as a statement about their own value. |'
+)
+AL_087_ROW = (
+    "| AL-087 | S4 | `report.md` is written in the effective default text encoding of Python (the encoding of the system's locale, or UTF-8 when Python runs in UTF-8 mode), not always in UTF-8, so its bytes can differ between systems. `report.html` is always UTF-8, and `report.ir.json` and `report.run.json` hold ASCII only. A report text that this encoding cannot store is refused on every route before a report file is opened (exit 1, one message). The template report holds one character outside ASCII, the middle dot. | LOW | Owner decision F8 (2026-12-25): the refusal is the fix; the encoding of the writer is not changed in a release verification. | 2026-12-26 | A report is written where the effective default text encoding is not UTF-8, or the report.md files of two systems are compared byte for byte. |"
+)
+AL_088_ROW = (
+    '| AL-088 | S5 | When Python runs in UTF-8 mode with the default-encoding warning enabled and only the warning about `locale.getpreferredencoding` is turned into an error, the encoding check before a report is written makes `narrate` stop with exit code 1 and write no report, where it wrote one before. | LOW | Needs developer diagnostic settings; nothing is lost or truncated. | 2026-12-26 | Python warnings are turned into errors in a supported setup. |'
+)
+
 APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-033": AL_033_ROW,
                  "AL-034": AL_034_ROW,
@@ -1977,7 +2033,25 @@ APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  # pin move r266 item 6: the release verification appends AL-069 to AL-071 after AL-068
                  "AL-069": AL_069_ROW,
                  "AL-070": AL_070_ROW,
-                 "AL-071": AL_071_ROW}
+                 "AL-071": AL_071_ROW,
+                 # pin move v0.6.0 S5b: AL-072 to AL-088 after AL-071
+                 "AL-072": AL_072_ROW,
+                 "AL-073": AL_073_ROW,
+                 "AL-074": AL_074_ROW,
+                 "AL-075": AL_075_ROW,
+                 "AL-076": AL_076_ROW,
+                 "AL-077": AL_077_ROW,
+                 "AL-078": AL_078_ROW,
+                 "AL-079": AL_079_ROW,
+                 "AL-080": AL_080_ROW,
+                 "AL-081": AL_081_ROW,
+                 "AL-082": AL_082_ROW,
+                 "AL-083": AL_083_ROW,
+                 "AL-084": AL_084_ROW,
+                 "AL-085": AL_085_ROW,
+                 "AL-086": AL_086_ROW,
+                 "AL-087": AL_087_ROW,
+                 "AL-088": AL_088_ROW}
 NARRATION_NOT_VERIFIED = "not verified against a live model"
 FAILURE_EXAMPLE = (
     "template IR failed validation (bug):",
@@ -2106,13 +2180,13 @@ def _r6_template_failure_example_is_real():
 def _r6_accepted_limits_al031_al032_verbatim():
     text = _read(LIMITS)
     found = _rows(text, set(APPENDED_ROWS))
-    _require("AL-031..AL-071 all present", sorted(found) == sorted(APPENDED_ROWS))
+    _require("AL-031..AL-088 all present", sorted(found) == sorted(APPENDED_ROWS))
     for rid, row in APPENDED_ROWS.items():
         _require("%s differs from the approved text" % rid, found[rid] == row)
         _require("%s appears once" % rid, text.count(row) == 1)
     order = [l[2:8] for l in text.split("\n") if re.match(r"\| AL-\d{3} \|", l)]
     tail = len(APPENDED_ROWS)
-    _require("AL-031 starts the appended rows, which end the register in order at AL-071",
+    _require("AL-031 starts the appended rows, which end the register in order at AL-088",
              order == sorted(order) and order[-tail:] == sorted(APPENDED_ROWS)
              and order[-tail:][:2] == ["AL-031", "AL-032"])
     _require("AL-030 sits directly before AL-031", order[-tail - 1] == "AL-030")
@@ -2120,12 +2194,14 @@ def _r6_accepted_limits_al031_al032_verbatim():
     # pin move r232 item D (owner ruling D5): AL-060 to AL-064 (S3) follow AL-059
     # pin move r243: AL-065 to AL-068 (the S3 close) follow AL-064
     # pin move r266 item 6: AL-069 to AL-071 (S4) follow AL-068
-    _require("AL-055 to AL-071 end the register in order (RC-0.5, Q-14, ruling D5, r243, r266)",
-             order[-17:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+    # pin move v0.6.0 S5b: AL-072 to AL-088 follow AL-071
+    _require("AL-055 to AL-088 end the register in order (RC-0.5, Q-14, ruling D5, r243, r266, v0.6.0 S5b)",
+             order[-34:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
                              "AL-060", "AL-061", "AL-062", "AL-063", "AL-064",
-                             "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071"])
-    _require("AL-068 is followed by AL-069 to AL-071 and nothing follows the AL-071 row",
-             AL_068_ROW + "\n" + AL_069_ROW + "\n" + AL_070_ROW + "\n" + AL_071_ROW + "\n" == text[text.index(AL_068_ROW):])
+                             "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071",
+                             "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088"])
+    _require("AL-068 is followed by AL-069 to AL-088 and nothing follows the AL-088 row",
+             "".join(APPENDED_ROWS["AL-%03d" % n] + "\n" for n in range(68, 89)) == text[text.index(AL_068_ROW):])
     return True
 
 
@@ -5497,8 +5573,10 @@ def _r292_loop_spec_section():
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     _require("the record is the second-to-last section (the v0.6.0 S0 run sheet record follows it)", [ln for _, ln in _headings(text)][-2] == LOOP_SPEC_R292_HEADING)  # pin move r295: the v0.6.0 S0 run sheet record follows
+    # pin move v0.6.0 S5b: the register goes on after AL-071 with the v0.6.0 rows, none of them of the r292 verification
     _require("no accepted-limits row was added by the release verification",
-             "AL-072" not in _read(os.path.join(DOCS, "accepted-limits.md")))
+             [r for r in re.findall(r"^\| (AL-\d{3}) \|", _read(os.path.join(DOCS, "accepted-limits.md")), re.M)
+              if r > "AL-071"] == ["AL-%03d" % n for n in range(72, 89)])
     return True
 
 
@@ -5589,6 +5667,56 @@ def _v060s0_loop_spec_section():
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     _require("the record is the last section", [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_V060S0_HEADING)
+    return True
+
+
+# v0.6.0 S5b: the sentences of the release records outside the register, as approved
+V060S5_DESIGN_D32 = (
+    '`run RAW PANEL [--out-dir DIR] [--force] [narrate args...]` annotates to `DIR/findings.json` then narrates to `DIR/report.md`, also writing `report.ir.json`, `report.run.json` and `report.html`. Before writing, `run` checks for existing output and refuses it unless `--force` was given. It also checks for a symlinked output and refuses it even with `--force`. It refuses `-o`/`--out`, forwards everything after a `--` untouched, creates files mode 0600 and a created directory 0700, and prints a reminder that `findings.json` is private. With `--force` an existing file other than `report.html` keeps its mode (docs/accepted-limits.md, AL-084).')
+V060S5_DESIGN_D34_D35 = (
+    "### D34 \u2014 Report content fields\n**Decision (User, 2026-12-22).** A finding of a release-format document can\ncarry three optional content fields, `direction`, `frequency` and `explanation`\n(findings schema 1.4.0; an older document still validates). They come from the\napproved content list `data/targets.release-content.json` through the panel\nbuild and the annotator, never from a model. Where a field is present and its\nconditions hold (a direction and a frequency only for a detected result), the\ntemplate states it in a closed sentence frame as a `cx_` claim, and a first\nsection lists the detected results. Validator rule R13 checks the fields, the\nclaims and the section. These claims and the section are code-owned: a template\nreport and a skeleton report have them, an accepted full-mode report and every\nreport of a legacy-format document do not. For a release-format document the\nMarkdown report prints each sentence first and moves its citation tags to a\nreference list at the end of the section; a legacy-format document keeps the\ninline layout. The contract is docs/report-content.md.\n\n### D35 \u2014 HTML report\n**Decision (User, 2026-12-22).** `run` also writes `report.html`: one\nself-contained page, rendered from the same report IR as `report.md` by the\nstandard library only (`tools/render_html.py`). The page holds no script and\nloads nothing from the network when it is opened. Its links to the public\ndatabases are plain links, every value is escaped, and the page carries\ndirectives that a browser applies: a content security policy that allows only\nthe page's own style, no referrer, and DNS prefetch off. The page is checked\nagainst the Markdown report before any report file is written, and it is\npublished first, as a file of mode 0600 that is created exclusively or, with\n`--force`, replaces the old one in one step. `narrate` alone writes no page.\nThe contract is docs/report-content.md, RD-57 to RD-69.")
+V060S5_DESIGN_LOG_ROWS = (
+    '| D34 | Report content fields (direction, frequency, explanation), detected-first section, reference lists | User | 2026-12-22 |',
+    '| D35 | Self-contained HTML report written by `run` | User | 2026-12-22 |')
+V060S5_CHECKPOINT_PARAGRAPH = (
+    'A directory the run creates is mode `0700`, and a file the run creates is mode `0600`, so new output stays private to your user. Before writing, `run` checks for existing output and refuses it unless `--force` was given. For the checkpoint, choose a new private output directory and do not use `--force`. With `--force`, `run` replaces `report.html` at mode `0600`; existing `findings.json`, `report.md`, `report.ir.json` and `report.run.json` retain their permissions. All five files contain private health-relevant data.')
+V060S5_README_BULLET = (
+    'Before writing, `run` checks for existing output and refuses it unless `--force` was given (exit code 1, nothing written). It also refuses an output file that is a symlink or an `--out-dir` that is a file even with `--force`. A symlink used as `--out-dir` that points to a directory is not refused: `run` follows it, so use a normal private directory.')
+V060S5_GETTING_STARTED_RUN = (
+    '`narrate` writes its three files next to the `-o` path. `run` does both steps and writes all five files; `report.html` is written only by `run`. Before writing, `run` checks for existing output and refuses it unless `--force` was given.')
+V060S5_GETTING_STARTED_REFUSAL = (
+    '**A refusal with exit code 1: output already exists.** Before writing, `run` checks for existing output and refuses it unless `--force` was given. It prints the files in the way and writes nothing. Pick a new `--out-dir`, or add `--force` if you mean to replace them.')
+
+
+def _v060s5_record_sentences():
+    """S5b: DESIGN.md D32, D34, D35 and their log rows, the owner-checkpoint paragraph on modes and the three sentences
+    on existing output (owner decision G5) read as approved, and no current text promises that run never overwrites."""
+    design = _read(os.path.join(ROOT, "DESIGN.md"))
+    for head in ("### D32 ", "### D33 ", "### D34 ", "### D35 ", "## 4. "):
+        _require("DESIGN.md has one heading %r" % head, design.count("\n" + head) == 1)
+    d32 = design[design.index("### D32 "):design.index("### D33 ")]
+    _require("D32 reads as approved", _flat(V060S5_DESIGN_D32) in _flat(d32))
+    added = design[design.index("### D34 "):design.index("## 4. ")]
+    _require("D34 and D35 read as approved and end section 3", added == V060S5_DESIGN_D34_D35 + "\n\n---\n\n")
+    log = design.split("\n")
+    at = [n for n, line in enumerate(log) if line.startswith("| D33 |")]
+    _require("one D33 log row", len(at) == 1)
+    _require("the D34 and D35 log rows follow the D33 row and end the table",
+             tuple(log[at[0] + 1:at[0] + 3]) == V060S5_DESIGN_LOG_ROWS and not log[at[0] + 3].startswith("|"))
+    checkpoint = [_flat(block) for block in _read(CHECKPOINT).split("\n\n")]
+    _require("the checkpoint paragraph on modes reads as approved",
+             checkpoint.count(_flat(V060S5_CHECKPOINT_PARAGRAPH)) == 1)
+    bullets = [_flat(b) for b in _read(README).split("\n\n**Run**")[1].split("\n\n")[1].lstrip("- ").split("\n- ")]
+    _require("the README run bullet reads as approved", bullets.count(_flat(V060S5_README_BULLET)) == 1)
+    guide = _read(GETTING_STARTED)
+    _require("the guide paragraph on run reads as approved",
+             [_flat(block) for block in guide.split("\n\n")].count(_flat(V060S5_GETTING_STARTED_RUN)) == 1)
+    items = [_flat(item.split("\n\n")[0]) for item in guide.split("\n- ")]
+    _require("the guide refusal item reads as approved", items.count(_flat(V060S5_GETTING_STARTED_REFUSAL)) == 1)
+    for path in (README, GETTING_STARTED, CHECKPOINT, os.path.join(ROOT, "DESIGN.md")):
+        flat = _flat(_read(path)).replace("**", "")
+        _require("%s still says that existing output is never overwritten" % os.path.basename(path),
+                 not re.search(r"never overwrites", flat))
     return True
 
 
@@ -6623,6 +6751,7 @@ R239_GATES = [
     ("V060P.roadmap_planned_section", _v060_roadmap_planned_section),
     ("V060S0.loop_spec_run_sheet_record", _v060s0_loop_spec_section),
     ("V060S1.loop_spec_plan_decisions", _v060s1_loop_spec_plan_decisions),
+    ("V060S5.record_sentences", _v060s5_record_sentences),
     ("V060S0.report_content_contract", _v060s0_report_content_contract),
     ("V060S0.report_content_review_fixes", _v060s0_report_content_review_fixes),
     ("V060S2.report_content_rd26_additions", _v060s2_report_content_rd26_additions),
