@@ -813,14 +813,14 @@ def _run_main(args, approved=None, html=None):
         print("rendered report failed the notice rule (bug):", file=sys.stderr)
         print_template_violations(notice_errors)
         return 1
+    # Test the encoding used by the existing text writer before publishing any file.
+    try:
+        markdown.encode(locale.getpreferredencoding(False))
+    except UnicodeError as exc:
+        print("error: the report text cannot be written in the encoding of this system "
+              f"({type(exc).__name__}); no report file was written", file=sys.stderr)
+        return 1
     if html is not None:
-        # Test the encoding used by the existing text writer before publishing any file.
-        try:
-            markdown.encode(locale.getpreferredencoding(False))
-        except UnicodeError as exc:
-            print("error: the report text cannot be written in the encoding of this system "
-                  f"({type(exc).__name__}); no report file was written", file=sys.stderr)
-            return 1
         try:
             page = render_html.write(render_html.blocks(findings, report))
             codes = render_html.check(page, findings, report, markdown)
