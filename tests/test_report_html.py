@@ -756,6 +756,24 @@ def options(check):
             check(f"early_return[{flag[0]}]", rc == code and not calls and set(snapshot(folder)) == {"findings.json"})
 
 
+def guides(check):
+    for name in ("README.md", "docs/owner-checkpoint.md", "docs/getting-started.md"):
+        text = (ROOT / name).read_text()
+        joined = " ".join(text.split())
+        ok = (re.search(r"five (output )?files.{0,650}report\.html", joined, re.I)
+              and not re.search(r"\bfour\s+(?:output\s+)?files\b", text, re.I))
+        if name.endswith("checkpoint.md"):
+            ok = ok and "`report.html` shows the input hash whenever `report.md` does" in joined
+        if name.endswith("started.md"):
+            ok = ok and all(phrase in joined for phrase in (
+                "a click on one tells that site which public variant was opened", "`not shown`",
+                "the HTML report failed its self-check", "the HTML report could not be written",
+                "the report text cannot be written in the encoding of this system")) and any(
+                    line.startswith("| 1 |") and "a `report.html` that fails its own check or cannot be written" in line
+                    for line in text.splitlines())
+        check(f"documents_state_five_files[{name}]", bool(ok))
+
+
 def run(check):
     before = set(Path(tempfile.gettempdir()).iterdir())
 
@@ -768,6 +786,7 @@ def run(check):
     options(record)
     hostile(record)
     refusal_checks(record)
+    guides(record)
     record("no_temp_entry_left", set(Path(tempfile.gettempdir()).iterdir()) == before)
 
 
