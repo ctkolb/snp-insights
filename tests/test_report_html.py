@@ -3,10 +3,13 @@
 """Offline checks for the local HTML report (RD-57 through RD-69)."""
 import ast
 import base64
+import contextlib
 import copy
 import hashlib
 import html
 from html.parser import HTMLParser
+import inspect
+import io
 import json
 import os
 from pathlib import Path
@@ -14,11 +17,13 @@ import re
 import sys
 import tempfile
 from unittest.mock import patch
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
 for sub in ("", "tools", "stage2", "stage3", "scripts"):
     sys.path.insert(0, str(ROOT / sub))
 
+from snp_insights import cli
 import annotate
 import render_report
 import run as stage3_run
@@ -412,6 +417,339 @@ def publication(check):
 
 
 
+HTML = "report.html"
+OLD = {"report.md", "report.run.json", "report.ir.json"}
+REPORTS = OLD | {HTML}
+ALL = REPORTS | {"findings.json"}
+
+
+def invoke(args, reply=None, command=cli.main, **kwargs):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), patch.object(
+            stage3_run.llm, "chat", side_effect=reply or RuntimeError("offline")) as chat:
+        try:
+            rc = command(list(map(str, args)), **kwargs)
+        except SystemExit as exc:
+            rc = exc.code
+    return rc, out.getvalue(), err.getvalue(), chat.call_count
+
+
+def arguments(folder, pair=RELEASE, flags=("--template-only",)):
+    return ["run", ROOT / "fixtures" / pair[0], ROOT / "data" / pair[1], "--out-dir", folder, *flags]
+
+
+def load(folder, name):
+    return json.loads((folder / name).read_text())
+
+
+def canned(folder, mode, suffix=""):
+    def reply(**kwargs):
+        doc = load(folder, "findings.json")
+        digest = stage3_run.sha256_file(str(folder / "findings.json"))
+        if mode == "skeleton":
+            _, fallback = stage3_run.build_skeleton(doc, digest)
+            return json.dumps({next(iter(fallback)): "The array reported this marker." + suffix})
+        report = stage3_run.template_ir(doc, digest)
+        del report["generated_by"]
+        report["sections"] = [s for s in report["sections"] if s["section_id"] != "s_detected_first"]
+        for section in report["sections"]:
+            section["claims"] = [c for c in section["claims"] if not c["claim_id"].startswith("cx_")]
+            section["caveat_ids"] = [c for c in section["caveat_ids"] if c != "frequency_scope"]
+        return json.dumps(report)
+    return reply
+
+
+def markdown_rows(markdown, doc):
+    """Read the Markdown lines of the fixture reports independently of the page model."""
+    rows = []
+    p = doc["provenance"]
+    for line in markdown.splitlines():
+        if not line:
+            continue
+        if line.startswith("# "):
+            tag, text = "h1", line[2:]
+        elif line.startswith("## "):
+            tag, text = "h2", line[3:]
+        elif line.startswith("> "):
+            tag, text = "blockquote", re.sub(r" _\((.*)\)_$", r" (\1)", line[2:])
+        elif line.startswith("**"):
+            tag, text = "p", line[2:-2]
+        elif line.lstrip().startswith("- "):
+            tag, text = "li", line.lstrip()[2:]
+            if text.startswith("Array: "):
+                def label(v):
+                    return v if re.fullmatch(r"V[0-9]{1,3}(?:\.[0-9]{1,3}){0,3}", v) else "not shown"
+                conv = label(p["converter_version"]) if p.get("converter_version") else "n/a"
+                text = f"Array: {label(p['array_version'])} (converter {conv})"
+            elif text.startswith("This report reads array version "):
+                text = text.replace("version " + p["array_version"] + " ", "version not shown ", 1)
+            elif text.startswith("Input hash: ") or text.startswith(chr(96)):
+                text = text.replace(chr(96), "")
+            elif text.startswith("**"):
+                text = text.replace("**", "")
+            elif "](https://" in text:
+                text = re.sub(r"\[([^]]+)\]\(https://[^ ]+\)", r"\1", text)
+        else:
+            rows[-1][1] += " " + line.strip()
+            continue
+        rows.append([tag, text])
+    return [(t, " ".join(v.split())) for t, v in rows]
+
+
+def routes(check):
+    for pair in (RELEASE, LEGACY, NAMED):
+        modes = ["template"] if pair == NAMED else ["template", "skeleton", "full", "skeleton-fallback", "full-fallback"]
+        if pair == RELEASE:
+            modes += ["nothing"]
+        for route in modes:
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                folder, other = root / "run", root / "narrate"
+                other.mkdir()
+                mode = "full" if route == "nothing" else route.split("-")[0]
+                flags = ["--template-only"] if route == "template" else ["--mode", mode]
+                reply = canned(folder, mode) if route in ("skeleton", "full") else None
+                inputs = pair
+                if route == "nothing":
+                    panel = json.loads((ROOT / "data" / pair[1]).read_text())
+                    panel["variants"] = [v for v in panel["variants"] if v.get("result_type") == "discussion_prompt"]
+                    panel.pop("pgx_genes", None)
+                    path = root / "only.json"
+                    path.write_text(json.dumps(panel))
+                    inputs = (pair[0], path)
+                rc, out, _, calls = invoke(arguments(folder, inputs, flags), reply)
+                label = f"[{pair[0]}-{route}]"
+                good = rc == 0 and set(snapshot(folder)) == ALL
+                check("file_list_per_command_and_mode" + label, good)
+                if not good:
+                    continue
+                check("wrote_page" + label, out.splitlines()[-2] == f"wrote {folder / HTML}")
+                audit = load(folder, "report.run.json")
+                check("route" + label, audit["used_fallback"] == (reply is None)
+                      and calls == int(route not in ("nothing", "template"))
+                      and (route != "skeleton" or audit["prose_claims"] == 1))
+                result = invoke(["narrate", folder / "findings.json", *flags, "-o", other / "report.md"], reply)
+                check("narrate" + label, result[0] == 0 and set(snapshot(other)) == OLD and result[3] == calls
+                      and all((folder / n).read_bytes() == (other / n).read_bytes() for n in ("report.md", "report.ir.json")))
+                page = (folder / HTML).read_bytes().decode("utf-8")
+                doc = load(folder, "findings.json")
+                ir = load(folder, "report.ir.json")
+                md = (folder / "report.md").read_text()
+                parsed = Reader(page)
+                check("page_and_markdown_hold_the_same_sequence" + label,
+                      [(tag, " ".join(v.split())) for tag, _, v in parsed.rows] == markdown_rows(md, doc))
+                check("same_claims_literal" + label, literal(parsed, ir, doc))
+                check("all_modes_private" + label, all(p.stat().st_mode & 0o777 == 0o600 for p in folder.iterdir()))
+
+
+def literal(parsed, ir, doc):
+    claims = [c for s in ir["sections"] for c in s["claims"]]
+    expected = [SUMMARY if c["claim_id"] == "cl_summary_input" and doc["provenance"]["array_version"] != "V2.0"
+                else c["text"] for c in claims]
+    actual = [re.sub(r"(?: \[(?:ref [0-9]+|[^]]+ \u00b7 [^]]+)\])+$", "", v.rstrip("\n"))
+              for _, cls, v in parsed.rows if cls in ("claim", "claim sub")]
+    return expected == actual
+
+
+def hostile(check):
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        raw = (ROOT / "fixtures" / RELEASE[0]).read_text()
+        script = """<script>alert(1)</script> "x" 'y' &amp;"""
+        image = "<img src=https://example.invalid/x.png onerror=alert(2)>\u202e"
+        private = "/" + "Users" + "/example/person"
+        for i, (array, conv, wanted, converted) in enumerate([
+                ("V2.0", "V1.0", "V2.0", "V1.0"), ("TESTARRAY-1", None, "not shown", "n/a"),
+                (private, private, "not shown", "not shown"), (script, image, "not shown", "not shown"),
+                (None, "n/a", "not shown", "not shown"),
+                *((v, "TEST", "not shown", "not shown") for v in ("37", "GRCh37", "e", "report", "not shown"))]):
+            path = root / "copy.txt"
+            path.write_text("".join(line.replace("TESTARRAY-1", array or "").replace("TESTCONVERTER-1", conv or "")
+                                    for line in raw.splitlines(True) if (array or "array version:" not in line)
+                                    and (conv or "converter version:" not in line)))
+            folder = root / str(i)
+            rc = invoke(arguments(folder, (path, RELEASE[1])))[0]
+            if rc or not (folder / HTML).exists():
+                check(f"header_values_are_shown_only_as_labels[{i}]", False)
+                continue
+            page = (folder / HTML).read_text()
+            md = (folder / "report.md").read_text()
+            doc, ir = load(folder, "findings.json"), load(folder, "report.ir.json")
+            reader = Reader(page)
+            check(f"header_values_are_shown_only_as_labels[{i}]", literal(reader, ir, doc) and
+                  f"<li>Array: {wanted} (converter {converted})</li>" in page and private not in page
+                  and md == render_report.render(doc, ir))
+            if array == script:
+                check("hostile_header_text_is_not_markup", all(t in ELEMENTS for t, _ in reader.tags)
+                      and all(x not in page for x in ("<script", "<img", "onerror", "example.invalid", "\u202e"))
+                      and SUMMARY in page and script in md and image in md)
+        panel = json.loads((ROOT / "data" / LEGACY[1]).read_text())
+        for variant in panel["variants"]:
+            variant.update(gene=HOSTILE, condition=CONDITION)
+        path = root / "panel.json"
+        path.write_text(json.dumps(panel))
+        folder = root / "panel"
+        rc = invoke(arguments(folder, (LEGACY[0], path)))[0]
+        page = (folder / HTML).read_text() if (folder / HTML).exists() else ""
+        check("hostile_panel_text_is_not_markup", rc == 0 and page.count("&lt;script&gt;") > 0
+              and html.escape(CONDITION) in page and all(t in ELEMENTS and "onclick" not in a for t, a in Reader(page).tags)
+              and "MedlinePlus Genetics" in page and "medlineplus.gov" not in page
+              and "books/?term=" + quote(CONDITION) in page)
+        pages = []
+        for marker in ("invented-one", "invented-two"):
+            directory = root / marker
+            directory.mkdir()
+            path = directory / (marker + ".txt")
+            path.write_text(raw)
+            folder = directory / "out"
+            rc = invoke(arguments(folder, (path, RELEASE[1])))[0]
+            page = (folder / HTML).read_text() if (folder / HTML).exists() else ""
+            stamp = load(folder, "findings.json")["provenance"]["generated_at"]
+            check(f"page_names_no_path_user_or_host[{marker}]", rc == 0 and marker not in page
+                  and str(root) not in page and "generated " + stamp in page
+                  and "generated " + stamp in (folder / "report.md").read_text())
+            pages.append(page.replace("generated " + stamp, "generated fixed"))
+        check("two_runs_equal_bytes", bool(pages[0]) and pages[0] == pages[1])
+
+
+def refusal_checks(check):
+    for name in sorted(ALL):
+        for case in ("existing", "linked", "linked-force"):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                folder = root / "out"
+                folder.mkdir()
+                if case == "existing":
+                    (folder / name).write_bytes(b"old")
+                else:
+                    (root / "target").write_bytes(b"keep")
+                    (folder / name).symlink_to(root / "target")
+                before = snapshot(root)
+                args = arguments(folder) + (["--force"] if case.endswith("force") else [])
+                with patch.object(annotate, "main", wraps=annotate.main) as called:
+                    rc, _, err, _ = invoke(args)
+                title = ("existing_page_stops_the_run" if case == "existing" else "linked_page_is_refused")
+                check(f"{title if name == HTML else 'other_four_keep_mode_and_overwrite_rule'}[{name}-{case}]",
+                      rc == 1 and name in err and not called.called and before == snapshot(root))
+
+    real_annotate = annotate.main
+    for case, force in (("late_file", False), ("late_link", False), ("late_link", True), ("directory", True)):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "target"
+            target.write_bytes(b"keep")
+            folder = root / "out"
+            folder.mkdir()
+            path = folder / HTML
+            if case == "directory":
+                for n in OLD:
+                    (folder / n).write_bytes(b"old")
+                path.mkdir()
+                (path / "child").write_bytes(b"keep")
+
+            before = {}
+
+            def late(argv):
+                rc = real_annotate(argv)
+                if case == "late_file":
+                    path.write_bytes(b"late")
+                if case == "late_link":
+                    path.symlink_to(target)
+                before.update(snapshot(root))
+                return rc
+
+            with patch.object(annotate, "main", late):
+                rc, _, err, _ = invoke(arguments(folder) + (["--force"] if force else []))
+            if force and case == "late_link":
+                check("late_link_is_replaced", rc == 0 and not path.is_symlink() and path.is_file()
+                      and target.read_bytes() == b"keep" and path.stat().st_mode & 0o777 == 0o600
+                      and set(snapshot(folder)) == ALL)
+            else:
+                ok = (rc == 1 and before == snapshot(root) and re.fullmatch(
+                    r"error: the HTML report could not be written \([A-Za-z]+Error\); no report file was written",
+                    err.splitlines()[-1]))
+                check(f"failed_publication_writes_nothing[{case}]", ok)
+                if case != "directory":
+                    check(case + "_stops_the_run", ok)
+    if not hasattr(h, "publish"):
+        return
+    real_write, real_publish = h.write, h.publish
+    for force in (False, True):
+        for case in ("check", "publish", "blocks", "write", "exception", "encoding"):
+            with tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                if force:
+                    for n in REPORTS:
+                        (folder / n).write_bytes(n.encode())
+                before = snapshot(folder)
+                args = arguments(folder) + (["--force"] if force else [])
+                reply = None
+                with contextlib.ExitStack() as stack:
+                    publish = stack.enter_context(patch.object(h, "publish", wraps=real_publish))
+                    if case == "check":
+                        stack.enter_context(patch.object(h, "write", lambda b: real_write(b) + "<script></script>"))
+                        title, message = "check_runs_before_any_file", "the HTML report failed its self-check (RD-59)"
+                    elif case == "publish":
+                        publish.side_effect = PermissionError("private")
+                        title = "failed_publication_writes_nothing"
+                        message = "the HTML report could not be written (PermissionError)"
+                    elif case == "encoding":
+                        args.remove("--template-only")
+                        reply = canned(folder, "skeleton", "\ud800")
+                        title = "unstorable_report_text_stops_before_publication"
+                        message = "the report text cannot be written in the encoding of this system (UnicodeEncodeError)"
+                    else:
+                        stack.enter_context(patch.object(h, "check" if case == "exception" else case,
+                                                         side_effect=ValueError("private")))
+                        title, message = "exception_in_the_page_code_is_one_code", "the HTML report failed its self-check (RD-67)"
+                    try:
+                        rc, _, err, _ = invoke(args, reply)
+                    except UnicodeError:
+                        rc, err = -1, ""
+                after = snapshot(folder)
+                check(f"{title}[{case}-{force}]", rc == 1 and
+                      err.splitlines()[1:] == [f"error: {message}; no report file was written"] and
+                      publish.called == (case == "publish") and after.pop("findings.json", None) and after == before)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        seen = []
+
+        def watch(*args, **kwargs):
+            seen.append(set(snapshot(folder)))
+            return real_publish(*args, **kwargs)
+
+        with patch.object(h, "publish", watch):
+            rc = invoke(arguments(folder))[0]
+        check("page_is_published_first", rc == 0 and seen == [{"findings.json"}])
+        out = folder / "new"
+        out.mkdir()
+        mask = os.umask(0)
+        try:
+            result = (None,)
+            if "html" in inspect.signature(stage3_run.main).parameters:
+                result = invoke([folder / "findings.json", "--template-only", "-o", out / "report.md"],
+                                command=stage3_run.main, html={"path": str(out / HTML), "force": False})
+        finally:
+            os.umask(mask)
+        check("mode_0600_under_umask_000[main]", result[0] == 0 and set(snapshot(out)) == REPORTS
+              and all((out / n).stat().st_mode & 0o777 == (0o600 if n == HTML else 0o666) for n in REPORTS))
+
+
+def options(check):
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        for cmd in ("run", "narrate"):
+            rc, out, err, _ = invoke([cmd, "--help"])
+            check(f"no_option_names_the_page[{cmd}-help]", rc == 0 and "html" not in (out + err).lower())
+            args = arguments(folder) if cmd == "run" else [cmd, folder / "findings.json", "-o", folder / "report.md"]
+            result = invoke(args + ["--html", folder / HTML])
+            check(f"no_option_names_the_page[{cmd}]", result[0] == 2 and set(snapshot(folder)) == {"findings.json"})
+        for flag, code in ((["--print-payload"], 0), (["--endpoint", "openrouter"], 2)):
+            rc, _, _, calls = invoke(arguments(folder, flag + ["--force"]))
+            check(f"early_return[{flag[0]}]", rc == code and not calls and set(snapshot(folder)) == {"findings.json"})
+
+
 def run(check):
     before = set(Path(tempfile.gettempdir()).iterdir())
 
@@ -420,6 +758,10 @@ def run(check):
 
     unit(record)
     publication(record)
+    routes(record)
+    options(record)
+    hostile(record)
+    refusal_checks(record)
     record("no_temp_entry_left", set(Path(tempfile.gettempdir()).iterdir()) == before)
 
 
