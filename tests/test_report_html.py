@@ -716,8 +716,12 @@ def refusal_checks(check):
                     except UnicodeError:
                         rc, err = -1, ""
                 after = snapshot(folder)
-                check(f"{title}[{case}-{force}]", rc == 1 and
-                      err.splitlines()[1:] == [f"error: {message}; no report file was written"] and
+                expected = ["reminder: findings.json is private health data; it stays local on this machine "
+                            "and is only sent to an online model if you opt in."]
+                if "jsonschema" in sys.modules:
+                    expected.append("findings.json validates against schema")
+                expected.append(f"error: {message}; no report file was written")
+                check(f"{title}[{case}-{force}]", rc == 1 and err.splitlines() == expected and
                       publish.called == (case == "publish") and after.pop("findings.json", None) and after == before)
 
     with tempfile.TemporaryDirectory() as tmp:
