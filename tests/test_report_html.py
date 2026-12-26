@@ -812,7 +812,15 @@ def binding_checks(check):
     ir["sections"][0]["claims"][1]["text"] = "[ref 2]"
     check("marker_position", "RD-62" in h.check(repeated.replace("[ref 2] " + marker, marker + " [ref 2]"),
                                                doc, ir, render_report.render(doc, ir)))
+    partial = repeated.replace(marker, '<a href="#ref-1-2">[ref</a> 2]')
+    check("partial_marker", "RD-62" in h.check(partial, doc, ir, render_report.render(doc, ir)))
+    misplaced = repeated.replace(marker, "[ref 2]").replace("Explanation.", "12345678" + marker)
+    ir["sections"][0]["claims"][2]["text"] = "12345678[ref 2]"
+    check("marker_row", "RD-62" in h.check(misplaced, doc, ir, render_report.render(doc, ir)))
+    ir["sections"][0]["claims"][2]["text"] = "Explanation."
     ir["sections"][0]["claims"][1]["text"] = "no copy"
+    check("unattached_link", "RD-62" in h.check(page.replace("</main>", '<a href="#ref-1-2"></a></main>'),
+                                                doc, ir, md))
     check("head_inside_row", "RD-58" in h.check(page.replace("no copy", "<head>no copy</head>"), doc, ir, md))
     check("li_attribute", "RD-59" in h.check(page.replace("<li>", '<li style="color:red">', 1), doc, ir, md))
     check("converter_format", "RD-66" in h.check(page.replace("converter not shown", "converter private"), doc, ir, md))
