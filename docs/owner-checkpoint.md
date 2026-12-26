@@ -65,9 +65,13 @@ less "$PRIV/out-<commit>/report.md"
 - `report.ir.json` — the report's intermediate representation.
 - `report.run.json` — the run audit record.
 
-A directory the run creates is mode `0700`; the five files are mode `0600`, so
-the output stays private to your user. `run` never overwrites existing output
-without `--force`. All five files contain private health-relevant data.
+A directory the run creates is mode `0700`, and a file the run creates is mode
+`0600`, so new output stays private to your user. Before writing, `run` checks
+for existing output and refuses it unless `--force` was given. For the
+checkpoint, choose a new private output directory and do not use `--force`.
+With `--force`, `run` replaces `report.html` at mode `0600`; existing
+`findings.json`, `report.md`, `report.ir.json` and `report.run.json` retain
+their permissions. All five files contain private health-relevant data.
 
 ## No-sharing rule
 

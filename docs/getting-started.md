@@ -151,9 +151,8 @@ python -m snp_insights narrate "$OUT/findings.json" --template-only -o "$OUT/rep
 python -m snp_insights run fixtures/raw.release.synthetic.txt data/targets.release-panel.json --out-dir "$OUT/run" --template-only
 ```
 
-`narrate` writes its three files next to the `-o` path. `run` does both steps and
-writes all five files; `report.html` is written only by `run`. It never overwrites existing output unless you add
-`--force`.
+`narrate` writes its three files next to the `-o` path. `run` does both steps and writes all five files; `report.html`
+is written only by `run`. Before writing, `run` checks for existing output and refuses it unless `--force` was given.
 
 ## Reading the report
 
@@ -276,8 +275,9 @@ against the synthetic fixture, unless the line says it was read from the code.
   run on an old Python).
 - **`No module named snp_insights`.** You are outside the repository. Change to
   the repository root, or put it on `PYTHONPATH`.
-- **A refusal with exit code 1: output already exists.** `run` never overwrites.
-  It prints the files in the way and writes nothing. Pick a new `--out-dir`, or add
+- **A refusal with exit code 1: output already exists.** Before writing, `run`
+  checks for existing output and refuses it unless `--force` was given. It prints
+  the files in the way and writes nothing. Pick a new `--out-dir`, or add
   `--force` if you mean to replace them.
 - **A refusal with exit code 1: symlink or file.** `run` refuses an output file
   that is a symlink (exit code 1, even with `--force`) and an `--out-dir` that
