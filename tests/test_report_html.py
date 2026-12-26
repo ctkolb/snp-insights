@@ -805,9 +805,24 @@ def binding_checks(check):
     for name, changed in (
         ("heading_role", page.replace("<h2>Provenance</h2>", "<p>Provenance</p>")),
         ("second_head", page.replace("</main>", "<head>Extra sentence.</head></main>")),
+        ("second_head_after_body", page.replace("</body>", "</body>\n<head>Extra sentence.</head>")),
         ("line_order", re.sub(r"(<li>Build: .*?</li>)\n(<li>.*?</li>)", r"\2\n\1", page, count=1)),
     ):
         check(name, changed != page and "RD-58" in h.check(changed, doc, ir, md))
+    for boundary in ("</body>", "</html>"):
+        for tag in ("html", "head", "body", "title", "style", "main", "strong", "section"):
+            extra = f"<{tag}></{tag}>"
+            changed = page.replace(boundary, boundary + extra)
+            check(f"outside_body[{boundary},{tag}]", changed != page and "RD-58" in h.check(changed, doc, ir, md))
+        for text in ("Extra sentence.", "&amp;"):
+            changed = page.replace(boundary, boundary + text)
+            check(f"outside_text[{boundary},{text}]", changed != page and "RD-58" in h.check(changed, doc, ir, md))
+    for tag in ("html", "body", "title", "style"):
+        changed = page.replace("</main>", f"<{tag}></{tag}></main>")
+        check(f"nested_shell[{tag}]", changed != page and "RD-58" in h.check(changed, doc, ir, md))
+    for boundary in ("<!DOCTYPE html>", '<html lang="en">', "<head>", "</head>"):
+        changed = page.replace(boundary, boundary + "<strong>Extra sentence.</strong>")
+        check(f"before_body[{boundary}]", changed != page and "RD-61" in h.check(changed, doc, ir, md))
     repeated = page.replace("no copy " + marker, "[ref 2] " + marker)
     ir["sections"][0]["claims"][1]["text"] = "[ref 2]"
     check("marker_position", "RD-62" in h.check(repeated.replace("[ref 2] " + marker, marker + " [ref 2]"),
