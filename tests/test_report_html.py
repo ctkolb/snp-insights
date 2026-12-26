@@ -5,6 +5,7 @@ import ast
 import base64
 import contextlib
 import copy
+from datetime import datetime
 import hashlib
 import html
 from html.parser import HTMLParser
@@ -787,6 +788,83 @@ def guides(check):
         check(f"documents_state_five_files[{name}]", bool(ok))
 
 
+class Clock(datetime):
+    """One fixed time for the annotator's and the report's stamps."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return cls(2001, 2, 3, 4, 5, 6, tzinfo=tz)
+
+
+# Bytes of a stored report (S5, V5-7). The one version or findings-hash slot of a file is verified and set aside
+# (see normalized), so a version move leaves these pins standing; the input hash stays pinned.
+STORED_FINDINGS = "0328930d47da3256eed47952e4e7749d622ea64c7d63ffd849d008ce130869cb"
+STORED = {
+    "template": {
+        "findings.json": STORED_FINDINGS,
+        "report.html": "8430328ff33d4f37067b045ce6baac95a535132f98d4cf647ef9a804eebb723f",
+        "report.ir.json": "f49082829511389ed82185bb1fee8c5d6f3f40c20a26d1ca15d12a3bdf2f1b6f",
+        "report.md": "650b93a5e154f695db7d5e77b97202399b10c07f78c2259d1b2c87e70e868f8e",
+        "report.run.json": "5e0238b5dc7662ff11cdad31b0ecdf49305b69924dde1025c38f22b5a312ec61",
+    },
+    "skeleton": {
+        "findings.json": STORED_FINDINGS,
+        "report.html": "20aa84c03667bde84803a13115a14f0417768d6e3a0a1ad17ab5938de42b67fa",
+        "report.ir.json": "0000e055e9bd019d43e335bc770fbd4351661dc8a50576fc76beaa142db345c7",
+        "report.md": "1b2a4a1f76eff343471c35285a70a93381453f708e992f9d66e08a7816611d1a",
+        "report.run.json": "03ea1b6a271721f041a9d023f445c1f6c12abbc24bd1292a2eacb5b94a088050",
+    },
+    "full": {
+        "findings.json": STORED_FINDINGS,
+        "report.html": "43bff08f5346b70e270346d69925ff65745245239bde727b7b13bd696c5a2064",
+        "report.ir.json": "068ef575adaaffda5cb2a605b11411374596246ee73a35bc38fa1f16e24a7e3f",
+        "report.md": "e8a7be05a2e79d201f046f753fc32da0f365821c036db00d8e056a4154bc9c5d",
+        "report.run.json": "e6eca4a82c2ef78254110508ceba08e12913af386eecabf3ddbd743b18f2c4c3",
+    },
+}
+
+
+def normalized(folder, name, findings):
+    """The digest of a file whose one slot holds the current value, or None."""
+    data = (folder / name).read_bytes()
+    version = annotate.PIPELINE_VERSION.encode()
+    digest = stage3_run.sha256_file(str(findings)).encode()
+    before, value, after = {
+        "findings.json": (b'"pipeline_version": "', version, b'"'),
+        "report.md": (b"- Pipeline: ", version, b", generated "),
+        "report.html": (b"Pipeline: ", version, b", generated "),
+        "report.ir.json": (b'"findings_hash": "', digest, b'"'),
+        "report.run.json": (b'"findings_hash": "', digest, b'"'),
+    }[name]
+    slot = before + value + after
+    if data.count(slot) != 1 or data.count(digest) != int(value == digest):
+        return None
+    return hashlib.sha256(data.replace(slot, before + b"SLOT" + after)).hexdigest()
+
+
+def stored_bytes(check):
+    for route in ("template", "skeleton", "full"):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(annotate, "datetime", Clock), \
+                patch.object(stage3_run, "datetime", Clock):
+            folder, other = Path(tmp) / "run", Path(tmp) / "narrate"
+            other.mkdir()
+            flags = ["--template-only"] if route == "template" else ["--mode", route]
+            reply = None if route == "template" else canned(folder, route)
+            first = invoke(arguments(folder, flags=flags), reply)[0]
+            second = invoke(["narrate", folder / "findings.json", *flags, "-o", other / "report.md"], reply)[0]
+            for command, rc, out, names in (("run", first, folder, ALL), ("narrate", second, other, OLD)):
+                good = rc == 0 and set(snapshot(out)) == names
+                for name in sorted(names):
+                    got = normalized(out, name, folder / "findings.json") if good else None
+                    check(f"stored_bytes[{command}-{route}-{name}]",
+                          got is not None and got == STORED[route][name])
+            audit = load(folder, "report.run.json")
+            check(f"stored_bytes_route[{route}]", audit["used_fallback"] == (route == "template")
+                  and audit["prose_claims"] == int(route == "skeleton")
+                  and load(folder, "report.ir.json").get("generated_by") ==
+                  {"template": "template", "skeleton": "model", "full": None}[route])
+
+
 def binding_checks(check):
     doc, ir = small()
     page = h.write(h.blocks(doc, ir))
@@ -924,6 +1002,7 @@ def run(check):
     boundary_checks(record)
     publication(record)
     routes(record)
+    stored_bytes(record)
     options(record)
     hostile(record)
     refusal_checks(record)
