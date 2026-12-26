@@ -376,6 +376,7 @@ class _Page(html.parser.HTMLParser):
         self.roles, self.anchors = [], []
         self.anchor = None
         self.rows, self.open_rows, self.claims, self.provenance = [], [], [], []
+        self.body_started = False
         self.lines = page.split("\n")
         self.feed(page)
         self.close()
@@ -405,8 +406,13 @@ class _Page(html.parser.HTMLParser):
             if a["id"] in self.ids:
                 self.errors.add("RD-59")
             self.ids.add(a["id"])
-        if tag == "head" and self.tags != ["html"]:
-            self.errors.add("RD-58")
+        # RD-61 fixes the prefix. Once the body starts, no later element
+        # may reopen the document or fall outside that original body.
+        if self.body_started and tag in ELEMENTS:
+            if self.tags[:2] != ["html", "body"] or tag in ("html", "head", "title", "style", "body"):
+                self.errors.add("RD-58")
+        elif tag == "body":
+            self.body_started = True
         if tag == "meta":
             self.metas.append(a)
             if self.tags != ["html", "head"]:
