@@ -740,13 +740,19 @@ def options(check):
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         for cmd in ("run", "narrate"):
-            rc, out, err, _ = invoke([cmd, "--help"])
+            # argparse uses the calling program name, which here includes "html".
+            program = sys.argv[0]
+            try:
+                sys.argv[0] = "snp-insights"
+                rc, out, err, _ = invoke([cmd, "--help"])
+            finally:
+                sys.argv[0] = program
             check(f"no_option_names_the_page[{cmd}-help]", rc == 0 and "html" not in (out + err).lower())
             args = arguments(folder) if cmd == "run" else [cmd, folder / "findings.json", "-o", folder / "report.md"]
             result = invoke(args + ["--html", folder / HTML])
             check(f"no_option_names_the_page[{cmd}]", result[0] == 2 and set(snapshot(folder)) == {"findings.json"})
         for flag, code in ((["--print-payload"], 0), (["--endpoint", "openrouter"], 2)):
-            rc, _, _, calls = invoke(arguments(folder, flag + ["--force"]))
+            rc, _, _, calls = invoke(arguments(folder, flags=flag + ["--force"]))
             check(f"early_return[{flag[0]}]", rc == code and not calls and set(snapshot(folder)) == {"findings.json"})
 
 
