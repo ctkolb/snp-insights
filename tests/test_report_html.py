@@ -465,6 +465,7 @@ def canned(folder, mode, suffix=""):
         for section in report["sections"]:
             section["claims"] = [c for c in section["claims"] if not c["claim_id"].startswith("cx_")]
             section["caveat_ids"] = [c for c in section["caveat_ids"] if c != "frequency_scope"]
+        next(c for s in report["sections"] if s["section_id"] != "s_summary" for c in s["claims"])["text"] += suffix
         return json.dumps(report)
     return reply
 
@@ -865,6 +866,119 @@ def stored_bytes(check):
                   {"template": "template", "skeleton": "model", "full": None}[route])
 
 
+REFUSAL = ("error: the report text cannot be written in the encoding of this system "
+           "(UnicodeEncodeError); no report file was written")
+MARK = " Noted."
+
+
+def tried(args, reply=None):
+    """invoke, watching the command's own opens and the page publication; a raised encoding error is a failure."""
+    with patch.object(stage3_run, "open", create=True, wraps=open) as opened, \
+            patch.object(h, "publish", wraps=h.publish) as published:
+        try:
+            rc, _, err, _ = invoke(args, reply)
+        except UnicodeError:
+            rc, err = -1, ""
+    return rc, err, {Path(c.args[0]).name for c in opened.call_args_list}, published.called
+
+
+def ascii_system(route):
+    """For the codec route, a system whose text encoding cannot store the template report's middle dot."""
+    if route != "codec":
+        return contextlib.nullcontext()
+    return patch.object(stage3_run.locale, "getpreferredencoding", return_value="ascii")
+
+
+def earlier_files(folder, names):
+    for name in names:
+        (folder / name).write_bytes(name.encode())
+        (folder / name).chmod(0o640)
+
+
+def unstorable_narrate(check):
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        source = root / "source"
+        invoke(arguments(source))
+        findings = source / "findings.json"
+        kept = snapshot(source)
+        for route in ("skeleton", "full", "codec"):
+            flags = ["--template-only"] if route == "codec" else ["--mode", route]
+            for custom in (False, True):
+                stem = "custom" if custom else "report"
+                names = {stem + suffix for suffix in (".md", ".ir.json", ".run.json")}
+                for earlier in (False, True):
+                    out = root / f"{route}-{custom}-{earlier}"
+                    out.mkdir()
+                    if earlier:
+                        earlier_files(out, names | {HTML})
+                    before = snapshot(out)
+                    args = ["narrate", findings, *flags] + (["-o", out / (stem + ".md")] if custom else [])
+                    reply = None if route == "codec" else canned(source, route, MARK + "\ud800")
+                    with contextlib.chdir(out), ascii_system(route):
+                        rc, err, opened, published = tried(args, reply)
+                    label = f"[{route}-{custom}-{earlier}]"
+                    check("unstorable_narrate_refuses" + label, rc == 1 and err == REFUSAL + "\n")
+                    check("unstorable_narrate_opens_no_report" + label, not opened & names and not published)
+                    check("unstorable_narrate_changes_nothing" + label,
+                          snapshot(out) == before and snapshot(source) == kept)
+            if route == "codec":
+                continue
+            # The same reply without the surrogate is accepted on this route and its text reaches the report.
+            out = root / (route + "-storable")
+            out.mkdir()
+            rc, _, opened, _ = tried(["narrate", findings, *flags, "-o", out / "report.md"],
+                                     canned(source, route, MARK))
+            good = rc == 0 and set(snapshot(out)) == OLD
+            check(f"storable_reply_is_accepted[narrate-{route}]", good and OLD <= opened
+                  and not load(out, "report.run.json")["used_fallback"]
+                  and load(out, "report.ir.json").get("generated_by") == (None if route == "full" else "model")
+                  and MARK in (out / "report.md").read_text())
+
+
+def unstorable_run(check):
+    real = annotate.main
+    reminder = ["reminder: findings.json is private health data; it stays local on this machine "
+                "and is only sent to an online model if you opt in."]
+    for route in ("skeleton", "full", "codec"):
+        flags = ("--template-only",) if route == "codec" else ("--mode", route)
+        for force in (False, True):
+            with tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp)
+                if force:
+                    earlier_files(out, ALL)
+                before = snapshot(out)
+                before.pop("findings.json", None)
+                written = []
+
+                def annotator(argv):
+                    rc = real(argv)
+                    written.append((out / "findings.json").read_bytes())
+                    return rc
+
+                reply = None if route == "codec" else canned(out, route, MARK + "\ud800")
+                args = arguments(out, flags=flags) + (["--force"] if force else [])
+                with patch.object(annotate, "main", annotator), ascii_system(route):
+                    rc, err, opened, published = tried(args, reply)
+                after = snapshot(out)
+                findings = after.pop("findings.json", None)
+                schema = ["findings.json validates against schema"] if "jsonschema" in sys.modules else []
+                label = f"[{route}-{force}]"
+                check("unstorable_run_refuses" + label, rc == 1 and err.splitlines() == reminder + schema + [REFUSAL])
+                check("unstorable_run_opens_no_report" + label, not opened & OLD and not published)
+                check("unstorable_run_changes_no_report" + label, after == before)
+                check("unstorable_run_keeps_the_findings" + label, bool(findings) and written == [findings[1]])
+        if route == "codec":
+            continue
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            rc, _, opened, published = tried(arguments(out, flags=flags), canned(out, route, MARK))
+            check(f"storable_reply_is_accepted[run-{route}]", rc == 0 and set(snapshot(out)) == ALL
+                  and OLD <= opened and published and not load(out, "report.run.json")["used_fallback"]
+                  and load(out, "report.ir.json").get("generated_by") == (None if route == "full" else "model")
+                  and MARK in (out / "report.md").read_text())
+
+
 def binding_checks(check):
     doc, ir = small()
     page = h.write(h.blocks(doc, ir))
@@ -1003,6 +1117,8 @@ def run(check):
     publication(record)
     routes(record)
     stored_bytes(record)
+    unstorable_narrate(record)
+    unstorable_run(record)
     options(record)
     hostile(record)
     refusal_checks(record)
