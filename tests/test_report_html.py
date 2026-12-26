@@ -839,6 +839,51 @@ def binding_checks(check):
                                                    else f"</code>: {value}</li>") in rendered)
 
 
+def boundary_checks(check):
+    d, r = small()
+    for c in "\u200f\u202a\u202b\u202c\u2069\x9f":
+        check(f"control_boundary_{ord(c)}", h.visible(c) == "\ufffd")
+    for tag in ("code", "strong"):
+        check("escaped_" + tag, h._part((tag, SPECIAL)) == f"<{tag}>{html.escape(SPECIAL)}</{tag}>")
+    f = d["findings"][0]
+    url = f["references"][0]["url"]
+    check("requires_own_reference", h.public_link(dict(f, references=[]), url) is None)
+    for bad in ("rs1/../x", "rs1234567890123"):
+        other = url.replace(f["rsid"], bad)
+        check("rsid_form_" + bad, h.public_link(dict(f, rsid=bad, references=[{"url": other}]), other) is None)
+    for tail in ("private", "123-A-X", "0-A-T", "123-A-T/extra"):
+        other = f"https://gnomad.broadinstitute.org/variant/{f['chromosome']}-{tail}?dataset=gnomad_r2_1"
+        check("variant_form_" + tail, h.public_link(dict(f, references=[{"url": other}]), other) is None)
+    d["provenance"]["build_basis"] = "not_stated"
+    r["sections"][0]["contradiction_ids"].append("absent")
+    rows = h.blocks(d, r)
+    check("unknown_contradiction", [b["md"] for b in rows if b["kind"] == "contradiction"] ==
+          ["Two records differ. (c_test)"])
+    check("unstated_build", "<li>Input build: not stated in the file; assumed to match the panel (GRCh37)</li>"
+          in h.write(rows))
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp) / "out"
+        folder.mkdir()
+        path = folder / HTML
+        path.write_bytes(b"old")
+        replace = os.replace
+        seen = []
+
+        def observe(src, dst):
+            seen.append((Path(src).parent == folder, path.exists() and path.read_bytes(), Path(src).read_bytes()))
+            replace(src, dst)
+
+        with patch.object(os, "replace", observe):
+            h.publish(str(path), b"new", True)
+        check("atomic_sibling", seen == [(True, b"old", b"new")] and path.read_bytes() == b"new")
+        before = snapshot(folder)
+        with patch.object(stage3_run.locale, "getpreferredencoding", return_value="ascii"):
+            rc, _, err, _ = invoke(arguments(folder) + ["--force"])
+        after = snapshot(folder)
+        check("system_encoding", rc == 1 and "UnicodeEncodeError" in err and after.pop("findings.json", None)
+              and before == after)
+
+
 def run(check):
     before = set(Path(tempfile.gettempdir()).iterdir())
 
@@ -847,6 +892,7 @@ def run(check):
 
     unit(record)
     binding_checks(record)
+    boundary_checks(record)
     publication(record)
     routes(record)
     options(record)
