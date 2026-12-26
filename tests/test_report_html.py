@@ -808,6 +808,12 @@ def binding_checks(check):
         ("line_order", re.sub(r"(<li>Build: .*?</li>)\n(<li>.*?</li>)", r"\2\n\1", page, count=1)),
     ):
         check(name, changed != page and "RD-58" in h.check(changed, doc, ir, md))
+    repeated = page.replace("no copy " + marker, "[ref 2] " + marker)
+    ir["sections"][0]["claims"][1]["text"] = "[ref 2]"
+    check("marker_position", "RD-62" in h.check(repeated.replace("[ref 2] " + marker, marker + " [ref 2]"),
+                                               doc, ir, render_report.render(doc, ir)))
+    ir["sections"][0]["claims"][1]["text"] = "no copy"
+    check("head_inside_row", "RD-58" in h.check(page.replace("no copy", "<head>no copy</head>"), doc, ir, md))
     check("li_attribute", "RD-59" in h.check(page.replace("<li>", '<li style="color:red">', 1), doc, ir, md))
     check("converter_format", "RD-66" in h.check(page.replace("converter not shown", "converter private"), doc, ir, md))
     for pair in (LEGACY, RELEASE):
