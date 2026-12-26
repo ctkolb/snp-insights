@@ -175,6 +175,8 @@ def unit(check):
         "marked": "<![CDATA[x]]>", **{t: f"<{t}></{t}>" for t in ("form", "iframe", "object", "embed", "link", "base")}
     }.items():
         check(f"self_check_refuses[{rule}]", "RD-59" in codes(page.replace("</main>", extra + "</main>")))
+    # Equal numbers of opening and closing tags can still leave a list item unclosed.
+    check("self_check_refuses[mismatched-close]", "RD-59" in codes(page.replace("</li>", "</p>", 1)))
     for bad in ('<p class=label>', "<p class='label'>", "<p>&copy;</p>", "<p>&#65;</p>", "<p>&amp</p>",
                 "<p>'</p>", "<p>\x1b</p>", "<p>></p>"):
         check(f"self_check_refuses[escape-{ascii(bad)}]", "RD-63" in codes(page + bad))
@@ -232,11 +234,18 @@ def unit(check):
     for case in ("markers", "urls", "dropped"):
         changed = copy.deepcopy(blocks)
         links = [x["parts"] for x in changed if x["kind"] == ("claim" if case == "markers" else "links")]
+        if not links or (case == "markers" and len(links) < 2):
+            check(f"self_check_refuses_wrong_links[{case}]", False)
+            continue
         a = links[0]
         if case == "dropped":
             a[:] = [("t", part[1]) for part in a]
         else:
             b, j = (links[1], 1) if case == "markers" else (a, 3)
+            anchors = a[1][0] == b[j][0] == "a"
+            check(f"two_links_available[{case}]", anchors)
+            if not anchors:
+                continue
             a[1], b[j] = (*a[1][:2], b[j][2]), (*b[j][:2], a[1][2])
         with patch.object(h, "blocks", return_value=changed):
             check(f"self_check_refuses_wrong_links[{case}]", "RD-62" in codes(h.write(changed)))
