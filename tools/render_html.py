@@ -168,7 +168,7 @@ def blocks(findings, report):
         add("snapshot", f"{snap['source']} {snap['release']} ({snap['license']}), retrieved {snap['retrieved_at']}")
 
     for s, sec in enumerate(report["sections"], 1):
-        add("section", sec["title"], section=s)
+        add("section", str(sec["title"]), section=s)
         rows = []
         for n, claim in enumerate(sec["claims"], 1):
             text = claim["text"]
@@ -210,7 +210,7 @@ def blocks(findings, report):
         add("heading", "Findings intentionally omitted")
         for item in report["omitted_findings"]:
             fid, reason = item["finding_id"], item["reason"]
-            add("omission", f"{fid}: {reason}", [("code", fid), ("t", ": " + reason)])
+            add("omission", f"{fid}: {reason}", [("code", fid), ("t", f": {reason}")])
     if template and release:
         add("heading", "Evidence and sources")
         for tier, text in caveats.TIER_DEFINITIONS.items():
@@ -224,7 +224,7 @@ def blocks(findings, report):
     return result
 
 
-def shown_text(block, findings):
+def shown_text(block, findings, claim_suffix=None):
     """Project the Markdown content independently of the writer's parts."""
     kind, md = block["kind"], block["md"]
     p = findings["provenance"]
@@ -237,7 +237,8 @@ def shown_text(block, findings):
         raw = _sentence(p, p["array_version"])
         suffix = md[len(raw):]
         pattern = r" \[ref [1-9][0-9]*\]" if _release(findings) else r"(?: \[[^][]+ \u00b7 [^][]+\])+"
-        if md.startswith(raw) and re.fullmatch(pattern, suffix):
+        matches = suffix == claim_suffix if claim_suffix is not None else re.fullmatch(pattern, suffix)
+        if md.startswith(raw) and matches:
             return _sentence(p, version_label(p["array_version"])) + suffix
     return md
 
@@ -372,6 +373,8 @@ class _Page(html.parser.HTMLParser):
         self.errors = set()
         self.tags, self.ids, self.declarations = [], set(), []
         self.metas, self.styles, self.links, self.references = [], [], [], []
+        self.roles, self.anchors = [], []
+        self.anchor = None
         self.rows, self.open_rows, self.claims, self.provenance = [], [], [], []
         self.lines = page.split("\n")
         self.feed(page)
@@ -402,6 +405,8 @@ class _Page(html.parser.HTMLParser):
             if a["id"] in self.ids:
                 self.errors.add("RD-59")
             self.ids.add(a["id"])
+        if tag == "head" and self.tags != ["html"]:
+            self.errors.add("RD-58")
         if tag == "meta":
             self.metas.append(a)
             if self.tags != ["html", "head"]:
@@ -413,6 +418,11 @@ class _Page(html.parser.HTMLParser):
         if tag == "a":
             href = a.get("href") or ""
             self.links.append(href)
+            if self.anchor is not None or not self.open_rows:
+                self.errors.add("RD-62")
+            else:
+                index = self.open_rows[-1][1]
+                self.anchor = (index, len("".join(self.rows[index])), href, [])
             if not href.startswith("#") and (a.get("rel") != "noopener noreferrer" or
                                               not href.startswith(tuple(f"https://{x}/" for x in LINK_HOSTS))):
                 self.errors.add("RD-62")
@@ -420,12 +430,13 @@ class _Page(html.parser.HTMLParser):
             self.errors.add("RD-62")
         if tag in ("li", "p", "blockquote", "h1", "h2"):
             row = []
+            self.roles.append(tag)
             self.rows.append(row)
-            self.open_rows.append((len(self.tags), row))
+            self.open_rows.append((len(self.tags), len(self.rows) - 1))
             if tag == "li" and "claim" in classes:
                 self.claims.append(row)
             if tag == "li" and "id" in a:
-                self.references.append(a["id"])
+                self.references.append((len(self.rows) - 1, a["id"]))
         if tag == "ul" and classes == ["provenance"]:
             self.provenance.append(len(self.rows))
 
@@ -433,15 +444,21 @@ class _Page(html.parser.HTMLParser):
         if not self.tags or self.tags[-1] != tag:
             self.errors.add("RD-59")
             return
+        if tag == "a" and self.anchor is not None:
+            index, offset, href, caption = self.anchor
+            self.anchors.append((index, offset, href, "".join(caption)))
+            self.anchor = None
         if self.open_rows and self.open_rows[-1][0] == len(self.tags):
             self.open_rows.pop()
         self.tags.pop()
 
     def _text(self, text):
-        if "head" in self.tags:
+        if self.tags[:2] == ["html", "head"]:
             return
+        if self.anchor is not None:
+            self.anchor[3].append(text)
         if self.open_rows and not set(self.tags[self.open_rows[-1][0]:]).intersection(("ul", "ol", "h3", "section")):
-            self.open_rows[-1][1].append(text)
+            self.rows[self.open_rows[-1][1]].append(text)
         elif text.strip():
             self.errors.add("RD-58")
 
@@ -464,17 +481,41 @@ class _Page(html.parser.HTMLParser):
         self.handle_entityref("#" + name)
 
 
-def _expected_links(findings, report):
-    links, ids = [], []
+def _claim_suffixes(findings, report):
+    release = _release(findings)
+    for sec in report["sections"]:
+        for n, claim in enumerate(sec["claims"], 1):
+            if release:
+                yield f" [ref {n}]"
+            else:
+                yield " " + " ".join(f"[{c['finding_id']} \u00b7 {c['field_path']}]" for c in claim["citations"])
+
+
+def _expected_links(findings, report, model, expected):
+    """Bind each destination to its row and character range, even for repeated captions."""
+    anchors, ids = [], []
     by_id = {f["finding_id"]: f for f in findings["findings"]}
+    claims = iter(i for i, b in enumerate(model) if b["kind"] in ("claim", "subclaim"))
+    references = iter(i for i, b in enumerate(model) if b["kind"] == "reference")
+    sources = iter(i for i, b in enumerate(model) if b["kind"] == "links")
     for s, sec in enumerate(report["sections"], 1):
         if _release(findings):
             for n in range(1, len(sec["claims"]) + 1):
-                ids.append(f"ref-{s}-{n}")
-                links.append("#" + ids[-1])
+                ident = f"ref-{s}-{n}"
+                ids.append((next(references, None), ident))
+                i = next(claims, None)
+                marker = f"[ref {n}]"
+                offset = len(visible(expected[i])) - len(marker) if i is not None else -1
+                anchors.append((i, offset, "#" + ident, marker))
         for f in _cited(sec, by_id):
-            links.extend(r["url"] for r in f["references"] if public_link(f, r["url"]))
-    return links, ids
+            i = next(sources, None)
+            offset = len(visible(_prefix(f)))
+            for ref in f["references"]:
+                caption = visible(ref["source"])
+                if public_link(f, ref["url"]):
+                    anchors.append((i, offset, ref["url"], caption))
+                offset += len(caption) + len(" \u00b7 ")
+    return anchors, ids
 
 
 def _line(block, by_id):
@@ -498,7 +539,7 @@ def _line(block, by_id):
     return {"title": "# ", "section": "## ", "heading": "## ", "notice": "> "}.get(kind, "- ") + md
 
 
-def _headers_ok(parsed, findings):
+def _headers_ok(parsed, findings, suffixes):
     if len(parsed.provenance) != 1 or parsed.provenance[0] + 1 >= len(parsed.rows):
         return False
     line = "".join(parsed.rows[parsed.provenance[0] + 1])
@@ -509,9 +550,11 @@ def _headers_ok(parsed, findings):
     version = p.get("array_version")
     if version and version != version_label(version):
         raw = _collapse(visible(_sentence(p, version)))
-        suffix = r" \[ref [0-9]+\]$" if _release(findings) else r"(?: \[[^][]+ \u00b7 [^][]+\])+$"
-        for row in parsed.claims:
-            if re.sub(suffix, "", _collapse("".join(row))) == raw:
+        # A whitespace variant of the placeholder has the same visible form.
+        if raw == _collapse(visible(_sentence(p, NOT_SHOWN))):
+            return True
+        for row, suffix in zip(parsed.claims, suffixes):
+            if _collapse("".join(row)) == _collapse(raw + visible(suffix)):
                 return False
     return True
 
@@ -523,17 +566,24 @@ def check(page, findings, report, markdown):
         errors.add("RD-60")
     if not page.startswith("\n".join(_head()) + "\n"):
         errors.add("RD-61")
-    links, ids = _expected_links(findings, report)
-    if parsed.links != links or parsed.references != ids:
+    model = blocks(findings, report)
+    suffixes = list(_claim_suffixes(findings, report))
+    remaining = iter(suffixes)
+    expected = [shown_text(b, findings, next(remaining, None) if b["kind"] in ("claim", "subclaim") else None)
+                for b in model]
+    anchors, ids = _expected_links(findings, report, model, expected)
+    if parsed.anchors != anchors or parsed.references != ids:
         errors.add("RD-62")
     if any(x.startswith("#") and x[1:] not in parsed.ids for x in parsed.links):
         errors.add("RD-62")
-    if not _headers_ok(parsed, findings):
+    if not _headers_ok(parsed, findings, suffixes):
         errors.add("RD-66")
-    model = blocks(findings, report)
-    expected = [shown_text(b, findings) for b in model]
+    roles = {"title": "h1", "heading": "h2", "section": "h2", "notice": "blockquote",
+             "contradiction": "blockquote", "label": "p"}
+    if parsed.roles != [roles.get(b["kind"], "li") for b in model]:
+        errors.add("RD-58")
     actual = [_collapse("".join(row)) for row in parsed.rows]
-    if None in expected or list(filter(None, actual)) != list(filter(None, (_collapse(visible(t)) for t in expected))):
+    if None in expected or actual != [_collapse(visible(t)) for t in expected]:
         errors.add("RD-58")
     by_id = {f["finding_id"]: f for f in findings["findings"]}
     rebuilt = "".join(_line(b, by_id) for b in model)
