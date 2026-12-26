@@ -370,6 +370,8 @@ synthetic ClinVar-format files) is called by `tests/test_pipeline.py` too.
 It is also called by `tests/test_pipeline.py`.
 `tests/test_report_content.py` checks the report-content data fields; it is called by
 `tests/test_pipeline.py` too.
+`tests/test_report_html.py` checks the HTML report; it is called by
+`tests/test_pipeline.py` too.
 
 - `tests/test_tmp_hygiene.py`: temporary-directory hygiene (owned run root, leak audit, interruption, list-only sweep); also called by `tests/test_pipeline.py`.
 
