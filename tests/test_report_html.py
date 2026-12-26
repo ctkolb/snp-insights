@@ -1112,12 +1112,13 @@ def run(check):
         check("V060S4." + name, ok)
 
     unit(record)
+    # Before the in-process encoding check below, so a refusal that raises is first reported here by name.
+    unstorable_narrate(record)
     binding_checks(record)
     boundary_checks(record)
     publication(record)
     routes(record)
     stored_bytes(record)
-    unstorable_narrate(record)
     unstorable_run(record)
     options(record)
     hostile(record)
