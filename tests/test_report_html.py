@@ -237,7 +237,13 @@ def unit(check):
             check(f"self_check_refuses_wrong_links[{case}]", "RD-62" in codes(h.write(changed)))
     d, r = documents(NAMED)
     for char in "*-(_":
+        if char == "_":
+            # The named fixture has star alleles but no underscore in its claim texts.
+            d["provenance"]["array_version"] = "TEST_ARRAY-1"
+            r = stage3_run.template_ir(d, "0" * 64)
         changed = h.blocks(d, r)
+        check(f"lost_character_present[{char}]", any(char in b["md"] for b in changed
+              if b["kind"] in ("claim", "subclaim")))
         for b in changed:
             if b["kind"] in ("claim", "subclaim"):
                 b["md"] = b["md"].replace(char, "")
