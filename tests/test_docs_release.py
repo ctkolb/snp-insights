@@ -5457,6 +5457,19 @@ V060RV_ADDED_CLAIMS = (
     "The HTML copy shipped with v0.6.0.",
     "We published this release.",
     "The branch carries the tag v0.6.0.",
+    # owner decision G23: an adverb in each position, "been" included
+    "v0.6.0 has been officially released.",
+    "v0.6.0 had been already tagged.",
+    "v0.6.0 has now been officially published.",
+    "v0.6.0 has been now officially shipped.",
+    "v0.6.0 officially has been released.",
+    "This version has been finally launched.",
+    "The v0.6.0 release has been just tagged.",
+    "v0.6.0 now is out.",
+    "v0.6.0 officially went live.",
+    "v0.6.0 went officially live.",
+    "v0.6.0 has now officially gone out.",
+    "This release has gone officially live.",
 )
 V060RV_ACCEPTED_SENTENCES = (
     "We released v0.5.1.",
@@ -5471,6 +5484,13 @@ V060RV_ACCEPTED_SENTENCES = (
     "The version before 10.6.0 is out.",
     "We released build 0.6.0.1.",
     "Two entries were cut in v0.6.0.",
+    # owner decision G23: true history and not-yet-released sentences that hold an adverb
+    "v0.5.1 has been officially released.",
+    "v0.5.1 is now officially out.",
+    "v0.6.0 has not been officially released.",
+    "v0.6.0 has been officially reviewed.",
+    "v0.6.0 will be officially released after the checkpoint.",
+    "v0.6.0 is officially out of scope.",
 )
 V060RV_CANDIDATE_WORDING = r"release\s+candidate\s+until\s+the\s+owner\s+tags(?:\s+it)?|awaiting\s+the\s+owner's\s+tag"
 
