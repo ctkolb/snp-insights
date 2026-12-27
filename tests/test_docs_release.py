@@ -5435,6 +5435,8 @@ def _v060rv_current_status_wording():
         controls = {
             "a release claim": text + "\n\nv0.6.0 is released.\n",
             "a shipped claim": text + "\n\nv0.6.0 is shipped.\n",
+            "an older status wording": text + "\n\nStatus: panel merged, not released.\n",
+            "an availability claim": text + "\n\nThe package is now available.\n",
             "the candidate wording in another sentence": text + "\n\nThe HTML report is a release candidate.\n",
             "v0.5.1 called a candidate": text + "\n\nv0.5.1 is a release candidate until the owner tags it.\n",
             "an approved span twice": text + "\n\n" + first + "\n",
