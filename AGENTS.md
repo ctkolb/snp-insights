@@ -79,7 +79,7 @@ and stand behind generated code as if you wrote it.
   survivor.
 - `scripts/runtmp.py`, `scripts/tmp_audit.py`, `scripts/tmp_sweep.py` - owned run-root helper, read-only temp audit, and list-only stale sweep (see docs/test-temp-cleanup.md).
 
-## Current state (v0.5.1 shipped; v0.6.0 planned)
+## Current state (v0.5.1 shipped; v0.6.0 awaiting the owner's tag)
 
 v0.5.1 shipped (tagged v0.5.1). It is a patch release that changes only the
 sex-inference rule (issue 23) and small follow-ups, with no new result kind and no
@@ -89,13 +89,18 @@ nine entries of v0.3.0 and v0.4.0, which are unchanged: the shipped panel is a
 curated twenty-four-entry panel (eight health entries, two trait entries). v0.4.0
 added the disease-association contract (docs/disease-associations.md) and its
 checkers; no disease association met the contract, and the reasons are recorded in
-docs/panel-curation.md. panel_version is 0.5.1, the template report renders the
-same sections, the owner-checkpoint procedure (docs/owner-checkpoint.md) and the
-accepted-limits register (docs/accepted-limits.md) stand. The package version is
-0.5.1. Each release's real-file run is the owner's local checkpoint, and the
-merge, the tag and the publication of a release are the owner's: see
-docs/roadmap.md. v0.6.0 (a readable report: no new panel entry and no new result
-kind) is planned there; no build work has started.
+docs/panel-curation.md. v0.6.0 is a release candidate until the owner tags it: for a
+release-format document the template report gains a list of detected results as its
+first section and moves its citation tags to reference lists; where a finding has the
+approved field, it adds an explanation and, for a detected result only, a sentence on
+trait direction or frequency; `run` also writes an HTML copy of the report; there is
+no new panel entry and no new result kind. panel_version is 0.6.0, and for a
+release-format document the template report keeps the titles, ids and order of the
+v0.5.1 sections, all after that new first section, the owner-checkpoint procedure
+(docs/owner-checkpoint.md) and the accepted-limits register
+(docs/accepted-limits.md) stand. The package version is 0.6.0. The real-data
+checkpoint, the merge, the tag and the publication of v0.6.0 are the owner's: see
+docs/roadmap.md.
 
 The real-data checkpoint is owner-only, in a separate local environment. Keep
 real DNA, findings, reports, private logs, and hashes outside all agent-accessible
@@ -116,7 +121,7 @@ Priority order (rough):
 1. **Real-data validation** (after reviewed CI/local integration and release
    planning). The owner performs the private checkpoint described above; coding
    sessions validate parser and call-state behavior with synthetic fixtures.
-2. **Curate a usable panel — DONE for v0.3.0; merged panel in v0.5.0 (tagged v0.5.0), unchanged in v0.5.1 (tagged v0.5.1)** (eight health entries, two trait entries; see docs/panel-curation.md).
+2. **Curate a usable panel — DONE for v0.3.0; merged panel in v0.5.0 (tagged v0.5.0), unchanged in v0.5.1 (tagged v0.5.1); v0.6.0 (a release candidate until the owner tags it) keeps the same markers and call rules and adds content fields** (eight health entries, two trait entries; see docs/panel-curation.md).
 3. **Single entrypoint CLI — DONE.** `python -m snp_insights` and a
    `snp-insights` console script wrap `fetch`, `build-panel`, `check-raw`,
    `annotate`, `narrate`, and `run` (annotate → narrate); `pyproject.toml` and

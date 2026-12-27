@@ -1,5 +1,5 @@
 {
-  "panel_version": "0.5.1",
+  "panel_version": "0.6.0",
   "genome_build": "GRCh37",
   "strand": "forward",
   "sources": [

@@ -2,7 +2,7 @@
 
 This page explains where the knowledge in a report comes from, what each public
 source is, and how to get the files if you want to rebuild or extend the panel.
-If you only want to run v0.5.1 on a raw file, you can skip all of it: see
+If you only want to run v0.6.0 on a raw file, you can skip all of it: see
 [getting-started.md](getting-started.md).
 
 Nothing here is medical advice.
@@ -45,7 +45,7 @@ is never auto-fetched or redistributed. OMIM is not downloaded (link-only).
 
 | What you want to do | Fetch needed? |
 | --- | --- |
-| Run v0.5.1 on your own file | **No.** The built release panel, `data/targets.release-panel.json`, is already in the repository. |
+| Run v0.6.0 on your own file | **No.** The built release panel, `data/targets.release-panel.json`, is already in the repository. |
 | Try the tool on synthetic data | No. |
 | Rebuild `data/panel.sample.json` from the tiny samples | No. See [The synthetic samples](#the-synthetic-samples). |
 | Rebuild or extend the release panel, or add variants | Yes, by one of the three ways below. The release panel also needs gnomAD rows that `fetch` does not write: see [Release-format targets and the release panel](#release-format-targets-and-the-release-panel). |
@@ -251,7 +251,7 @@ a message that names the entry, such as `rs1800562: dataset`. The rows are
 described under "Release panel build" in
 [docs/panel-curation.md](panel-curation.md).
 
-You do not need to rebuild the release panel to run v0.5.1:
+You do not need to rebuild the release panel to run v0.6.0:
 `data/targets.release-panel.json` is already built and tracked. A rebuild is
 optional, needs the network or the full files, and is mainly for contributors. The
 recorded curation method, the exact rebuild command and the evidence behind each

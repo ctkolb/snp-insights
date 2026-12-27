@@ -1493,4 +1493,6 @@ python3.12 -B tools/build_panel.py --targets data/targets.release.json \
   -o data/targets.release-panel.json
 ```
 
-- Panel file sha256: c729f6377388c9053763df1928be9668c24cade0d197aba1ece3dd7b421fc10b
+- v0.6.0 release verification (amended: r408-RV; release candidate until the owner tags): `panel_version` is 0.6.0 in the three data files, and the package and pipeline versions are 0.6.0. The panel is the offline rebuild with the same recipe as the v0.6.0 content data above (the test helper that `R255.the_three_files_reproduce_from_the_merge_and_the_rebuild` runs: the frozen inputs, the approved content list, the same flags and the same source labels), and its only difference from the panel of the v0.6.0 content build is the version stamp; the entries, the gene tables, the sources and the build command above are unchanged.
+
+- Panel file sha256: 600aa108e73d190dafc2e3e4deaec67b538eb9eb75eea5fd7d0fd7a989aaaae9
