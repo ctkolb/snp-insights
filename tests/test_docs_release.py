@@ -614,6 +614,7 @@ def _accepted_limits_rows_append_only():
     # pin move r243: AL-065 to AL-068 (owner answer "accept all") extend the appended rows
     # pin move r266 item 6: AL-069 to AL-071 (owner answer "Approve all.") extend them again
     # pin move v0.6.0 S5b: AL-072 to AL-088 extend them again
+    # pin move v0.6.0 S5 (owner decision G25): AL-089 extends them again
     _require("only the approved rows AL-014..AL-088 were appended",
              [l[2:8] for l in appended]
              == sorted(NEW_ROW_SHA256) + sorted(CLOSURE_ROWS) + sorted(APPENDED_ROWS))
@@ -2003,6 +2004,10 @@ AL_087_ROW = (
 AL_088_ROW = (
     '| AL-088 | S5 | When Python runs in UTF-8 mode with the default-encoding warning enabled and only the warning about `locale.getpreferredencoding` is turned into an error, the encoding check before a report is written makes `narrate` stop with exit code 1 and write no report, where it wrote one before. | LOW | Needs developer diagnostic settings; nothing is lost or truncated. | 2026-12-26 | Python warnings are turned into errors in a supported setup. |'
 )
+# pin move v0.6.0 S5 (owner decision G25): AL-089, byte for byte
+AL_089_ROW = (
+    '| AL-089 | S5 | The check that keeps the current documents worded as a release candidate is a text scan. It refuses the plain ways of announcing v0.6.0 that it lists; some other wordings of such a claim pass (words between the verb and the version, a line with no version, link or underscore markup, other verbs or adverbs), and it can refuse a true sentence that denies a release in a form it does not read. | LOW | Owner decisions G23 and G24: a text scan cannot read every wording. | 2026-12-27 | A status sentence is written by hand before the tag, or the check is reused for a later release. |'
+)
 
 APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-033": AL_033_ROW,
@@ -2064,7 +2069,9 @@ APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-085": AL_085_ROW,
                  "AL-086": AL_086_ROW,
                  "AL-087": AL_087_ROW,
-                 "AL-088": AL_088_ROW}
+                 "AL-088": AL_088_ROW,
+                 # pin move v0.6.0 S5 (owner decision G25): AL-089 after AL-088
+                 "AL-089": AL_089_ROW}
 NARRATION_NOT_VERIFIED = "not verified against a live model"
 FAILURE_EXAMPLE = (
     "template IR failed validation (bug):",
@@ -2193,13 +2200,13 @@ def _r6_template_failure_example_is_real():
 def _r6_accepted_limits_al031_al032_verbatim():
     text = _read(LIMITS)
     found = _rows(text, set(APPENDED_ROWS))
-    _require("AL-031..AL-088 all present", sorted(found) == sorted(APPENDED_ROWS))
+    _require("AL-031..AL-089 all present", sorted(found) == sorted(APPENDED_ROWS))
     for rid, row in APPENDED_ROWS.items():
         _require("%s differs from the approved text" % rid, found[rid] == row)
         _require("%s appears once" % rid, text.count(row) == 1)
     order = [l[2:8] for l in text.split("\n") if re.match(r"\| AL-\d{3} \|", l)]
     tail = len(APPENDED_ROWS)
-    _require("AL-031 starts the appended rows, which end the register in order at AL-088",
+    _require("AL-031 starts the appended rows, which end the register in order at AL-089",
              order == sorted(order) and order[-tail:] == sorted(APPENDED_ROWS)
              and order[-tail:][:2] == ["AL-031", "AL-032"])
     _require("AL-030 sits directly before AL-031", order[-tail - 1] == "AL-030")
@@ -2208,13 +2215,14 @@ def _r6_accepted_limits_al031_al032_verbatim():
     # pin move r243: AL-065 to AL-068 (the S3 close) follow AL-064
     # pin move r266 item 6: AL-069 to AL-071 (S4) follow AL-068
     # pin move v0.6.0 S5b: AL-072 to AL-088 follow AL-071
-    _require("AL-055 to AL-088 end the register in order (RC-0.5, Q-14, ruling D5, r243, r266, v0.6.0 S5b)",
-             order[-34:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+    # pin move v0.6.0 S5 (owner decision G25): AL-089 follows AL-088
+    _require("AL-055 to AL-089 end the register in order (RC-0.5, Q-14, ruling D5, r243, r266, v0.6.0 S5b, G25)",
+             order[-35:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
                              "AL-060", "AL-061", "AL-062", "AL-063", "AL-064",
                              "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071",
-                             "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088"])
-    _require("AL-068 is followed by AL-069 to AL-088 and nothing follows the AL-088 row",
-             "".join(APPENDED_ROWS["AL-%03d" % n] + "\n" for n in range(68, 89)) == text[text.index(AL_068_ROW):])
+                             "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088", "AL-089"])
+    _require("AL-068 is followed by AL-069 to AL-089 and nothing follows the AL-089 row",
+             "".join(APPENDED_ROWS["AL-%03d" % n] + "\n" for n in range(68, 90)) == text[text.index(AL_068_ROW):])
     return True
 
 
@@ -5819,9 +5827,10 @@ def _r292_loop_spec_section():
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     _require("the record is the second-to-last section (the v0.6.0 S0 run sheet record follows it)", [ln for _, ln in _headings(text)][-3] == LOOP_SPEC_R292_HEADING)  # pin move r295: the v0.6.0 S0 run sheet record follows
     # pin move v0.6.0 S5b: the register goes on after AL-071 with the v0.6.0 rows, none of them of the r292 verification
+    # pin move v0.6.0 S5 (owner decision G25): one more v0.6.0 row, AL-089
     _require("no accepted-limits row was added by the release verification",
              [r for r in re.findall(r"^\| (AL-\d{3}) \|", _read(os.path.join(DOCS, "accepted-limits.md")), re.M)
-              if r > "AL-071"] == ["AL-%03d" % n for n in range(72, 89)])
+              if r > "AL-071"] == ["AL-%03d" % n for n in range(72, 90)])
     return True
 
 
