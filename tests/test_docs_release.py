@@ -1955,7 +1955,7 @@ AL_076_ROW = (
     "| AL-076 | S1 | The panel build refuses approved content for a marker that the merge map renames, in either direction. The refusal covers the content of a marker, not a gene-level explanation: a gene explanation is keyed by the gene symbol and stays when one of the gene's markers is renamed. | LOW | Owner decision D18 (2026-12-23). | 2026-12-23 | A merge map renames a marker of a pharmacogenomic gene. |"
 )
 AL_077_ROW = (
-    "| AL-077 | S1 | Three observations beside the S1 fix round (report r332) are not fixed. The loader of the approved content list refuses a key value that is not text, with the build's own message. The check of content that a build input already carries (`check_preloaded` in tools/content.py) does not: when it is given a list object directly, without the loader, and an rsID in it is written as a list, it ends in a TypeError, a loud stop without the build's message. At r332 no test covered one explanation object shared by two genes. | LOW | Owner decision D20 (2026-12-23). | 2026-12-23 | Code passes a content list to that check without the loader, or the code of either untested case changes. |"
+    "| AL-077 | S1 | Two observations beside the S1 fix round (report r332) are not fixed. The loader of the approved content list refuses a key value that is not text, with the build's own message. The check of content that a build input already carries (`check_preloaded` in tools/content.py) does not: when it is given a list object directly, without the loader, and an rsID in it is written as a list, it ends in a TypeError, a loud stop without the build's message. At r332 no test covered one explanation object shared by two genes. | LOW | Owner decision D20 (2026-12-23). | 2026-12-23 | Code passes a content list to that check without the loader, or the code of the untested case changes. |"
 )
 AL_078_ROW = (
     '| AL-078 | S3 | A model reply with reserved content is discarded whole, with no repair request (docs/report-content.md, RD-79). One form is not recognized: a reply that is not valid JSON and whose `field_path` value holds a reserved field name followed at once by a line break. Such a reply is not accepted as report text; it fails the ordinary parse, and the model gets a repair request. Model narration is outside the verified scope (AL-016). | LOW | Owner decision P10 (2026-12-24). | 2026-12-24 | Model narration enters the verified scope, or the reserved-content check is changed. |'
@@ -3714,6 +3714,8 @@ def _v050p_loop_spec_part_p():
     want_v060s0 += LOOP_SPEC_V060S2_LINE + "\n"
     # pin move (v0.6.0 S3b, P5, P6, P12): the exact-tail assertion is extended by the two S3b record bullets
     want_v060s0 += LOOP_SPEC_V060S2_CLOSING_LINE + "\n" + LOOP_SPEC_V060S3_LINE + "\n"
+    # pin move (v0.6.0 S5b, G11, G13): the exact-tail assertion is extended by the S4 and S5 carry-over bullets
+    want_v060s0 += LOOP_SPEC_V060S4_LINE + "\n" + LOOP_SPEC_V060S5_LINE + "\n"
     _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes, S1 code review, "
              "S1 confirm review, S2 foundation, S2 BUILD #4, the two S2 code review 1 fix, the S2 BUILD #5, the S2 BUILD #6, the S2 code review 2 fixes A, the S2 code review 2 fixes B, the S2 BUILD #7 and the S2 code review 3 fixes records, is not exactly the pinned text (a line was removed, "
              "changed, added or continued): %r" % tail[:200],
@@ -5610,6 +5612,14 @@ LOOP_SPEC_V060S2_CLOSING_LINE = (
 LOOP_SPEC_V060S3_LINE = (
     "- **S3 decisions (2026-12-24).** P1: the plan sheet is accepted with the five corrections of its second review. P2: the template refuses a detected single-marker finding without a chromosome. P3: the user guide states which reports have the list of detected results. P4: S3 is built in two tickets. P7: the S3 build tickets stop above 64,000,000 bytes of live temp-size peak, under the 66,000,000 byte bound. P8: two fixture lines of tests/test_report_readability.py take their report copy without the new content, with no change to an assertion. P9: a code review that stopped before its last extra check is accepted, and its findings are fixed. P10: a reserved field name followed by a line break in a reply that is not valid JSON is not discarded; this is a known limit.")
 
+# v0.6.0 S5b (G11, G13): the two approved bullets after the S3 record, byte for byte; the second is the last line
+LOOP_SPEC_V060S4_LINE = (
+    "- **S4 decisions (2026-12-25 and 2026-12-26).** F1: the document wording of the plan sheet is approved. F2: DESIGN.md stays unchanged until S5. F3: a failure after the page is in place, while another report file is written, is a known limit. F4: a file with no converter line shows n/a on the page. F5: `run` prints one added line that names report.html. F6: the S4 build tickets stop above 64,000,000 bytes of live temp-size peak, under the 66,000,000 byte bound. F7: the test edits E1 (narrowed), E2 and E3 of the plan sheet are authorized. F8: the existing defect that a model reply with a lone surrogate leaves an empty report.md is fixed in S5. F11: the plan sheet is accepted with the eight corrections of its second review. F16: the fix round covers every reproduced finding and each build's own test gaps; not fixed are the gnomAD link, which binds the chromosome only, and the self-check, which ignores white-space differences, both known limits, and the sentence about mode 0600 under `--force`, which is corrected in S5. F18: S4 was built twice from one plan sheet; the owner chose the second build (commit 2720fc3), and the other is kept and not merged. The chosen build links an address only when it is also among the finding's references. That is stricter than the plan sheet asks; no page of the fixtures differs, and the rule is kept."
+)
+LOOP_SPEC_V060S5_LINE = (
+    "- **S5 carry-over (2026-12-25 and 2026-12-26).** P11: the corrected wording of docs/getting-started.md is approved. P12: the S3 decision record is approved, its P10 sentence included. P13: two test edits are authorized for the second S3 build: the BCHE check of tests/test_report_content.py reads the marker lines, and the README check of tests/test_contracts.py looks for the reference tag. P14: the second S3 build moves the tail pin of V050P.loop_spec_part_p by the two S3 record bullets. P15: four print forms of model-written narration and the missing word-for-word check of the user guide are known limits. The accepted-limits rows AL-072 to AL-088 record: the findings without a frequency sentence (C2, C6, E6); the missing explanation of rs1799807 (E6, E8); identifiers that are not text (D16); the sentence count after a dotted abbreviation and the merge-map refusal (D18); the observations beside the S1 fix round (D20); the reply form that is not discarded (P10); the print forms and the user guide (P15); the page left after a failed write (F3); the gnomAD link, the self-check and the kept file modes under `--force` (F16); the write behavior of `narrate` and the checks of `run`, older than this release; the direction of trait associations (O3, E5); the report encoding (F8); and the warning setting under which `narrate` now stops. AL-086 supersedes AL-049. The answers to the release plan's questions: no code change for file modes or for the writer of `narrate`; the report writer is kept and the limit recorded; only the three release data files take the new version stamp, and the four example and input files stay 0.1.0; AL-086 is added; the rows are added; the S4 record, the DESIGN.md texts, the status sentences and the checkpoint paragraph are approved as corrected; the stop for the live temp-size peak is 64,000,000 bytes; S5 is built in three tickets; only the two version strings change in scripts/loop_mutations.py; the coverage check uses one invented raw file outside the repository. F8: a report text that cannot be stored stops `narrate` and `run` before any report file is opened (checks `unstorable_narrate_refuses` and `unstorable_run_refuses` in tests/test_report_html.py)."
+)
+
 
 def _v060s1_loop_spec_plan_decisions():
     """D10: the S1 record and the records after it are bullets under the current last heading of docs/loop-spec.md,
@@ -5623,9 +5633,15 @@ def _v060s1_loop_spec_plan_decisions():
              and text.count("**S2 closing decisions") == 1)
     _require("the S3 record occurs once", text.count(LOOP_SPEC_V060S3_LINE) == 1
              and text.count("**S3 decisions") == 1)
+    _require("the S4 record occurs once", text.count(LOOP_SPEC_V060S4_LINE) == 1
+             and text.count("**S4 decisions") == 1)
+    _require("the S5 carry-over record occurs once", text.count(LOOP_SPEC_V060S5_LINE) == 1
+             and text.count("**S5 carry-over") == 1)
     # pin move v0.6.0 S3b (edit 13): was `text.endswith("\n" + S1 + "\n" + S2 + "\n")`, the S2 record last
-    tail = (LOOP_SPEC_V060S1_LINE, LOOP_SPEC_V060S2_LINE, LOOP_SPEC_V060S2_CLOSING_LINE, LOOP_SPEC_V060S3_LINE)
-    _require("the four records end the file in their order and no heading follows them",
+    # pin move v0.6.0 S5b (G11, G13): the S4 record and the S5 carry-over record follow the S3 record
+    tail = (LOOP_SPEC_V060S1_LINE, LOOP_SPEC_V060S2_LINE, LOOP_SPEC_V060S2_CLOSING_LINE, LOOP_SPEC_V060S3_LINE,
+            LOOP_SPEC_V060S4_LINE, LOOP_SPEC_V060S5_LINE)
+    _require("the six records end the file in their order and no heading follows them",
              text.endswith("\n" + "\n".join(tail) + "\n")
              and [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_V060S0_HEADING)
     check = "TMP11.peak_bound_moved_to_60_mb_by_owner_decision_d14"
