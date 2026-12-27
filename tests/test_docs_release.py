@@ -5385,6 +5385,45 @@ V060RV_CLAIM_PATTERNS = (
     r"(?:\bv|\bversion )0\.6\.0,? (?:(?:is|was|has been|is now) )?(?:shipped|released|published|tagged)\b",
     r"\btag(?:ged)? v0\.6\.0\b",
 )
+# S5C-1 and owner decision G20: claims in the active voice and in the other shapes of the same kind, each refused as a
+# claim about v0.6.0 in every current-status document; and true sentences that stay accepted there
+V060RV_ADDED_CLAIMS = (
+    "The owner published v0.6.0.",
+    "We released v0.6.0.",
+    "We have now released version 0.6.0.",
+    "The project shipped 0.6.0.",
+    "The owner published the package as v0.6.0.",
+    "The team launched the new release v0.6.0.",
+    "The owner cut v0.6.0.",
+    "The HTML copy first shipped in v0.6.0.",
+    "v0.6.0 has shipped.",
+    "v0.6.0 has now shipped.",
+    "The v0.6.0 release shipped.",
+    "v0.6.0 has just been released.",
+    "0.6.0 was already published.",
+    "**v0.6.0** has shipped.",
+    "`v0.6.0` \u2014 released.",
+    "v0.6.0 is out.",
+    "v0.6.0 is now live.",
+    "Version 0.6.0 is available.",
+    "v0.6.0 went out.",
+    "v0.6.0 has gone live.",
+    "This release has shipped.",
+    "This version is out.",
+    "We released this version.",
+)
+V060RV_ACCEPTED_SENTENCES = (
+    "We released v0.5.1.",
+    "The owner published v0.5.0.",
+    "v0.5.1 has shipped.",
+    "v0.5.1 is out.",
+    "This release has two trait entries.",
+    "Support for X-linked markers in v0.6.0 is out of scope.",
+    "v0.6.0 is not released.",
+    "v0.6.0 will be released after the checkpoint.",
+    "The tag and the publication of v0.6.0 are the owner's.",
+    "The version before 10.6.0 is out.",
+)
 V060RV_CANDIDATE_WORDING = r"release\s+candidate\s+until\s+the\s+owner\s+tags(?:\s+it)?|awaiting\s+the\s+owner's\s+tag"
 
 
@@ -5451,6 +5490,13 @@ def _v060rv_current_status_wording():
         for label, changed in controls.items():
             _require("%s control: %s changes nothing" % (name, label), changed != text)
             _require("%s control: %s is not refused" % (name, label), _v060rv_status_problems(name, changed))
+        missed = [claim for claim in V060RV_ADDED_CLAIMS
+                  if not any(problem.startswith("%s says that v0.6.0" % name)
+                             for problem in _v060rv_status_problems(name, text + "\n\n" + claim + "\n"))]
+        _require("%s control: not refused as a claim about v0.6.0: %r" % (name, missed), not missed)
+        wrong = [sentence for sentence in V060RV_ACCEPTED_SENTENCES
+                 if _v060rv_status_problems(name, text + "\n\n" + sentence + "\n")]
+        _require("%s control: a true sentence is refused: %r" % (name, wrong), not wrong)
     limitations = _flat(_section(_read(README), "Known limitations (v0.6.0)"))
     _require("the README limitations bullet carries the approved status sentence", POST051_README_LIMITATION in limitations)
     for (name, path), sentence in zip((POST051_STATUS_DOCS[0], POST051_STATUS_DOCS[2], POST051_STATUS_DOCS[3]),
