@@ -5381,8 +5381,27 @@ V060RV_SPANS = {
     "docs/owner-checkpoint.md": (("Current release facts", "v0.6.0 is a release candidate until the owner tags it."),),
     "docs/roadmap.md": (("v0.6.0", ROADMAP_V060_STATUS),),
 }
+# S5C-1: the claim patterns read each document with the Markdown emphasis and code marks removed. They bind a claim to
+# 0.6.0 or to "this release" / "this version", so that a true sentence about an earlier version stays accepted
+V060RV_VERSION = r"(?<![\d.])(?:v|version )?0\.6\.0(?!\.?\d)"
+V060RV_VERBS = r"shipped|released|published|tagged|launched"
+V060RV_ADVERB = r"(?:now|just|already|officially|finally)"
+V060RV_AUX = r"(?:(?:has|had|is|was|got)(?: %s)?(?: been)? |%s )?" % (V060RV_ADVERB, V060RV_ADVERB)
+V060RV_SUBJECT = (r"(?:%s(?: (?:release|package|build|tag))?(?:,|:| [-\u2013\u2014])?"
+                  r"|\bthis (?:release|version))" % V060RV_VERSION)
 V060RV_CLAIM_PATTERNS = (
-    r"(?:\bv|\bversion )0\.6\.0,? (?:(?:is|was|has been|is now) )?(?:shipped|released|published|tagged)\b",
+    # "v0.6.0 has shipped", "the v0.6.0 release shipped", "this release has shipped"
+    V060RV_SUBJECT + " " + V060RV_AUX + r"(?:%s)\b" % V060RV_VERBS,
+    # "v0.6.0 is out", "this version is now live", "v0.6.0 went out"; "out of scope" is not a claim
+    V060RV_SUBJECT + r" (?:(?:is|was)(?: %s)?|went|has (?:%s )?gone) (?:out|live|available)\b(?! of\b)"
+    % (V060RV_ADVERB, V060RV_ADVERB),
+    # "the owner published v0.6.0", "we released a new build as version 0.6.0", "first shipped in v0.6.0"
+    r"\b(?:%s)(?: (?:the|this|our|a))?(?: new)?(?: (?:release|package|build))?(?: (?:as|in|with))? " % V060RV_VERBS
+    + V060RV_VERSION,
+    # "the owner cut v0.6.0" (not "cut in v0.6.0", which says that something was removed)
+    r"\bcut " + V060RV_VERSION,
+    # "we released this version"
+    r"\b(?:%s) this (?:release|version)\b" % V060RV_VERBS,
     r"\btag(?:ged)? v0\.6\.0\b",
 )
 # S5C-1 and owner decision G20: claims in the active voice and in the other shapes of the same kind, each refused as a
@@ -5411,6 +5430,33 @@ V060RV_ADDED_CLAIMS = (
     "This release has shipped.",
     "This version is out.",
     "We released this version.",
+    "The owner published the package as version 0.6.0.",
+    "v0.6.0 was tagged.",
+    "v0.6.0 has launched.",
+    "v0.6.0 had shipped.",
+    "v0.6.0 is shipped today.",
+    "v0.6.0 got released.",
+    "v0.6.0 just shipped.",
+    "v0.6.0 was officially released.",
+    "v0.6.0 finally shipped.",
+    "The v0.6.0 package shipped.",
+    "The v0.6.0 build is out.",
+    "The v0.6.0 tag is live.",
+    "v0.6.0, shipped today.",
+    "v0.6.0: released.",
+    "v0.6.0 - released.",
+    "v0.6.0 \u2013 released.",
+    "v0.6.0 was live yesterday.",
+    "v0.6.0 is already out.",
+    "v0.6.0 went live.",
+    "v0.6.0 has now gone out.",
+    "The owner tagged the release v0.6.0.",
+    "We released this build as v0.6.0.",
+    "We released our package as v0.6.0.",
+    "We released a new build as v0.6.0.",
+    "The HTML copy shipped with v0.6.0.",
+    "We published this release.",
+    "The branch carries the tag v0.6.0.",
 )
 V060RV_ACCEPTED_SENTENCES = (
     "We released v0.5.1.",
@@ -5423,6 +5469,8 @@ V060RV_ACCEPTED_SENTENCES = (
     "v0.6.0 will be released after the checkpoint.",
     "The tag and the publication of v0.6.0 are the owner's.",
     "The version before 10.6.0 is out.",
+    "A build numbered 0.6.0.1 is out.",
+    "Two entries were cut in v0.6.0.",
 )
 V060RV_CANDIDATE_WORDING = r"release\s+candidate\s+until\s+the\s+owner\s+tags(?:\s+it)?|awaiting\s+the\s+owner's\s+tag"
 
@@ -5437,8 +5485,9 @@ def _v060rv_status_problems(name, text):
     """The problems of one current-status document."""
     problems = []
     flat = _flat(text)
+    unmarked = re.sub(r"[*`]", "", flat)
     for pattern in V060RV_CLAIM_PATTERNS:
-        if re.search(pattern, flat, re.I):
+        if re.search(pattern, unmarked, re.I):
             problems.append("%s says that v0.6.0 is shipped or tagged (%s)" % (name, pattern))
     rest = flat
     for where, span in V060RV_SPANS[name]:
