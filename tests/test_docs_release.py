@@ -5386,15 +5386,17 @@ V060RV_SPANS = {
 V060RV_VERSION = r"(?<![\d.])(?:v|version )?0\.6\.0(?!\.?\d)"
 V060RV_VERBS = r"shipped|released|published|tagged|launched"
 V060RV_ADVERB = r"(?:now|just|already|officially|finally)"
-V060RV_AUX = r"(?:(?:has|had|is|was|got)(?: %s)?(?: been)? |%s )?" % (V060RV_ADVERB, V060RV_ADVERB)
+# owner decision G23: any number of these adverbs, before, between and after the auxiliaries ("has been officially")
+V060RV_ADVERBS = r"(?:%s )*" % V060RV_ADVERB
+V060RV_AUX = V060RV_ADVERBS + r"(?:(?:has|had|is|was|got) %s(?:been %s)?)?" % (V060RV_ADVERBS, V060RV_ADVERBS)
 V060RV_SUBJECT = (r"(?:%s(?: (?:release|package|build|tag))?(?:,|:| [-\u2013\u2014])?"
                   r"|\bthis (?:release|version))" % V060RV_VERSION)
 V060RV_CLAIM_PATTERNS = (
     # "v0.6.0 has shipped", "the v0.6.0 release shipped", "this release has shipped"
     V060RV_SUBJECT + " " + V060RV_AUX + r"(?:%s)\b" % V060RV_VERBS,
     # "v0.6.0 is out", "this version is now live", "v0.6.0 went out"; "out of scope" is not a claim
-    V060RV_SUBJECT + r" (?:(?:is|was)(?: %s)?|went|has (?:%s )?gone) (?:out|live|available)\b(?! of\b)"
-    % (V060RV_ADVERB, V060RV_ADVERB),
+    V060RV_SUBJECT + " " + V060RV_ADVERBS + r"(?:(?:is|was|went) |has %sgone )" % V060RV_ADVERBS
+    + V060RV_ADVERBS + r"(?:out|live|available)\b(?! of\b)",
     # "the owner published v0.6.0", "we released a new build as version 0.6.0", "first shipped in v0.6.0"
     r"\b(?:%s)(?: (?:the|this|our|a))?(?: new)?(?: (?:release|package|build))?(?: (?:as|in|with))? " % V060RV_VERBS
     + V060RV_VERSION,
