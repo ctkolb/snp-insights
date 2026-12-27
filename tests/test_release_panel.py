@@ -732,7 +732,7 @@ def check_targets_shape(obj):
         return _result(["shape: top level is not an object"], 0)
     if not isinstance(obj.get("_note"), str):
         errors.append("shape: _note missing")
-    if obj.get("panel_version") != "0.5.1":
+    if obj.get("panel_version") != "0.6.0":
         errors.append(f"shape: panel_version {obj.get('panel_version')!r}")
     variants = obj.get("variants")
     if not isinstance(variants, list):
@@ -2040,17 +2040,17 @@ def _run_invariants(attempt):
         ("allele_differs", _set_row("rs9000003", allele="I"), "row-field-differs"),
     ])
     _syn(attempt, "targets_shape", lambda w: check_targets_shape(
-        {"_note": "x", "panel_version": "0.5.1", "genome_build": "GRCh37", "strand": "forward",
+        {"_note": "x", "panel_version": "0.6.0", "genome_build": "GRCh37", "strand": "forward",
          "variants": w["entries"]}), [
         ("entry_missing_field", lambda w: w["entries"][0].pop("effect_allele"), "shape"),
         ("entry_bad_rsid", _set_entry("rs9000001", rsid="9000001"), "shape"),
     ])
 
     def targets_shape_top_level():
-        base = {"_note": "x", "panel_version": "0.5.1", "variants": []}
+        base = {"_note": "x", "panel_version": "0.6.0", "variants": []}
         _clean(check_targets_shape(base), "shape/empty")
         for defect, obj in (("not an object", []), ("wrong version", dict(base, panel_version="0.1.0")),
-                            ("variants not a list", dict(base, variants={})), ("no note", {"panel_version": "0.5.1", "variants": []})):
+                            ("variants not a list", dict(base, variants={})), ("no note", {"panel_version": "0.6.0", "variants": []})):
             _has(check_targets_shape(obj), "shape", f"shape/{defect}")
         return True
     attempt("R1B.syn_targets_shape_top_level", targets_shape_top_level)
@@ -3425,7 +3425,7 @@ def _target_entry(**kw):
 
 
 def _targets_obj(*entries):
-    return {"_note": "invented", "panel_version": "0.5.1", "genome_build": "GRCh37",
+    return {"_note": "invented", "panel_version": "0.6.0", "genome_build": "GRCh37",
             "strand": "forward", "variants": list(entries)}
 
 
@@ -4069,7 +4069,7 @@ def check_evidence_file(evidence, targets, t1, t2, t5):
         errors.append(f"top_level_unknown_key: {key}")
     if not isinstance(evidence.get("_note"), str):
         errors.append("shape: _note missing")
-    if evidence.get("panel_version") != "0.5.1":
+    if evidence.get("panel_version") != "0.6.0":
         errors.append(f"shape: panel_version {evidence.get('panel_version')!r}")
     entries = evidence.get("entries")
     if not isinstance(entries, list):
@@ -4134,7 +4134,7 @@ def _evidence_world():
     target = {"rsid": "rs9000002", "gene": "GENEB", "condition": "Example condition one",
               "category": "carrier", "result_type": "carrier_status",
               "effect_allele": "G", "assayability": "snp", "strand": "forward"}
-    targets = {"_note": "invented", "panel_version": "0.5.1", "genome_build": "GRCh37",
+    targets = {"_note": "invented", "panel_version": "0.6.0", "genome_build": "GRCh37",
                "strand": "forward", "variants": [target]}
     t1 = {"rs9000002": {"rsID": "rs9000002", "label used in report": "Example condition one",
                         "sources (typed ids)":
@@ -4143,7 +4143,7 @@ def _evidence_world():
                         "matched review status": "criteria provided, multiple submitters, no conflicts"}}
     t5 = {"rs9000002": {"pack file index id":
                         "dbsnp:rs9000002;clinvar:vcv:9001001;clinvar:rcv:RCV900000001"}}
-    evidence = {"_note": "invented", "panel_version": "0.5.1", "entries": [
+    evidence = {"_note": "invented", "panel_version": "0.6.0", "entries": [
         {"rsid": "rs9000002", "condition": "Example condition one",
          "clinvar_record": "clinvar:rcv:RCV900000001", "significance": "Pathogenic",
          "review_status": "criteria provided, multiple submitters, no conflicts", "review_stars": 2}]}
@@ -4950,7 +4950,8 @@ def _run_r65(attempt):
 # pin move r292 item 2: the panel moved with its panel_version stamp only (was cdf4d15056399b0014fb778b1699ae8e94d180a0596cb6889b6b4350bbc463e3)
 # pin move v0.6.0 S2a (RD-80 item 4): the panel holds the approved content fields and their source row (was 746f8d3c2f32be70febd8207acc2356d01f2f5298cbab30946e50fdfedd345ab)
 # pin move v0.6.0 S2b (E6, E10): the approved explanations of the entries and gene tables (was 1ed7523423bd9c4181b0276a7c4e83996e455e79ae9bd575487db4a785027cac)
-REVIEWED_PANEL_SHA256 = "c729f6377388c9053763df1928be9668c24cade0d197aba1ece3dd7b421fc10b"
+# pin move v0.6.0 S5 (release verification): the version stamp 0.6.0 (was c729f6377388c9053763df1928be9668c24cade0d197aba1ece3dd7b421fc10b)
+REVIEWED_PANEL_SHA256 = "600aa108e73d190dafc2e3e4deaec67b538eb9eb75eea5fd7d0fd7a989aaaae9"
 N1_DBSNP_ORACLE = {
     "rs1800562": {"chromosome": "6", "position": 26093141,
                   "reference_allele": "G", "alternate_alleles": ["A", "T"]},
@@ -5638,14 +5639,14 @@ def _run_v030_s2(attempt):
     def version_literals():
         for rel in V030_S2_DATA_FILES:
             got = _v030_read_json(rel).get("panel_version")
-            _require(f"{rel}: panel_version {got!r}, expected '0.5.1'", got == "0.5.1")
+            _require(f"{rel}: panel_version {got!r}, expected '0.6.0'", got == "0.6.0")
         # v0.4.0 (owner decision O-8): the package version moves with the panel version.
         with open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8") as fh:
             pyproject = re.search(r'^version\s*=\s*"([^"]+)"', fh.read(), re.M).group(1)
         with open(os.path.join(ROOT, "snp_insights", "__init__.py"), encoding="utf-8") as fh:
             package = re.search(r'^__version__\s*=\s*"([^"]+)"', fh.read(), re.M).group(1)
-        _require(f"package versions {pyproject!r} and {package!r} are not both '0.5.1'",
-                 pyproject == package == "0.5.1")
+        _require(f"package versions {pyproject!r} and {package!r} are not both '0.6.0'",
+                 pyproject == package == "0.6.0")
         return True
     attempt("V030S2.version_literals", version_literals)
 
@@ -8281,6 +8282,55 @@ S2_ACTUAL_PINS = {
          # was (S3a) '94f7eb0a5aaadd67b0544f954e6eb0382d20ae10080410d8e4b3e3e4f50f86b5'
          '3e1836184ef4b521fe0c22a5e6fccc2313c1632b69e00f2d9f9e626328f8e81b'),
 }
+# v0.6.0 S5 (RD-81, RD-85, correction F3): the findings as written and the Markdown as printed with the version stamp of
+# this release. The pins above stand, compared with the stamp of v0.5.1 put back.
+S2_ACTUAL_PINS_060 = {
+    'raw.fast-track.cftr.synthetic.txt':
+        ('451ac6a5b6370f0b2ebb57d415a7418dd7b018eae1cb5367008dbeabcee857bc',
+         '087292d69b7c8a6a9179ec60071b117050e7630e238f09ba74d42f4b22d69b3b'),
+    'raw.fast-track.states.synthetic.txt':
+        ('61e46ac6fa328d730f39b432a4c7686ac4ea23871444c53177f7ca5dd3ef30ab',
+         'fca73452cfc7708fed48b19ee03bc68bbfcd0e18faf31f71fdafcb582cb014ef'),
+    'raw.fast-track.synthetic.txt':
+        ('d2074cd8910ad87d459de89224e6efd8c9645f35e5e0777cf0620b97f812bfda',
+         'df3a812b98b06a85a55d3d70990fcaa1e29494389d07cf30dccd5c62105366f1'),
+    'raw.pgx-staged.synthetic.txt':
+        ('c07b2e3948882bba0cb2ce64c727b36e79908be91afe3113952eb8184718dbcd',
+         '36d652095030761305449af6cae4aa93a43d0724786415924a8b5a99010b0c2d'),
+    'raw.pgx.synthetic.txt':
+        ('aecba6861f8817d3c0e4ff67fa3d53530fb94c9d45d327f255ecf4a99ade48f1',
+         'b6872c324dfda6a65813bdbfa0a1892251640ac5fcce9bb9e49ad6e34997ae6c'),
+    'raw.release.synthetic.states.txt':
+        ('383df9c69629ad751aca620f982f94778b0e94902a24924f5192a186733dab80',
+         'f591b8a2b4c56b7b2977195ae9de10390ade53f75e7c73a506197dff0add00a1'),
+    'raw.release.synthetic.txt':
+        ('e8f2873bd6fc3909ce33a6e3bf50778466fcc2f7f714c3a6831f4581c3f39c23',
+         '4ca0b6495c3941aec0bb2bc2850c76a9f1de0897885f6fd4cdae9c2fa2a5920a'),
+    'raw.sample.txt':
+        ('b0002e2969e3375c67c0f69031719a13688af9a5f6ba70bf6357c89d3b079490',
+         'c8ad0a8b984ac18e99d5e44577cf7832d90c20b82f0ef69b7352b72dc99aa180'),
+    'raw.sex.txt':
+        ('de891a71c2edc0c4f41b6885150ee56cc215432488276036d2996bff1befba33',
+         '05d55992efcaf5c15cdba3d3502d61068c02649d4bda0129940f2d20cec0893b'),
+    'raw.v050.frames-female.synthetic.txt':
+        ('9bcca9c869cd399edae9aa5486a94ce6505e0250993421e0938dfb94ba9f983f',
+         '081e2eb772a15d054709e9d94e0cfe4a22eb26efe1d24916c0a77f0aaed6d41a'),
+    'raw.v050.frames-male.synthetic.txt':
+        ('4c9f90464328d16b2717e5d11cac3b5f81430eec721f21cb8189dc80891253c8',
+         '1a7115f6ec28cd3af4161eb4308bd3fb3a2270fa8cf6e91c6b918bc167899fc6'),
+    'raw.v050.frames.synthetic.txt':
+        ('34719a270c266780e74a3be2ab92fb65e2c1fd19abdb79a2e54382ea6f9c783d',
+         'ce5d03f9c2195c9df886cbf5769ee9c5638a6d65d915ee119bfc4e21ec756883'),
+    'raw.v050.release-hom.synthetic.txt':
+        ('1e536385e0e92d125e224ad48f527b4b37f01116aa82db46c6097c0de4c2eb38',
+         'cbdbd14d12df41f59d9890690aa886a032be7be6b42e791b81eca8e373829bbc'),
+    'raw.v050.release-missing.synthetic.txt':
+        ('714cbd92d95a7d10767b6986ac4ab1cd9d64b6118117fd1963f5dd411f5cdfe7',
+         'bb4e8c4e803d42cd2949ecb0a4dad00009e24f17ac7567a5bee9cfd1cb1b3e5f'),
+    'raw.v050.release-named.synthetic.txt':
+        ('2ef3767677e4708d0847371d82f892893f2f4c141643bd48c86aee279ccf9c5a',
+         '1df7afc577c8ad55887a883876d1a3e278a423d2852aa3e41a6e24aafcc3b54e'),
+}
 S2_RECORD_GROUPS = ("afr", "amr", "asj", "eas", "fin", "nfe", "sas")
 S2_RECORD_HEADER = ["rsID", "variant id", "gnomad_af dataset", "dataset", "found", "filters", "ac", "an", "af"] \
     + list(S2_RECORD_GROUPS)
@@ -8543,7 +8593,7 @@ def _run_v060s2(attempt):
         annotate, run_stage3, _validate_report, _caveats = r256_modules()
         panel = read_panel()
         _require("every raw fixture is pinned", set(S2_ACTUAL_PINS) == set(r256_release_fixtures())
-                 == set(R256_RELEASE_PINS))
+                 == set(R256_RELEASE_PINS) == set(S2_ACTUAL_PINS_060))
         for fixture, want in S2_ACTUAL_PINS.items():
             doc = annotate.build_findings(os.path.join(ROOT, "fixtures", fixture), panel,
                                           annotate.load_aliases(ALIASES_PATH))
@@ -8561,6 +8611,9 @@ def _run_v060s2(attempt):
             back = importlib.import_module("test_report_content").restore_stamp(doc)
             got = (r256_digest(back), r256_digest(run_stage3.render(back, ir)))
             _require("%s: the actual outputs differ from their pins: %r" % (fixture, got), got == want)
+            printed = (r256_digest(doc), r256_digest(run_stage3.render(doc, ir)))
+            _require("%s: the outputs as printed differ from their pins: %r" % (fixture, printed),
+                     printed == S2_ACTUAL_PINS_060[fixture])
             projected = r256_build(fixture, panel)
             _require("%s: the projected control differs" % fixture,
                      (r256_digest(projected[0]), r256_digest(projected[2])) == R256_RELEASE_PINS[fixture])
@@ -9787,7 +9840,8 @@ STAGED_PGX_NOT_INCLUDED = {
 # pin move r239 item 7 (owner ruling D1): rs1800462 has no entry and TPMT lists it as unresolved
 # pin move r266 item 4: the source labels of the pgx-only build count its twelve entries (was b7fd8f83...)
 # pin move r292 item 2: the stamp of the nine-entry base is 0.5.1 (was d7e0f3eca25ec0710705c4e1a6eba73b941cc2750ed0bbbdb7ba5974bdaabdb3); with the stamp set back to 0.5.0 the old digest is reproduced
-STAGED_COMBINED_DIGEST = "1bba9afd4dcf44b19c426ca4c1d858bcb03d106cda9e7e13f191f7718223ecc0"
+# pin move v0.6.0 S5 (release verification): the version stamp 0.6.0 (was 1bba9afd4dcf44b19c426ca4c1d858bcb03d106cda9e7e13f191f7718223ecc0)
+STAGED_COMBINED_DIGEST = "31775b1430b03aabc704befdce70d00ead52b6552f0a90c232f2fac0eaa6557f"
 _T7_KEYS = {"rsID": "rsid", "allele name": "allele_name", "effect allele (fwd, GRCh37)": "effect_allele",
             "strand reconciliation": "strand_reconciliation", "function term": "function_term",
             "phenotype contribution": "phenotype_contribution", "actionable drugs": "actionable_drugs",
@@ -10209,16 +10263,20 @@ S3B10_FT_COUNTS = {"entries": 3, "evidence": 1}
 # pin move r241 item 2: the staged carrier entry, its evidence entry and its build input join the combined panel
 # pin move r266 item 4: the source labels (was 8e95727b...)
 # pin move r292 item 2: the panel_version stamp (was 58f01cc6728ff21f236366cd31f0d59c8bfc1410d00cc589f042292278af1019); with the stamp set back to 0.5.0 the old digest is reproduced
-S3B10_FT_DIGEST = "80b80d9a9fa1aa72230c4ba50eb10827691e489fe2b7af4550c55280ec40161f"
+# pin move v0.6.0 S5 (release verification): the version stamp 0.6.0 (was 80b80d9a9fa1aa72230c4ba50eb10827691e489fe2b7af4550c55280ec40161f)
+S3B10_FT_DIGEST = "5385a4885d05f485d17c6b720d87aff32d131403ae98e17f305e924fea295980"
 # pin move r292 item 2: the three files moved with their panel_version line only (were f111193852f37397f25420bebd4656ea50e3dcdc052d9de69da0b961f265b734, cdf4d15056399b0014fb778b1699ae8e94d180a0596cb6889b6b4350bbc463e3 and 6c9f7332dfc7c8c91d13c9dc764e6ef25f1daf7ac676178dd6f23b147ba8f3ab)
 S3B10_SHIPPED_SHA256 = {
     # pin move r255 item 2: the three files after the merge and the rebuild (were 25ea15ff..., 40231a7b... and f9ef7d59...)
-    "data/targets.release.json": "2dbaf05329993abd3d476f157b1cc7c0f985de011d47df3326305f6147131543",
+    # pin move v0.6.0 S5 (release verification): the version stamp 0.6.0 (was 2dbaf05329993abd3d476f157b1cc7c0f985de011d47df3326305f6147131543)
+    "data/targets.release.json": "8900f95c70ff9c2ea8cf8c970fa2a5bb172f20724b53c626aab2a9391a0d10c0",
     # pin move r266 item 4: the dbSNP and gnomAD source labels (was 678880be3631c7b72f4ea38f077b79f1405da2c41e2e2981b3cd84e98d00ec40)
     # pin move v0.6.0 S2a: the content fields and their source row (was 746f8d3c2f32be70febd8207acc2356d01f2f5298cbab30946e50fdfedd345ab)
     # pin move v0.6.0 S2b: the approved explanations (was 1ed7523423bd9c4181b0276a7c4e83996e455e79ae9bd575487db4a785027cac)
-    "data/targets.release-panel.json": "c729f6377388c9053763df1928be9668c24cade0d197aba1ece3dd7b421fc10b",
-    "data/targets.release-evidence.json": "b4bd496b921d992a2f422a77b43a238edc6832fe2e04180e7179a6f79049684c",
+    # pin move v0.6.0 S5 (release verification): the version stamp 0.6.0 (was c729f6377388c9053763df1928be9668c24cade0d197aba1ece3dd7b421fc10b)
+    "data/targets.release-panel.json": "600aa108e73d190dafc2e3e4deaec67b538eb9eb75eea5fd7d0fd7a989aaaae9",
+    # pin move v0.6.0 S5 (release verification): the version stamp 0.6.0 (was b4bd496b921d992a2f422a77b43a238edc6832fe2e04180e7179a6f79049684c)
+    "data/targets.release-evidence.json": "64369bf42ec5b36fe2c306521c5ccbad415c6923ac952bdd5c54410e38098d61",
 }
 S3B10_FT_KEYS = ("note", "variants", "evidence", "build_inputs", "provenance")
 
@@ -10474,7 +10532,7 @@ def _run_s3b10_staged(attempt):
             with open(os.path.join(ROOT, rel), "rb") as fh:
                 got = hashlib.sha256(fh.read()).hexdigest()
             _require("%s is byte-identical to the shipped file (got %s)" % (rel, got), got == want)
-        _require("panel_version is 0.5.1 (release verification, r292 item 2)", _v030_read_json("data/targets.release.json")["panel_version"] == "0.5.1")
+        _require("panel_version is 0.6.0 (release verification, v0.6.0 S5)", _v030_read_json("data/targets.release.json")["panel_version"] == "0.6.0")
         targets = _v030_read_json("data/targets.release.json")
         _require("the shipped targets hold the two merged discussion_prompt entries (r255 item 2)",
                  len([v for v in targets["variants"] if v.get("result_type") == "discussion_prompt"]) == 2)
@@ -12295,8 +12353,8 @@ def _run_r255_merge(attempt):
         _require("the shipped evidence file holds the pgx tables block and the CFTR entry",
                  evidence.get("pgx") == pgx["pgx"] and evidence["entries"][-1] == ft["evidence"][0])
         for name, doc in (("targets", targets), ("evidence", evidence), ("panel", panel)):
-            _require("%s: panel_version is 0.5.1 (release verification, r292 item 2)" % name,
-                     doc["panel_version"] == "0.5.1")
+            _require("%s: panel_version is 0.6.0 (release verification, v0.6.0 S5)" % name,
+                     doc["panel_version"] == "0.6.0")
         return True
     attempt("R255.the_merged_panel_holds_twenty_four_entries_in_merge_order",
             the_merged_panel_holds_twenty_four_entries_in_merge_order)
@@ -13427,6 +13485,41 @@ def _v060rv_run_outputs():
         _require("%s: files differ beyond the stamps: %r"
                  % (fixture, sorted(name for name in got if got[name] != V060RV_OUTPUTS[fixture][name])),
                  got == V060RV_OUTPUTS[fixture])
+    return True
+
+
+# v0.6.0 S5: the values that the moved file pins had with the stamp of v0.5.1.
+V060RV_BEFORE_SHIPPED = {
+    "data/targets.release.json": "2dbaf05329993abd3d476f157b1cc7c0f985de011d47df3326305f6147131543",
+    "data/targets.release-evidence.json": "b4bd496b921d992a2f422a77b43a238edc6832fe2e04180e7179a6f79049684c",
+    "data/targets.release-panel.json": "c729f6377388c9053763df1928be9668c24cade0d197aba1ece3dd7b421fc10b",
+}
+V060RV_BEFORE_STAGED_COMBINED = "1bba9afd4dcf44b19c426ca4c1d858bcb03d106cda9e7e13f191f7718223ecc0"
+V060RV_BEFORE_S3B10_FT = "80b80d9a9fa1aa72230c4ba50eb10827691e489fe2b7af4550c55280ec40161f"
+
+
+@r256r_gate("V060RV.moved_file_pins_reproduce_with_the_v051_stamp_put_back")
+def _v060rv_moved_file_pins():
+    now, before = b'\n  "panel_version": "0.6.0",\n', b'\n  "panel_version": "0.5.1",\n'
+    _require("the three shipped files", sorted(V060RV_BEFORE_SHIPPED) == sorted(S3B10_SHIPPED_SHA256))
+    for rel, want in V060RV_BEFORE_SHIPPED.items():
+        raw = _r255_file_bytes(rel)
+        _require("%s: one panel_version line at this release" % rel, raw.count(now) == 1)
+        got = r266c_sha(raw.replace(now, before))
+        _require("%s: the earlier pin is not reproduced: %s" % (rel, got), got == want)
+        _require("%s: the moved pin differs from the earlier one" % rel, S3B10_SHIPPED_SHA256[rel] != want)
+    _require("the reviewed panel pin is the shipped one",
+             REVIEWED_PANEL_SHA256 == S3B10_SHIPPED_SHA256["data/targets.release-panel.json"])
+    pgx, ft = _v030_read_json(STAGED_PGX_REL), _v030_read_json(S3B10_FT_REL)
+    for label, built, want in (("staged combined", _staged_combined_build(pgx), V060RV_BEFORE_STAGED_COMBINED),
+                               ("with the fast track", _staged_combined_build(pgx, ft), V060RV_BEFORE_S3B10_FT)):
+        _require("%s: the build states this release" % label, built["panel_version"] == "0.6.0")
+        built["panel_version"] = "0.5.1"
+        got = hashlib.sha256(json.dumps(built, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        _require("%s: the earlier digest is not reproduced: %s" % (label, got), got == want)
+    _require("the targets shape check refuses the previous stamp",
+             list(check_targets_shape(dict(_v030_read_json("data/targets.release.json"), panel_version="0.5.1")))
+             == ["shape: panel_version '0.5.1'"])
     return True
 
 

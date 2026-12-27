@@ -786,6 +786,9 @@ def _tproj_no_content():
         documents = [annotated(panel()) for _name, panel in PANELS]
     with open(os.path.join(ROOT, "data", "panel.sample.json"), encoding="utf-8") as fh:
         legacy = _mod("annotate").build_findings(os.path.join(ROOT, "fixtures", "raw.sample.txt"), json.load(fh))
+    # v0.6.0 S5 (RD-81, correction F4): the stamp of this release is mapped before the return (its own gate
+    # V060RV.projection_puts_back_only_the_stamp_of_this_release), so the legacy document states the fixed test stamp
+    legacy["provenance"]["pipeline_version"] = "0.0.0"
     documents.append(legacy)
     _require("the legacy document is 1.1.0", legacy["schema_version"] == "1.1.0")
     for doc in documents:

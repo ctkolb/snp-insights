@@ -3802,8 +3802,14 @@ S2C5_CHECKERS_SHA256 = "148100d6b7e5dae4b7877f77ee68e02fe9f7710e675fec39f6bdf7d6
 # pin move r292 item 2 (version policy 0.5.1): the same digests moved again with provenance.pipeline_version (0.5.0 to 0.5.1);
 # with PIPELINE_VERSION set back to 0.5.0 the digests of the base are reproduced (the IR digests never moved), so nothing else moved.
 S2C5_RAW_SEX_DIGESTS = {
-    "sex_panel": {"doc": "16aa118d1a4efd136905986942d31bfca88d63118f4e7b1e3454e3ebe65b89a0", "ir": "b85733144a75d8ee67c9035ef7f2c2a5ea86db7f60da037264de2f974266a08d", "md": "29240d4e8b073b29c5a504086cf1e56ccfa3557b76d98512ea6e7d53c49c43fe"},
+    "sex_panel": {"doc": "2e5f63fda6fb6ccb9d2617ee880a33d1fea85d04318f1f529066e49dea617891", "ir": "b85733144a75d8ee67c9035ef7f2c2a5ea86db7f60da037264de2f974266a08d", "md": "4517bfc087b91f6964b4d5de2c1b668d58d5fd111fd8e33d44b3cba88bca85bc"},
     "release_panel": {"doc": "1f1c8709edc821beacf41d10c49fbf044ea95863eadc16d21e3b39223cea2cb7", "ir": "570b28cfeebb770e73da99060b27cf00ad18a017f2a4eada215c395ba85fada2", "md": "e44fb33bb018cf0a59d8f569fb7d8e0e9b90425961d96ffd9a9d9819b6ca9196"}}
+# pin move v0.6.0 S5 (release verification): the sex-chromosome panel is compared directly, so its document and report
+# moved with provenance.pipeline_version; the values below are reproduced with the stamp of v0.5.1 put back.
+S2C5_SEX_PANEL_BEFORE_060 = {
+    "doc": "16aa118d1a4efd136905986942d31bfca88d63118f4e7b1e3454e3ebe65b89a0",
+    "ir": "b85733144a75d8ee67c9035ef7f2c2a5ea86db7f60da037264de2f974266a08d",
+    "md": "29240d4e8b073b29c5a504086cf1e56ccfa3557b76d98512ea6e7d53c49c43fe"}
 
 
 def _s2c5_row_sha(trp, row):
@@ -3912,6 +3918,15 @@ def _s2c5_raw_sex_outputs_byte_identical():
     sex-chromosome panel and for the nine-entry release panel. Passes on the base."""
     got = s2c5_raw_sex_artifacts()
     _require("a raw.sex.txt output changed: %r" % got, got == S2C5_RAW_SEX_DIGESTS)
+    doc = importlib.import_module("annotate").build_findings(os.path.join(ROOT, "fixtures", "raw.sex.txt"),
+                                                             _s2c5_sex_panel(), {})
+    doc["provenance"]["generated_at"] = CHAR9_FIXED_AT
+    back = importlib.import_module("test_report_content").restore_stamp(doc)
+    ir = importlib.import_module("run").template_ir(back, "0" * 64)
+    md = importlib.import_module("render_report").render(back, ir)
+    old = {"doc": _canon_sha(back), "ir": _canon_sha(ir), "md": hashlib.sha256(md.encode("utf-8")).hexdigest()}
+    _require("with the v0.5.1 stamp put back the earlier values are not reproduced: %r" % old,
+             old == S2C5_SEX_PANEL_BEFORE_060)
     return True
 
 
@@ -6688,7 +6703,15 @@ def _s2r7f_f5_identifiers_in_one_exact_form():
 # provenance.pipeline_version (0.4.0 to 0.5.0); with PIPELINE_VERSION set back to 0.4.0 the old digests are reproduced, so nothing else moved.
 # pin move r292 item 2 (version policy 0.5.1): the same digests moved again with provenance.pipeline_version (0.5.0 to 0.5.1);
 # with PIPELINE_VERSION set back to 0.5.0 the digests of the base are reproduced (the IR digests never moved), so nothing else moved.
+# pin move v0.6.0 S5 (release verification): the payloads moved with provenance.pipeline_version; the earlier values
+# are reproduced with the stamp of v0.5.1 put back into the document (the request is not projected).
 S2R7F_BASE_PAYLOADS = {
+    ("raw.release.synthetic.txt", "local"): "812a22161b1c1ab789bebb4c8007da0c8df2b8ccc02b5458b0865ed9f1e0a8ee",
+    ("raw.release.synthetic.txt", "online"): "f3c36e1075b34fd794406913036c4a9109e990cea0d5565cd9d2b188a8e78bc3",
+    ("raw.release.synthetic.states.txt", "local"): "4ca673a6528c282b78cd23ca52cb9cfac6a2da26203e35eb4af82dd35f3e53a9",
+    ("raw.release.synthetic.states.txt", "online"): "8ca2424afe6da824b8cc4fae2b00e3866dc2213b68689a28bac0eb3eb91b79cd",
+}
+S2R7F_BASE_PAYLOADS_BEFORE_060 = {
     ("raw.release.synthetic.txt", "local"): "d71d3ede16f8ce720bd5e67152448bbfc9b61531fb950140676cfb016afd446a",
     ("raw.release.synthetic.txt", "online"): "32ff72b30c1812ee936824cfb9cb4222e39e14a7f9292d5a89a81c11c6dce123",
     ("raw.release.synthetic.states.txt", "local"): "0590f850339427b7eba5dcdbc1ae23b67596433b732e0a7f7508addd684acc13",
@@ -6700,7 +6723,15 @@ S2R7F_BASE_PAYLOADS = {
 # provenance.pipeline_version (0.4.0 to 0.5.0); with PIPELINE_VERSION set back to 0.4.0 the old digests are reproduced, so nothing else moved.
 # pin move r292 item 2 (version policy 0.5.1): the same digests moved again with provenance.pipeline_version (0.5.0 to 0.5.1);
 # with PIPELINE_VERSION set back to 0.5.0 the digests of the base are reproduced (the IR digests never moved), so nothing else moved.
+# pin move v0.6.0 S5 (release verification): the payloads moved with provenance.pipeline_version; the earlier values
+# are reproduced with the stamp of v0.5.1 put back into the document (the request is not projected).
 S2R7F_R259_PAYLOADS = {
+    ("raw.release.synthetic.txt", "local"): "04f4e0c39251e8f33c042ea747e1ff71dd12b3a3bd5db6d965aebe30ba6655ae",
+    ("raw.release.synthetic.txt", "online"): "f69b4901466e6dc2c6889db83498ddb9d799181c5d560d19f2d4075fee39007e",
+    ("raw.release.synthetic.states.txt", "local"): "e2ea156a2fc66b6e064680c5833201f7ff21d2a3703a834faa9f7b29b63fee37",
+    ("raw.release.synthetic.states.txt", "online"): "67b3f219aaf219a5fbb98688e0f95875e206d840a43d8ec3df82a5ea658a52ec",
+}
+S2R7F_R259_PAYLOADS_BEFORE_060 = {
     ("raw.release.synthetic.txt", "local"): "56e2e9c6d4dbf681b0532c92660732352051322d654d1e439257853d37e148bb",
     ("raw.release.synthetic.txt", "online"): "9203609ac22c1d7bf5d88fe3ca54c7c30a206a68f07078982cf0c324250dc9ec",
     ("raw.release.synthetic.states.txt", "local"): "69f7676b52526ded6cc7f52765d0145836f51baf507966cbc2043c7084ac84ee",
@@ -6759,6 +6790,14 @@ def _s2r7f_b2_full_payload_of_existing_documents_as_at_base():
         msgs = prompt.build_messages(doc, "0" * 64, **kw)
         got = hashlib.sha256(json.dumps(msgs, sort_keys=True).encode()).hexdigest()
         _require("%s/%s: the payload as sent differs from r259: %s" % (raw, mode, got), got == S2R7F_R259_PAYLOADS[(raw, mode)])
+        back = importlib.import_module("test_report_content").restore_stamp(doc)
+        with mock.patch.object(prompt, "header_free", lambda view: view):
+            got = hashlib.sha256(json.dumps(prompt.build_messages(back, "0" * 64, **kw), sort_keys=True).encode()).hexdigest()
+        _require("%s/%s: the earlier base payload is not reproduced: %s" % (raw, mode, got),
+                 got == S2R7F_BASE_PAYLOADS_BEFORE_060[(raw, mode)])
+        got = hashlib.sha256(json.dumps(prompt.build_messages(back, "0" * 64, **kw), sort_keys=True).encode()).hexdigest()
+        _require("%s/%s: the earlier payload as sent is not reproduced: %s" % (raw, mode, got),
+                 got == S2R7F_R259_PAYLOADS_BEFORE_060[(raw, mode)])
         allowed = [ln for ln in msgs[1]["content"].splitlines() if ln.startswith("Allowed caveat_ids")][0]
         _require("%s/%s: no new-type caveat id is offered" % (raw, mode),
                  not any(k in allowed for k in ("prompt_scope", "pgx_limits", "pgx_population", "g6pd_scope")))
