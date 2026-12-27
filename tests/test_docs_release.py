@@ -5410,6 +5410,8 @@ V060RV_CLAIM_PATTERNS = (
 # claim about v0.6.0 in every current-status document; and true sentences that stay accepted there
 V060RV_ADDED_CLAIMS = (
     "The owner published v0.6.0.",
+    "The owner has made v0.6.0 public.",
+    "v0.6.0 has been made public.",
     "We released v0.6.0.",
     "We have now released version 0.6.0.",
     "The project shipped 0.6.0.",
@@ -5432,6 +5434,7 @@ V060RV_ADDED_CLAIMS = (
     "This release has shipped.",
     "This version is out.",
     "We released this version.",
+    "We have not yet published v0.6.0, but the owner tagged the release v0.6.0.",
     "The owner published the package as version 0.6.0.",
     "v0.6.0 was tagged.",
     "v0.6.0 has launched.",
@@ -5490,6 +5493,14 @@ V060RV_ACCEPTED_SENTENCES = (
     "v0.5.1 has been officially released.",
     "v0.5.1 is now officially out.",
     "v0.6.0 has not been officially released.",
+    "We have not yet made v0.6.0 public.",
+    "We have not yet published v0.6.0.",
+    "The owner has never tagged version 0.6.0.",
+    "We haven't published v0.6.0.",
+    # S5C-3: the same denial in front of each other active-voice pattern
+    "The owner has not cut v0.6.0.",
+    "We have not published this release.",
+    "We have not tagged v0.6.0.",
     "v0.6.0 has been officially reviewed.",
     "v0.6.0 will be officially released after the checkpoint.",
     "v0.6.0 is officially out of scope.",
