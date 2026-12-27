@@ -8557,7 +8557,9 @@ def _run_v060s2(attempt):
             finally:
                 shutil.rmtree(directory)
             _require("%s: the folder is removed" % fixture, not os.path.exists(directory))
-            got = (r256_digest(doc), r256_digest(run_stage3.render(doc, ir)))
+            # RD-81 (v0.6.0 S5, correction F3): these pins hold the stamp of v0.5.1; it is put back, nothing else
+            back = importlib.import_module("test_report_content").restore_stamp(doc)
+            got = (r256_digest(back), r256_digest(run_stage3.render(back, ir)))
             _require("%s: the actual outputs differ from their pins: %r" % (fixture, got), got == want)
             projected = r256_build(fixture, panel)
             _require("%s: the projected control differs" % fixture,
@@ -13252,6 +13254,179 @@ def _r292c_release_layer():
                                      for s in ir["sections"] for c in s["claims"]], sort_keys=True)))
         _require("%s: document, report or claims differ beyond the pipeline version: %r" % (fixture, got),
                  got == R292C_FIXTURES[fixture])
+    return True
+
+
+# =============================================================================
+# v0.6.0 S5 release verification (sheet 5.3, corrections F2 and F3): CHARACTERIZATION. The release verification changes only
+# the version stamps. These gates stand beside the R292C gates and read what R292C does not: the whole bytes of the three
+# release data files (the v0.6.0 content fields included), and the five files that `run --template-only` writes, not
+# projected. Only the named stamp slots are set aside, each after its value is checked: the `panel_version` line of a data
+# file; the pipeline version of findings.json and of the two Pipeline lines; the findings hash of report.ir.json and
+# report.run.json. The input hash stays pinned. They pass on the base and must pass unmodified after the change.
+# =============================================================================
+V060RV_DATA = {
+    'data/targets.release.json':
+        '86d43a6aa2f5996531314d46b9052a3bb6ccbd4ba5622103e3118f9d88429606',
+    'data/targets.release-evidence.json':
+        'd496f5003fa7998e6acf3e6b6c787cf4759ab8466f16c87abb4aa43343428fb7',
+    'data/targets.release-panel.json':
+        'baf19ed52727233485ecc264e9dbb36337c09eed89ff4250a5bfd2cbca83ea56',
+}
+V060RV_OUTPUTS = {
+    'raw.fast-track.cftr.synthetic.txt': {
+        'findings.json': 'b0b1201eee06bd6ff7f0d5b0692f509210f4f71d7254d1eef810d33f3e3fb9d6',
+        'report.html': '759042680c4b1cd4f0aef290cb61c11c1b2a4afd4f15dd6d39aff39b0ffa9988',
+        'report.ir.json': 'a23bf11629ebd4709c277fe746f5c32eb2c73620cf68560a794b5ca7586c2933',
+        'report.md': 'df835b632fc258197cc01fb37e27fb471e994776f30dbfb3d913202962ad64ce',
+        'report.run.json': '57afb43a0e0960ea3db79faef3dec9e7e417ef64cd9fc640032153c173ad1a6a',
+    },
+    'raw.fast-track.states.synthetic.txt': {
+        'findings.json': '27365347ce96edef45ccf36fdbfd6954fca641a01e386fbe5740b0f4e4c5f01e',
+        'report.html': '2a80d7f15137505fdb5ccc80889f1810bb37bcc7271d5a5c01048b0f38c09e7b',
+        'report.ir.json': 'e245d91f9a7f7ba9be1857151815b57529563fa9575de3a152a33fe6509317c5',
+        'report.md': '2c5f3a22c570928e8361199b6bcfb19da85ac673f04e883e92c27d064acee2a3',
+        'report.run.json': '2bec5c810bf30b97cd20a12acf081e70bbd3d1d31063d7113fbb20ee5b382a15',
+    },
+    'raw.fast-track.synthetic.txt': {
+        'findings.json': '0a42334529f4db7dd7acfdaa407a91f41c09c13d66a88e705934e29f28e6f5fa',
+        'report.html': '0309d6846a34d73cf76679ab252c2184394790d9e029fc7d5b9168ef196c4a02',
+        'report.ir.json': 'b144e4f6e5a8e575b19778d5470197aa05ae63a56e4e7f0b8af3b41d9c01136a',
+        'report.md': '14cfdd11621f40eb21d932ac5b509968eac944389569549f018ca606ff86f619',
+        'report.run.json': '8fa5652b0a07ca6d64cd2d75f4cc5eac56fc976ab41f0305d803066bcb1889a4',
+    },
+    'raw.pgx-staged.synthetic.txt': {
+        'findings.json': '095a7207d35527f4b38a3ae31c49b21c0dc2703d74c011a5ef3d92123ba73551',
+        'report.html': '4d1c79956725ec1cbb6eaf318c84f3c65f2925da4ec50f84fc8eea36a0fe5631',
+        'report.ir.json': '7060b61eb6b4c4dcd307d0cf6bc2d2b11a3c208fadad25c877dc6ae2720d281e',
+        'report.md': '8a77bb5fc2e00087e378a843afd01204909867e896212a5aa9fbe09f923c5c06',
+        'report.run.json': '84770fd89005f384680338494acb8a35395838775cca7730e0fb1373c0fa6a02',
+    },
+    'raw.pgx.synthetic.txt': {
+        'findings.json': '863476fbdff638277d9b72f0b2a3f5022b0e37e8dae0efcdd708dd81275bb829',
+        'report.html': '3fb949305cdb0bb146d2356418e9b67c8aeea8477ce09a5e46e4e79d0400e8dd',
+        'report.ir.json': '06f4fd023a2b0792bf8e1452dff4adae612e6002e12d2456df97c222a9db3866',
+        'report.md': '0e4f744d69e385cd1f36985c02f5b729abcc1ced225af012dbd626a932d929a4',
+        'report.run.json': '97c34fa0372e53e27832bae7aa8d263db007808d963a8bd67a38c9091d54ee20',
+    },
+    'raw.release.synthetic.states.txt': {
+        'findings.json': '5763319ec1a17572604edffc7f4bf101ba925c7bdabccd34b53e790c3cb13540',
+        'report.html': 'cfe5ac67e39ca9c4fe2b5d65c2e69d3c9bb5d99afb6f11170394a38e840d459b',
+        'report.ir.json': '1558656059549cf866dad269046662dfbbd9c0d9e7b3ce2e413d24b38b922add',
+        'report.md': 'c47aac18cf2644e72bf60db10acef9ea2bc97d516e651024079eca3cec020bd0',
+        'report.run.json': '2e906cee0f8f4ede2e6049e04dac231c2659b8570765dccb86b702f106639ec5',
+    },
+    'raw.release.synthetic.txt': {
+        'findings.json': '0328930d47da3256eed47952e4e7749d622ea64c7d63ffd849d008ce130869cb',
+        'report.html': '8430328ff33d4f37067b045ce6baac95a535132f98d4cf647ef9a804eebb723f',
+        'report.ir.json': 'f49082829511389ed82185bb1fee8c5d6f3f40c20a26d1ca15d12a3bdf2f1b6f',
+        'report.md': '650b93a5e154f695db7d5e77b97202399b10c07f78c2259d1b2c87e70e868f8e',
+        'report.run.json': '5e0238b5dc7662ff11cdad31b0ecdf49305b69924dde1025c38f22b5a312ec61',
+    },
+    'raw.sample.txt': {
+        'findings.json': 'f1be202cce4ce98ae5db128cadbe135ba522b6d307ba1aa897c3f7557205da53',
+        'report.html': '0b550191db05f7acab05f26a353928926ee7c8966846bfef874cc49a6d4aa1d4',
+        'report.ir.json': '9637a41b8274c978869e8f124d3a0503cf10a9f364bc7e416bebf1fbe07452f0',
+        'report.md': 'd6cb1d3309203df767b8de18c589613689e4fe0271dc32e2bc9282b49af91a1d',
+        'report.run.json': 'ef3f215b9cc507f9cf653dc5d822269d0e94880c2a8e44162267ae0c227c474d',
+    },
+    'raw.sex.txt': {
+        'findings.json': '3e76d5fbbfe8e1f0dd6a753adfc22da51feb7622f005776137533dd088154a05',
+        'report.html': '9bd27dd5d573ef233f910d11c487a6e911e27d40523be7579ada7710a36c7cba',
+        'report.ir.json': '5f2376d74751b0d29536d1f701e955730c5972faf44cb4857f81f2a7d8d505a8',
+        'report.md': '1088a8630a13632192b59c4434d2cf0a6f909993a00cb2eea8e104ebc0a0d6d2',
+        'report.run.json': '3cf1d03c62900da31e25ac3b4f244424662f3eeb984b3a1f67be6784c71b0a5e',
+    },
+    'raw.v050.frames-female.synthetic.txt': {
+        'findings.json': 'a227c732c9f7a71e1da955b8eda175291ced6e9542c5f29525e0e1b9e6199252',
+        'report.html': '15608222818618b2516d964b8ebdb8117e43155c70f8e258c1b5c142a4bdad47',
+        'report.ir.json': '06f4fd023a2b0792bf8e1452dff4adae612e6002e12d2456df97c222a9db3866',
+        'report.md': 'f8505dc8badbebd5efcd8c39fcb50244b2d46bcca006582ed03884b2429e6b0d',
+        'report.run.json': '39dae41d3bc1e38f04bf53e60f004b9ba078fcb0caee6533fd9ae706f817f876',
+    },
+    'raw.v050.frames-male.synthetic.txt': {
+        'findings.json': '1feaf8c846a7eafa5c7aec5c6d2003bf7763dbcc99d522d57b29983357b91cff',
+        'report.html': 'ab5fab3c9e1f173bb0436c928a8691385e63486fcb2e106fec2294d0c16cc63b',
+        'report.ir.json': '06f4fd023a2b0792bf8e1452dff4adae612e6002e12d2456df97c222a9db3866',
+        'report.md': '38594f0323f6ace679e8bddf39c821299c4a9b07427483d32aa20cdf1d666aa1',
+        'report.run.json': 'e4573a52a7aa835f15a9317adf1280b659ec994ec57f6a91c41a3938de50f065',
+    },
+    'raw.v050.frames.synthetic.txt': {
+        'findings.json': 'ab82582beeddf9d064eb4811ffd01c35c613282351168f5c83ba202165d109e9',
+        'report.html': 'c47b01d40c7da046ec121db5310f3ba11b046c36cace8b3566c1a9141b3d5be0',
+        'report.ir.json': '06f4fd023a2b0792bf8e1452dff4adae612e6002e12d2456df97c222a9db3866',
+        'report.md': 'e4e499e5982970a42844c020b52070ad8295702e143bf0b0c881a25caf22e97b',
+        'report.run.json': 'd953720714198c8d75a85ef9260b076a4bc443d7f880abc01918525dd04b4b09',
+    },
+    'raw.v050.release-hom.synthetic.txt': {
+        'findings.json': '1bd31fba8fb4bba6740f37eea2a98341f0942354061300508928c59c39e65961',
+        'report.html': 'd1f2e7c5da440c385c5eeb81517bb4e11196b956f5fc1fd3bf42c5b35a60802b',
+        'report.ir.json': 'b99d96c7bc900853027c18d63d30eced7a9ad8f47bb6bcf7c7c95396cf0e49cf',
+        'report.md': '36b38c416ac89b709067da6009052ee1f942a4849568c35704ae1c7caf942824',
+        'report.run.json': '5d1fac41a88a0a8eceecedd6eacc95dede20a5dbf08def4e26d42ed73ca9251e',
+    },
+    'raw.v050.release-missing.synthetic.txt': {
+        'findings.json': 'cb603d516af7821377530cdd3a703b4f1b950e1d2a6ce4ea101432404a46df4d',
+        'report.html': '8267efe69a0950eb22159106f257703926725139e480b867cdf8ac4cfa9dd69b',
+        'report.ir.json': '7682919dd86b82217435fdd6bdbf56a41b275e303e839ad8ecf0fa3f65853f7b',
+        'report.md': '931d7da6e3efbf255203cbf42a3988f03b353981390bfd487ce5f1f90742cdc2',
+        'report.run.json': '2909301563b83acfc1487e3e7f5a9babbc649f5f79d742e7499a044e533bae3d',
+    },
+    'raw.v050.release-named.synthetic.txt': {
+        'findings.json': '7c771ca7d3df2963c2ec9691af76a9ba32c985f72f7d55bc5e61b43a860ca499',
+        'report.html': '7bfa2c32e4e3e6954819427433297569f175eba658039d803e5d5b145ecfc172',
+        'report.ir.json': 'a3265aa523db1702992257780e64f444790c28f5e4d5f250395b9561cabb2e5b',
+        'report.md': '1fb8928599e80d20ba8a21082ffebd8fd4365972c41aeffe690931a3fc6886b3',
+        'report.run.json': '36722b74bb5ad502e37f775ec64ae3da1009ec2b160d02309a6e8e222b1d2dec',
+    },
+}
+
+
+@r256r_gate("V060RV.release_data_files_differ_only_in_the_panel_version_line")
+def _v060rv_data_bytes():
+    import snp_insights
+    line = ('\n  "panel_version": "%s",\n' % snp_insights.__version__).encode()
+    _require("the three release data files are pinned",
+             sorted(V060RV_DATA) == sorted(R292C_STAMP_ONLY_DATA) and len(V060RV_DATA) == 3)
+    for rel, want in V060RV_DATA.items():
+        raw = _r255_file_bytes(rel)
+        _require("%s: one panel_version line, holding the current version" % rel,
+                 raw.count(line) == 1 and raw.count(b'"panel_version"') == 1)
+        got = r266c_sha(raw.replace(line, b'\n  "panel_version": "SLOT",\n'))
+        _require("%s: bytes differ outside the panel_version line: %s" % (rel, got), got == want)
+    return True
+
+
+@r256r_gate("V060RV.run_outputs_of_every_fixture_differ_only_in_the_stamps")
+def _v060rv_run_outputs():
+    from pathlib import Path
+    from unittest import mock
+    page = importlib.import_module("test_report_html")  # the fixed clock and the slot check of the stored-report pins
+    annotate, run, validate_report, _caveats = r256_modules()
+    fixtures = r256_release_fixtures()
+    _require("exactly the fifteen pinned fixtures: %r" % sorted(set(fixtures) ^ set(V060RV_OUTPUTS)),
+             len(fixtures) == 15 and set(fixtures) == set(V060RV_OUTPUTS))
+    for fixture in fixtures:
+        directory = tempfile.mkdtemp(prefix="v060rv-run-")
+        try:
+            folder = Path(directory)
+            with mock.patch.object(annotate, "datetime", page.Clock), mock.patch.object(run, "datetime", page.Clock):
+                rc, _out, err, calls = page.invoke(page.arguments(folder, pair=(fixture, "targets.release-panel.json")))
+            _require("%s: run exits 0 without a model: %r %r" % (fixture, rc, err), rc == 0 and calls == 0)
+            _require("%s: the five files" % fixture, set(os.listdir(directory)) == set(page.ALL) and len(page.ALL) == 5)
+            findings = folder / "findings.json"
+            errors, _warnings = validate_report.check(str(findings), page.load(folder, "report.ir.json"),
+                                                      findings=page.load(folder, "findings.json"))
+            _require("%s: the report is valid: %r" % (fixture, errors[:3]), errors == [])
+            got = {name: page.normalized(folder, name, findings) for name in sorted(page.ALL)}
+        finally:
+            shutil.rmtree(directory)
+        _require("%s: the folder is removed" % fixture, not os.path.exists(directory))
+        _require("%s: each file holds its one stamp or findings-hash slot with the current value: %r"
+                 % (fixture, sorted(name for name in got if got[name] is None)), None not in got.values())
+        _require("%s: files differ beyond the stamps: %r"
+                 % (fixture, sorted(name for name in got if got[name] != V060RV_OUTPUTS[fixture][name])),
+                 got == V060RV_OUTPUTS[fixture])
     return True
 
 

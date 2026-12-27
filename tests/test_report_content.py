@@ -319,10 +319,26 @@ def list_source_rows():
         return json.load(fh)["source_rows"]
 
 
+# RD-81 (v0.6.0 S5): the historical pins hold the version stamp of v0.5.1. The projection puts it back where a
+# document states the stamp of v0.6.0; a document with any other stamp keeps it.
+STAMP_OF_060 = "0.6.0"
+STAMP_BEFORE_060 = "0.5.1"
+
+
+def restore_stamp(doc):
+    """A copy with the pipeline version of v0.5.1 when the document states that of v0.6.0; the document otherwise."""
+    if doc["provenance"].get("pipeline_version") != STAMP_OF_060:
+        return doc
+    out = copy.deepcopy(doc)
+    out["provenance"]["pipeline_version"] = STAMP_BEFORE_060
+    return out
+
+
 def project_findings(doc, rows=None):
-    """The findings part. A document in which no finding carries a content field is returned as it is, version
-    included. Otherwise a copy without the three fields, with the version of today's rule (stage2/annotate.py) and
+    """The findings part. The version stamp is put back first (restore_stamp). A document in which no finding then
+    carries a content field is returned as it is, schema version included. Otherwise a copy without the three fields, with the version of today's rule (stage2/annotate.py) and
     without the source rows of the list."""
+    doc = restore_stamp(doc)
     if not any(field in finding for finding in doc["findings"] for field in PROJECTED_FIELDS):
         return doc
     out = copy.deepcopy(doc)
@@ -3576,6 +3592,25 @@ def _tapproved_stage2():
             message = _panel_refused(label, lambda: annotated(panel), *items)
             _require("%s: the message holds a value: %s" % (label, message),
                      not re.search(r"pmid|gnomad|1\.4%|1800|levels", message))
+
+
+@gate("V060RV.projection_puts_back_only_the_stamp_of_this_release")
+def _v060rv_projection_stamp():
+    helper = _helper()
+    _require("the two stamps", (helper.STAMP_OF_060, helper.STAMP_BEFORE_060) == ("0.6.0", "0.5.1"))
+    with _with_texts_and_list():
+        for label, panel in (("content", content_panel()), ("no content", new_type_panel())):
+            doc = annotated(panel)
+            for stamp, want in (("0.6.0", "0.5.1"), ("0.5.1", "0.5.1"), ("0.0.0", "0.0.0"), ("9.9.9", "9.9.9")):
+                doc["provenance"]["pipeline_version"] = stamp
+                before = copy.deepcopy(doc)
+                got = helper.project_findings(doc, rows=[PAYLOAD_ROW])
+                _require("%s %s: the projected stamp" % (label, stamp), got["provenance"]["pipeline_version"] == want)
+                _require("%s %s: the input is not changed" % (label, stamp), doc == before)
+                restored = helper.restore_stamp(doc)
+                _require("%s %s: restore_stamp changes the stamp only" % (label, stamp),
+                         restored == dict(before, provenance=dict(before["provenance"], pipeline_version=want))
+                         and doc == before)
 
 
 @gate("V060S1.T-PROJ.real_annotator_output_projects_to_the_twin")
