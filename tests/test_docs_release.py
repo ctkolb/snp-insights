@@ -5469,7 +5469,7 @@ V060RV_ACCEPTED_SENTENCES = (
     "v0.6.0 will be released after the checkpoint.",
     "The tag and the publication of v0.6.0 are the owner's.",
     "The version before 10.6.0 is out.",
-    "A build numbered 0.6.0.1 is out.",
+    "We released build 0.6.0.1.",
     "Two entries were cut in v0.6.0.",
 )
 V060RV_CANDIDATE_WORDING = r"release\s+candidate\s+until\s+the\s+owner\s+tags(?:\s+it)?|awaiting\s+the\s+owner's\s+tag"
