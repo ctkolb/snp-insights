@@ -5399,6 +5399,8 @@ V060RV_ADVERBS = r"(?:%s )*" % V060RV_ADVERB
 V060RV_AUX = V060RV_ADVERBS + r"(?:(?:has|had|is|was|got) %s(?:been %s)?)?" % (V060RV_ADVERBS, V060RV_ADVERBS)
 V060RV_SUBJECT = (r"(?:%s(?: (?:release|package|build|tag))?(?:,|:| [-\u2013\u2014])?"
                   r"|\bthis (?:release|version))" % V060RV_VERSION)
+# These negators immediately before an active verb deny the release.
+V060RV_ASSERTED = r"(?<!\bnot )(?<!\bnot yet )(?<!\bnever )(?<!n't )"
 V060RV_CLAIM_PATTERNS = (
     # "v0.6.0 has shipped", "the v0.6.0 release shipped", "this release has shipped"
     V060RV_SUBJECT + " " + V060RV_AUX + r"(?:%s)\b" % V060RV_VERBS,
@@ -5406,13 +5408,16 @@ V060RV_CLAIM_PATTERNS = (
     V060RV_SUBJECT + " " + V060RV_ADVERBS + r"(?:(?:is|was|went) |has %sgone )" % V060RV_ADVERBS
     + V060RV_ADVERBS + r"(?:out|live|available)\b(?! of\b)",
     # "the owner published v0.6.0", "we released a new build as version 0.6.0", "first shipped in v0.6.0"
-    r"\b(?:%s)(?: (?:the|this|our|a))?(?: new)?(?: (?:release|package|build))?(?: (?:as|in|with))? " % V060RV_VERBS
+    V060RV_ASSERTED + r"\b(?:%s)(?: (?:the|this|our|a))?(?: new)?(?: (?:release|package|build))?(?: (?:as|in|with))? " % V060RV_VERBS
     + V060RV_VERSION,
     # "the owner cut v0.6.0" (not "cut in v0.6.0", which says that something was removed)
-    r"\bcut " + V060RV_VERSION,
+    V060RV_ASSERTED + r"\bcut " + V060RV_VERSION,
+    # "the owner made v0.6.0 public" and "v0.6.0 has been made public"
+    V060RV_ASSERTED + r"\bmade " + V060RV_VERSION + r" public\b",
+    V060RV_SUBJECT + " " + V060RV_AUX + r"made public\b",
     # "we released this version"
-    r"\b(?:%s) this (?:release|version)\b" % V060RV_VERBS,
-    r"\btag(?:ged)? v0\.6\.0\b",
+    V060RV_ASSERTED + r"\b(?:%s) this (?:release|version)\b" % V060RV_VERBS,
+    V060RV_ASSERTED + r"\btag(?:ged)? v0\.6\.0\b",
 )
 # S5C-1 and owner decision G20: claims in the active voice and in the other shapes of the same kind, each refused as a
 # claim about v0.6.0 in every current-status document; and true sentences that stay accepted there
