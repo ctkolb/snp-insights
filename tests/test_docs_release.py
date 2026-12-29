@@ -5421,10 +5421,13 @@ POST060_STALE_WORDINGS = POST051_STALE_WORDINGS + ("release-candidate", "unrelea
 # to 0.6.0 or to "this release" / "this version"
 POST060_VERSION = r"(?<![\d.])(?:v|version )?0\.6\.0(?!\.?\d)"
 POST060_SUBJECT = r"(?:%s(?: (?:release|package|build|tag))?|\bthis (?:release|version))" % POST060_VERSION
-POST060_DONE = r"(?:released|published|tagged|shipped|out)\b"
+POST060_ADVERBS = r"(?: (?:yet|still|now|just|already|officially|finally))*"
+POST060_DONE = r"(?:released|published|tagged|shipped|launched|made public|out|live|available)\b(?! of\b)"
 POST060_PENDING_PATTERNS = (
-    POST060_SUBJECT + r" (?:(?:is|was|has|had)(?: still)?(?: not|n't)|not)(?: yet)?(?: been)? " + POST060_DONE,
-    POST060_SUBJECT + r" (?:will|is to|is going to|has yet to|is yet to|remains to) be " + POST060_DONE,
+    POST060_SUBJECT + r" (?:(?:is|was|has|had)" + POST060_ADVERBS + r"(?: not|n't)|not)" + POST060_ADVERBS + r"(?: been)?"
+    + POST060_ADVERBS + " " + POST060_DONE,
+    POST060_SUBJECT + POST060_ADVERBS + r" (?:will|is to|is going to|has yet to|is yet to|remains to)" + POST060_ADVERBS
+    + " be" + POST060_ADVERBS + " " + POST060_DONE,
     POST060_SUBJECT + r" (?:(?:is|remains) )?(?:still )?(?:awaiting|awaits|pending|waiting)\b",
     POST060_SUBJECT + r" (?:is|remains) (?:still )?(?:a )?candidate\b",
     r"\b(?:tag|release|publication|checkpoint) (?:of|for) " + POST060_VERSION
@@ -5441,6 +5444,13 @@ POST060_PENDING_CLAIMS = (
     "v0.6.0 awaits the owner.",
     "The v0.6.0 release is pending.",
     "v0.6.0 is a candidate.",
+    "v0.6.0 has not been officially released.",
+    "v0.6.0 is not yet officially tagged.",
+    "v0.6.0 has not launched.",
+    "v0.6.0 has not been made public.",
+    "v0.6.0 is not yet live.",
+    "Version 0.6.0 is still not available.",
+    "v0.6.0 will officially be published later.",
     "The checkpoint for v0.6.0 is still pending.",
     "The tag for v0.6.0 is still outstanding.",
     "The tag and the publication of v0.6.0 are the owner's.",
@@ -5459,6 +5469,8 @@ POST060_ACCEPTED_SENTENCES = (
     "v0.5.1 has shipped.",
     "v0.6.0 has shipped.",
     "v0.6.0 is out.",
+    "v0.6.0 has now been officially released.",
+    "Support for X-linked markers in v0.6.0 is not out of scope.",
     "After v0.6.0 the candidate direction is panel composition.",
     "The tag and the publication of a release are the owner's.",
     "Support for X-linked markers is not planned in v0.6.0.",
