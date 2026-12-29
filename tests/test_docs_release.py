@@ -5451,7 +5451,7 @@ POST060_PENDING_CLAIMS = (
     "It has not yet tagged.",
     "The owner's checkpoint (docs/owner-checkpoint.md) is pending.",
     "The HTML copy is unreleased.",
-    "The panel is merged, not released.",
+    "Status: panel merged, not released.",
     "It is in progress, panel merged, not released.",
 )
 POST060_ACCEPTED_SENTENCES = (
