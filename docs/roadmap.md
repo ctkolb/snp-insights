@@ -145,7 +145,7 @@ Approved direction. Add more of the common, well-supported findings that a reade
 
 - Keep array presence as it is: an entry may be included while its presence on the array is unverified, and a marker absent from a file is reported as not measured.
 - Keep every new claim at the level of the evidence: no advice, no diagnosis, no dose, no treatment change, and no absolute or personal risk figure.
-- CYP3A5 and HFE rs1799945 stay excluded; they are looked at again with the multi-marker results.
+- CYP3A5 is excluded outright, and HFE rs1799945 on its own is ruled out. HFE rs1799945 together with the HFE marker of the panel is a conditional candidate for the results read from several markers.
 - Add no result kind. APOE, G6PD, CYP2B6, CYP2D6 and any result read from several markers are outside this plan.
 - Model narration stays outside the verified scope.
 
