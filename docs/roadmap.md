@@ -128,6 +128,41 @@ Estimate **14–20 builder and reviewer tickets**. Recalculate after the contrac
 
 After v0.6.0 the candidate direction is panel composition: APOE behind an explicit opt-in, and a second look at common variants that a default rule or an owner decision left out (VKORC1, CYP3A5, HFE rs1799945 and the ancestry-informative trait exclusions). It is not scheduled and needs its own approval.
 
+## v0.7.0 — Panel composition
+
+**Status: planned.** No stage has started, and no contract or panel change has been approved for a build.
+
+Approved direction. Add more of the common, well-supported findings that a reader expects, on the result kinds the report already has. First, amend and independently review the contracts that the owner decisions below change; no curation comes before that approval.
+
+| Item | Outcome | Needs |
+|---|---|---|
+| Manifest search | A public data-side statement of the array's markers and strand, or a recorded finding that none exists | A capture only; if one is found, the assayability rows and the palindromic exclusions are examined again |
+| Ancestry-informative traits | The ten rows excluded as ancestry-informative are curated again, the pigmentation rows included | The owner decision that lifts the default exclusion; the trait evidence bar unchanged; one fixed section sentence that says the report does not infer ancestry |
+| VKORC1 | The VKORC1 row is curated again, and its claim may name warfarin with no dose and no combination | An amendment to the evidence bar of the pharmacogenomics contract for a guideline without recommendation rows |
+| Blocked by a missing source | The carrier rows excluded only because the packs hold no inheritance source are judged on evidence | A capture of an inheritance source per gene; the hereditary-cancer rows are ruled out and are not considered |
+| Other trait exclusions | The trait rows excluded for a single study or for no independent confirmation are checked against a new capture | The bar is unchanged, so a row moves only if the evidence did |
+| Medicine index | The report lists, per medicine, the gene results that name it | An amendment to the report-content contract; built by code from the medicine registry |
+
+- Keep array presence as it is: an entry may be included while its presence on the array is unverified, and a marker absent from a file is reported as not measured.
+- Keep every new claim at the level of the evidence: no advice, no diagnosis, no dose, no treatment change, and no absolute or personal risk figure.
+- CYP3A5 and HFE rs1799945 stay excluded; they are looked at again with the multi-marker results.
+- Add no result kind. APOE, G6PD, CYP2B6, CYP2D6 and any result read from several markers are outside this plan.
+- Model narration stays outside the verified scope.
+
+Proposed stages
+
+| Stage | Outcome |
+|---|---|
+| S0 — Contract | Amend the curation criteria and write the ancestry sentence, amend the pharmacogenomics evidence bar for VKORC1, and amend the report-content contract for the medicine index. Independent review. Obtain owner approval. |
+| S1 — Captures | Run the manifest search, capture an inheritance source for each blocked carrier gene, and capture the trait evidence again. |
+| S2 — Curation | Curate every candidate row and record each disposition and its reason in docs/panel-curation.md. Obtain owner approval of every inclusion. |
+| S3 — Panel and report | Merge the staged entries into the release panel, curate the content fields of each new entry, and add the medicine index. |
+| S4 — Release verification | Verify the report end to end with synthetic fixtures and run the release gates before the owner checkpoint. |
+
+Estimate **18–26 builder and reviewer tickets**. Recalculate after the contract review and again after curation. The owner handles the private checkpoint and release tagging.
+
+After v0.7.0 the candidate directions are results read from several markers (APOE behind an explicit opt-in among them), raw files of other kinds, and a report of what changed between two runs. They are not scheduled and need their own approval.
+
 ## Later
 
 Not scheduled; may not happen. Full reference-file builds (dbSNP, gnomAD and RsMergeArch full
