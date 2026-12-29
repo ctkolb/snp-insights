@@ -1,6 +1,6 @@
 # Proposal: v0.7.0, panel composition
 
-Status: **draft, not approved as a plan.** This document records six owner rulings and
+Status: **draft, not approved as a plan.** This document records nine owner rulings and
 sketches a release. It changes no code, no panel, no schema, no contract and no other
 document. It is not the roadmap: docs/roadmap.md still says that the panel-composition
 direction is not scheduled. A section moves to the roadmap only through the build loop,
@@ -31,8 +31,32 @@ point for a capture; none is a curation decision.
    and are not considered in S2. Their T1 reason changes from `evidence-not-in-pack` to
    `owner-declined` at curation.
 6. **VKORC1.** A VKORC1 claim may name warfarin under the existing drug sentence
-   (DP-17), with no dose and no combination with CYP2C9 (PGX-13). The CPIC bar (PGX-3)
-   and the `actionable` derivation still apply.
+   (DP-17), with no dose and no combination with CYP2C9 (PGX-13). The row was excluded
+   `drug-not-named` because the CPIC warfarin pair has no recommendation rows in the
+   capture, so the `actionable` derivation of PGX-3 derives nothing. The ruling
+   therefore needs an amendment to PGX-3, written and reviewed in S0, for a pair at
+   level A whose guideline gives no recommendation rows. Without that amendment the row
+   stays excluded.
+
+Rulings 7 and 8 were delegated by the owner to the drafting session on 2026-12-29 and
+are the owner's to overturn. Their reasons rest on public facts that are unverified
+until a capture.
+
+7. **CYP3A5 rs776746: stays excluded in v0.7.0.** The tested allele (`*3`) is the common
+   allele with no function, and the CPIC recommendation that differs from the default
+   applies to a reader who does not carry two copies of it. Stating that would assert
+   an allele the array did not show, which PGX-9 forbids, and other alleles with no
+   function are not tested. The gene is looked at again with the multi-marker results
+   after v0.7.0. The T1 row keeps `owner-declined`, with this reason recorded.
+8. **HFE rs1799945: stays excluded in v0.7.0.** The T1 row records no guideline with a
+   class excerpt (DP-9), a markedly lower penetrance than the entry already in the
+   panel, and a palindromic marker. None of these changed. It is looked at again with
+   the multi-marker results, as part of a two-marker HFE genotype, if the manifest
+   search resolves its strand.
+9. **Roadmap gates.** A section of docs/roadmap.md for a version after the last shipped
+   one may be added, edited or removed without a pin move when its status reads planned
+   and it claims no release; the shipped sections stay pinned. This is a separate
+   change to tests/test_docs_release.py and is not part of the release.
 
 Owner note with ruling 2: the tool will later read raw files of other kinds, whose
 arrays may hold markers this one lacks. Presence on an array is therefore a property of
@@ -48,13 +72,13 @@ kind and no findings schema change other than what the medicine index needs.
 |---|---|---|
 | Manifest search | A public data-side statement of the array's markers and strand, or a recorded finding that none exists | A capture only. If found: assayability rows move from `unknown-provisional`, and the palindromic exclusions (HBB rs334, TPMT rs1800462) are re-examined under RC-1 |
 | Ancestry-informative traits | The ten rows (MCM6 rs4988235, ALDH2 rs671, HERC2 rs12913832, OCA2 rs1800407, MC1R rs1805007 and rs1805008, SLC24A5 rs1426654, SLC45A2 rs16891982, TYR rs1042602, MTHFR rs1801133) are curated again | Rulings 1, 3 and 4; the trait evidence bar unchanged; the one section sentence on ancestry. MTHFR is expected to stay excluded on evidence, not on this rule |
-| Left out by a default or a ruling | VKORC1 rs9923231 (`drug-not-named`), CYP3A5 rs776746 (`owner-declined`), HFE rs1799945 (`no-guideline`) get a second look | Ruling 6 for VKORC1; one owner ruling each for CYP3A5 and HFE rs1799945 at curation |
+| VKORC1 | VKORC1 rs9923231 (`drug-not-named`) is curated again | Ruling 6 and the PGX-3 amendment it needs. CYP3A5 rs776746 and HFE rs1799945 stay excluded (rulings 7 and 8) |
 | Blocked by a missing source | The rows excluded `evidence-not-in-pack`, other than the hereditary-cancer rows (ruling 5), are judged on evidence | A capture of an inheritance source per gene (the packs hold pages for five genes) |
 | Other trait exclusions | The nine `no-independent-confirmation` rows and the four `single-study` rows are checked against the current GWAS Catalog | A new capture; the bar is unchanged, so a row moves only if the evidence did |
 | Medicine index | The report lists, per medicine, the gene results that name it | A report-content contract amendment; code-built from the registry of DP-18; no model text |
 
 Not in this release: APOE and any multi-marker result, G6PD, CYP2B6, the CYP2D6
-statement (docs/proposal-cyp2d6.md on the branch `docs/cyp2d6-proposal`), new disease
+statement (the separate proposal docs/proposal-cyp2d6.md), CYP3A5, HFE rs1799945, new disease
 associations, other raw-file kinds, a report of changes between runs, sequencing input,
 polygenic scores.
 
@@ -62,7 +86,7 @@ polygenic scores.
 
 | Stage | Outcome |
 |---|---|
-| S0: Contract | Amend the curation criteria for ruling 1 and write the ancestry wording; amend the report-content contract for the medicine index; independent review; owner approval |
+| S0: Contract | Amend the curation criteria for ruling 1 and write the ancestry wording; amend PGX-3 for ruling 6; amend the report-content contract for the medicine index; independent review; owner approval |
 | S1: Captures | The manifest search; inheritance sources for the blocked carrier genes; a fresh GWAS Catalog capture for the trait rows |
 | S2: Curation | Owner-run curation of every candidate row, with each disposition and reason recorded in docs/panel-curation.md |
 | S3: Panel and report | The staged entries merged into the release panel; explanation, direction and frequency fields for each new entry (docs/report-content.md); the medicine index |
@@ -71,21 +95,10 @@ polygenic scores.
 Rough size: **18 to 26 builder and reviewer tickets**, driven by how many rows survive
 curation. Recalculate after S0 and again after S2.
 
-## Open question for the owner
-
-**Roadmap gates.** tests/test_docs_release.py pins docs/roadmap.md: the exact list of
-section headings, a hash of the v0.3.0 and v0.4.0 sections, the status paragraph of each
-shipped release and the whole "Later" paragraph. The status pins keep the document from
-claiming a release before its tag. The heading list and the "Later" pin also make every
-planning edit a pin move. Proposed, as a small change before this plan moves to the
-roadmap: keep the status pins and the hash of shipped sections; let a section for an
-unreleased version be added, edited or removed without a pin move, provided its status
-paragraph does not claim a release. A guard changes only with the owner's approval.
-
 ## After v0.7.0 (sketch only)
 
 - **Multi-marker results:** a general contract for a result read from several markers;
-  APOE behind an opt-in; G6PD and CYP2B6 if the contract covers them; the CYP2D6
+  APOE behind an opt-in; G6PD, CYP2B6, CYP3A5 and a two-marker HFE genotype if the contract covers them; the CYP2D6
   statement. These share one findings schema version.
 - **Reach:** raw files of other kinds, with assayability recorded per array; a report
   of what changed since the last run.
