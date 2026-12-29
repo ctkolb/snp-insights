@@ -2951,17 +2951,132 @@ def _v050p_shipped_status_texts_exact():
     return True
 
 
+ROADMAP_SHIPPED_HEADINGS = ROADMAP_HEADINGS[:-1]
+ROADMAP_PLANNED_HEADING = r"## v(\d+)\.(\d+)\.(\d+) \u2014 \S.*"
+ROADMAP_PLANNED_STATUS = "**Status: planned"
+ROADMAP_PLANNED_CLAIM = r"\b(?:is|was|has been|are|were) (?:released|published|tagged|shipped)\b"
+
+
+def _roadmap_structure_problems(text):
+    """The problems of the roadmap's level-2 headings. The shipped sections are the pinned ones, in order, and come
+    first; Later is last. Between them, a section for a later version needs no pin (owner decision, 2026-12-29): its
+    heading names a version above the last shipped one and above the planned section before it, its first paragraph is
+    its only status line, reads planned and names no release, and the section states no release and no tag of its
+    version."""
+    problems = []
+    got = [line for _, line in _headings(text)]
+    shipped = len(ROADMAP_SHIPPED_HEADINGS)
+    if tuple(got[:shipped]) != ROADMAP_SHIPPED_HEADINGS:
+        return ["the roadmap does not open with the pinned shipped sections in order: %r" % (got,)]
+    if got.count("## Later") != 1 or got[-1] != "## Later":
+        return ["the Later section is not the last section: %r" % (got,)]
+    last = tuple(int(n) for n in V040_VERSION.split("."))
+    for heading in got[shipped:-1]:
+        found = re.fullmatch(ROADMAP_PLANNED_HEADING, heading)
+        if not found:
+            problems.append("%r is not a version section" % heading)
+            continue
+        version = tuple(int(n) for n in found.groups())
+        if version <= last:
+            problems.append("%r is not above the version before it" % heading)
+            continue
+        last = version
+        sec = _section(text, heading[3:])
+        blocks = sec.strip("\n").split("\n\n")
+        status = _flat(blocks[0])
+        if not status.startswith(ROADMAP_PLANNED_STATUS) or re.search(POST060_ROADMAP_CLAIM, status, re.I):
+            problems.append("%r does not open with a planned status that names no release: %r" % (heading, status))
+        if len([ln for ln in sec.split("\n") if ln.startswith("**Status")]) != 1:
+            problems.append("%r does not hold exactly one status line" % heading)
+        if (re.search(ROADMAP_PLANNED_CLAIM, sec, re.I)
+                or re.search(r"\btag(?:ged)? v%s(?!\.?\d)" % re.escape(".".join(found.groups())), sec, re.I)):
+            problems.append("%r states a release or a tag of its version" % heading)
+    return problems
+
+
+def _roadmap_later_problems(text):
+    """The problems of the Later section: it is the last section of the file and opens with the pinned paragraph;
+    paragraphs after it need no pin (owner decision, 2026-12-29)."""
+    problems = []
+    heads = [ln for _, ln in _headings(text)]
+    if heads.count("## Later") != 1 or heads[-1] != "## Later":
+        return ["the Later section is not the last section"]
+    blocks = _section(text, "Later").strip("\n").split("\n\n")
+    if _flat(blocks[0]) != ROADMAP_LATER_P:
+        problems.append("Later paragraph is not the pinned text: %r" % _flat(blocks[0]))
+    return problems
+
+
 def _v050p_roadmap_sections():
-    """D-P7: the roadmap holds exactly the pinned sections; the Candidate section is gone."""
+    """D-P7: the roadmap holds the pinned shipped sections, then planned sections, then Later; the Candidate section is
+    gone."""
     text = _read(ROADMAP)
-    got = tuple(line for _, line in _headings(text))
-    _require("roadmap headings are %r" % (got,), got == ROADMAP_HEADINGS)
+    problems = _roadmap_structure_problems(text)
+    _require("; ".join(problems), not problems)
     _require("the Candidate - Pharmacogenomics section is back", "Candidate \u2014 Pharmacogenomics" not in text
              and "proposed, not approved" not in text)
     cut = text.index(ROADMAP_V050_HEADING)
     _require("roadmap text before the v0.5.0 heading changed (v0.3.0 and v0.4.0 sections)",
              len(text[:cut].encode("utf-8")) == ROADMAP_PREFIX_BYTES
              and _sha(text[:cut]) == ROADMAP_PREFIX_SHA256)
+    return True
+
+
+ROADMAP_PLAN_SECTION = (
+    "## v90.0.0 \u2014 An invented plan\n\n**Status: planned.** Not approved for a build.\n\n"
+    "The plan keeps the shipped panel and leaves release tagging to the owner.\n\n")
+
+
+def _roadmap_planned_sections_need_no_pin_move():
+    """Owner decision (2026-12-29): a section for a version after the last shipped one may be added, edited or removed
+    without a pin move, between the shipped sections and Later, when its status paragraph reads planned and it claims
+    no release; the Later section may gain paragraphs after its pinned one. The shipped headings, their order, the
+    planned status and the pinned Later paragraph stay refused when changed. The invented sections carry versions far
+    above any real one, so the gate holds whether or not the roadmap has a planned section of its own."""
+    text = _read(ROADMAP)
+    _require("the roadmap as committed has problems", not _roadmap_structure_problems(text) + _roadmap_later_problems(text))
+    at = text.index("## Later")
+    second = ROADMAP_PLAN_SECTION.replace("90.0.0", "91.0.0")
+    accepted = {
+        "one planned section": text[:at] + ROADMAP_PLAN_SECTION + text[at:],
+        "two planned sections in version order": text[:at] + ROADMAP_PLAN_SECTION + second + text[at:],
+        "a second paragraph in Later": text + "\nAnother item that is not scheduled.\n",
+    }
+    for label, changed in accepted.items():
+        problems = _roadmap_structure_problems(changed) + _roadmap_later_problems(changed)
+        _require("%s is refused: %s" % (label, "; ".join(problems)), not problems)
+
+    def plan(old, new):
+        _require("control text %r is not in the invented section" % old, old in ROADMAP_PLAN_SECTION)
+        return text[:at] + ROADMAP_PLAN_SECTION.replace(old, new) + text[at:]
+
+    refused = {
+        "a planned section with a shipped status": plan("**Status: planned.**", "**Status: shipped (tag v90.0.0).**"),
+        "a planned section with no status paragraph": plan("**Status: planned.** Not approved for a build.\n\n", ""),
+        "a planned status that claims a release": plan("Not approved for a build.", "It shipped."),
+        "a planned section with a second status line": plan("The plan keeps", "**Status: shipped.**\n\nThe plan keeps"),
+        "a planned section that states a release": plan("The plan keeps", "v90.0.0 was released. The plan keeps"),
+        "a planned section that names its tag": plan("The plan keeps", "It is done (tag v90.0.0). The plan keeps"),
+        "a planned section for a shipped version": plan("v90.0.0", "v0.6.0"),
+        "a planned section for an older version": plan("v90.0.0", "v0.2.0"),
+        "planned sections out of version order": text[:at] + second + ROADMAP_PLAN_SECTION + text[at:],
+        "the same planned version twice": text[:at] + ROADMAP_PLAN_SECTION + ROADMAP_PLAN_SECTION + text[at:],
+        "a section that is not a version": plan("## v90.0.0 \u2014 An invented plan", "## Candidate \u2014 An invented plan"),
+        "a version heading with no title": plan("## v90.0.0 \u2014 An invented plan", "## v90.0.0"),
+        "a planned section after Later": text + "\n" + ROADMAP_PLAN_SECTION.rstrip("\n") + "\n",
+        "a planned section before a shipped one": text.replace(
+            ROADMAP_V060_HEADING, ROADMAP_PLAN_SECTION + ROADMAP_V060_HEADING),
+        "a shipped section removed": text.replace(ROADMAP_V051_HEADING + "\n", ""),
+        "a shipped heading renamed": text.replace(ROADMAP_V060_HEADING, ROADMAP_V060_HEADING + " and more"),
+        "the Later paragraph changed": text.replace("Not scheduled; may not happen.", "Scheduled."),
+        "a paragraph before the pinned Later paragraph": text.replace(
+            "## Later\n\n", "## Later\n\nAnother item.\n\n"),
+        "no Later section": text[:at],
+    }
+    for label, changed in refused.items():
+        _require("control: %s changes nothing" % label, changed != text)
+        _require("control: %s is not refused" % label,
+                 _roadmap_structure_problems(changed) + _roadmap_later_problems(changed))
     return True
 
 
@@ -2993,8 +3108,9 @@ def _r292_roadmap_v051_section():
     _require("v0.5.1 section holds %d blocks, expected 2" % len(blocks), len(blocks) == 2)
     _require("v0.5.1 blocks are not the pinned text: %r" % [_flat(b) for b in blocks],
              tuple(_flat(b) for b in blocks) == ROADMAP_V051_BLOCKS)
-    _require("the v0.5.1 section is the one before the planned v0.6.0 section",  # pin move v0.6.0 plan: was the one before Later
-             [ln for _, ln in _headings(text)][-3:] == [ROADMAP_V051_HEADING, ROADMAP_V060_HEADING, "## Later"])
+    heads = [ln for _, ln in _headings(text)]
+    _require("the v0.5.1 section is the one before the v0.6.0 section",  # pin move v0.6.0 plan: was the one before Later
+             heads[heads.index(ROADMAP_V051_HEADING) + 1:][:1] == [ROADMAP_V060_HEADING])
     _require("the v0.5.1 section states the release in another wording than the pinned status line",
              not re.search(r"\b(?:is|was|has been|are|were) (?:released|published|tagged|shipped)\b", sec, re.I))
     _require("the v0.5.1 section still names a release candidate or a pending tag",
@@ -3058,13 +3174,11 @@ def _post060_roadmap_shipped_section():
 
 
 def _v050p_roadmap_later_section():
-    """The Later section is pinned whole and is the last section of the file."""
+    """The Later section opens with the pinned paragraph and is the last section of the file."""
     text = _read(ROADMAP)
+    problems = _roadmap_later_problems(text)
+    _require("; ".join(problems), not problems)
     sec = _section(text, "Later")
-    blocks = sec.strip("\n").split("\n\n")
-    _require("Later section holds %d blocks, expected 1" % len(blocks), len(blocks) == 1)
-    _require("Later paragraph is not the pinned text: %r" % _flat(blocks[0]), _flat(blocks[0]) == ROADMAP_LATER_P)
-    _require("the Later section is not the last section", [ln for _, ln in _headings(text)][-1] == "## Later")
     _require("the roadmap does not end with the Later paragraph and one newline",
              text.endswith("\n") and not text.endswith("\n\n"))
     _require("the full-dump text is not in Later only",
@@ -7137,6 +7251,7 @@ def run(check):
     attempt("V050P.roadmap_v050_section", _v050p_roadmap_v050_section)
     attempt("R292.roadmap_v051_section", _r292_roadmap_v051_section)
     attempt("V050P.roadmap_later_section", _v050p_roadmap_later_section)
+    attempt("PLAN.roadmap_planned_sections_need_no_pin_move", _roadmap_planned_sections_need_no_pin_move)
     attempt("V050P.loop_spec_part_p", _v050p_loop_spec_part_p)
     attempt("V050S0.loop_spec_s0_section", _v050s0_loop_spec_s0_section)
     attempt("V050S0.loop_spec_review_dispositions", _v050s0_loop_spec_review_dispositions)

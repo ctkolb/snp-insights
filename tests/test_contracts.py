@@ -6907,6 +6907,33 @@ def _s3b8_partner_key_recorded():
     return True
 
 
+@s3b8_gate("V070S0.pgx3_records_the_guideline_excerpt_route")
+def _v070s0_pgx3_guideline_excerpt_route():
+    """PGX-3 (v070-R6, owner ruling of 2026-12-29): a medicine whose CPIC guideline has no recommendation rows may be
+    named by a second route, for one closed pair, with no dose; the row derivation and the earlier amendments stay."""
+    text = _doc_text(PGX_DOC)
+    start = text.index("**PGX-3 Evidence bar.**")
+    clause = " ".join(text[start:text.index("**PGX-4 ", start)].split())  # line wraps are not content
+    _require("PGX-3 carries the amendment marker", clause.count("(amended: v070-R6)") == 1)
+    at = clause.index("**Guideline without recommendation rows (amended: v070-R6).**")
+    route = clause[at:]
+    for phrase in ("`guideline-excerpt`", "holds no row for the medicine", "level `A` or `B`",
+                   "uses it for a recommendation", "an excerpt with a hash",
+                   "The closed list is one pair: VKORC1 (rs9923231) with warfarin.",
+                   "Adding a pair needs a contract amendment.",
+                   "states no dose, no direction of a dose change, no algorithm and no combination with CYP2C9 (PGX-13)",
+                   "warfarin is not named under CYP2C9 by this amendment",
+                   "a table with a row for the medicine keeps the derivation above",
+                   "stays excluded `drug-not-named`", "`PGX_ACTIONABLE`"):
+        _require("the route paragraph holds %r" % phrase, phrase in route)
+    _require("the route paragraph ends the clause with its enforcement", route.rstrip().endswith("CURATOR + REVIEW."))
+    for kept in ("(amended: r224-C-7)", "(amended: r231-D3)", "(amended: r239-2)",
+                 "GWAS, ClinVar and PharmGKB level alone never suffice",
+                 "A gene-level pair never makes a medicine actionable for an allele"):
+        _require("PGX-3 keeps %r" % kept, kept in clause[:at])
+    return True
+
+
 def _rec(genes, text):
     return {"genes": genes, "text": text}
 
