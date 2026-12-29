@@ -30,9 +30,17 @@ reports and model-authored IR are not subject to them:
   Rule 10 every claim for a not_covered finding says "not measured" (the
           Summary's counting claims are exempt)
 
+One rule reads the findings document itself and applies to every report:
+
+  Rule 13 a content field of a finding (direction, frequency, explanation) has
+          its closed shape and scope and equals what the approved list gives at
+          the same locus, and the document's version is 1.4.0 exactly when a
+          finding holds such a field (docs/report-content.md)
+
 Requires jsonschema for the structural (schema) pass; if it is not importable
 the semantic rules still run and a warning is emitted.
 """
+import collections
 import hashlib
 import json
 import os
@@ -40,9 +48,10 @@ import re
 import sys
 import unicodedata
 
+import content
 from caveats import CAVEAT_REGISTRY, GENE_CAVEATS, NOTICE_RESULT_TYPES, REPORT_NOTICES, STATE_CAVEAT
-from prompts import (DRUGS, PGX_DRUG_SENTENCE, PHENOTYPE_TERMS, confirmed_drugs, drugs_phrase, new_type_claim,
-                     pgf_02u_text, require_pgx)
+from prompts import (DETECTED_SECTION_ID, DRUGS, PGX_DRUG_SENTENCE, PHENOTYPE_TERMS, RESULT_TYPE_SECTIONS, STATE_ORDER,
+                     confirmed_drugs, drugs_phrase, expected_reserved, new_type_claim, pgf_02u_text, require_pgx)
 
 STRONG_WORDS = ["definitive", "definitively", "confirmed", "proven", "guaranteed", "causes", "known to cause"]
 PRESCRIPTIVE = [
@@ -337,9 +346,11 @@ def section_only_violations(report, findings_by_id, template=True):
     where = {}
     for section in report.get("sections", []):
         sid = section.get("section_id")
-        if sid == "s_summary":
+        if sid in ("s_summary", DETECTED_SECTION_ID):
             continue
         for claim in section.get("claims", []):
+            if is_reserved_claim(claim):  # RD-49: a reserved claim is no second home
+                continue
             for c in claim.get("citations", []):
                 where.setdefault(c.get("finding_id"), set()).add(sid)
     out = []
@@ -356,8 +367,10 @@ def section_only_violations(report, findings_by_id, template=True):
     return out
 
 
-def release_template_violations(report, findings_by_id):
-    """Rules 8-10 for a template-generated release-format report."""
+def release_template_violations(report, findings_by_id, reserved=None):
+    """Rules 8-10 for a template-generated release-format report. RD-77: rules 9 and 10 skip the list section that
+    rule R13 accepted, and rule 10 skips an accepted explanation claim."""
+    reserved = reserved or Reserved((), None, frozenset())
     out = []
     sections = report.get("sections", [])
     summary = next((s for s in sections if s.get("section_id") == "s_summary"), None)
@@ -365,14 +378,14 @@ def release_template_violations(report, findings_by_id):
         out.append(("R8", "template report has no Summary/coverage claim"))
     for section in sections:
         sid = section.get("section_id", "?")
-        if sid == "s_summary":
+        if sid == "s_summary" or section is reserved.section:
             continue
         groups = set()
         for claim in section.get("claims", []):
             cited = [findings_by_id[c.get("finding_id")] for c in claim.get("citations", [])
                      if c.get("finding_id") in findings_by_id]
             groups |= {f.get("result_type") for f in cited}
-            if any(f.get("state") == "not_covered" for f in cited) \
+            if any(f.get("state") == "not_covered" for f in cited) and not accepted_about(claim, reserved) \
                     and "not measured" not in claim.get("text", "").lower():
                 out.append(("R10", f"{sid}/{claim.get('claim_id', '?')}: claim for a not_covered "
                                    f"finding must say 'not measured'"))
@@ -497,11 +510,245 @@ def pgf_02u_exact(text, finding):
     except ValueError:
         return False
 
-def check(findings_path, report, findings=None):
+FINDING_ID_RE = re.compile(r"f_[0-9a-f]{12,}")  # the form in schema/findings.schema.json; used with fullmatch
+
+
+def _content_errors(document, approved):
+    """Rule 13 (RD-74) as messages that name a finding, a field and the failed item, never a value. A finding is named
+    by its identifier only where that has the form of one, else by its number in the document (RD-79). The fixed list
+    is read only when a finding holds a content field; a list that cannot be read approves nothing."""
+    messages = ["findings document: %s %s" % problem for problem in content.document_problems(document)]
+    carrying = [f for f in document["findings"] if any(field in f for field in content.CONTENT_FIELDS)]
+    if carrying and approved is None:
+        try:
+            approved = content.load_list()
+        except content.ContentError:
+            pass
+    for number, finding in enumerate(document["findings"], 1):
+        finding_id = finding.get("finding_id")
+        named = isinstance(finding_id, str) and FINDING_ID_RE.fullmatch(finding_id)
+        name = finding_id if named else f"number {number}"
+        for field, item in content.field_problems(finding, approved):
+            again = "; run the annotation again" if item == "approved" else ""
+            messages.append(f"finding {name}: {field} {item}{again}")
+    return messages
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Rule 13 for claims, sections and routes (docs/report-content.md, RD-2 to RD-5, RD-40, RD-75, RD-83). A message names
+# a section, a claim or a finding and the failed item, never a value (RD-79).
+# ---------------------------------------------------------------------------------------------------------------
+RESERVED_PREFIXES = ("cx_", "dl_")
+# errors: [(code, message)]; section: the accepted s_detected_first section or None; claims: id() of each accepted claim.
+Reserved = collections.namedtuple("Reserved", "errors section claims")
+
+
+def is_reserved_claim(claim):
+    cid = claim.get("claim_id")
+    return isinstance(cid, str) and cid.startswith(RESERVED_PREFIXES)
+
+
+def _listed(value):
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def _scope_count(section):
+    """How often `frequency_scope` stands in the caveat list as stored (RD-30): the schema allows a repeated id and the
+    renderer prints every one."""
+    caveats = section.get("caveat_ids")
+    if isinstance(caveats, list):
+        return caveats.count("frequency_scope")
+    return 1 if isinstance(caveats, (dict, str)) and "frequency_scope" in caveats else 0
+
+
+def _cites_content(claim):
+    paths = (c.get("field_path") for c in _listed(claim.get("citations")))
+    return any(isinstance(path, str) and split_path(path)[0] in content.CONTENT_FIELDS for path in paths)
+
+
+def _result_lists(findings, extra):
+    """{section id: [(claim id, finding id)]} of the result sections of a code-owned report, in the order of today: a
+    main claim, then its cx_ claims (RD-75)."""
+    fs = findings["findings"]
+    order = {state: i for i, state in enumerate(STATE_ORDER)}
+    groups = [(sid, sorted((f for f in fs if f.get("result_type") == result_type),
+                           key=lambda f: order.get(f["state"], len(order))))
+              for result_type, _title, sid in RESULT_TYPE_SECTIONS]
+    groups += [("s_" + state, [f for f in fs if "result_type" not in f and f["state"] == state])
+               for state in STATE_ORDER]
+    lists = {}
+    for sid, group in groups:
+        for f in group:
+            fid = f["finding_id"]
+            ids = ["cl_" + fid[2:]] + [claim["claim_id"] for claim in extra.get(fid, ())]
+            lists.setdefault(sid, []).extend((cid, fid) for cid in ids)
+    return lists
+
+
+def _expected_claims(findings, extra):
+    """{claim id: (claim, finding id, section id, the claim id it follows)} of the expected cx_ claims."""
+    sections = {result_type: sid for result_type, _title, sid in RESULT_TYPE_SECTIONS}
+    out = {}
+    for f in findings["findings"]:
+        after = "cl_" + f["finding_id"][2:]
+        for claim in extra.get(f["finding_id"], ()):
+            out[claim["claim_id"]] = (claim, f["finding_id"], sections.get(f.get("result_type")), after)
+            after = claim["claim_id"]
+    return out
+
+
+def _set_of_route(findings, report, route):
+    """RD-83: `complete`, `none`, or `either` (the complete set or none; a part is an error)."""
+    if not any("result_type" in f for f in findings["findings"]) or route == "full":
+        return "none"
+    if route in ("template", "skeleton"):
+        return "complete"
+    if findings.get("schema_version") == content.SCHEMA_VERSION and report.get("generated_by") in ("template", "model"):
+        return "complete"
+    return "either"
+
+
+def accepted_about(claim, reserved):
+    """True for an explanation claim that rule R13 accepted (RD-77)."""
+    return id(claim) in reserved.claims and str(claim.get("claim_id")).startswith("cx_about_")
+
+
+def reserved_errors(findings, report, approved=None, route=None):
+    """Rule 13 on the report structure: the route and its set, every reserved claim against its frame and place,
+    `s_detected_first` as a whole object, the claim list of each result section, the citations of content fields and
+    the count of `frequency_scope`. `route` is `template`, `skeleton`, `full` or None for a route that is not known."""
+    errors, accepted = [], set()
+
+    def err(message):
+        errors.append(("R13", message))
+
+    if not isinstance(report, dict):
+        return Reserved(errors, None, accepted)
+    sections = _listed(report.get("sections"))
+    claims = [(section, _listed(section.get("claims"))) for section in sections]
+    detected = [i for i, s in enumerate(sections) if s.get("section_id") == DETECTED_SECTION_ID]
+    present = bool(detected) or any(_scope_count(s) for s in sections) or any(
+        is_reserved_claim(c) for _s, listed in claims for c in listed)
+    fits = {"template": report.get("generated_by") == "template", "skeleton": report.get("generated_by") == "model",
+            "full": "generated_by" not in report}
+    if route is not None and not fits[route]:
+        err(f"report: route {route} does not fit generated_by")
+    wanted = _set_of_route(findings, report, route)
+    whole = wanted == "complete" or (wanted == "either" and present)
+    if not (whole or present or any(_cites_content(c) for _s, listed in claims for c in listed)):
+        return Reserved(errors, None, accepted)
+    try:
+        expected_section, extra = expected_reserved(findings, approved)
+    except (ValueError, KeyError, TypeError) as exc:
+        detail = str(exc) if str(exc).startswith("finding ") else type(exc).__name__
+        err(f"section {DETECTED_SECTION_ID}: the expected section cannot be built: {detail}")
+        expected_section, extra = None, {}
+    expected = _expected_claims(findings, extra)
+
+    seen = set()
+    for section, listed in claims:
+        sid = section.get("section_id", "?")
+        for index, claim in enumerate(listed):
+            cid = claim.get("claim_id", "?")
+            if _cites_content(claim) and (cid not in expected or claim.get("citations") != expected[cid][0]["citations"]):
+                err(f"{sid}/{cid}: content field citation outside the citation list of its cx_ frame")
+            if not is_reserved_claim(claim):
+                continue
+            if wanted == "none":
+                err(f"{sid}/{cid}: reserved claim on a route that has none")
+                continue
+            if sid == DETECTED_SECTION_ID and cid.startswith("dl_"):
+                continue  # judged with the whole section
+            if cid not in expected:
+                err(f"{sid}/{cid}: reserved id unknown or not called for here")
+                continue
+            want, fid, want_sid, after = expected[cid]
+            problems = []
+            if {c.get("finding_id") for c in _listed(claim.get("citations"))} - {fid}:
+                problems.append("cites another finding")
+            problems += [f"{key} differs from its frame" for key in ("text", "citations") if claim.get(key) != want[key]]
+            if set(claim) != set(want):
+                problems.append("keys differ from its frame")
+            if sid != want_sid or index == 0 or listed[index - 1].get("claim_id") != after:
+                problems.append("place is not directly after the claim it follows")
+            if cid in seen:
+                problems.append("stands more than once")
+            seen.add(cid)
+            for problem in problems:
+                err(f"{sid}/{cid}: {problem}")
+            if not problems:
+                accepted.add(id(claim))
+
+    accepted_section = None
+    if detected and wanted == "none":
+        err(f"section {DETECTED_SECTION_ID}: reserved content on a route that has none")
+    elif detected:
+        if len(detected) > 1:
+            err(f"section {DETECTED_SECTION_ID}: present more than once")
+        for index in detected:
+            section, problems = sections[index], []
+            if expected_section is None:
+                problems.append("presence")
+            else:
+                if set(section) != set(expected_section):
+                    problems.append("keys")
+                problems += [key for key in ("title", "claims", "caveat_ids")
+                             if section.get(key) != expected_section[key]]
+            if index + 1 >= len(sections) or sections[index + 1].get("section_id") != "s_summary":
+                problems.append("place")
+            for problem in problems:
+                err(f"section {DETECTED_SECTION_ID}: {problem} differs from the expected section")
+            if not problems and len(detected) == 1:
+                accepted_section = section
+                accepted.update(id(c) for c in section["claims"])
+
+    if whole:
+        if expected_section is not None and not detected:
+            err(f"section {DETECTED_SECTION_ID}: missing")
+        for cid, (_claim, _fid, want_sid, _after) in expected.items():
+            if cid not in seen:
+                err(f"section {want_sid}: claim {cid} is missing")
+        lists = _result_lists(findings, extra)
+        other = {DETECTED_SECTION_ID, "s_summary"}
+        other |= {"s_" + c["contradiction_id"] for c in findings.get("contradictions", ())}
+        found = collections.Counter()
+        main_ids = {"cl_" + f["finding_id"][2:] for f in findings["findings"]}
+        for section, listed in claims:
+            sid = section.get("section_id", "?")
+            if sid in other:
+                for claim in listed:  # RD-49: a main claim has no second home
+                    cid = claim.get("claim_id")
+                    if isinstance(cid, str) and cid in main_ids:
+                        err(f"{sid}/{cid}: a main claim belongs only to its result section")
+                continue
+            if sid not in lists:
+                if listed:
+                    err(f"section {sid}: holds claims and is no result section")
+                continue
+            found[sid] += 1
+            if [c.get("claim_id") for c in listed] != [cid for cid, _fid in lists[sid]] or any(
+                    {x.get("finding_id") for x in _listed(c.get("citations"))} != {fid}
+                    for c, (_cid, fid) in zip(listed, lists[sid])):
+                err(f"section {sid}: claim list differs from the expected list")
+        for sid in lists:
+            if found[sid] != 1:
+                err(f"section {sid}: claim list expected once, in one section")
+
+    for section, listed in claims:
+        frequency = any(id(c) in accepted and str(c.get("claim_id")).startswith("cx_frequency_") for c in listed)
+        if _scope_count(section) != (1 if frequency else 0):
+            err(f"section {section.get('section_id', '?')}: frequency_scope stands once with an accepted frequency "
+                f"claim and not otherwise")
+    return Reserved(errors, accepted_section, accepted)
+
+
+def check(findings_path, report, findings=None, approved=None, route=None):
     """Return (errors, warnings) for a report IR against findings.json.
 
     findings may be passed in to avoid re-reading; findings_path is still used
-    for the hash binding.
+    for the hash binding. approved is the content list of rule R13; no command
+    passes one, so a command reads the fixed list. route is how stage 3 made the
+    report (`template`, `skeleton`, `full`), or None for a route that is not known.
     """
     if findings is None:
         with open(findings_path) as fh:
@@ -523,6 +770,8 @@ def check(findings_path, report, findings=None):
         warnings.append(("schema", "jsonschema not installed; structural checks skipped"))
 
     findings_by_id = {f["finding_id"]: f for f in findings["findings"]}
+    for message in _content_errors(findings, approved):
+        err("R13", message)
     inferred_sex = (findings.get("provenance") or {}).get("inferred_sex")
     malformed = False
     for f in findings["findings"]:
@@ -544,6 +793,9 @@ def check(findings_path, report, findings=None):
         if f.get("result_type") == "pgx_gene" and pgx.get("class") != "haplotype" and pgx.get("phenotype_term") is not None:
             err("R2", f"finding {f.get('finding_id')}: a single-marker gene cannot carry a phenotype term")
     contradiction_ids = {c["contradiction_id"] for c in findings["contradictions"]}
+    # RD-2 to RD-5, RD-40, RD-75, RD-83; what it accepts is what the amended rules below leave out (RD-77)
+    reserved = reserved_errors(findings, report, approved, route)
+    errors += reserved.errors
 
     want = sha256_file(findings_path)
     if report.get("findings_hash") != want:
@@ -552,6 +804,7 @@ def check(findings_path, report, findings=None):
         err("hash", f"findings_hash {report.get('findings_hash')!r} != sha256 of the findings file {want}")
 
     referenced = set()
+    homes = set()  # RD-49: cited by a claim that is not reserved and not in the list of detected results
     reported_contradictions = set()
 
     for section in report.get("sections", []):
@@ -602,6 +855,8 @@ def check(findings_path, report, findings=None):
                 elif fid in findings_by_id:
                     root = findings_by_id[fid]
                     referenced.add(fid)
+                    if sid != DETECTED_SECTION_ID and not is_reserved_claim(claim):
+                        homes.add(fid)
                 else:
                     err("R7", f"{sid}/{cid}: citation references unknown finding_id {fid!r}")
                     continue
@@ -647,12 +902,16 @@ def check(findings_path, report, findings=None):
                     err("R4", f"{sid}/{cid}: prescriptive language {p!r}")
             for problem in semantic_violations(text, cited_objs):
                 err("R2", f"{sid}/{cid}: {problem}")
+            # RD-77: an accepted explanation claim is its own frame, so the closed frames below do not judge it.
+            about = accepted_about(claim, reserved)
             if section_type is not None:
                 # DP-16 step 1 (S4): a claim of a new-type section is exactly the closed frame of its one cited finding.
-                problem = closed_frame_problem(text, cited_objs, section_type, inferred_sex, citations)
+                problem = None if about else closed_frame_problem(text, cited_objs, section_type, inferred_sex,
+                                                                  citations)
                 if problem:
                     err("R12", f"{sid}/{cid}: {problem}")
-            elif sid != "s_summary" and any(f.get("result_type") in R12_RESULT_TYPES for f in cited_objs):
+            elif (sid != "s_summary" and section is not reserved.section
+                    and any(f.get("result_type") in R12_RESULT_TYPES for f in cited_objs)):
                 # DP-7, DP-16: a new-type finding is stated only by its closed frame in its own section; the Summary's
                 # counting claims are the one other place that cites it.
                 err("R12", f"{sid}/{cid}: {R12_FRAME_MESSAGE}: a claim outside s_discussion_prompts and s_pgx cites a "
@@ -668,7 +927,7 @@ def check(findings_path, report, findings=None):
                 if problem:
                     err("R2", f"{sid}/{cid}: {problem}")
             if pgx_cited:
-                if sid == "s_pgx":
+                if sid == "s_pgx" and not about:
                     for finding in pgx_cited:
                         try:
                             expected = pgf_02u_text(finding)
@@ -709,7 +968,7 @@ def check(findings_path, report, findings=None):
     for code, msg in unknown_result_type_violations(findings):
         err(code, msg)
     if report.get("generated_by") == "template" and any("result_type" in f for f in findings["findings"]):
-        for code, msg in release_template_violations(report, findings_by_id):
+        for code, msg in release_template_violations(report, findings_by_id, reserved):
             err(code, msg)
         for code, msg in section_only_violations(report, findings_by_id):
             err(code, msg)
@@ -724,7 +983,7 @@ def check(findings_path, report, findings=None):
 
     omitted = {o["finding_id"] for o in report.get("omitted_findings", [])}
     all_ids = set(findings_by_id)
-    for fid in sorted(all_ids - referenced - omitted):
+    for fid in sorted(all_ids - homes - omitted):
         err("R7", f"finding {fid} is neither cited nor listed in omitted_findings")
     for fid in sorted(referenced & omitted):
         err("R7", f"finding {fid} is both cited and omitted")

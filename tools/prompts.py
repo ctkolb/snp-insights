@@ -19,6 +19,9 @@ import os
 import re
 import unicodedata
 
+import content
+from caveats import STATE_CAVEAT
+
 # DP-2: the three prompt kinds and the result type each belongs to. A fourth kind
 # needs a new owner decision.
 PROMPT_KINDS = {"test": "discussion_prompt", "drug": "pgx_gene", "deeper": "discussion_prompt"}
@@ -476,7 +479,9 @@ def _tier_clinvar(f):
 
 
 def _detected_citations(f):
-    paths = ["state", "call.zygosity", "result_type"]
+    # RD-42: without a zygosity the call object is cited; a citation of an absent field does not resolve
+    call_path = "call.zygosity" if "zygosity" in (f.get("call") or {}) else "call"
+    paths = ["state", call_path, "result_type"]
     if f.get("effect_allele"):
         paths.append("effect_allele")
     if f.get("condition") is not None:
@@ -1011,3 +1016,225 @@ def new_type_claim(f, inferred_sex=None):
                               ("state", "gene", "pgx.defining_total", "pgx.measured_count")]}
     return {"claim_id": "cl_" + f["finding_id"][2:], "text": coverage_sentence(f),
             "citations": _plain_citations(f)}
+
+
+# --- docs/report-content.md, v0.6.0 S3: the detected-first section and the cx_ claims (RD-2, RD-13, RD-20, RD-21,
+# RD-31, RD-40 to RD-49). The template (stage3/run.py) and rule R13 (tools/validate_report.py) build them by this one
+# code path; the tests hold the expected texts and citations as literals of their own (RD-76).
+
+# Result type first, state second (C-2). The two types of DP-7 stand after the associations and before the traits.
+RESULT_TYPE_SECTIONS = (
+    ("carrier_status", "Health-related: carrier status", "s_carrier_status"),
+    ("risk_association", "Health-related: associations", "s_associations"),
+    ("discussion_prompt", "Discussion prompts", "s_discussion_prompts"),
+    ("pgx_gene", "Pharmacogenomics", "s_pgx"),
+    ("trait", "Traits", "s_traits"),
+)
+# Order claims deterministically inside a result-type section.
+STATE_ORDER = ("detected", "covered_reference", "covered_nocall",
+               "covered_uninterpretable", "not_covered", "not_assayable")
+LEGACY_DETECTED_TITLE = "Detected variants"  # the section of an untyped detected finding
+DETECTED_SECTION_ID = "s_detected_first"
+DETECTED_SECTION_TITLE = "Results with a detected allele"
+CX_KINDS = ("about", "direction", "frequency")  # RD-3: the order of the cx_ claims after a main claim
+DL_EMPTY = "No line is listed, because no result in this report has a detected tested allele."
+DL_SCOPE = ("This list only says which tested alleles were detected. A result left out of this list is not a "
+            "reassurance.")
+DIRECTION_FRAME = ("In published studies, the effect allele {allele} is associated with {value} {condition}, on average "
+                   "across the people studied. This is not a measurement or a prediction of your own value.")
+_FREQUENCY_HEAD = "In the gnomAD database, the effect allele {allele} makes up "
+RDF_12 = (_FREQUENCY_HEAD + "from {low} to {high} of the recorded copies at this position, depending on the population "
+          "group. These shares are rounded, and {counted} population groups were counted.")
+RDF_13 = (_FREQUENCY_HEAD + "about {low} of the recorded copies at this position in each population group that was "
+          "counted. This share is rounded, and {counted} population groups were counted.")
+RDF_15 = (_FREQUENCY_HEAD + "{low} of the recorded copies at this position in each population group that was counted. "
+          "In all, {counted} population groups were counted.")
+FREQUENCY_LIMITS = ("less than 0.1%", "more than 99%")
+
+
+def required_caveats(findings_cited):
+    keys = {"array_limits"}
+    for f in findings_cited:
+        if f["state"] in STATE_CAVEAT:
+            keys.add(STATE_CAVEAT[f["state"]])
+        if f.get("call", {}).get("strand") == "ambiguous":
+            keys.add("strand_ambiguous")
+        if f.get("call", {}).get("strand") == "resolved":
+            keys.add("strand_resolved")  # RC-1.2: orientation set from public data, not from the array
+        rarity = f.get("confidence", {}).get("array_reliability", {}).get("rarity_class")
+        if rarity in ("rare", "ultra_rare") and f["state"] == "detected":
+            keys.add("rare_ppv")
+    return sorted(keys)
+
+
+def _reserved_claim(claim_id, text, finding_id, paths):
+    return {"claim_id": claim_id, "text": text, "citations": [_citation(finding_id, p) for p in paths]}
+
+
+def about_claim(f):
+    """RDF-14: the registered text of `explanation.text_id` with its one slot filled, in every call state."""
+    field, slot = ("gene", "<gene>") if f.get("result_type") == "pgx_gene" else ("condition", "<label>")
+    text = content.TEXTS[f["explanation"]["text_id"]]["text"].replace(slot, f[field], 1)
+    return _reserved_claim("cx_about_" + f["finding_id"][2:], text, f["finding_id"],
+                           (field, "explanation.text_id", "explanation.source_ids"))
+
+
+def direction_claim(f):
+    """RDF-11."""
+    text = DIRECTION_FRAME.format(allele=f["effect_allele"], value=f["direction"]["value"], condition=f.get("condition"))
+    return _reserved_claim("cx_direction_" + f["finding_id"][2:], text, f["finding_id"],
+                           ("state", "direction.value", "direction.source_ids", "effect_allele", "condition"))
+
+
+def frequency_claim(f):
+    """RDF-12 for bounds that print differently, RDF-15 for two equal limits, RDF-13 for another equal pair."""
+    value = f["frequency"]
+    low, high = value["low"], value["high"]
+    frame = RDF_12 if low != high else RDF_15 if low in FREQUENCY_LIMITS else RDF_13
+    text = frame.format(allele=f["effect_allele"], low=low, high=high, counted=words(value["groups_counted"]))
+    return _reserved_claim("cx_frequency_" + f["finding_id"][2:], text, f["finding_id"],
+                           ("state", "effect_allele", "frequency.low", "frequency.high", "frequency.groups_counted"))
+
+
+def resolved_list(findings, approved):
+    """The list rule R13 and the template ask (D9): the argument, else the shipped list, read only when a finding holds
+    a content field; a list that cannot be read approves nothing."""
+    if approved is None and any(field in f for f in findings["findings"] for field in content.CONTENT_FIELDS):
+        try:
+            return content.load_list()
+        except content.ContentError:
+            return None
+    return approved
+
+
+def cx_claims(f, approved):
+    """The cx_ claims of one finding, in the order of RD-3. A claim is built from a content field only when rule R13
+    accepts every content field of the finding, so no frame is built from a refused one (RD-74). `approved` is a resolved
+    list (`resolved_list`); direction and frequency appear for a detected finding only (RD-10, RD-16)."""
+    if content.field_problems(f, approved):
+        return []
+    claims = [about_claim(f)] if "explanation" in f else []
+    if f.get("state") == "detected":
+        claims += [build(f) for field, build in (("direction", direction_claim), ("frequency", frequency_claim))
+                   if field in f]
+    return claims
+
+
+def detected_line(f):
+    """RDF-01 to RDF-04: the line of a detected single-marker finding. A finding without chromosome is refused (owner
+    decision P2); a count is stated only on an autosome, so no line rests on the inferred sex (RD-42)."""
+    fid = f.get("finding_id")
+    if not f.get("chromosome"):
+        raise ValueError(f"finding {fid!r}: a detected single-marker finding needs its chromosome")
+    typed = "result_type" in f
+    gene = f.get("gene")
+    if typed:
+        titles = {result_type: title for result_type, title, _sid in RESULT_TYPE_SECTIONS}
+        if f["result_type"] not in titles:
+            raise ValueError(f"finding {fid!r}: its result_type has no report section")
+        label, segment, title = _label(f), _gene_seg(f), titles[f["result_type"]]
+    else:
+        label, segment = f.get("rsid") or gene or "locus", f" ({gene})" if gene else ""
+        title = LEGACY_DETECTED_TITLE
+    allele, call = f.get("effect_allele"), f.get("call") or {}
+    if not allele:
+        body, paths = "a tested allele was detected", ["state"]
+    else:
+        count = call.get("zygosity") if f["chromosome"] in content.AUTOSOMES else None
+        body = {"het": f"one copy of the effect allele {allele} was detected",
+                "hom_alt": f"two copies of the effect allele {allele} were detected"}.get(
+                    count, f"the effect allele {allele} was detected")
+        paths = ["state", "call.zygosity" if "zygosity" in call else "call", "chromosome", "effect_allele"]
+    paths += [key for key in (("condition",) if typed else ()) + ("rsid", "gene") if f.get(key)][:1]
+    if segment and "gene" not in paths:
+        paths.append("gene")
+    if typed:
+        paths.append("result_type")
+    return _reserved_claim("dl_" + fid[2:], f"{label}{segment}: {body}. Details: {title}.", fid, paths)
+
+
+def gene_line(f):
+    """RDF-05 to RDF-07: the line of a detected gene result. Its two marker lists must agree (RD-43)."""
+    fid, pgx = f.get("finding_id"), f.get("pgx") or {}
+    markers = [m for m in pgx.get("defining_markers") or () if m.get("state") == "detected"]
+    listed = pgx.get("detected_markers")
+    if not listed or listed != [m.get("rsid") for m in markers]:
+        raise ValueError(f"finding {fid!r}: pgx.detected_markers does not list the detected defining markers")
+    paths = ["state", "gene", "pgx.alleles_detected", "pgx.detected_markers", "pgx.defining_markers", "result_type"]
+    alleles = pgx.get("alleles_detected")
+    if not alleles:
+        body = "tested marker alleles were detected, but no named allele can be given"
+    else:
+        if not f.get("chromosome"):
+            raise ValueError(f"finding {fid!r}: a detected gene result needs its chromosome")
+        paths.insert(2, "chromosome")
+        counted = f["chromosome"] in content.AUTOSOMES and all(m.get("zygosity") in ("het", "hom_alt") for m in markers)
+        body = f"tested alleles detected: {_pgx_alleles(alleles)}" if counted else "a tested allele was detected"
+    return _reserved_claim("dl_" + fid[2:], f"{f.get('gene')}: {body}. Details: Pharmacogenomics.", fid, paths)
+
+
+def _every_state(claim_id, text, fs):
+    return {"claim_id": claim_id, "text": text, "citations": [_citation(f["finding_id"], "state") for f in fs]}
+
+
+def counts_claim(fs):
+    """RDF-08: the results that are not listed, by report state; the four counts are never merged."""
+    states = [f.get("state") for f in fs]
+    left = sum(1 for state in states if state != "detected")
+    counts = [words(sum(states.count(state) for state in group)) for group in
+              (("covered_reference",), ("not_covered",), ("covered_nocall", "covered_uninterpretable"),
+               ("not_assayable",))]
+    first = "The one result in this report is not in this list." if len(fs) == 1 else (
+        f"{words(left).capitalize()} of the {words(len(fs))} results in this report "
+        f"{'is' if left == 1 else 'are'} not in this list.")
+    text = ("%s Each result is counted once by its report state. The counts are %s classified as fully measured with no "
+            "tested allele detected, %s classified as having a marker that was not measured, %s classified as having a "
+            "marker with no call or with a call that could not be interpreted, and %s classified as not assessable by "
+            "array data. A gene can also have other missing or unusable markers." % ((first,) + tuple(counts)))
+    return _every_state("dl_counts", text, fs)
+
+
+def empty_claim(fs):
+    """RDF-09."""
+    return _every_state("dl_empty", DL_EMPTY, fs)
+
+
+def scope_claim(fs):
+    """RDF-10."""
+    return _every_state("dl_scope", DL_SCOPE, fs)
+
+
+def detected_first_claims(fs):
+    """RD-40, RD-41: one line per detected finding, in section order and inside a type in document order (untyped
+    findings last), then the counts of the rest when there is one, then the scope sentence."""
+    order = [result_type for result_type, _title, _sid in RESULT_TYPE_SECTIONS] + [None]
+    detected = sorted((f for f in fs if f.get("state") == "detected"), key=lambda f: order.index(f.get("result_type")))
+    claims = [gene_line(f) if f.get("result_type") == "pgx_gene" else detected_line(f) for f in detected]
+    claims = claims or [empty_claim(fs)]
+    if len(detected) < len(fs):
+        claims.append(counts_claim(fs))
+    return claims + [scope_claim(fs)]
+
+
+def detected_first_section(fs):
+    """RD-40, RD-48: the whole section; its caveat list is the Summary's."""
+    return {"section_id": DETECTED_SECTION_ID, "title": DETECTED_SECTION_TITLE, "claims": detected_first_claims(fs),
+            "caveat_ids": required_caveats(fs)}
+
+
+def expected_reserved(findings, approved):
+    """(the expected `s_detected_first` section, {finding id: its expected cx_ claims}) of a release-format document;
+    (None, {}) for a legacy one. The template and rule R13 ask this one function (RD-75)."""
+    fs = findings["findings"]
+    if not any("result_type" in f for f in fs):
+        return None, {}
+    approved = resolved_list(findings, approved)
+    extra = {f["finding_id"]: cx_claims(f, approved) for f in fs}
+    return detected_first_section(fs), extra
+
+
+# RD-8: the frame table. Each id names the function that builds its frame.
+FRAME_IDS = dict(
+    [("RDF-%02d" % n, detected_line) for n in (1, 2, 3, 4)] + [("RDF-%02d" % n, gene_line) for n in (5, 6, 7)]
+    + [("RDF-08", counts_claim), ("RDF-09", empty_claim), ("RDF-10", scope_claim), ("RDF-11", direction_claim),
+       ("RDF-14", about_claim)] + [("RDF-%02d" % n, frequency_claim) for n in (12, 13, 15)])

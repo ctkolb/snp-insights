@@ -127,6 +127,14 @@ its object; rejects `prompt`/`pgx` on any other type; rejects `drugs` on a `test
 characterization test pins that a panel with no new-type entry still emits 1.2.0
 and a byte-identical document (DP-30). Enforcement: CODE, NEW-CHECK (S2).
 
+<!-- rd-82:begin -->
+A document in which a finding carries a content field of docs/report-content.md declares 1.4.0 in place of 1.3.0 or 1.2.0.
+<!-- rd-82:end -->
+
+<!-- rd-82:begin -->
+For v0.6.0 release-format output, the byte guarantees of this clause apply after the base projection RD-85 of docs/report-content.md, with only the differences of its RD-80 permitted.
+<!-- rd-82:end -->
+
 **DP-7 Sections.** Two new template sections, rendered only when the panel holds a
 finding of the type, in this order after "Health-related: associations" and before
 "Traits": `s_discussion_prompts` titled "Discussion prompts" (type `discussion_prompt`)
@@ -136,6 +144,14 @@ only. The Summary counts each type like the others (labels "discussion prompt" a
 renders today, byte-identical. No sentence is added about the absence of prompts or
 pharmacogenomic results. Enforcement: CODE (stage3/run.py `RESULT_TYPE_SECTIONS`,
 `RESULT_TYPE_LABELS`, `_summary_section`), NEW-CHECK (S2, S4).
+
+<!-- rd-82:begin -->
+For v0.6.0 release-format output, the byte guarantees of this clause apply after the base projection RD-85 of docs/report-content.md, with only the differences of its RD-80 permitted.
+<!-- rd-82:end -->
+
+<!-- rd-82:begin -->
+The section `s_detected_first` of docs/report-content.md stands before the Summary and holds one line for each detected finding of every type.
+<!-- rd-82:end -->
 
 **DP-8 No silent omission (prerequisite).** The v0.4.0 hazard C-34 is still open in
 the code: `_release_sections` renders only the types in `RESULT_TYPE_SECTIONS`, and
@@ -150,6 +166,10 @@ and the result types of the valid-pair table, never from `RESULT_TYPE_SECTIONS`
 itself, so a type added to the schema or the pair table without a section fails the
 test (amended: r185-note). Enforcement: CODE (stage3/run.py, tools/validate_report.py),
 NEW-CHECK (S1: the enumeration source; S2: the refusal).
+
+<!-- rd-82:begin -->
+A citation in `s_detected_first` or by a `cx_` claim does not count as the finding's section.
+<!-- rd-82:end -->
 
 ## B. Evidence bar per kind (D1)
 
@@ -227,6 +247,10 @@ stop, a diagnosis, a risk estimate, an instruction to act, supplement advice, a
 prediction of the reader's own level or response, or a statement that the test or
 medicine applies. Enforcement: NEW-CHECK (DP-16, DP-21), REVIEW.
 
+<!-- rd-82:begin -->
+The report may also say, in one or two general sentences of docs/report-content.md, what the measure or condition is.
+<!-- rd-82:end -->
+
 **DP-16 Closed frames (exact text).** A claim of either new type is built only from
 the frames below, joined by single spaces, bound to its finding's state, zygosity and
 kind; any other claim text is a validator error (the closed-registry principle of
@@ -260,6 +284,14 @@ the chromosome-X rule RC-2. Gene-level `drug` frames are PGX-20 (they contain th
 "before starting" sentence of DP-17). `<source>` is `The <registry source phrase> addresses this question.`
 Enforcement: NEW-CHECK (S1: frames pinned in this document and bound to state and
 zygosity, as C-29; S4: rendered strings, a one-copy/two-copy swap fails), CODE.
+
+<!-- rd-82:begin -->
+A detected finding also has one line in `s_detected_first`, which is a closed frame of docs/report-content.md; it states the detected allele and nothing else, and it changes no frame of this clause.
+<!-- rd-82:end -->
+
+<!-- rd-82:begin -->
+One explanation claim of docs/report-content.md may follow the main claim; R12 scans it in full, and it names no medicine, allele or phenotype term.
+<!-- rd-82:end -->
 
 **DP-17 The drug sentence (kind `drug`).** Wording ceiling for the exact sentence
 (the PGX-20 frames embed it): `Mention this result to your doctor or pharmacist before starting <drugs>.`
@@ -448,6 +480,10 @@ check). PGX caveats are in PGX-21. Enforcement: CODE (tools/caveats.py,
 stage3/run.py `required_caveats`), NEW-CHECK (S4: rendered sections; S1: texts
 pinned here).
 
+<!-- rd-82:begin -->
+A line in `s_detected_first` carries the caveats of the Summary; `prompt_scope` stands in the finding's own section, which the line names.
+<!-- rd-82:end -->
+
 **DP-23 Report notices.** `LIMITATIONS` gains one fixed line (registry id
 `prompt_notice`), rendered only when a finding of a new type is present, so a report
 without one is byte-identical to today's:
@@ -460,6 +496,10 @@ The line is exempt from R12 only by exact equality of its whole text, like EX-11
 (amended: r185-S2). The Limitations block, with this line last and once, is rendered for
 every report that holds a new-type finding, however it was written (amended: r251-F2).
 Enforcement: CODE (tools/caveats.py, tools/render_report.py), NEW-CHECK (S4).
+
+<!-- rd-82:begin -->
+For v0.6.0 release-format output, the byte guarantees of this clause apply after the base projection RD-85 of docs/report-content.md, with only the differences of its RD-80 permitted.
+<!-- rd-82:end -->
 
 **DP-24 Numbers.** A claim of a new type contains no digit outside an rsID, a gene
 symbol or a star-allele name that is a cited field (rule R1 and DPF-N-18 after step
@@ -534,6 +574,10 @@ existing `PRESCRIPTIVE`, `GLOBAL_BANS`, `ABSOLUTE_PAT`, `NOT_DETECTED_PAT`,
 `CARRIES_PAT`, `UNMEASURED_PAT` and `S3_FORBIDDEN_STEMS` constants and the FP-01 to
 FP-33 block hash (S1, `tests/test_contracts.py`); the nine-entry findings document and
 report and the exact existing section list (S2). Enforcement: NEW-CHECK (S1, S2).
+
+<!-- rd-82:begin -->
+For v0.6.0 release-format output, the byte guarantees of this clause apply after the base projection RD-85 of docs/report-content.md, with only the differences of its RD-80 permitted.
+<!-- rd-82:end -->
 
 ## G. Not covered
 

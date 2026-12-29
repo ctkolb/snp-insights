@@ -1,11 +1,14 @@
 # Owner checkpoint: a real-file run you keep to yourself
 
-This is the procedure for the owner's private checkpoint of the v0.5.1 release:
+This is the procedure for the owner's private checkpoint of the v0.6.0 release:
 one local run of the pipeline against the owner's own raw AncestryDNA file, with
 the output read locally and nothing shared. Every path below is a placeholder;
 use your own private values and never paste real ones into a tracked file.
-v0.5.1 changes only the sex-inference rule (issue 23) and small follow-ups, with
-no new result kind and no change to any shipped finding.
+v0.6.0 changes what the report says and how it is laid out (a list of detected
+results first, reference lists, `report.html` and, where the finding has the field,
+an explanation and, for a detected result only, sentences on trait direction and
+frequency), with no new result kind, no new panel entry and no change to how a call
+is made.
 
 Nothing here is medical advice, and no result is a diagnosis.
 
@@ -49,22 +52,32 @@ Read the result locally (never move or copy it out of `$PRIV`):
 less "$PRIV/out-<commit>/report.md"
 ```
 
-## What the four output files are
+You can also open `$PRIV/out-<commit>/report.html` in a browser on the same
+machine; it loads nothing from the network.
 
-`run` writes four files into `--out-dir` (created if needed):
+## What the five output files are
+
+`run` writes five files into `--out-dir` (created if needed):
 
 - `findings.json` — structured findings and health-relevant data. It always
   contains the raw-file SHA-256 in `provenance.input_hash`; `--keep-input-hash`
   does not remove it from this file. In template-only/local runs, `report.md`
-  also includes the input hash, and `report.run.json` records it.
+  also includes the input hash, and `report.run.json` records it. `report.html`
+  shows the input hash whenever `report.md` does.
   `report.ir.json` contains the findings-file hash.
 - `report.md` — the human-readable report.
+- `report.html` — the same report as one web page. It loads nothing from the
+  network when it is opened.
 - `report.ir.json` — the report's intermediate representation.
 - `report.run.json` — the run audit record.
 
-A directory the run creates is mode `0700`; the four files are mode `0600`, so
-the output stays private to your user. `run` never overwrites existing output
-without `--force`. All four files contain private health-relevant data.
+A directory the run creates is mode `0700`, and a file the run creates is mode
+`0600`, so new output stays private to your user. Before writing, `run` checks
+for existing output and refuses it unless `--force` was given. For the
+checkpoint, choose a new private output directory and do not use `--force`.
+With `--force`, `run` replaces `report.html` at mode `0600`; existing
+`findings.json`, `report.md`, `report.ir.json` and `report.run.json` retain
+their permissions. All five files contain private health-relevant data.
 
 ## No-sharing rule
 
@@ -90,10 +103,11 @@ Do not share per-marker coverage.
 
 ## Current release facts
 
-The release panel (panel version 0.5.1) is a small public panel of eight health
+The release panel (panel version 0.6.0) is a small public panel of eight health
 entries (six carrier status, two risk association) and two trait entries. The
 shipped panel also holds two discussion-prompt entries and twelve pharmacogenomics
-entries (seven genes), 24 entries in all; v0.5.1 shipped (tag v0.5.1).
+entries (seven genes), 24 entries in all; v0.5.1 shipped (tag v0.5.1), and v0.6.0
+is a release candidate until the owner tags it.
 A report built from it holds nineteen findings: ten health and trait findings, two
 discussion prompts, and seven pharmacogenomic gene results (one per gene; the twelve
 markers of the seven genes are combined). Each new section can read "not measured"
@@ -104,8 +118,10 @@ TPMT marker (rs1800462) is never read, so every TPMT result carries a coverage
 caveat and covers the tested markers only. No disease association met the
 v0.4.0 contract, so the panel has no disease entry and the report has no
 disease section. The array covers about 0.02% of the genome. A rare array call should be
-confirmed by a clinical-grade test. No reserves exist in the v0.5.1 panel, so a coverage-poor outcome is reported
+confirmed by a clinical-grade test. No reserves exist in the v0.6.0 panel, so a coverage-poor outcome is reported
 and decided by the owner; no reserve swap is possible in this release. Pharmacogenomic and
 discussion-prompt entries are not counted as health entries in the adequacy judgment above.
-Read the new sections for wording you would not want in a report; if any sentence reads as advice, report
+Read the list of detected results and, where present, the new sentences (direction,
+frequency, explanation) for wording you would not want in a report; if any sentence
+reads as advice, a prediction about you or a reassurance, report
 `defect-suspected`. If you report `coverage-poor`, that is the recorded outcome, not a failure of the run.

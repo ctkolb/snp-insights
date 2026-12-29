@@ -463,6 +463,14 @@ phenotype-term sentence of PGX-10, by exact equality (amended: r185-S2). Enforce
 NEW-CHECK (S1: frames pinned and bound to state, completeness and phenotype presence;
 S4 rendered both ways).
 
+<!-- rd-82:begin -->
+A detected finding also has one line in `s_detected_first`, which is a closed frame of docs/report-content.md; it states the detected allele and nothing else, and it changes no frame of this clause.
+<!-- rd-82:end -->
+
+<!-- rd-82:begin -->
+One explanation claim of docs/report-content.md may follow the main claim; R12 scans it in full, and it names no medicine, allele or phenotype term.
+<!-- rd-82:end -->
+
 **PGX-21 Caveats of a gene result.** Registry ids (fixed text): `array_limits`
 (existing), `prompt_scope` (DP-22), `pgx_limits`, `pgx_population` (PGX-19),
 `g6pd_scope` (G6PD only, PGX-14), `dpyd_coverage` (DPYD only, amended: r224-D-D1), `tpmt_coverage` (TPMT only, amended: r246-D4), `rare_ppv` (existing, for a detected rare allele),

@@ -60,7 +60,9 @@ def _patch_main(module_name, ret=0, record=None):
     mod = importlib.import_module(module_name)
     orig = mod.main
 
-    def fake(argv):
+    def fake(argv, **kwargs):
+        if kwargs and (module_name != "run" or sorted(kwargs) != ["html"]):
+            raise TypeError("unexpected keyword for %s: %s" % (module_name, sorted(kwargs)))
         if record is not None:
             record.append(list(argv))
         return ret
@@ -769,7 +771,7 @@ def run(check):
         env["PYTHONPATH"] = ROOT + os.pathsep + env.get("PYTHONPATH", "")
         proc = subprocess.run([sys.executable, "-m", "snp_insights", "--version"],
                               cwd=d, capture_output=True, text=True, env=env)
-        return proc.returncode == 0 and proc.stdout.strip() == "snp-insights 0.5.1"
+        return proc.returncode == 0 and proc.stdout.strip() == "snp-insights 0.6.0"
     attempt("S4.cwd_independent", s4_cwd_independent)
 
     # --- S4.build_panel_stdout_mode -------------------------------------
@@ -1089,7 +1091,7 @@ def run(check):
             "`report.md` also includes the input hash",
             "`report.run.json` records it",
             "`report.ir.json` contains the findings-file hash",
-            "all four files contain private health-relevant data",
+            "all five files contain private health-relevant data",
         )
         return all(phrase in flat for phrase in required)
     attempt("R3A.checkpoint_doc_output_file_descriptions",

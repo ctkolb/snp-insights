@@ -16,20 +16,22 @@ data, and writes a plain-language report. Everything that matters is computed by
 code on your computer: which markers were measured, what you carry, how strong the
 published evidence is, and which links to show.
 
-In v0.5.1 the report is written by fixed templates, with no language model. That is
+In v0.6.0 the report is written by fixed templates, with no language model. That is
 the verified path, it needs no network, and every command in this guide that writes
 a report uses `--template-only`. An optional narration step can have a language model phrase the
 sentences instead (a local model through Ollama by default, or an opt-in online
 model). It is built and tested against fixtures but is not verified against a live
-model in v0.5.1, and the model may only phrase sentences about results that code
+model in v0.6.0, and the model may only phrase sentences about results that code
 has already computed.
 
 It does **not** diagnose anything, give a personal risk estimate, or replace a
 clinician or genetic counselor. A consumer DNA chip measures a tiny part of the
 genome (about 0.02%), and a rare result on a chip can be wrong. This is a research
-and curiosity tool, not medical advice. In panel version 0.5.1 the panel has eight health entries
+and curiosity tool, not medical advice. In panel version 0.6.0 the panel has eight health entries
 and two trait entries, plus two discussion-prompt entries and twelve pharmacogenomics
-entries (seven genes) merged for v0.5.0 and unchanged in v0.5.1 (tag v0.5.1), so
+entries (seven genes) merged for v0.5.0 and unchanged in v0.5.1 (tag v0.5.1);
+v0.6.0 (a release candidate until the owner tags it) keeps the same markers and
+call rules and adds content fields, so
 most of what you might wonder about is not covered.
 
 ## Prerequisites
@@ -40,7 +42,7 @@ most of what you might wonder about is not covered.
 - **`jsonschema`** (optional). It turns on extra JSON Schema checks. Nothing else
   needs it.
 - **Ollama** (optional). Only for narration by a local language model, which is
-  not verified against a live model in v0.5.1. Nothing in this guide needs it. The
+  not verified against a live model in v0.6.0. Nothing in this guide needs it. The
   verified mode is `--template-only`, which uses no model.
 
 Set up a clean environment inside your copy of the repository:
@@ -51,7 +53,7 @@ pip install jsonschema   # optional
 python -m snp_insights --version
 ```
 
-The last command prints `snp-insights 0.5.1`. Inside the virtual environment,
+The last command prints `snp-insights 0.6.0`. Inside the virtual environment,
 `python` and `python3` mean the same thing. Outside it, many systems have only
 `python3`.
 
@@ -111,6 +113,7 @@ python -m snp_insights check-raw fixtures/raw.release.synthetic.txt --panel data
 | **findings.json** | Your raw file compared with the panel: one record per marker with its state, your call and its evidence. | `annotate`. | **Yes.** |
 | **report IR** (`report.ir.json`) | The report's intermediate form: the structure and every cited claim. | `narrate`. | **Yes.** |
 | **report.md** | The report you read. | `narrate`. | **Yes.** |
+| **report.html** | The same report as one web page for a browser. It loads nothing from the network when you open it. | `run`. | **Yes.** |
 | **run record** (`report.run.json`) | An audit record of how the report was made. | `narrate`. | **Yes.** |
 
 Names can mislead. Three kinds of file sit in `data/`:
@@ -119,7 +122,7 @@ Names can mislead. Three kinds of file sit in `data/`:
   is its built panel. `check-raw` uses that sample panel unless you name another.
 - `data/targets.carrier.json` and `data/targets.traits.json` are **draft starter
   sets**. They are not reviewed and are not for reports.
-- The **release set** (panel version 0.5.1): `data/targets.release.json` (the curated targets),
+- The **release set** (panel version 0.6.0): `data/targets.release.json` (the curated targets),
   `data/targets.release-evidence.json` (the evidence file) and
   `data/targets.release-panel.json`. Despite its name, the last one is a built
   **panel**, not a targets file. It is the file you give to `check-raw` and `run`.
@@ -131,13 +134,13 @@ Names can mislead. Three kinds of file sit in `data/`:
 | `check-raw` | Your raw file, and a panel (`--panel`). | The inspection to the screen, or to `-o`. | No. |
 | `annotate` | Your raw file and a panel. | `findings.json` (`-o`, or the screen). | No. |
 | `narrate` | `findings.json`. | `report.md`, `report.ir.json` and `report.run.json`, named after `-o`. | No with `--template-only`. A local model is on your own machine. Yes only with `--endpoint openrouter` after you accept the privacy risk. |
-| `run` | Your raw file and a panel. | Four files in `--out-dir`: `findings.json`, `report.md`, `report.ir.json`, `report.run.json`. | Same as `narrate`. |
+| `run` | Your raw file and a panel. | Five files in `--out-dir`: `findings.json`, `report.md`, `report.html`, `report.ir.json`, `report.run.json`. | Same as `narrate`. |
 | `build-panel` | Targets and reference files. | A panel. | No. |
 | `fetch` | Targets files. | A cache of reference files. | **Yes.** |
 | `suggest-targets` | The cached ClinVar `variant_summary` file, and optionally a public array rsID list. | A draft list of candidates for curators (`-o`, or the screen). | No. |
 
 `fetch` and `build-panel` are for building panels; see [reference-data.md](reference-data.md).
-For v0.5.1 you never need them. `annotate`, `check-raw` and `run` with
+For v0.6.0 you never need them. `annotate`, `check-raw` and `run` with
 `--template-only` make no network call at all.
 
 Here are the four commands you will use, on the synthetic fixture. The output goes
@@ -150,9 +153,8 @@ python -m snp_insights narrate "$OUT/findings.json" --template-only -o "$OUT/rep
 python -m snp_insights run fixtures/raw.release.synthetic.txt data/targets.release-panel.json --out-dir "$OUT/run" --template-only
 ```
 
-`narrate` writes its three files next to the `-o` path. `run` does both steps and
-writes all four files. It never overwrites existing output unless you add
-`--force`.
+`narrate` writes its three files next to the `-o` path. `run` does both steps and writes all five files; `report.html`
+is written only by `run`. Before writing, `run` checks for existing output and refuses it unless `--force` was given.
 
 ## Reading the report
 
@@ -160,27 +162,48 @@ The template report has these parts, in order:
 
 - **Provenance:** the input hash, the array, the build, and the date and source of
   every reference snapshot.
+- **Results with a detected allele:** one line for each result in which a
+  tested allele was detected. A report of a release-format document has this
+  list when the code builds or keeps its structure: the template report, a
+  narrated report whose structure the code keeps, and any report that falls
+  back to the template text. A report that a model wrote in full and that was
+  accepted does not, and neither does a report of a legacy-format document. A
+  result that is not in this list is not a reassurance.
 - **Summary:** how many findings were examined and measured (a pharmacogenomic gene result counts once, although it stands for several markers), then caveats and
   "Read more" links to public records.
 - **Health-related: carrier status** and **Health-related: associations:** one
-  line per marker.
+  main claim per marker, which can be followed by indented details: what the
+  condition is and, for a detected allele, how common the allele is.
 - **Evidence and sources:** what each evidence tier means.
 - **Limitations:** what this report cannot tell you.
 
-The text in square brackets after a claim, such as `[f_065a9790e8ec · state]`,
-names the finding and the field in `findings.json` the claim comes from. A claim
-with no source cannot appear. These are short excerpts of a real run on the
-synthetic fixture (`...` marks skipped lines). Its genotypes are invented:
+`report.html` holds the same report as one web page. Opening it contacts no site.
+Its "Read more" links go to public databases, and a click on one tells that site
+which public variant was opened. The page shows the array version and the converter
+version only when they look like a vendor version label such as `V2.0`; otherwise it
+prints `not shown` in their place. `report.md` prints them as they stand in your raw
+file.
+
+In a report of a release-format document each claim ends with a marker such as
+`[ref 1]`. The **References** list at the end of the section gives, for that
+marker, the finding and the one or more fields in `findings.json` the claim
+comes from, such as `[f_065a9790e8ec · state]`. A report of a legacy-format
+document prints these tags directly after the claim instead. A claim with no
+source cannot appear. These are short excerpts of a real run on the synthetic
+fixture (`...` marks skipped lines). Its genotypes are invented:
 
 ```report
 ## Summary
-- six carrier status markers were examined: four were measured, two were not measured, and zero returned no call or an uninterpretable result. [f_065a9790e8ec · state] [f_a96ae54fd3b4 · state] [f_45738a4169e2 · state] [f_267e6220ca25 · state] [f_9c828d9896e4 · state] [f_21ea0a072dd1 · state]
+
+- six carrier status markers were examined: four were measured, two were not measured, and zero returned no call or an uninterpretable result. [ref 1]
 ...
-- Prothrombin thrombophilia (F2): two copies of the effect allele A were detected. Evidence tier: replicated, from ClinVar's review level: ClinVar lists this record as Pathogenic with two review stars (criteria provided, multiple submitters, no conflicts); this is a review level, not a count of independent studies. This is an association with Prothrombin thrombophilia; this report does not diagnose the condition. [f_b7dae4647a6b · state] [f_b7dae4647a6b · call.zygosity] [f_b7dae4647a6b · result_type] [f_b7dae4647a6b · effect_allele] [f_b7dae4647a6b · condition] [f_b7dae4647a6b · evidence.association] [f_b7dae4647a6b · evidence.clinvar.significance] [f_b7dae4647a6b · evidence.clinvar.review_stars] [f_b7dae4647a6b · evidence.clinvar.review_status_text]
+- Prothrombin thrombophilia (F2): two copies of the effect allele A were detected. Evidence tier: replicated, from ClinVar's review level: ClinVar lists this record as Pathogenic with two review stars (criteria provided, multiple submitters, no conflicts); this is a review level, not a count of independent studies. This is an association with Prothrombin thrombophilia; this report does not diagnose the condition. [ref 1]
 ...
-- Factor V Leiden thrombophilia (F5): no copy of the effect allele was found in the genotype at this position. [f_bfc3a4f653bb · state] [f_bfc3a4f653bb · condition] [f_bfc3a4f653bb · rsid] [f_bfc3a4f653bb · gene] [f_bfc3a4f653bb · effect_allele] [f_bfc3a4f653bb · effect_allele_is_reference]
+- Factor V Leiden thrombophilia (F5): no copy of the effect allele was found in the genotype at this position. [ref 3]
 ...
-- LDL cholesterol levels (PCSK9): one copy of the effect allele T was detected. Evidence tier: replicated, from the GWAS Catalog association count. This is a statistical association with LDL cholesterol levels in published studies; it is not a measurement of LDL cholesterol levels and not a diagnosis. [f_1d985d06c208 · state] [f_1d985d06c208 · call.zygosity] [f_1d985d06c208 · result_type] [f_1d985d06c208 · effect_allele] [f_1d985d06c208 · condition] [f_1d985d06c208 · evidence.association]
+- [ref 3] [f_bfc3a4f653bb · state] [f_bfc3a4f653bb · condition] [f_bfc3a4f653bb · rsid] [f_bfc3a4f653bb · gene] [f_bfc3a4f653bb · effect_allele] [f_bfc3a4f653bb · effect_allele_is_reference]
+...
+- LDL cholesterol levels (PCSK9): one copy of the effect allele T was detected. Evidence tier: replicated, from the GWAS Catalog association count. This is a statistical association with LDL cholesterol levels in published studies; it is not a measurement of LDL cholesterol levels and not a diagnosis. [ref 1]
 ```
 
 **Call states.** Each marker ends in one of these:
@@ -197,7 +220,7 @@ This is how the report words the last case, from the second synthetic fixture,
 `fixtures/raw.release.synthetic.states.txt`:
 
 ```report
-- Factor V Leiden thrombophilia (F5): this marker was not measured by this array. That gives no information about whether the effect allele is present. [f_bfc3a4f653bb · state] [f_bfc3a4f653bb · condition] [f_bfc3a4f653bb · rsid] [f_bfc3a4f653bb · gene] [f_bfc3a4f653bb · effect_allele]
+- Factor V Leiden thrombophilia (F5): this marker was not measured by this array. That gives no information about whether the effect allele is present. [ref 3]
 ```
 
 **Evidence tiers** come from the public record, not from your result:
@@ -254,8 +277,9 @@ against the synthetic fixture, unless the line says it was read from the code.
   run on an old Python).
 - **`No module named snp_insights`.** You are outside the repository. Change to
   the repository root, or put it on `PYTHONPATH`.
-- **A refusal with exit code 1: output already exists.** `run` never overwrites.
-  It prints the files in the way and writes nothing. Pick a new `--out-dir`, or add
+- **A refusal with exit code 1: output already exists.** Before writing, `run`
+  checks for existing output and refuses it unless `--force` was given. It prints
+  the files in the way and writes nothing. Pick a new `--out-dir`, or add
   `--force` if you mean to replace them.
 - **A refusal with exit code 1: symlink or file.** `run` refuses an output file
   that is a symlink (exit code 1, even with `--force`) and an `--out-dir` that
@@ -280,7 +304,7 @@ against the synthetic fixture, unless the line says it was read from the code.
   rules as a model's report before anything is rendered. This message means the
   tool's own template report failed that self-check. It is a bug in the tool, not
   in your file. No report is written and the command stops with exit code 1 (`run` has
-  already written the findings file). In v0.5.1 the message is followed by one
+  already written the findings file). In v0.6.0 the message is followed by one
   violation line per problem, each starting with a rule code, then ids, numbers or
   words from the check. This example comes from a deliberately broken test report,
   not from a real file:
@@ -295,12 +319,20 @@ against the synthetic fixture, unless the line says it was read from the code.
   codes, and never the findings file, the report or your raw file. Look at each
   line first and leave out anything that is a file path. If you can, reproduce it
   with a synthetic file and share that instead.
+- **`the HTML report failed its self-check`, `the HTML report could not be written` or
+  `the report text cannot be written in the encoding of this system`.** `run` builds
+  `report.html` and checks it before it writes any report file. The first message means
+  that the page failed that check: a bug in the tool, not in your file. The second means
+  that the file could not be created, for example because something appeared at that
+  name during the run. The third means that the report holds a character that
+  `report.md` cannot store. In each case no report file is written or changed and the
+  command stops with exit code 1 (`run` has already written the findings file).
 - **No `jsonschema`.** Nothing breaks; it only turns on extra checks.
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Success. |
-| 1 | A refusal: existing output, an output file that is a symlink, an `--out-dir` that is a file, a failed integrity check of the tool files, a template report that fails its own check, or a `--full` download over the 5 GB limit without `--yes`. |
+| 1 | A refusal: existing output, an output file that is a symlink, an `--out-dir` that is a file, a failed integrity check of the tool files, a template report that fails its own check, a `report.html` that fails its own check or cannot be written, or a `--full` download over the 5 GB limit without `--yes`. |
 | 2 | A usage error or the privacy gate: bad or missing options, `-o` with `run`, an online endpoint without `--accept-privacy-risk`. |
 
 ## Next steps

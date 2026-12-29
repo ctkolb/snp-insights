@@ -3,7 +3,7 @@
 Turn a raw consumer DNA file into readable, **traceable** genetic findings —
 without handing your genome to a language model.
 
-In v0.5.1 the report is written by fixed templates, with no language model and no
+In v0.6.0 the report is written by fixed templates, with no language model and no
 network. That is the verified, private path. SNP Insights parses your raw
 AncestryDNA file locally, annotates a curated set of variants against public
 reference data, and computes every coverage state and confidence value
@@ -13,7 +13,7 @@ structured findings before anything is rendered.
 An optional narration step can have a language model phrase those sentences
 instead: a local model through Ollama by default, or an opt-in online model. That
 step is built and tested against fixtures, but it is **not verified against a live
-model** in v0.5.1. When it is used, the model writes prose only, and the same
+model** in v0.6.0. When it is used, the model writes prose only, and the same
 checks apply.
 
 > **Not medical advice.** This is a research and curiosity tool. It is not a
@@ -23,8 +23,8 @@ checks apply.
 ## Pick your path
 
 Three ways to use this repository. Start with Path A if you have never run it.
-Every path that produces a report in v0.5.1 uses `--template-only`, and nothing in
-v0.5.1 needs Ollama or a language model.
+Every path that produces a report in v0.6.0 uses `--template-only`, and nothing in
+v0.6.0 needs Ollama or a language model.
 
 - **Path A: try it on synthetic data.** Needs Python and this repository. No
   personal file, no network, about two minutes. Go to
@@ -52,7 +52,7 @@ pip install jsonschema
 python -m snp_insights --version
 ```
 
-The version command prints `snp-insights 0.5.1`. Now run the whole pipeline on the
+The version command prints `snp-insights 0.6.0`. Now run the whole pipeline on the
 synthetic fixture, with no model and no network. Put the output **outside** the
 checkout (a temporary directory is fine) so `run` has nothing to warn about:
 
@@ -62,8 +62,9 @@ python -m snp_insights run fixtures/raw.release.synthetic.txt data/targets.relea
     --out-dir "$OUT/report" --template-only
 ```
 
-It writes four files into `$OUT/report`: `findings.json` (the structured
-findings), `report.md` (the report you read), `report.ir.json` (the report's
+It writes five files into `$OUT/report`: `findings.json` (the structured
+findings), `report.md` (the report you read), `report.html` (the same report as
+one web page that loads nothing from the network), `report.ir.json` (the report's
 structure) and `report.run.json` (an audit record). The fixture is **synthetic**:
 its genotypes are invented, so the report describes synthetic genotypes and says
 nothing about you. A piece of the report:
@@ -73,7 +74,7 @@ nothing about you. A piece of the report:
 ...
 ## Summary
 ...
-- nineteen findings were examined: eight were measured, eleven were not measured, and zero returned no call or an uninterpretable result. [f_065a9790e8ec · state] [f_b7dae4647a6b · state] [f_bfc3a4f653bb · state] [f_a96ae54fd3b4 · state] [f_45738a4169e2 · state] [f_267e6220ca25 · state] [f_9c828d9896e4 · state] [f_1d985d06c208 · state] [f_07cb35f0d30c · state] [f_7b3ab91b401d · state] [f_e4ad2cdaca67 · state] [f_6ad21ba298b8 · state] [f_48ba45d3f7df · state] [f_083d5c0e68a3 · state] [f_bf7bbc4fb6bc · state] [f_167335bf489e · state] [f_457c59ec5bea · state] [f_7cd3d94e0b53 · state] [f_21ea0a072dd1 · state]
+- nineteen findings were examined: eight were measured, eleven were not measured, and zero returned no call or an uninterpretable result. [ref 6]
 ```
 
 `python -m snp_insights <command>` works when the repository is the current
@@ -91,18 +92,19 @@ glossary and troubleshooting are in [docs/getting-started.md](docs/getting-start
    `.txt` file. Save and unzip it in a private directory **outside** the
    repository; never unzip it into the checkout. Details:
    [docs/getting-started.md](docs/getting-started.md#getting-your-raw-file).
-2. **You do not need to fetch or build any reference data for v0.5.1.**
+2. **You do not need to fetch or build any reference data for v0.6.0.**
    `data/targets.release-panel.json` is already in the repository.
 3. **Run the two private commands** in the next section, which also holds the rule
    for where to keep your files.
 
 ## Release panel and your own file
 
-The release panel (panel version 0.5.1) is a small public panel of eight
+The release panel (panel version 0.6.0) is a small public panel of eight
 health-related entries and two trait entries, with two discussion-prompt entries
 and twelve pharmacogenomics entries (seven genes) merged for v0.5.0 (tagged
-v0.5.0) and unchanged in v0.5.1, built reproducibly from public
-references. The curation record is
+v0.5.0) and unchanged in v0.5.1; v0.6.0 keeps the same markers and call rules and
+adds content fields (direction, frequency, explanation) to entries. It is built
+reproducibly from public references. The curation record is
 [docs/panel-curation.md](docs/panel-curation.md), the curated evidence file is
 `data/targets.release-evidence.json`, and the built panel is
 `data/targets.release-panel.json`.
@@ -179,12 +181,12 @@ Stage 3  Narrate   (local)   findings.json ─▶ [LLM] ─▶ report_ir.json
 
 `--template-only` skips the `[LLM]` box: fixed templates write the report from
 `findings.json`, and the same validator and renderer run. This is the only Stage 3
-path verified in v0.5.1.
+path verified in v0.6.0.
 
 - **Stages 1–2 are fully local.** Raw DNA never leaves the machine.
 - **Stage 3 has two paths.** With `--template-only` (the verified path) no model
   is used and there is no network call. Without it, a local model narrates by
-  default; that is not verified against a live model in v0.5.1. An online model is
+  default; that is not verified against a live model in v0.6.0. An online model is
   opt-in only, behind an explicit risk-acknowledgment flag.
 - **When a model is used, it authors prose only.** Numbers, caveats, citations,
   and contradictions are owned by code on both paths.
@@ -265,10 +267,11 @@ python -m snp_insights narrate findings.json --endpoint openrouter \
 **Run** (`run RAW PANEL`) annotates, then narrates, into `--out-dir` (default
 `./snp-insights-out`):
 
-- It **never overwrites** existing output without `--force` (exit code 1, nothing
-  written), and refuses an output file that is a symlink or an `--out-dir` that is
-  a file even with `--force`. A symlink used as `--out-dir` that points to a
-  directory is not refused: `run` follows it, so use a normal private directory.
+- Before writing, `run` checks for existing output and refuses it unless
+  `--force` was given (exit code 1, nothing written). It also refuses an output
+  file that is a symlink or an `--out-dir` that is a file even with `--force`. A
+  symlink used as `--out-dir` that points to a directory is not refused: `run`
+  follows it, so use a normal private directory.
 - `-o` and `--out` are refused (exit code 2). Every other option is forwarded to
   `narrate`, and everything after a `--` token is forwarded as is.
 - Files it creates are mode `0600` and a directory it creates is `0700`. It prints
@@ -313,19 +316,21 @@ by default; Ollama (`http://localhost:11434/v1`) and OpenRouter
 
 Annotation never touches the network. Reference data (dbSNP, ClinVar, gnomAD, the
 GWAS Catalog, and optionally SNPedia) is fetched by a separate, explicit `fetch`
-step into a local cache outside the repository. For v0.5.1 you do not need it.
+step into a local cache outside the repository. For v0.6.0 you do not need it.
 [docs/reference-data.md](docs/reference-data.md) explains what each source is,
 small fetch versus `--full`, the cache, the `build-panel` flags, the manual
 downloads and the SNPedia path.
 
-## Known limitations (v0.5.1)
+## Known limitations (v0.6.0)
 
 - The array covers about 0.02% of the genome.
 - Array presence of each marker is not verified: no public array manifest is
   available, so a marker may not be on your array version.
 - The release panel has eight health entries and two trait entries. It also holds
   two discussion-prompt entries and twelve pharmacogenomics entries (seven genes),
-  merged for v0.5.0 and unchanged in v0.5.1 (tag v0.5.1).
+  merged for v0.5.0 and unchanged in v0.5.1 (tag v0.5.1). v0.6.0, a release
+  candidate until the owner tags it, keeps the same markers and call rules and adds
+  content fields to entries.
 - The panel is small and public: it is a reproducible starting point, not a
   screening panel.
 - Only template-only narration is verified in this release; the skeleton and full
@@ -368,6 +373,10 @@ accepted-limits register). `tests/test_suggest_targets.py` (the candidate finder
 synthetic ClinVar-format files) is called by `tests/test_pipeline.py` too.
 `tests/test_contracts.py` checks the discussion-prompt and pharmacogenomics contracts.
 It is also called by `tests/test_pipeline.py`.
+`tests/test_report_content.py` checks the report-content data fields; it is called by
+`tests/test_pipeline.py` too.
+`tests/test_report_html.py` checks the HTML report; it is called by
+`tests/test_pipeline.py` too.
 
 - `tests/test_tmp_hygiene.py`: temporary-directory hygiene (owned run root, leak audit, interruption, list-only sweep); also called by `tests/test_pipeline.py`.
 
@@ -404,9 +413,14 @@ inventory, and [SECURITY.md](SECURITY.md) to report an issue.
 
 ## Status
 
-Version 0.5.1 shipped (tag v0.5.1): panel version 0.5.1 and package version
-0.5.1. It is a patch release that changes only the sex-inference rule (issue 23)
-and small follow-ups, with no new result kind and no new panel entry. v0.5.0
+Version 0.6.0 is a release candidate until the owner tags it: panel version 0.6.0
+and package version 0.6.0. For a release-format document it makes the template
+report say more about each finding and easier to read (a list of detected results
+first, reference lists, and, where an entry has the approved field, a short
+explanation and, for a detected result only, trait direction or frequency
+context), and `run` writes an HTML copy of the report. There is no new result kind
+and no new panel entry. v0.5.1 shipped earlier (tag v0.5.1) and changed only the
+sex-inference rule (issue 23) and small follow-ups. v0.5.0
 shipped earlier (tag v0.5.0) and added two discussion-prompt entries and twelve
 pharmacogenomics entries (seven genes) to the nine entries of v0.4.0, which added
 the disease-association contract (docs/disease-associations.md) and its checkers;

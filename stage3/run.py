@@ -26,7 +26,9 @@ import argparse
 import copy
 import hashlib
 import json
+import locale
 import os
+import re
 import sys
 from datetime import datetime, timezone
 
@@ -34,9 +36,11 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(_HERE, "..", "tools"))
 
 import llm  # noqa: E402
+import render_html  # noqa: E402
 import prompt  # noqa: E402
 import validate_report  # noqa: E402
-from caveats import CAVEAT_REGISTRY, STATE_CAVEAT  # noqa: E402
+import content  # noqa: E402
+from caveats import CAVEAT_REGISTRY  # noqa: E402
 from render_report import render  # noqa: E402
 from prompts import (GUIDELINE_TOPICS, GUIDELINES, PGX_DRUG_SENTENCE, PHENOTYPE_TERMS, PROMPT_KINDS, TOPICS,  # noqa: E402
                      confirmed_drugs, drugs_phrase, pgf_02u_text, words)
@@ -48,10 +52,11 @@ from prompts import (  # noqa: E402,F401
     DP_QUESTION, DP_SOURCE, DP_SCOPE, DP_NS1, DP_FRAME_KINDS, prompt_registry_text, _prompt_detected_core,
     discussion_prompt_claim, PGX_SCOPE, PGX_MARKER_ONLY, PGX_MARKER_ONLY_ONE, AS_HEMIZYGOUS, AS_UNCOUNTED,
     PGX_REASONS, PGX_FIELDS, _pgx_alleles, _pgx_term_printed, _pgx_allele_statement, _pgx_reason, pgx_gene_claim,
-    pgx_missing_claim, new_type_claim)
+    pgx_missing_claim, new_type_claim, required_caveats, RESULT_TYPE_SECTIONS, STATE_ORDER, LEGACY_DETECTED_TITLE,
+    DETECTED_SECTION_ID, cx_claims, detected_first_section, resolved_list)
 
 SECTION_ORDER = [
-    ("detected", "Detected variants"),
+    ("detected", LEGACY_DETECTED_TITLE),
     ("covered_reference", "On the array, reference genotype"),
     ("covered_nocall", "On the array, no call"),
     ("covered_uninterpretable", "On the array, uninterpretable"),
@@ -107,21 +112,6 @@ def sha256_file(path):
     return h.hexdigest()
 
 
-def required_caveats(findings_cited):
-    keys = {"array_limits"}
-    for f in findings_cited:
-        if f["state"] in STATE_CAVEAT:
-            keys.add(STATE_CAVEAT[f["state"]])
-        if f.get("call", {}).get("strand") == "ambiguous":
-            keys.add("strand_ambiguous")
-        if f.get("call", {}).get("strand") == "resolved":
-            keys.add("strand_resolved")  # RC-1.2: orientation set from public data, not from the array
-        rarity = f.get("confidence", {}).get("array_reliability", {}).get("rarity_class")
-        if rarity in ("rare", "ultra_rare") and f["state"] == "detected":
-            keys.add("rare_ppv")
-    return sorted(keys)
-
-
 # --- readable claim wording (ticket 4A-1; C-1/C-3 + ADDENDUM A-3/A-4/A-7) ----
 # Numbers are always words so validator rule R1 holds; every sentence cites the
 # finding fields it uses so rule 7 holds. Nothing here is model-authored.
@@ -134,15 +124,6 @@ TIER_WORDS = {
     "unknown": "unknown",
 }
 
-RESULT_TYPE_SECTIONS = (
-    ("carrier_status", "Health-related: carrier status", "s_carrier_status"),
-    ("risk_association", "Health-related: associations", "s_associations"),
-    # DP-7: the two new result types, after the associations and before the traits.
-    # A section renders only when a finding of its type exists.
-    ("discussion_prompt", "Discussion prompts", "s_discussion_prompts"),
-    ("pgx_gene", "Pharmacogenomics", "s_pgx"),
-    ("trait", "Traits", "s_traits"),
-)
 RESULT_TYPE_LABELS = {"carrier_status": "carrier status", "risk_association": "association",
                       "discussion_prompt": "discussion prompt",
                       "pgx_gene": "pharmacogenomic result", "trait": "trait"}
@@ -151,9 +132,6 @@ NEW_RESULT_TYPES = ("discussion_prompt", "pgx_gene")
 MEASURED_STATES = ("detected", "covered_reference")
 NOT_MEASURED_STATES = ("not_covered", "not_assayable")
 NOCALL_STATES = ("covered_nocall", "covered_uninterpretable")
-# Order claims deterministically inside a result-type section.
-STATE_ORDER = ("detected", "covered_reference", "covered_nocall",
-               "covered_uninterpretable", "not_covered", "not_assayable")
 # Sections whose claims are never model-narrated (the skeleton keeps their text).
 # PGX-23, DP-25 (r217-F6): the two new-type sections are code-owned and never sent to a model.
 NON_STATE_SECTIONS = ("s_summary", "s_discussion_prompts", "s_pgx")
@@ -177,9 +155,9 @@ def reference_claim_violations(findings, ir):
     return errors
 
 
-def check_report(findings_path, report, findings):
+def check_report(findings_path, report, findings, approved=None, route=None):
     """validate_report.check plus the stage-3 reference-claim guard (G-3)."""
-    errors, info = validate_report.check(findings_path, report, findings=findings)
+    errors, info = validate_report.check(findings_path, report, findings=findings, approved=approved, route=route)
     return list(errors) + reference_claim_violations(findings, report), info
 
 
@@ -364,10 +342,12 @@ def refuse_unknown_result_types(fs):
                                 f"{f['result_type']!r}, which has no report section")
 
 
-def _release_sections(findings):
-    """Result type first, state second (C-2): no section mixes result types."""
+def _release_sections(findings, approved):
+    """Result type first, state second (C-2): no section mixes result types. Before them stands the list of detected
+    results (RD-40), and after each main claim the cx_ claims that the approved list allows (RD-3)."""
     fs = findings["findings"]
     refuse_unknown_result_types(fs)
+    approved = resolved_list(findings, approved)
     order = {state: i for i, state in enumerate(STATE_ORDER)}
     sections = [_summary_section(findings)]
     for result_type, title, section_id in RESULT_TYPE_SECTIONS:
@@ -382,18 +362,36 @@ def _release_sections(findings):
             by_text = {text: key for key, text in CAVEAT_REGISTRY.items()}
             caveat_ids = sorted(set(caveat_ids) | {"prompt_scope"} | {by_text[c] for f in group for c in f.get("caveats", ())
                                                                     if c in by_text})
+        claims = []
+        for f in group:
+            claims.append(readable_claim(f, (findings.get("provenance") or {}).get("inferred_sex")))
+            claims += cx_claims(f, approved)
+        if any(c["claim_id"].startswith("cx_frequency_") for c in claims):
+            caveat_ids = sorted(set(caveat_ids) | {"frequency_scope"})  # RD-30
         sections.append({
             "section_id": section_id,
             "title": title,
-            "claims": [readable_claim(f, (findings.get("provenance") or {}).get("inferred_sex")) for f in group],
+            "claims": claims,
             "caveat_ids": caveat_ids,
         })
     sections += _legacy_sections([f for f in fs if "result_type" not in f])
     sections += _contradiction_sections(findings)
-    return sections
+    # RD-40: built last, so that a finding a frame refuses is refused with that frame's own message
+    try:
+        detected = detected_first_section(fs)
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        message = str(exc) if str(exc).startswith("finding ") else \
+            "the list of detected results cannot be built (%s)" % type(exc).__name__
+        raise ReportRefused(message) from None
+    return [detected] + sections
 
 
-def template_ir(findings, findings_hash):
+def _given(approved):
+    """The keyword for a list that was given; without one a call reads as it does for a command."""
+    return {} if approved is None else {"approved": approved}
+
+
+def template_ir(findings, findings_hash, approved=None):
     """Deterministic Option-C report IR built from findings alone.
 
     Release-format documents (any finding carries result_type) get the readable
@@ -402,7 +400,7 @@ def template_ir(findings, findings_hash):
     """
     fs = findings["findings"]
     if any("result_type" in f for f in fs):
-        sections = _release_sections(findings)
+        sections = _release_sections(findings, approved)
     else:
         sections = _legacy_sections(fs) + _contradiction_sections(findings)
 
@@ -422,15 +420,17 @@ def template_ir(findings, findings_hash):
 
 def _state_claims(ir):
     for sec in ir["sections"]:
-        if sec["section_id"].startswith("s_c_") or sec["section_id"] in NON_STATE_SECTIONS:
+        if (sec["section_id"].startswith("s_c_") or sec["section_id"] in NON_STATE_SECTIONS
+                or sec["section_id"] == DETECTED_SECTION_ID):
             continue
         for cl in sec["claims"]:
-            yield cl
+            if not validate_report.is_reserved_claim(cl):  # RD-6: never sent, blanked or reverted
+                yield cl
 
 
-def build_skeleton(findings, findings_hash):
+def build_skeleton(findings, findings_hash, approved=None):
     """Return (skeleton with blank texts, fallback_text by claim_id)."""
-    ir = template_ir(findings, findings_hash)
+    ir = template_ir(findings, findings_hash, **_given(approved))
     fallback = {}
     # G-3: a release covered_reference claim stays the code-owned sentence; it is not sent
     # to the model and model text cannot replace it.
@@ -473,13 +473,65 @@ def skeleton_prompt(findings, ir, findings_hash):
             {"role": "user", "content": user}]
 
 
-def parse_object(text):
+def _unfenced(text):
+    """The reply without a leading code fence."""
     t = text.strip()
     if t.startswith("```"):
         t = t.split("```", 2)[1]
         if t.startswith("json"):
             t = t[4:]
         t = t.strip()
+    return t
+
+
+# RD-79: what only code writes. A model reply that holds any of it is discarded whole.
+RESERVED_WORD = re.compile(r"(?<![A-Za-z0-9_])(?:cx_|dl_)|s_detected_first|frequency_scope")
+# The first path component as validate_report.split_path reads it: the name, with or without indexes
+RESERVED_PATH = re.compile(r'"field_path"\s*:\s*"(?:direction|frequency|explanation)(?:\[\d+\])*(?=[".]|\Z)')
+UNICODE_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
+SHORT_ESCAPE = re.compile(r"\\\\|\\[bfnrt]")  # an escaped backslash, matched as a pair, or a short escape
+
+
+def _reserved_in(text):
+    """True when `text` holds reserved content, as written or in a decoded key or value of it."""
+    if RESERVED_WORD.search(text) or RESERVED_PATH.search(text):
+        return True
+    pairs = []
+
+    def keep(found):  # every pair, so a doubled key is read before it collapses
+        pairs.extend(found)
+        return dict(found)
+    try:
+        todo = [json.loads(text, object_pairs_hook=keep)]
+    except (ValueError, RecursionError):
+        # No decoded text to read: a short escape such as \n is a break, so a reserved id behind it starts a word
+        return bool(RESERVED_WORD.search(SHORT_ESCAPE.sub(" ", text)))
+    for key, value in pairs:
+        if (key == "field_path" and isinstance(value, str)
+                and validate_report.split_path(value)[0] in content.CONTENT_FIELDS):
+            return True
+        todo += [key, value]
+    while todo:
+        item = todo.pop()
+        if isinstance(item, str) and RESERVED_WORD.search(item):
+            return True
+        if isinstance(item, list):
+            todo += item
+    return False
+
+
+def reserved_reply(raw):
+    """True when the reply as received, the text inside its leading code fence, or either with its escapes decoded
+    holds reserved content (RD-79)."""
+    if not isinstance(raw, str):
+        return False
+    forms = [raw, _unfenced(raw)]
+    forms += [UNICODE_ESCAPE.sub(lambda found: chr(int(found.group(1), 16)), form) for form in forms]
+    return any(_reserved_in(form) for form in forms)
+
+
+def parse_object(text):
+    t = _unfenced(text)
     try:
         obj = json.loads(t)
         return obj if isinstance(obj, dict) else {}
@@ -519,7 +571,7 @@ def revert_invalid(ir, fallback, errors):
     return len(bad)
 
 
-def parse_and_check(text, findings_path, findings, restore=False):
+def parse_and_check(text, findings_path, findings, restore=False, approved=None, route=None):
     try:
         report = json.loads(text)
     except (json.JSONDecodeError, TypeError) as exc:
@@ -527,12 +579,12 @@ def parse_and_check(text, findings_path, findings, restore=False):
     if isinstance(report, dict):
         report.pop("generated_by", None)  # only code labels a report as template-made
         if restore:
-            restore_code_owned(report, findings)
-    errors, _ = check_report(findings_path, report, findings)
+            restore_code_owned(report, findings, approved)
+    errors, _ = check_report(findings_path, report, findings, approved, route)
     return report, errors
 
 
-def restore_code_owned(report, findings):
+def restore_code_owned(report, findings, approved=None):
     """DP-25, DP-33 (S4): after full narration of the filtered payload, put back what the model never saw. Every model
     section with the id of a new-type section is dropped, every model claim that cites a new-type finding is removed
     (the template text of that finding is in the restored section), and a new-type finding listed as omitted is
@@ -543,11 +595,13 @@ def restore_code_owned(report, findings):
     removed = prompt.new_type_ids(findings)
     if not removed or not isinstance(report.get("sections"), list):
         return 0
-    template = template_ir(findings, report.get("findings_hash", ""))
+    template = template_ir(findings, report.get("findings_hash", ""), **_given(approved))
     owned_ids = set(validate_report.NEW_TYPE_SECTIONS.values())
     owned_ids |= {"s_" + c["contradiction_id"] for c in findings.get("contradictions", [])
                   if set(c.get("finding_ids") or ()) & removed}
-    owned = [s for s in template["sections"] if s["section_id"] in owned_ids]
+    # RD-6: the main claims only; an accepted full-mode report has no reserved content
+    owned = [dict(s, claims=[c for c in s["claims"] if not validate_report.is_reserved_claim(c)])
+             for s in template["sections"] if s["section_id"] in owned_ids]
     dropped = 0
     sections = []
     for section in report["sections"]:
@@ -603,8 +657,13 @@ def print_template_violations(errors):
         print(f"  ... and {len(errors) - MAX_VIOLATIONS_SHOWN} more", file=sys.stderr)
 
 
-def run_skeleton(findings, findings_path, findings_hash, args, chat_kwargs):
-    base_ir, fallback = build_skeleton(findings, findings_hash)
+def _skeleton_route(report):
+    """RD-83: a skeleton report with no model sentence is the template report."""
+    return "skeleton" if report["generated_by"] == "model" else "template"
+
+
+def run_skeleton(findings, findings_path, findings_hash, args, chat_kwargs, approved=None):
+    base_ir, fallback = build_skeleton(findings, findings_hash, approved)
     messages = skeleton_prompt(findings, base_ir, findings_hash)
     attempts_used = 0
     attempt_violations = []
@@ -620,15 +679,18 @@ def run_skeleton(findings, findings_path, findings_hash, args, chat_kwargs):
         except Exception as exc:  # noqa: BLE001
             attempt_violations.append([f"request: {exc}"])
             break
+        if reserved_reply(raw):  # RD-79: discarded whole, and no later request
+            attempt_violations.append(["R13"])
+            break
         prose = parse_object(raw)
         prose_used, fell_back = merge_prose(candidate, fallback, prose)
-        errors, _ = check_report(findings_path, candidate, findings)
+        errors, _ = check_report(findings_path, candidate, findings, approved, _skeleton_route(candidate))
         attempt_violations.append([c for c, _ in errors])
         if not errors:
             accepted = candidate
             break
         reverted = revert_invalid(candidate, fallback, errors)
-        errors, _ = check_report(findings_path, candidate, findings)
+        errors, _ = check_report(findings_path, candidate, findings, approved, _skeleton_route(candidate))
         attempt_violations.append([c for c, _ in errors])
         if not errors:
             accepted = candidate
@@ -636,8 +698,9 @@ def run_skeleton(findings, findings_path, findings_hash, args, chat_kwargs):
         attempt_violations[-1].append(f"reverted:{reverted}")
 
     if accepted is None:
-        accepted = template_ir(findings, findings_hash)
-        errors, _ = validate_report.check(findings_path, accepted, findings=findings)
+        accepted = template_ir(findings, findings_hash, **_given(approved))
+        errors, _ = validate_report.check(findings_path, accepted, findings=findings, approved=approved,
+                                          route="template")
         if errors:
             print_template_violations(errors)
             raise SystemExit("template IR failed validation (bug)")
@@ -645,7 +708,9 @@ def run_skeleton(findings, findings_path, findings_hash, args, chat_kwargs):
     return accepted, attempts_used, attempt_violations, False, prose_used, fell_back
 
 
-def main(argv=None):
+def main(argv=None, approved=None, html=None):
+    """The command. `approved` is the content list of rule R13 for a caller in the same process (D9); no option,
+    environment value or file name gives one, so a command reads the fixed list."""
     ap = argparse.ArgumentParser(description="Synthesize a report from findings.json.")
     ap.add_argument("findings")
     ap.add_argument("--endpoint", choices=["ollama", "openrouter"], default="ollama")
@@ -661,7 +726,7 @@ def main(argv=None):
     ap.add_argument("--keep-input-hash", action="store_true", help="online: include the raw file hash (not recommended)")
     args = ap.parse_args(argv)
     try:
-        return _run_main(args)
+        return _run_main(args, approved, html)
     except ReportRefused as exc:
         # r255 (ADJ-A): a finding the template refuses is one message and exit 1 in every mode; nothing is written
         # (the output files are written after the report is built)
@@ -669,7 +734,7 @@ def main(argv=None):
         return 1
 
 
-def _run_main(args):
+def _run_main(args, approved=None, html=None):
     with open(args.findings) as fh:
         findings = json.load(fh)
     findings_hash = sha256_file(args.findings)
@@ -684,10 +749,10 @@ def _run_main(args):
     # F-05 (r259, ADJ-A), F-02 (r260): a finding the template refuses is refused first on every route (ReportRefused: exit
     # 1, the finding named once, nothing printed or written, no model call), before the full routes filter the new-type
     # findings out and before any request is sent.
-    template_ir(findings, findings_hash)
+    template_ir(findings, findings_hash, **_given(approved))
     if args.print_payload:
         if args.mode == "skeleton":
-            ir, _ = build_skeleton(findings, findings_hash)
+            ir, _ = build_skeleton(findings, findings_hash, approved)
             msgs = skeleton_prompt(findings, ir, findings_hash)
         elif not narratable and prompt.new_type_ids(findings):
             print("nothing to narrate: every finding is code-owned, so no model payload is built", file=sys.stderr)
@@ -704,8 +769,9 @@ def _run_main(args):
 
     prose_used = fell_back = 0
     if args.template_only:
-        report = template_ir(findings, findings_hash)
-        errors, _ = validate_report.check(args.findings, report, findings=findings)
+        report = template_ir(findings, findings_hash, **_given(approved))
+        errors, _ = validate_report.check(args.findings, report, findings=findings, approved=approved,
+                                          route="template")
         if errors:
             print("template IR failed validation (bug):", file=sys.stderr)
             print_template_violations(errors)
@@ -722,11 +788,12 @@ def _run_main(args):
 
         if args.mode == "skeleton":
             report, attempts_used, attempt_violations, used_fallback, prose_used, fell_back = \
-                run_skeleton(findings, args.findings, findings_hash, args, chat_kwargs)
+                run_skeleton(findings, args.findings, findings_hash, args, chat_kwargs, approved)
         elif not narratable and prompt.new_type_ids(findings):
             # DP-25: only code-owned findings: the template report, and no model client is called.
-            report = template_ir(findings, findings_hash)
-            errors, _ = validate_report.check(args.findings, report, findings=findings)
+            report = template_ir(findings, findings_hash, **_given(approved))
+            errors, _ = validate_report.check(args.findings, report, findings=findings, approved=approved,
+                                              route="template")
             if errors:
                 print("template IR failed validation (bug):", file=sys.stderr)
                 print_template_violations(errors)
@@ -736,7 +803,7 @@ def _run_main(args):
             messages = prompt.build_messages(findings, findings_hash,
                                              redact_alleles=redact_alleles, omit_input_hash=omit_input_hash)
             report, attempts_used, attempt_violations, used_fallback = \
-                run_full(findings, args.findings, findings_hash, args, messages, chat_kwargs)
+                run_full(findings, args.findings, findings_hash, args, messages, chat_kwargs, approved)
 
     markdown = render(findings, report)
     notice_errors = validate_report.notice_violations(findings, markdown)
@@ -746,6 +813,29 @@ def _run_main(args):
         print("rendered report failed the notice rule (bug):", file=sys.stderr)
         print_template_violations(notice_errors)
         return 1
+    # Test the encoding used by the existing text writer before publishing any file.
+    try:
+        markdown.encode(locale.getpreferredencoding(False))
+    except UnicodeError as exc:
+        print("error: the report text cannot be written in the encoding of this system "
+              f"({type(exc).__name__}); no report file was written", file=sys.stderr)
+        return 1
+    if html is not None:
+        try:
+            page = render_html.write(render_html.blocks(findings, report))
+            codes = render_html.check(page, findings, report, markdown)
+        except Exception:
+            codes = ["RD-67"]
+        if codes:
+            print(f"error: the HTML report failed its self-check ({', '.join(codes)}); no report file was written",
+                  file=sys.stderr)
+            return 1
+        try:
+            render_html.publish(html["path"], page.encode("utf-8"), html["force"])
+        except OSError as exc:
+            print(f"error: the HTML report could not be written ({type(exc).__name__}); no report file was written",
+                  file=sys.stderr)
+            return 1
     base_out = os.path.splitext(args.out)[0]
     ir_path = base_out + ".ir.json"
     run_path = base_out + ".run.json"
@@ -775,11 +865,13 @@ def _run_main(args):
     else:
         mode = f"{args.mode}:{args.model} in {attempts_used} attempt(s)" + \
                (f", {fell_back} claim(s) fell back" if fell_back else "")
+    if html is not None:
+        print(f"wrote {html['path']}")
     print(f"wrote {args.out}, {ir_path}, {run_path}  [{mode}]")
     return 0
 
 
-def run_full(findings, findings_path, findings_hash, args, messages, chat_kwargs):
+def run_full(findings, findings_path, findings_hash, args, messages, chat_kwargs, approved=None):
     attempts_used = 0
     attempt_violations = []
     report = None
@@ -790,7 +882,11 @@ def run_full(findings, findings_path, findings_hash, args, messages, chat_kwargs
         except Exception as exc:  # noqa: BLE001
             attempt_violations.append([f"request: {exc}"])
             break
-        candidate, errors = parse_and_check(raw, findings_path, findings, restore=True)
+        if reserved_reply(raw):  # RD-79: discarded whole, and no repair request
+            attempt_violations.append(["R13"])
+            break
+        candidate, errors = parse_and_check(raw, findings_path, findings, restore=True, approved=approved,
+                                            route="full")
         attempt_violations.append([c for c, _ in errors])
         if candidate is not None and not errors:
             report = candidate
@@ -800,8 +896,9 @@ def run_full(findings, findings_path, findings_hash, args, messages, chat_kwargs
             {"role": "user", "content": prompt.repair_message(narratable_violations(findings, errors))},
         ]
     if report is None:
-        report = template_ir(findings, findings_hash)
-        errors, _ = validate_report.check(findings_path, report, findings=findings)
+        report = template_ir(findings, findings_hash, **_given(approved))
+        errors, _ = validate_report.check(findings_path, report, findings=findings, approved=approved,
+                                          route="template")
         if errors:
             print_template_violations(errors)
             raise SystemExit("template IR failed validation (bug)")

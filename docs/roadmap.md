@@ -94,7 +94,7 @@ A patch release after v0.5.0: the sex-inference rule (issue 23) and the small fo
 
 ## v0.6.0 — Readable report
 
-**Status: planned.** The owner approved the direction on 2026-12-22. No build work has started, and the panel stays at twenty-four entries.
+**Status: release candidate until the owner tags it.** The panel version and the package version are 0.6.0, the six items below are built, and the owner's real-data checkpoint (docs/owner-checkpoint.md) is pending. The panel stays at twenty-four entries.
 
 Approved direction. Make the template report say more about each finding and make it easier to read, without adding a panel entry or a result kind. Every new sentence is built by code from a field of the findings document, so the validator rules keep holding: a number appears only when a cited field holds it, and every claim cites a finding and a field. First, define and independently review a report-content contract; no template change comes before its approval.
 

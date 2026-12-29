@@ -19,10 +19,13 @@ Three families of ids:
               never read as coverage.
   R1B.char_*  characterization of files this work must not touch.
 """
+import contextlib
+import copy
 import datetime
 from decimal import Decimal
 import hashlib
 import importlib
+import io
 import itertools
 import json
 import os
@@ -729,7 +732,7 @@ def check_targets_shape(obj):
         return _result(["shape: top level is not an object"], 0)
     if not isinstance(obj.get("_note"), str):
         errors.append("shape: _note missing")
-    if obj.get("panel_version") != "0.5.1":
+    if obj.get("panel_version") != "0.6.0":
         errors.append(f"shape: panel_version {obj.get('panel_version')!r}")
     variants = obj.get("variants")
     if not isinstance(variants, list):
@@ -2037,17 +2040,17 @@ def _run_invariants(attempt):
         ("allele_differs", _set_row("rs9000003", allele="I"), "row-field-differs"),
     ])
     _syn(attempt, "targets_shape", lambda w: check_targets_shape(
-        {"_note": "x", "panel_version": "0.5.1", "genome_build": "GRCh37", "strand": "forward",
+        {"_note": "x", "panel_version": "0.6.0", "genome_build": "GRCh37", "strand": "forward",
          "variants": w["entries"]}), [
         ("entry_missing_field", lambda w: w["entries"][0].pop("effect_allele"), "shape"),
         ("entry_bad_rsid", _set_entry("rs9000001", rsid="9000001"), "shape"),
     ])
 
     def targets_shape_top_level():
-        base = {"_note": "x", "panel_version": "0.5.1", "variants": []}
+        base = {"_note": "x", "panel_version": "0.6.0", "variants": []}
         _clean(check_targets_shape(base), "shape/empty")
         for defect, obj in (("not an object", []), ("wrong version", dict(base, panel_version="0.1.0")),
-                            ("variants not a list", dict(base, variants={})), ("no note", {"panel_version": "0.5.1", "variants": []})):
+                            ("variants not a list", dict(base, variants={})), ("no note", {"panel_version": "0.6.0", "variants": []})):
             _has(check_targets_shape(obj), "shape", f"shape/{defect}")
         return True
     attempt("R1B.syn_targets_shape_top_level", targets_shape_top_level)
@@ -3422,7 +3425,7 @@ def _target_entry(**kw):
 
 
 def _targets_obj(*entries):
-    return {"_note": "invented", "panel_version": "0.5.1", "genome_build": "GRCh37",
+    return {"_note": "invented", "panel_version": "0.6.0", "genome_build": "GRCh37",
             "strand": "forward", "variants": list(entries)}
 
 
@@ -4066,7 +4069,7 @@ def check_evidence_file(evidence, targets, t1, t2, t5):
         errors.append(f"top_level_unknown_key: {key}")
     if not isinstance(evidence.get("_note"), str):
         errors.append("shape: _note missing")
-    if evidence.get("panel_version") != "0.5.1":
+    if evidence.get("panel_version") != "0.6.0":
         errors.append(f"shape: panel_version {evidence.get('panel_version')!r}")
     entries = evidence.get("entries")
     if not isinstance(entries, list):
@@ -4131,7 +4134,7 @@ def _evidence_world():
     target = {"rsid": "rs9000002", "gene": "GENEB", "condition": "Example condition one",
               "category": "carrier", "result_type": "carrier_status",
               "effect_allele": "G", "assayability": "snp", "strand": "forward"}
-    targets = {"_note": "invented", "panel_version": "0.5.1", "genome_build": "GRCh37",
+    targets = {"_note": "invented", "panel_version": "0.6.0", "genome_build": "GRCh37",
                "strand": "forward", "variants": [target]}
     t1 = {"rs9000002": {"rsID": "rs9000002", "label used in report": "Example condition one",
                         "sources (typed ids)":
@@ -4140,7 +4143,7 @@ def _evidence_world():
                         "matched review status": "criteria provided, multiple submitters, no conflicts"}}
     t5 = {"rs9000002": {"pack file index id":
                         "dbsnp:rs9000002;clinvar:vcv:9001001;clinvar:rcv:RCV900000001"}}
-    evidence = {"_note": "invented", "panel_version": "0.5.1", "entries": [
+    evidence = {"_note": "invented", "panel_version": "0.6.0", "entries": [
         {"rsid": "rs9000002", "condition": "Example condition one",
          "clinvar_record": "clinvar:rcv:RCV900000001", "significance": "Pathogenic",
          "review_status": "criteria provided, multiple submitters, no conflicts", "review_stars": 2}]}
@@ -4529,12 +4532,10 @@ def _run_r61(attempt):
             for rsid, (chrom, pos, ref, alt) in coords.items():
                 fh.write(f"{rsid}\t{chrom}\t{pos}\t{ref}\t{alt}\t{alt}\n")
         panel_path = os.path.join(d, "panel.json")
-        build = subprocess.run(
-            [sys.executable, os.path.join(ROOT, "tools", "build_panel.py"),
-             "--targets", targets_path, "--curated-evidence", evidence_path,
-             "--cache", cache, "-o", panel_path],
-            cwd=ROOT, capture_output=True, text=True)
-        _require(f"release build exits 0, stderr={build.stderr!r}", build.returncode == 0)
+        # v0.6.0 S2: the pass-through of result_type in a three-placement cache; it never carried content
+        code, error = _s2_build_in_process(["--targets", targets_path, "--curated-evidence", evidence_path,
+                                            "--cache", cache, "-o", panel_path], S2_EMPTY_LIST)
+        _require(f"release build exits 0, stderr={error!r}", code == 0)
         with open(panel_path, encoding="utf-8") as fh:
             panel = json.load(fh)
         for v in panel["variants"]:
@@ -4947,7 +4948,10 @@ def _run_r65(attempt):
 # nine-entry panel of the owner-reviewed N1 artifact; the nine entries are byte-identical in the merged file (R255 tests).
 # pin move r266 item 4: the dbSNP and gnomAD source labels of the shipped panel state what each source served (was 678880be3631c7b72f4ea38f077b79f1405da2c41e2e2981b3cd84e98d00ec40)
 # pin move r292 item 2: the panel moved with its panel_version stamp only (was cdf4d15056399b0014fb778b1699ae8e94d180a0596cb6889b6b4350bbc463e3)
-REVIEWED_PANEL_SHA256 = "746f8d3c2f32be70febd8207acc2356d01f2f5298cbab30946e50fdfedd345ab"
+# pin move v0.6.0 S2a (RD-80 item 4): the panel holds the approved content fields and their source row (was 746f8d3c2f32be70febd8207acc2356d01f2f5298cbab30946e50fdfedd345ab)
+# pin move v0.6.0 S2b (E6, E10): the approved explanations of the entries and gene tables (was 1ed7523423bd9c4181b0276a7c4e83996e455e79ae9bd575487db4a785027cac)
+# pin move v0.6.0 S5 (release verification): the version stamp 0.6.0 (was c729f6377388c9053763df1928be9668c24cade0d197aba1ece3dd7b421fc10b)
+REVIEWED_PANEL_SHA256 = "600aa108e73d190dafc2e3e4deaec67b538eb9eb75eea5fd7d0fd7a989aaaae9"
 N1_DBSNP_ORACLE = {
     "rs1800562": {"chromosome": "6", "position": 26093141,
                   "reference_allele": "G", "alternate_alleles": ["A", "T"]},
@@ -5013,6 +5017,8 @@ R67_PANEL_SOURCES = {
     "GWAS Catalog": {"release": "opentargets-2026-11-11 (3 entries); opentargets-2026-11-14 (4 carriers); gwas-catalog-rest-2026-11-14 (rs11591147); gwas-catalog-rest-2026-11-23 (rs10741657)", "retrieved_at": "2026-11-23T19:22:03Z"},
     # pin move r255 item 2: the merge adds the CPIC source of the staged pgx tables
     "CPIC": {"release": "cpic-api-2026-12-07 (capture pack v0.5.0; drug names and allele locations from supplement 2)", "retrieved_at": "2026-11-23T19:22:03Z"},
+    # pin move v0.6.0 S2a: the source row of the approved content list (RD-80 items 3 and 4)
+    "gnomAD population groups": {"release": "gnomad_r2_1 graphql-2026-12-24 (8 variants)", "retrieved_at": "2026-12-24T04:19:41Z"},
 }
 
 
@@ -5352,6 +5358,91 @@ CYP2R1_NOT_MAIN_EFFECT = ("GCST005366", "GCST005782", "GCST000697")
 CYP2R1_ONE_PUBLICATION_PMID = "29343764"
 
 
+# v0.6.0 S2 (RD-71, RD-84, RD-85): what the approved content list adds to the shipped panel, and how the gates of earlier
+# releases read a panel that holds it. Each value is a literal of this file; none is read from the list.
+S2_EMPTY_LIST = {"content_version": 1, "capture": None, "source_rows": [], "entries": [], "genes": {}}
+def _s2_frequency(variant_id, effect_allele, high, *groups):
+    """One approved `frequency` field: seven groups counted, the lowest share below 0.1% (sheet r340 3.2)."""
+    return {"dataset": "gnomad_r2_1", "variant_id": variant_id, "effect_allele": effect_allele,
+            "groups": [{"group": code, "count": count, "total": total}
+                       for code, (count, total) in zip(("afr", "amr", "asj", "eas", "fin", "nfe", "sas"), groups)],
+            "groups_counted": 7, "low": "less than 0.1%", "high": high}
+
+
+# The content fields of each panel entry (by rsID) and gene table (by symbol), and the source rows that stand after the
+# build's own.
+S2_ADDED_FIELDS = {
+    "rs1800562": {"frequency": _s2_frequency("6-26093141-G-A", "A", "5.8%",
+                                 (260, 24962), (494, 35430), (124, 10366), (3, 19952),
+                                 (879, 25108), (7435, 128950), (68, 30616))},
+    "rs1799807": {"frequency": _s2_frequency("3-165548529-T-C", "C", "1.8%",
+                                 (85, 24962), (324, 35328), (178, 10358), (1, 19942),
+                                 (301, 25078), (2277, 128920), (99, 30606))},
+    "rs121908529": {"frequency": _s2_frequency("2-241810850-G-A", "A", "0.1%",
+                                 (4, 21542), (4, 31478), (2, 9550), (0, 17508),
+                                 (4, 21494), (116, 108028), (3, 26078))},
+    "rs185803104": {"frequency": _s2_frequency("10-99359925-G-T", "T", "0.2%",
+                                 (10, 24948), (46, 35438), (0, 10368), (0, 19948),
+                                 (14, 25120), (257, 129116), (0, 30616))},
+    "rs11591147": {"direction": {"value": "lower", "source_ids": ["gwas:GCST000134", "gwas:GCST006612", "gwas:GCST90239659",
+                                                  "gwas:GCST90827842", "pmid:18193044", "pmid:30275531",
+                                                  "pmid:34887591", "pmid:39091897"]},
+                   "frequency": _s2_frequency("1-55505647-G-T", "T", "4.3%",
+                                 (53, 20270), (193, 30198), (44, 9332), (0, 16302),
+                                 (880, 20664), (1501, 99592), (29, 25034))},
+    "rs10741657": {"direction": {"value": "higher", "source_ids": ["gwas:GCST005367", "gwas:GCST012014", "pmid:29343764",
+                                                   "pmid:33382404"]}},
+    "rs113993960": {"frequency": _s2_frequency("7-117199644-ATCT-A", "D", "1.2%",
+                                 (65, 24958), (135, 35426), (58, 10368), (0, 19948),
+                                 (61, 25074), (1598, 129034), (61, 30608))},
+}
+S2_ADDED_SOURCE_ROWS = [{"source": "gnomAD population groups", "release": "gnomad_r2_1 graphql-2026-12-24 (8 variants)",
+                         "retrieved_at": "2026-12-24T04:19:41Z", "license": "free (Broad)"}]
+# The dataset that the gnomAD row of each of the eight entries with a captured record names (RD-28), and the VCF form of
+# the one deletion, whose panel allele `D` is no allele of a VCF row.
+S2_GNOMAD_DATASETS = {"rs1800562": "genome", "rs1799963": "genome", "rs1799807": "genome", "rs121908529": "genome",
+                      "rs185803104": "genome", "rs180177314": "exome", "rs11591147": "genome", "rs113993960": "genome"}
+S2_GNOMAD_VCF_FORM = {"rs113993960": (117199644, "ATCT", "A")}
+
+
+def s2_without_additions(panel, fields=None, rows=None):
+    """A copy of `panel` without the verified additions: a content field of an entry or gene table is removed only when
+    it equals the literal one, and the source rows at the end only when they equal the literal ones."""
+    fields = S2_ADDED_FIELDS if fields is None else fields
+    rows = S2_ADDED_SOURCE_ROWS if rows is None else rows
+    out = copy.deepcopy(panel)
+    carriers = [(v.get("rsid"), v) for v in out.get("variants", [])] + list((out.get("pgx_genes") or {}).items())
+    for key, carrier in carriers:
+        for name, value in fields.get(key, {}).items():
+            if name in carrier and _v030_digest(carrier[name]) == _v030_digest(value):
+                del carrier[name]
+    sources = out.get("sources", [])
+    if rows and sources[-len(rows):] == list(rows):
+        del sources[-len(rows):]
+    return out
+
+
+def s2_gnomad_row(rsid, chromosome, position, reference, alternate, frequency):
+    """One row of the gnomAD input of a rebuild. A row of an entry with a captured record names its dataset, and the
+    deletion stands in its VCF form. The built panel takes the number only."""
+    position, reference, alternate = S2_GNOMAD_VCF_FORM.get(rsid, (position, reference, alternate))
+    info = "AF=%r" % frequency
+    if rsid in S2_GNOMAD_DATASETS:
+        info += ";DATASET=" + S2_GNOMAD_DATASETS[rsid]
+    return "\t".join([chromosome, str(position), rsid, reference, alternate, ".", "PASS", info])
+
+
+def _v030_common_stamp(sources, added):
+    """The one `retrieved_at` of the build's own source rows. The rows after them are exactly `added`, compared in
+    full, and no source name stands twice."""
+    own = sources[:len(sources) - len(added)]
+    _require("the source rows after the build's own are not the literal ones", sources[len(own):] == list(added))
+    _require("a source name stands twice", len({s["source"] for s in sources}) == len(sources))
+    stamps = {s["retrieved_at"] for s in own}
+    _require("the panel carries more than one retrieved_at", len(stamps) == 1)
+    return stamps.pop()
+
+
 def _v030_digest(obj):
     return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
@@ -5405,8 +5496,8 @@ def _v030_write_cache(directory, panel, t4_rows):
     for v in panel["variants"]:
         coords[v["rsid"]] = (v["chromosome"], v["position"], v["reference_allele"], v["alternate_alleles"])
         if v["gnomad_af"] is not None:
-            vcf.append("\t".join([v["chromosome"], str(v["position"]), v["rsid"], v["reference_allele"],
-                                  v["alternate_allele"], ".", "PASS", "AF=%r" % v["gnomad_af"]]))
+            vcf.append(s2_gnomad_row(v["rsid"], v["chromosome"], v["position"], v["reference_allele"],
+                                     v["alternate_allele"], v["gnomad_af"]))
         cv = v["clinvar"]
         if cv is not None and v["category"] == "trait":
             clinvar[v["rsid"]] = (cv["significance"], cv["review_status_text"], "not specified")
@@ -5421,18 +5512,21 @@ def _v030_write_cache(directory, panel, t4_rows):
         fh.write("\n".join(gwas) + "\n")
 
 
-def _v030_build(directory, panel, out):
+def _v030_argv(directory, panel, out):
+    """The arguments of the rebuild of the release panel from the cache in `directory`."""
     labels = {s["source"]: s for s in panel["sources"]}
-    stamps = {s["retrieved_at"] for s in panel["sources"]}
-    _require("the panel carries more than one retrieved_at", len(stamps) == 1)
-    cmd = [sys.executable, "-B", os.path.join(ROOT, "tools", "build_panel.py"),
-           "--targets", os.path.join(ROOT, "data", "targets.release.json"),
+    stamp = _v030_common_stamp(panel["sources"], S2_ADDED_SOURCE_ROWS)
+    return ["--targets", os.path.join(ROOT, "data", "targets.release.json"),
            "--curated-evidence", os.path.join(ROOT, "data", "targets.release-evidence.json"),
-           "--cache", directory, "--retrieved-at", stamps.pop(),
+           "--cache", directory, "--retrieved-at", stamp,
            "--dbsnp-release", labels["dbSNP"]["release"],
            "--clinvar-release", labels["ClinVar"]["release"],
            "--gnomad-release", labels["gnomAD"]["release"],
            "--gwas-release", labels["GWAS Catalog"]["release"], "-o", out]
+
+
+def _v030_build(directory, panel, out):
+    cmd = [sys.executable, "-B", os.path.join(ROOT, "tools", "build_panel.py")] + _v030_argv(directory, panel, out)
     proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
     _require("rebuild failed: " + proc.stderr.strip()[-300:], proc.returncode == 0)
 
@@ -5462,7 +5556,8 @@ def _run_v030_s2(attempt):
         targets = _v030_read_json("data/targets.release.json")["variants"]
         # pin move r255 item 2: the evidence digest covers the seven curated entries (the merged CFTR entry follows them)
         evidence_entries = r255_nine_evidence()["entries"]
-        panel = _v030_read_json("data/targets.release-panel.json")["variants"]
+        # RD-85: the fields of the approved list are not part of the v0.2.0 entries that the digest pins
+        panel = s2_without_additions(_v030_read_json("data/targets.release-panel.json"))["variants"]
         _require("targets: the first eight rsIDs changed or were reordered",
                  tuple(v["rsid"] for v in targets[:8]) == V030_S2_FIRST_EIGHT)
         _require("panel: the first eight rsIDs changed or were reordered",
@@ -5475,17 +5570,83 @@ def _run_v030_s2(attempt):
         return True
     attempt("V030S2.first_eight_entries_unchanged", first_eight_entries_unchanged)
 
+    def removal_of_additions_keeps_every_other_change():
+        base = s2_without_additions(read_panel())
+        row = {"source": "Invented source", "release": "invented-1", "retrieved_at": "2026-01-01T00:00:00Z",
+               "license": "none"}
+        frequency = {"groups": [{"count": 5, "total": 900}]}
+        fields = {"rs1800562": {"frequency": frequency}, "CYP2C9": {"explanation": {"text_id": "invented-text"}}}
+        added = copy.deepcopy(base)
+        added["variants"][0]["frequency"] = copy.deepcopy(frequency)
+        added["pgx_genes"]["CYP2C9"]["explanation"] = {"text_id": "invented-text"}
+        added["sources"].append(dict(row))
+        _require("the fixture differs from the base and holds rs1800562 first",
+                 added != base and added["variants"][0]["rsid"] == "rs1800562")
+        _require("the additions are removed", s2_without_additions(added, fields, [row]) == base)
+
+        def letter(panel):
+            panel["variants"][0]["condition"] = panel["variants"][0]["condition"][:-1] + "x"
+
+        def digit(panel):
+            panel["sources"][0]["retrieved_at"] = panel["sources"][0]["retrieved_at"].replace("19:22:03", "19:22:04")
+
+        def number(panel):
+            panel["variants"][0]["frequency"]["groups"][0]["count"] = 6
+
+        def row_field(field):
+            def change(panel):
+                panel["sources"][-1][field] += "x"
+            return change
+
+        def moved_row(panel):
+            panel["sources"].insert(0, panel["sources"].pop())
+
+        for label, change in (("one letter of a condition", letter), ("one digit of a source row", digit),
+                              ("a field with one changed number", number),
+                              ("the appended row at another place", moved_row),
+                              *(("the appended row with another %s" % field, row_field(field)) for field in row)):
+            panel = copy.deepcopy(added)
+            change(panel)
+            _require("%s: the change survives the removal" % label, s2_without_additions(panel, fields, [row]) != base)
+        for label, change in (("one letter of a condition", letter),):
+            panel = copy.deepcopy(added)
+            change(panel)
+            _require("%s: the first-eight pin fails" % label, _v030_digest(
+                s2_without_additions(panel, fields, [row])["variants"][:8]) != V030_S2_DIGESTS["panel"])
+        return True
+    attempt("V060S2.a4.removal_of_additions_keeps_every_other_change", removal_of_additions_keeps_every_other_change)
+
+    def common_stamp_checks_the_appended_row_in_full():
+        sources = [{"source": "A", "retrieved_at": "t1", "license": "x"}, {"source": "B", "retrieved_at": "t1", "license": "x"}]
+        row = {"source": "C", "retrieved_at": "t2", "license": "y"}
+        _require("the build's rows alone", _v030_common_stamp(sources, []) == "t1")
+        _require("with the appended row", _v030_common_stamp(sources + [row], [row]) == "t1")
+        for label, rows, added in (
+                ("an appended row that is not expected", sources + [row], []),
+                ("the expected row is missing", sources, [row]),
+                ("another license", sources + [dict(row, license="z")], [row]),
+                ("the row is not last", [sources[0], row, sources[1]], [row]),
+                ("a name that stands twice", sources + [dict(row, source="A")], [dict(row, source="A")]),
+                ("two times of the build's own", [sources[0], dict(sources[1], retrieved_at="t3"), row], [row])):
+            try:
+                _v030_common_stamp(rows, added)
+            except AssertionError:
+                continue
+            _require("%s is accepted" % label, False)
+        return True
+    attempt("V060S2.a4.common_stamp_checks_the_appended_row_in_full", common_stamp_checks_the_appended_row_in_full)
+
     def version_literals():
         for rel in V030_S2_DATA_FILES:
             got = _v030_read_json(rel).get("panel_version")
-            _require(f"{rel}: panel_version {got!r}, expected '0.5.1'", got == "0.5.1")
+            _require(f"{rel}: panel_version {got!r}, expected '0.6.0'", got == "0.6.0")
         # v0.4.0 (owner decision O-8): the package version moves with the panel version.
         with open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8") as fh:
             pyproject = re.search(r'^version\s*=\s*"([^"]+)"', fh.read(), re.M).group(1)
         with open(os.path.join(ROOT, "snp_insights", "__init__.py"), encoding="utf-8") as fh:
             package = re.search(r'^__version__\s*=\s*"([^"]+)"', fh.read(), re.M).group(1)
-        _require(f"package versions {pyproject!r} and {package!r} are not both '0.5.1'",
-                 pyproject == package == "0.5.1")
+        _require(f"package versions {pyproject!r} and {package!r} are not both '0.6.0'",
+                 pyproject == package == "0.6.0")
         return True
     attempt("V030S2.version_literals", version_literals)
 
@@ -5644,6 +5805,8 @@ def _s3_e2e(raw_path, panel, aliases=None):
 def _s3_claims(doc, ir):
     """(section_id, claim_id, text, [cited rsIDs]) for every claim in the IR."""
     by = {f["finding_id"]: f for f in doc["findings"]}
+    # RD-85 projection point (report structure)
+    ir = importlib.import_module("test_report_content").project_structure(ir)
     rows = []
     for sec in ir["sections"]:
         for cl in sec["claims"]:
@@ -6030,6 +6193,8 @@ def _run_v030_s3_fix(attempt):
     def schema_flag_is_the_only_schema_change():
         with open(os.path.join(ROOT, "schema", "findings.schema.json"), encoding="utf-8") as fh:
             schema = json.load(fh)
+        # v0.6.0 S1 (sheet 4.2): the 1.4.0 parts are taken out first and pinned on their own (V060S1.T-SCHEMA)
+        schema = importlib.import_module("test_report_content").strip_1_4_0(schema)
         finding_def = schema["$defs"]["finding"]
         prop = finding_def["properties"].get("effect_allele_is_reference")
         _require("the schema does not declare effect_allele_is_reference", prop is not None)
@@ -6280,10 +6445,22 @@ def _run_v030_s3_fix2(attempt):
         doc, path, digest = _model_case(directory)
         template = stage3_run.template_ir(doc, digest)
         by = {f["finding_id"]: f for f in doc["findings"]}
-        ref_claims = {cl["claim_id"]: cl["text"] for sec in template["sections"] for cl in sec["claims"]
-                      if cl["citations"] and by.get(cl["citations"][0]["finding_id"], {}).get("state") == "covered_reference"
-                      and sec["section_id"] != "s_summary"}
+        # v0.6.0 RD-3, RD-40: left out are only the list of detected results and the cx_ claims of these findings
+        reserved = {"cx_%s_%s" % (kind, fid[2:]) for fid, f in by.items() if f.get("state") == "covered_reference"
+                    for kind in ("about", "direction", "frequency")}
+
+        def collect(report):
+            return {cl["claim_id"]: cl["text"] for sec in report["sections"] for cl in sec["claims"]
+                    if cl["citations"]
+                    and by.get(cl["citations"][0]["finding_id"], {}).get("state") == "covered_reference"
+                    and sec["section_id"] not in ("s_summary", "s_detected_first") and cl["claim_id"] not in reserved}
+        ref_claims = collect(template)
         _require("the case lacks four covered_reference claims: %r" % sorted(ref_claims), len(ref_claims) == 4)
+        more = json.loads(json.dumps(template))
+        section = next(s for s in more["sections"] if any(c["claim_id"] in ref_claims for c in s["claims"]))
+        section["claims"].append(dict(next(c for c in section["claims"] if c["claim_id"] in ref_claims),
+                                      claim_id="xx_extra"))
+        _require("another claim that cites such a finding is counted", len(collect(more)) == 5)
         system = " ".join(stage3_run.SKELETON_SYSTEM.split())
         _require("the skeleton prompt still asks for a reference genotype",
                  "reference genotype was observed" not in system
@@ -6315,7 +6492,9 @@ def _run_v030_s3_fix2(attempt):
                                      "this position; the effect allele was not found in the genotype."),
                           ("rs1800562", "rs1800562 is on the array and shows the reference genotype.")):
             fid = [f["finding_id"] for f in doc["findings"] if f["rsid"] == rsid][0]
-            report = stage3_run.template_ir(doc, digest)
+            # v0.6.0 RD-79: a model reply holds none of the reserved content that only code writes
+            report = importlib.import_module("test_report_content").strip_reserved(
+                stage3_run.template_ir(doc, digest))
             for sec in report["sections"]:
                 for cl in sec["claims"]:
                     if sec["section_id"] != "s_summary" and cl["citations"] and cl["citations"][0]["finding_id"] == fid:
@@ -6329,7 +6508,7 @@ def _run_v030_s3_fix2(attempt):
             _require("%s: no attempt names the reference-claim guard: %r" % (rsid, violations),
                      all("G3" in v for v in violations))
         # a covered_reference claim on two reference alleles keeps its true sentence
-        report = stage3_run.template_ir(doc, digest)
+        report = importlib.import_module("test_report_content").strip_reserved(stage3_run.template_ir(doc, digest))
         report.pop("generated_by", None)
         out, used, violations, fallback = _with_chat(
             lambda kw: json.dumps(report), lambda: stage3_run.run_full(doc, path, digest, types.SimpleNamespace(attempts=1), [], {}))
@@ -7993,6 +8172,1028 @@ def _run_s2_pairs(attempt):
     attempt("S2F.r203_new_categories_require_result_type", new_categories_require_result_type)
 
 
+# =============================================================================
+# v0.6.0 S2a: the data of the approved content list against T4, T11, the frequency-record table and the capture. None of
+# these reads the list as its own source: the expected values are literals of this file and the curation record.
+# =============================================================================
+S2_LIST_REL = "data/targets.release-content.json"
+S2_CAPTURE = {"dataset": "gnomad_r2_1",
+              "manifest_sha256": "931cddbb0f5ebaeefb4c63cb7b59444ec8013b4a3bb5276c486f513ccaf214c8",
+              "disjoint_samples": {"path": "gnomad-v2-1-news.html",
+                                   "sha256": "bc4626df221eafb340bc49abcf2d5c76a293190e21327194033dda46ac664a79"}}
+S2_ENTRY_ORDER = ("rs1800562", "rs1799963", "rs6025", "rs1799807", "rs121908529", "rs185803104", "rs180177314",
+                  "rs11591147", "rs10741657", "rs10455872", "rs28929474", "rs113993960")
+# sha256 of the canonical JSON of each frequency record, derived from the frozen capture by an offline check outside the
+# repository (sheet r340 6.4, C-SIDE), never from the list.
+S2_RECORD_DIGESTS = {
+    "rs1800562": "b639fe7bb8b9f76940ed7735d3b33ddd25ba0d9850b68dba1e579a4834e15140",
+    "rs1799963": "b388b2baec29fb0d81d960024832bb7b60ca2c7f35e755b18dc7344af4e8a7c7",
+    "rs1799807": "360e88dee8bdd129f7a6b2cfb82ae000b97d5f0b3a7192e68a711664d79e8214",
+    "rs121908529": "a81238fa169789bd2705950769a6e63fe67419ac3dad4bb21f948cd0308df7ca",
+    "rs185803104": "8b5a731e22ecde8913ae9096d56f0c3d0922504f597580511ec3514c2f7eecc7",
+    "rs180177314": "3764475b15aca0ba23897f7da4e23be0a5455e3c9e9c37ca2aed1f707c565fda",
+    "rs11591147": "1050eb54b27114522f57f92184a8dbbaa9783c751bd3ef5c4a8257083ddd6077",
+    "rs113993960": "a29e0929fa0151771f60b58694764734519c4532e247e9d09cb9786ff6961b76",
+}
+S2_T11_HEADER = ["rsID", "effect allele (fwd, GRCh37)", "label", "value", "counted T4 rows", "source ids",
+                 "owner decision"]
+S2_T11_OWNER = "E5, 2026-12-24"
+# v0.6.0 S2a (RD-85): fixture -> (sha256 of the findings document as written, sha256 of the Markdown report as
+# printed) on the shipped panel, generated_at fixed. The projected control of each stands in R256_RELEASE_PINS.
+# pin move v0.6.0 S2b (E6): the findings as written hold the explanations; each Markdown digest is that of S2a
+# pin move v0.6.0 S3a (RD-80): the Markdown as printed holds the list of detected results and the cx_ claims; each
+# findings digest stands, and the earlier Markdown digest is kept in the comment beside the new one
+# pin move v0.6.0 S3b (RD-51, RD-52): the Markdown as printed has a reference list per section; both earlier digests
+# stay in comments
+S2_ACTUAL_PINS = {
+    'raw.fast-track.cftr.synthetic.txt':
+        ('9ac0fb1bf765d38bf0123139ac3161a54f35d8ed75a9842a128bed178e56a809',
+         # was '8935a5bc7abe358693bf49885a9cb9459cafa5e4184d29a998fb96fca32109cc'
+         # was (S3a) 'ea6062eae1ce2ca738705058b8853897a2c84bcd5ccf7e2fce90762a31ebdd6d'
+         '503a1cb4fa3047f32e85f6441f72898944e2e80248b65e2c978d9b08c3625eb4'),
+    'raw.fast-track.states.synthetic.txt':
+        ('f1a2f3ef51239ed18775f1fdb334e94a2fbd69b228e03bf427d81c21393a4a32',
+         # was 'eb90630f5c8ec43aad25ff662f4655f7830269adece28641ed95ea835587d767'
+         # was (S3a) 'edbd514cada55e1c8fccbb1a0a4357a472b55dfeb6948789be675d2508df1ecb'
+         'f8f4268d0f410f55e2a54d891f7760751b6921fc195694d92c9029c08efb1dd2'),
+    'raw.fast-track.synthetic.txt':
+        ('9595690f7dcf5e4f3fe7d9b0b5ad2df136630a422d4ffbc8ef39fac177d6ec91',
+         # was 'ea06a87348ba583daf15cafe9926e26962800d6a4929454322deda1f526d97d9'
+         # was (S3a) 'db39e172e16534e43bf774a0d919616c4d4d9c70d1f0b9eacfe78dacba3ca070'
+         'c02d4ec0c59320cb76f4a38e4e6d659386ec70b948cf429ddb42c5f9d67ae91a'),
+    'raw.pgx-staged.synthetic.txt':
+        ('bebb32e7edc8efbe257311697cf2ae7924f6a4fee898c266c1e80fa3e8e949a3',
+         # was '8ea7cdf673897a7a449ed15d31ac8df97cdb7e11c4fec15078acabea825956b5'
+         # was (S3a) '043691740120ebed8e2fe6ebc7782e18edc1b8c35e51326d16c876440d67f074'
+         '9653f28c78001fc3ec6d5c293832bbfad5691544ace22c8d387fcaf60c5e9ced'),
+    'raw.pgx.synthetic.txt':
+        ('aead17549cb61809250bcab28c1d83fe2a9716c229b88b351479c70fceef6ff7',
+         # was '0163583294e67f25d872355f048968526999f675d6186424ae2cd36a96a7ebdd'
+         # was (S3a) '9ee4143ea84e698f17833af0ce161bd8d8f68545e3d6f44cdb760264e668b0d7'
+         '51c4980db462935dc21ebc2e3090ec5bc374250b9db65f090f8706a8cd161ea2'),
+    'raw.release.synthetic.states.txt':
+        ('10df8138ca5e6cd0373c76d02acc2759b05257624a948946d02e24c82bc5aea4',
+         # was 'de88bf0b2ddbb5b8c30ddd25fed66c48f8368504267a36f6f88820f909f9ecd8'
+         # was (S3a) '0a56f3a235f466b3bdef51a0e4daa68124ee4adc0b80aa4be991ef868d2266c4'
+         '8dad9ace8d25130bd7e9ac7205856e2345add6b8c12d7b7891aa02b145e55328'),
+    'raw.release.synthetic.txt':
+        ('4512f8188241f9bfe53c110911196ab877f05510b43a030ec75bb1b59bbeed71',
+         # was '398515a2e34f314bb1dbef971b3120fbfe5ff4f6a3ebd4a47cbedeeef8ac1686'
+         # was (S3a) 'c6e9a5cc95cf8dbd5073a8351870bfe41ff90400585fd00cfd6332c1c12c3b0d'
+         'a4571b2fb0c6bb18cb54853bfeefc1fb04e6cee768157c88aef12b34a5c2a07f'),
+    'raw.sample.txt':
+        ('c109508f2f49119b452022550b45a2455f6b98b15f279f8bf7f7c8acbea8f482',
+         # was '039bf1c9d939b279e922cf6856ca422f1a9ed3af64ace65e994bd68a22f28f86'
+         # was (S3a) 'e0e848ef7785e5a433a0708f7624eb3b675bf4ca0542db49bf94c698fe4c9dc4'
+         '30d1a76720cd6a1132cac757e8feef04d4717df66ca3ea132bdc9afb2d2c6406'),
+    'raw.sex.txt':
+        ('9821cf5fccf64362dbaa1d8422a48d6cf4a6eadeb38174ac17b4108c4d1cebe2',
+         # was 'ac4f388fa41898794bf8508c4518d4fa6a0a14e58b67777cb92831590cf73dcf'
+         # was (S3a) 'eea153a097a66b92e8887ffc72d43b7f53fb32c36bc5b32f9a59eee11993659a'
+         '0560503c3938ae1fbaf8565a3830d0d78ccdf37d946c7f22a42695097f800366'),
+    'raw.v050.frames-female.synthetic.txt':
+        ('3a2269f7df320cfd5d46f3fef375a916b65a63bea4f04ea85a75417b85cfdf49',
+         # was '20e08b8f8873768aeb8eb67c9dc6c54726211771a1142b209efce6b503e5daf1'
+         # was (S3a) '59301da449ab446cc5be4024ac21831a28af3877bb0d4a1fb97b863215c19615'
+         'ba3e248b6458e16ae4405f76e3d8d946fdf87f9ed5320a9f2756fca3959fba36'),
+    'raw.v050.frames-male.synthetic.txt':
+        ('29043d905e25ac0aa08d7a994338eb34e64d9bb61452af90deafd984d6d24c64',
+         # was '19791a303955c8044acc6fef91cf1090ef05753275516ddab08749cc53fbc9f3'
+         # was (S3a) 'f76987b6103b92b559952aff32d0a6518bccca9f7d886855d5c111d7cfa457c5'
+         '142cd4ea76023f708e7dccefafee9968798aea805886dff577fff0c70f09df69'),
+    'raw.v050.frames.synthetic.txt':
+        ('f4f564c355e31aeb0f7b09ab180e5afcb5de6d7f126318389be71a97c6955a2f',
+         # was '30da1a1bed4ebd5133cf2825a613614dc85e9ff230ac77dd243985725e20fe02'
+         # was (S3a) '98b421ed977e7c168f97701f1bbf2049c418c6040020cc30fedfcbd6f52d7696'
+         '7933a8b6781795368edb73d482273d8d00d3ac488ae2b84380e4496c93830fab'),
+    'raw.v050.release-hom.synthetic.txt':
+        ('6ce947410236393abe90c6e64173f72a245cbf17f1bd2cb6f4c7c220331b2934',
+         # was '7328d13c06c9650dd64579608c5d79731449d933f4cb064990149d8607500d28'
+         # was (S3a) 'f95d4e2746848373779218eed50c2d55e997c15b1befdb75d43eb13129e58f91'
+         'c054eba9c64f4ce6e1c012ba0e6bf94b7468cac9091fcb70007c8e610ea0fb20'),
+    'raw.v050.release-missing.synthetic.txt':
+        ('b70222c9df8d129c75e2eb7c19d638463147b5d7ee8fc93e5550303b2be4ffeb',
+         # was '2b86dd8584a0a30c7f4351695518b9f989b88592561ada0f4cc32684e8f6d7b0'
+         # was (S3a) 'e973f261c070d13d6cb4394efe84d32a4fa500af24c632b634de3261b1647eab'
+         'b7bf5b763150e73498a7c56f4f597bfc61ed59d66cd05a3ff8ee86fc5f63b0fd'),
+    'raw.v050.release-named.synthetic.txt':
+        ('6744808af03c28124a49b8aaa3be83b46dccf92065544229264365244371235e',
+         # was 'd175ac8ff446b6d5cca5c883494e149b2327c71679d77f9c1aef3fe287d94246'
+         # was (S3a) '94f7eb0a5aaadd67b0544f954e6eb0382d20ae10080410d8e4b3e3e4f50f86b5'
+         '3e1836184ef4b521fe0c22a5e6fccc2313c1632b69e00f2d9f9e626328f8e81b'),
+}
+# v0.6.0 S5 (RD-81, RD-85, correction F3): the findings as written and the Markdown as printed with the version stamp of
+# this release. The pins above stand, compared with the stamp of v0.5.1 put back.
+S2_ACTUAL_PINS_060 = {
+    'raw.fast-track.cftr.synthetic.txt':
+        ('451ac6a5b6370f0b2ebb57d415a7418dd7b018eae1cb5367008dbeabcee857bc',
+         '087292d69b7c8a6a9179ec60071b117050e7630e238f09ba74d42f4b22d69b3b'),
+    'raw.fast-track.states.synthetic.txt':
+        ('61e46ac6fa328d730f39b432a4c7686ac4ea23871444c53177f7ca5dd3ef30ab',
+         'fca73452cfc7708fed48b19ee03bc68bbfcd0e18faf31f71fdafcb582cb014ef'),
+    'raw.fast-track.synthetic.txt':
+        ('d2074cd8910ad87d459de89224e6efd8c9645f35e5e0777cf0620b97f812bfda',
+         'df3a812b98b06a85a55d3d70990fcaa1e29494389d07cf30dccd5c62105366f1'),
+    'raw.pgx-staged.synthetic.txt':
+        ('c07b2e3948882bba0cb2ce64c727b36e79908be91afe3113952eb8184718dbcd',
+         '36d652095030761305449af6cae4aa93a43d0724786415924a8b5a99010b0c2d'),
+    'raw.pgx.synthetic.txt':
+        ('aecba6861f8817d3c0e4ff67fa3d53530fb94c9d45d327f255ecf4a99ade48f1',
+         'b6872c324dfda6a65813bdbfa0a1892251640ac5fcce9bb9e49ad6e34997ae6c'),
+    'raw.release.synthetic.states.txt':
+        ('383df9c69629ad751aca620f982f94778b0e94902a24924f5192a186733dab80',
+         'f591b8a2b4c56b7b2977195ae9de10390ade53f75e7c73a506197dff0add00a1'),
+    'raw.release.synthetic.txt':
+        ('e8f2873bd6fc3909ce33a6e3bf50778466fcc2f7f714c3a6831f4581c3f39c23',
+         '4ca0b6495c3941aec0bb2bc2850c76a9f1de0897885f6fd4cdae9c2fa2a5920a'),
+    'raw.sample.txt':
+        ('b0002e2969e3375c67c0f69031719a13688af9a5f6ba70bf6357c89d3b079490',
+         'c8ad0a8b984ac18e99d5e44577cf7832d90c20b82f0ef69b7352b72dc99aa180'),
+    'raw.sex.txt':
+        ('de891a71c2edc0c4f41b6885150ee56cc215432488276036d2996bff1befba33',
+         '05d55992efcaf5c15cdba3d3502d61068c02649d4bda0129940f2d20cec0893b'),
+    'raw.v050.frames-female.synthetic.txt':
+        ('9bcca9c869cd399edae9aa5486a94ce6505e0250993421e0938dfb94ba9f983f',
+         '081e2eb772a15d054709e9d94e0cfe4a22eb26efe1d24916c0a77f0aaed6d41a'),
+    'raw.v050.frames-male.synthetic.txt':
+        ('4c9f90464328d16b2717e5d11cac3b5f81430eec721f21cb8189dc80891253c8',
+         '1a7115f6ec28cd3af4161eb4308bd3fb3a2270fa8cf6e91c6b918bc167899fc6'),
+    'raw.v050.frames.synthetic.txt':
+        ('34719a270c266780e74a3be2ab92fb65e2c1fd19abdb79a2e54382ea6f9c783d',
+         'ce5d03f9c2195c9df886cbf5769ee9c5638a6d65d915ee119bfc4e21ec756883'),
+    'raw.v050.release-hom.synthetic.txt':
+        ('1e536385e0e92d125e224ad48f527b4b37f01116aa82db46c6097c0de4c2eb38',
+         'cbdbd14d12df41f59d9890690aa886a032be7be6b42e791b81eca8e373829bbc'),
+    'raw.v050.release-missing.synthetic.txt':
+        ('714cbd92d95a7d10767b6986ac4ab1cd9d64b6118117fd1963f5dd411f5cdfe7',
+         'bb4e8c4e803d42cd2949ecb0a4dad00009e24f17ac7567a5bee9cfd1cb1b3e5f'),
+    'raw.v050.release-named.synthetic.txt':
+        ('2ef3767677e4708d0847371d82f892893f2f4c141643bd48c86aee279ccf9c5a',
+         '1df7afc577c8ad55887a883876d1a3e278a423d2852aa3e41a6e24aafcc3b54e'),
+}
+S2_RECORD_GROUPS = ("afr", "amr", "asj", "eas", "fin", "nfe", "sas")
+S2_RECORD_HEADER = ["rsID", "variant id", "gnomad_af dataset", "dataset", "found", "filters", "ac", "an", "af"] \
+    + list(S2_RECORD_GROUPS)
+
+
+def s2_derive_direction(t4_rows, t1_sources, rsid, effect_allele, label, aliases, pack_ids):
+    """RD-12: (value, counted row ids, source ids) of one entry, derived from the T4 rows of its rsID, or None. The
+    source ids are the gwas: and pmid: ids of counted rows that the T1 sources cell names, in T1 order."""
+    mine = [r for r in t4_rows if r["rsID"] == rsid]
+    status, _groups, drops = evaluate_replication(mine, effect_allele, label, aliases, pack_ids)
+    if status != "replicated":
+        return None
+    counted = [r for r in mine if drops[r["row id"]] is None]
+    directions = {r["direction"] for r in counted}
+    if len(directions) != 1:
+        return None
+    ids = {"gwas:" + r["study accession"] for r in counted} | {"pmid:" + r["PMID"] for r in counted}
+    return ({"up": "higher", "down": "lower"}[directions.pop()], [r["row id"] for r in counted],
+            [i for i in split_ids(t1_sources) if i in ids])
+
+
+def _s2_table(header):
+    return find_table(parse_tables(read_doc()), header)["rows"]
+
+
+def _s2_records():
+    approved = _v030_read_json(S2_LIST_REL)
+    return {e["key"]["rsid"]: e["frequency_record"] for e in approved["entries"] if "frequency_record" in e}
+
+
+def _s2_record_rows(records):
+    """The rows that the frequency-record table holds for these records."""
+    rows = []
+    for rsid, record in records.items():
+        for dataset in ("exome", "genome"):
+            side = record[dataset]
+            row = dict.fromkeys(S2_RECORD_HEADER, "-")
+            row.update({"rsID": rsid, "variant id": record["variant_id"],
+                        "gnomad_af dataset": record["historical_dataset"], "dataset": dataset,
+                        "found": "yes" if side["found"] else "no"})
+            if side["found"]:
+                row.update({"filters": ";".join(side["filters"]) or "none", "ac": str(side["ac"]),
+                            "an": str(side["an"]), "af": side["af"]})
+                for code, group in side["groups"].items():
+                    row[code] = "%d/%d" % (group["ac"], group["an"])
+            rows.append(row)
+    return rows
+
+
+def _run_v060s2(attempt):
+    def direction_rows_follow_from_t4():
+        import evidence
+        tables, aliases = doc_tables(read_doc()), evidence.load_aliases(ALIASES_PATH)
+        packs = pack_ids_from_inventory(tables["T5"])
+        t1 = {r["rsID"]: r for r in tables["T1"]}
+        t11 = _s2_table(S2_T11_HEADER)
+        _require("T11 has one row for each of the two entries: %r" % [r["rsID"] for r in t11],
+                 sorted(r["rsID"] for r in t11) == ["rs10741657", "rs11591147"])
+        listed = {e["key"]["rsid"]: e["direction"] for e in _v030_read_json(S2_LIST_REL)["entries"] if "direction" in e}
+        _require("the list holds a direction exactly for the T11 rows", set(listed) == {r["rsID"] for r in t11})
+        for row in t11:
+            rsid, effect, label = row["rsID"], row["effect allele (fwd, GRCh37)"], row["label"]
+            _require("%s: the allele and label are those of T1" % rsid, (effect, label)
+                     == (t1[rsid]["effect allele (fwd, GRCh37)"], t1[rsid]["label used in report"]))
+            derived = s2_derive_direction(tables["T4"], t1[rsid]["sources (typed ids)"], rsid, effect, label, aliases,
+                                          packs)
+            _require("%s: T4 gives a direction" % rsid, derived is not None)
+            value, counted, sources = derived
+            _require("%s: T11 is the derived value, rows and ids: %r" % (rsid, derived),
+                     (row["value"], split_ids(row["counted T4 rows"]), split_ids(row["source ids"]))
+                     == (value, counted, sources))
+            _require("%s: the owner decision cell is exact: %r" % (rsid, row["owner decision"]),
+                     row["owner decision"] == S2_T11_OWNER)
+            _require("%s: the list's direction is the row's" % rsid,
+                     listed[rsid] == {"value": value, "source_ids": sources} == S2_ADDED_FIELDS[rsid]["direction"])
+        return True
+    attempt("V060S2.T-DIR.direction_rows_follow_from_t4", direction_rows_follow_from_t4)
+
+    def direction_is_refused_on_invented_rows():
+        def row(rid, study, pmid, cohort):
+            return {"rsID": "rs9000001", "row id": rid, "study accession": study, "PMID": pmid,
+                    "trait (reported)": "Invented measure levels", "effect allele (fwd, GRCh37)": "T",
+                    "orientation": "verified", "orientation source": "dbsnp:rs9000001", "direction": "down",
+                    "p-value": "1e-10", "cohort id": cohort, "cohort source": "pmid:" + pmid, "overlap with": "-"}
+        first, second = row("a1", "GCST1", "1", "cohort-one"), row("a2", "GCST2", "2", "cohort-two")
+        packs = {"dbsnp:rs9000001", "pmid:1", "pmid:2"}
+        sources = "dbsnp:rs9000001;gwas:GCST1;pmid:2"
+
+        def derive(rows):
+            return s2_derive_direction(rows, sources, "rs9000001", "T", "Invented measure levels", {}, packs)
+
+        def both(column, value):
+            return [dict(first, **{column: value}), dict(second, **{column: value})]
+        _require("the accepted twin: %r" % (derive([first, second]),),
+                 derive([first, second]) == ("lower", ["a1", "a2"], ["gwas:GCST1", "pmid:2"]))
+        _require("both up gives higher", derive(both("direction", "up"))[0] == "higher")
+        for label, rows in (
+                ("no counted row", both("orientation", "unverified")),
+                ("one counted group", [first, dict(second, **{"cohort id": "cohort-one"})]),
+                ("mixed directions", [first, dict(second, direction="up")]),
+                ("rows for the other allele only", both("effect allele (fwd, GRCh37)", "G")),
+                ("a different measure", both("trait (reported)", "Other measure levels")),
+                ("another rsID with the same label", both("rsID", "rs9000002"))):
+            _require("%s: %r" % (label, derive(rows)), derive(rows) is None)
+        return True
+    attempt("V060S2.T-DIR.direction_is_refused_on_invented_rows", direction_is_refused_on_invented_rows)
+
+    def records_equal_the_table_and_the_capture():
+        import content
+        records = _s2_records()
+        _require("the list records the eight entries with a capture: %r" % sorted(records),
+                 set(records) == set(S2_RECORD_DIGESTS) == set(S2_GNOMAD_DATASETS))
+        effects = {e["key"]["rsid"]: e["key"]["effect_allele"] for e in _v030_read_json(S2_LIST_REL)["entries"]}
+        for rsid, record in records.items():
+            _require("%s: the record differs from the one derived from the capture" % rsid,
+                     _v030_digest(record) == S2_RECORD_DIGESTS[rsid])
+            if record["genome"]["found"]:
+                _require("%s: the genome record leaves out sas (E1)" % rsid,
+                         set(record["genome"]["groups"]) == set(S2_RECORD_GROUPS[:6]))
+            _require("%s: the field calculated from the record is the literal one" % rsid,
+                     content.frequency_field(record, effects[rsid], S2_CAPTURE)
+                     == S2_ADDED_FIELDS.get(rsid, {}).get("frequency"))
+        table = _s2_table(S2_RECORD_HEADER)
+
+        def order(r):
+            return r["rsID"], r["dataset"]
+        _require("the frequency-record table has two rows for each entry: %d" % len(table), len(table) == 16)
+        _require("the frequency-record table equals the list's records",
+                 sorted(table, key=order) == sorted(_s2_record_rows(records), key=order))
+        _require("two records give no field", sorted(r for r in records if "frequency" not in S2_ADDED_FIELDS.get(r, {}))
+                 == ["rs1799963", "rs180177314"])
+        return True
+    attempt("V060S2.T-FREQ.records_equal_the_table_and_the_capture", records_equal_the_table_and_the_capture)
+
+    def recorded_dataset_supplied_the_panel_frequency():
+        entries = {v["rsid"]: v for v in read_panel()["variants"]}
+        records = _s2_records()
+        column = {r["rsID"]: r["gnomad_af dataset"] for r in _s2_table(S2_RECORD_HEADER)}
+        _require("the eight entries are recorded", set(records) == set(column) == set(S2_GNOMAD_DATASETS))
+        for rsid, record in records.items():
+            dataset = record["historical_dataset"]
+            _require("%s: table, list and test name one dataset" % rsid,
+                     column[rsid] == dataset == S2_GNOMAD_DATASETS[rsid])
+            _require("%s: its af text is the panel's gnomad_af" % rsid,
+                     Decimal(record[dataset]["af"]) == Decimal(repr(entries[rsid]["gnomad_af"])))
+        return True
+    attempt("V060S2.T-RD28.recorded_dataset_supplied_the_panel_frequency", recorded_dataset_supplied_the_panel_frequency)
+
+    def build_refuses_a_record_that_does_not_fit_its_dataset():
+        import content
+        panel, shipped, prior = read_panel(), content.load_list(), b"an older panel\n"
+        directory = tempfile.mkdtemp(prefix="s2-rd28-")
+        try:
+            _v030_write_cache(directory, panel, doc_tables(read_doc())["T4"])
+            out = os.path.join(directory, "panel.json")
+
+            def build(approved):
+                with open(out, "wb") as fh:
+                    fh.write(prior)
+                code, error = _s2_build_in_process(_v030_argv(directory, panel, out), approved)
+                with open(out, "rb") as fh:
+                    return code, error, fh.read()
+            code, error, data = build(shipped)
+            with open(RELEASE_PANEL_PATH, "rb") as fh:
+                _require("the shipped list builds the shipped panel: %d %r" % (code, error[-200:]),
+                         code == 0 and data == fh.read())
+
+            def changed(rsid, fn):
+                approved = copy.deepcopy(shipped)
+                record = [e for e in approved["entries"] if e["key"]["rsid"] == rsid][0]["frequency_record"]
+                fn(record)
+                return approved
+
+            def digit(record):
+                side = record[record["historical_dataset"]]
+                side["af"] = side["af"][:-1] + str((int(side["af"][-1]) + 1) % 10)
+
+            def other(record):
+                record["historical_dataset"] = "genome"
+
+            def missing(record):
+                record[record["historical_dataset"]] = {"found": False}
+            for label, rsid, fn, item in (("one changed digit", "rs1800562", digit, "frequency"),
+                                          ("the other dataset", "rs180177314", other, "dataset"),
+                                          ("no record of the dataset", "rs1800562", missing, "historical-record")):
+                code, error, data = build(changed(rsid, fn))
+                _require("%s: refused, nothing written: %d %r" % (label, code, error[-200:]),
+                         code == 1 and data == prior and "%s: %s" % (rsid, item) in error)
+        finally:
+            shutil.rmtree(directory)
+        _require("the folder is removed", not os.path.exists(directory))
+        return True
+    attempt("V060S2.T-RD28.build_refuses_a_record_that_does_not_fit_its_dataset",
+            build_refuses_a_record_that_does_not_fit_its_dataset)
+
+    def capture_named_by_the_list_is_the_recorded_one():
+        import content
+        _require("the list names the capture", content.load_list()["capture"] == S2_CAPTURE)
+        bullet = [line for line in read_doc().splitlines() if line.startswith("- v0.6.0 frequency capture:")]
+        _require("one capture bullet", len(bullet) == 1)
+        for digest in (S2_CAPTURE["manifest_sha256"], S2_CAPTURE["disjoint_samples"]["sha256"]):
+            _require("the capture bullet records %s..." % digest[:12], digest in bullet[0])
+        return True
+    attempt("V060S2.T-CAP.capture_named_by_the_list_is_the_recorded_one", capture_named_by_the_list_is_the_recorded_one)
+
+    def panel_holds_exactly_the_approved_data():
+        import content
+        panel, approved = read_panel(), content.load_list()
+        carriers = [(v["rsid"], v) for v in panel["variants"]] + list(panel["pgx_genes"].items())
+        got = {key: {f: c[f] for f in content.CONTENT_FIELDS if f in c} for key, c in carriers}
+        got = {key: fields for key, fields in got.items() if fields}
+        _require("the entries and gene tables hold exactly the approved fields: %r" % sorted(got),
+                 _v030_digest(got) == _v030_digest(S2_ADDED_FIELDS))
+        _require("six frequencies, two directions, eleven and seven explanations",
+                 [sum(name in f for f in got.values()) for name in ("frequency", "direction", "explanation")]
+                 == [6, 2, 18])
+        _require("no row of a gene table holds a field", content._field_inside(
+            [value for table in panel["pgx_genes"].values() for value in table.values()
+             if isinstance(value, list)]) is None)
+        _require("the source rows end with the approved one: %d" % len(panel["sources"]),
+                 len(panel["sources"]) == 6 and panel["sources"][5:] == S2_ADDED_SOURCE_ROWS)
+        _require("everything else is the panel before the list",
+                 _v030_digest(s2_without_additions(panel)) == S3B10_FT_DIGEST)
+        _require("the list is the approved inventory in panel order",
+                 tuple(e["key"]["rsid"] for e in approved["entries"]) == S2_ENTRY_ORDER
+                 and sorted(approved["genes"]) == sorted(s2_gene_owners())
+                 and approved["source_rows"] == S2_ADDED_SOURCE_ROWS)
+        entries = {v["rsid"]: v for v in panel["variants"]}
+        for record in approved["entries"]:
+            rsid = record["key"]["rsid"]
+            _require("%s: the locus is the panel's" % rsid,
+                     record["locus"] == {part: entries[rsid][part] for part in content.LOCUS_KEYS})
+        return True
+    attempt("V060S2.T-PANEL.panel_holds_exactly_the_approved_data", panel_holds_exactly_the_approved_data)
+
+    def every_fixture_gives_the_fields_of_the_panel():
+        sys.path.insert(0, os.path.join(ROOT, "stage2"))
+        annotate = importlib.import_module("annotate")
+        import content
+        panel = read_panel()
+        aliases = annotate.load_aliases(ALIASES_PATH)
+        fixtures = sorted(n for n in os.listdir(os.path.join(ROOT, "fixtures"))
+                          if n.startswith("raw.") and n.endswith(".txt"))
+        _require("the shipped raw fixtures: %d" % len(fixtures), len(fixtures) == 15)
+        for fixture in fixtures:
+            doc = annotate.build_findings(os.path.join(ROOT, "fixtures", fixture), panel, aliases)
+            got = {}
+            for finding in doc["findings"]:
+                fields = {f: finding[f] for f in content.CONTENT_FIELDS if f in finding}
+                if fields:
+                    got[finding.get("rsid") or finding.get("gene")] = fields
+            _require("%s: the findings hold exactly the approved fields: %r" % (fixture, sorted(map(str, got))),
+                     _v030_digest(got) == _v030_digest(S2_ADDED_FIELDS))
+            _require("%s: schema %r" % (fixture, doc["schema_version"]), doc["schema_version"] == "1.4.0")
+        return True
+    attempt("V060S2.T-PANEL.every_fixture_gives_the_fields_of_the_panel", every_fixture_gives_the_fields_of_the_panel)
+
+    def actual_outputs_of_every_fixture_are_pinned():
+        # RD-85: the findings as written and the Markdown as printed, beside the projected pins R256_RELEASE_PINS
+        annotate, run_stage3, _validate_report, _caveats = r256_modules()
+        panel = read_panel()
+        _require("every raw fixture is pinned", set(S2_ACTUAL_PINS) == set(r256_release_fixtures())
+                 == set(R256_RELEASE_PINS) == set(S2_ACTUAL_PINS_060))
+        for fixture, want in S2_ACTUAL_PINS.items():
+            doc = annotate.build_findings(os.path.join(ROOT, "fixtures", fixture), panel,
+                                          annotate.load_aliases(ALIASES_PATH))
+            doc["provenance"]["generated_at"] = R256_FIXED_AT
+            directory = tempfile.mkdtemp(prefix="s2-actual-")
+            try:
+                path = os.path.join(directory, "findings.json")
+                with open(path, "w", encoding="utf-8") as fh:
+                    json.dump(doc, fh, indent=2)
+                ir = run_stage3.template_ir(doc, run_stage3.sha256_file(path))
+            finally:
+                shutil.rmtree(directory)
+            _require("%s: the folder is removed" % fixture, not os.path.exists(directory))
+            # RD-81 (v0.6.0 S5, correction F3): these pins hold the stamp of v0.5.1; it is put back, nothing else
+            back = importlib.import_module("test_report_content").restore_stamp(doc)
+            got = (r256_digest(back), r256_digest(run_stage3.render(back, ir)))
+            _require("%s: the actual outputs differ from their pins: %r" % (fixture, got), got == want)
+            printed = (r256_digest(doc), r256_digest(run_stage3.render(doc, ir)))
+            _require("%s: the outputs as printed differ from their pins: %r" % (fixture, printed),
+                     printed == S2_ACTUAL_PINS_060[fixture])
+            projected = r256_build(fixture, panel)
+            _require("%s: the projected control differs" % fixture,
+                     (r256_digest(projected[0]), r256_digest(projected[2])) == R256_RELEASE_PINS[fixture])
+        return True
+    attempt("V060S2.T-PANEL.actual_outputs_of_every_fixture_are_pinned", actual_outputs_of_every_fixture_are_pinned)
+
+    def partial_builds_refuse_the_shipped_list():
+        import content
+        report_content = importlib.import_module("test_report_content")
+        shipped, prior = content.load_list(), b"an older panel\n"
+
+        def refused(label, result, name):
+            code, error, data = result
+            _require("%s: refused, the output file is unchanged: %d %r" % (label, code, error[-200:]),
+                     code == 1 and data == prior and "%s: the key of a record matches no entry" % name in error)
+
+        refused("the nine entries and the staged PGx entries",
+                _staged_combined_build(_v030_read_json(STAGED_PGX_REL), approved=shipped, prior=prior), "rs10455872")
+        directory = tempfile.mkdtemp(prefix="s2-partial-")
+        try:
+            out = os.path.join(directory, "panel.json")
+
+            def run_build(argv):
+                with open(out, "wb") as fh:
+                    fh.write(prior)
+                code, error = _s2_build_in_process(argv + ["-o", out], shipped)
+                with open(out, "rb") as fh:
+                    return code, error, fh.read()
+            _v030_write_cache(directory, r255_nine_entry_panel(read_panel()), doc_tables(read_doc())["T4"])
+            paths = []
+            for name, obj in (("targets.json", r255_nine_targets()), ("evidence.json", r255_nine_evidence())):
+                paths.append(os.path.join(directory, name))
+                with open(paths[-1], "w", encoding="utf-8") as fh:
+                    json.dump(obj, fh)
+            refused("the nine entries", run_build(["--targets", paths[0], "--curated-evidence", paths[1],
+                                                   "--cache", directory]), "rs10455872")
+            invented = os.path.join(directory, "invented")
+            os.mkdir(invented)
+            refused("invented targets", run_build(report_content.write_build_inputs(invented)), "rs1800562")
+        finally:
+            shutil.rmtree(directory)
+        _require("the folder is removed", not os.path.exists(directory))
+        return True
+    attempt("V060S2.T-PANEL.partial_builds_refuse_the_shipped_list", partial_builds_refuse_the_shipped_list)
+
+
+
+# =============================================================================
+# v0.6.0 S2b: the eleven approved explanation texts, table T10 and the explanations of the list and the panel. The
+# expected values are literals of this file (RD-33 to RD-36, RD-84; owner decisions E4 and E6); none is read from the
+# registry, the table or the list that they judge.
+# =============================================================================
+# text id -> (kind, text, sha256 of the text as E4 records it, owners)
+S2_TEXTS = {
+    "iron-uptake": (
+        "condition",
+        "<label> is an inherited condition in which the gut takes up more iron.",
+        "385686f230f047d26aff26d4531eaa4bc6340acc832000f23230c508defb1d83",
+        (("rs1800562", "Hereditary hemochromatosis"),)),
+    "vein-clot-tendency": (
+        "condition",
+        "<label> is an inherited tendency to form blood clots in the veins.",
+        "1c892b7d23cb6ec90998b7e0d85c87e2f9e2a54c101386d2a88bba5212e39370",
+        (("rs1799963", "Prothrombin thrombophilia"),
+         ("rs6025", "Factor V Leiden thrombophilia"),)),
+    "oxalate-stones": (
+        "condition",
+        "<label> is a condition in which stones made of calcium oxalate form.",
+        "6edc089966ce05ec45ede6e9a1b54438788d01e742b6b7a80a45c364796d6211",
+        (("rs121908529", "Primary hyperoxaluria, type I"),
+         ("rs185803104", "Primary hyperoxaluria type 3"),
+         ("rs180177314", "Primary hyperoxaluria, type II"),)),
+    "ldl-cholesterol": (
+        "measure",
+        "<label> are a measure of the cholesterol that LDL particles hold.",
+        "870b3982cb621844eeb522d07a1d3476a96c429337256cd7cb523d32f63815b8",
+        (("rs11591147", "LDL cholesterol levels"),)),
+    "hormone-precursor-form": (
+        "measure",
+        "<label> are a measure of a hormone precursor in its main circulating form.",
+        "780bb83c269cb6599cecbd090d3f65591e3fb2067f3387c52232285fd526c9bd",
+        (("rs10741657", "25-hydroxyvitamin D levels"),)),
+    "lpa-particle": (
+        "measure",
+        "<label> are a measure of a particle that is similar to LDL and has one added protein strand. Its "
+        "amount is set mostly by the LPA gene.",
+        "81590bf4809f6314ba7c009db101f4a1c45bca0df9dd7d223e503b90e4ca8c2c",
+        (("rs10455872", "Lipoprotein(a) levels"),)),
+    "aat-protein": (
+        "measure",
+        "<label> concerns alpha-one antitrypsin, a protein that circulates in the blood and blocks some "
+        "enzymes.",
+        "e355df0f5252ec4fdd71dd8d0b957edf1ef380eb4bff56ce8434f872ad860be3",
+        (("rs28929474", "Alpha-one antitrypsin PiZ marker"),)),
+    "cf-organs": (
+        "condition",
+        "<label> is a condition that affects several organ systems, among them the airways, the pancreas, the "
+        "intestine and the sweat glands.",
+        "d28a54bca252c2a91749ae4e38a5574a915ad65dbc8c48e9fa1328fe5f468bf1",
+        (("rs113993960", "Cystic fibrosis"),)),
+    "gene-enzyme-medicines": (
+        "gene",
+        "<gene> is a gene for an enzyme that helps the body process some medicines.",
+        "5fb377d52e9edd634dcd9137f6ac2585536d92d400d32ea4b0832d0a74cb441c",
+        ("CYP2C19",
+         "CYP2C9",
+         "TPMT",)),
+    "gene-transport-medicines": (
+        "gene",
+        "<gene> is a gene for a protein that transports some medicines.",
+        "84840d798ae9dde09360f0d76dea81bb54d9753b55510728ed3302eede872adc",
+        ("SLCO1B1",)),
+    "gene-medicine-effect": (
+        "gene",
+        "<gene> is a gene that influences what some medicines do in the body.",
+        "7703a9a6b56001d4cfe4da005dfded6e3de645eaa3948435bb5e748042b27d02",
+        ("DPYD",
+         "NUDT15",
+         "ABCG2",)),
+}
+# owner of a text (rsID or gene) -> its explanation.source_ids, in order
+S2_EXPLANATION_SOURCES = {
+    "rs1800562": ["genereviews:NBK1440", "medgen:C3469186"],
+    "rs1799963": ["genereviews:NBK1148"],
+    "rs6025": ["genereviews:NBK1368"],
+    "rs121908529": ["medgen:C0268164"],
+    "rs185803104": ["medgen:C3150878"],
+    "rs180177314": ["medgen:C0268165"],
+    "rs11591147": ["guideline:lpa-acc-aha-2026"],
+    "rs10741657": ["pmid:29343764", "pmid:37963177"],
+    "rs10455872": ["guideline:lpa-acc-aha-2026"],
+    "rs28929474": ["guideline:serpina1-alpha1-foundation-2016"],
+    "rs113993960": ["medgen:C0010674"],
+    "CYP2C19": ["guideline:cpic-cyp2c19-alleles", "cpic:cyp2c19-lansoprazole"],
+    "CYP2C9": ["guideline:cpic-cyp2c9-alleles", "cpic:cyp2c9-celecoxib"],
+    "TPMT": ["guideline:cpic-tpmt-alleles", "cpic:tpmt-mercaptopurine"],
+    "SLCO1B1": ["guideline:cpic-slco1b1-alleles"],
+    "DPYD": ["cpic:dpyd-fluorouracil"],
+    "NUDT15": ["cpic:nudt15-mercaptopurine"],
+    "ABCG2": ["guideline:cpic-abcg2-alleles", "cpic:abcg2-rosuvastatin"],
+}
+# source file -> (sha256 of the whole file, retrieval date, tier)
+S2_TEXT_SOURCE_FILES = {
+    "C3469186.html": ("51ae40a746dddc85a23ef1faca52937312cfb20f4ea11f870c7c82a8add4b2c5",
+        "2026-12-07", "P2"),
+    "NBK1440.html": ("dc5cba555cec8077c5d663b4cf8a70fd3ac3e7fb86a31010eeb8b1d2e28605bb",
+        "2026-12-07", "P2"),
+    "NBK1148.html": ("02589a304c43405fb94f32365c5329633bfa2597b197fd88147e9b599cb5d78c",
+        "2026-12-23", "P2"),
+    "NBK1368.html": ("8bccd9441b27005b6adc30c9750895b24268db217a34c8dd42345abb86dc8145",
+        "2026-12-23", "P2"),
+    "medgen-esummary-r89.xml": ("b3046d9d7359d72bbc85af8c53c047fcd4baa305ae0e7b96cda90462eb4961b4",
+        "2026-11-14", "P2"),
+    "acc_aha_2026.html": ("e64559b60badb1d7b2d2d2c1d5c3d02196cd5e30eeb71fa37cfeb2cc778b645b",
+        "2026-12-07", "P2"),
+    "pubmed-pmid-batch-aa.xml": ("1ae663e09a9efe62b7bd515cd047c937c9df7ba6ab5536f73fb2e264a0e3a4ef",
+        "2026-11-23", "P1"),
+    "pubmed-gwas.xml": ("d7e44678c94b8016ce57d4e580c4ea58d3b22453ae7b2ccdc5dde8068ad46d0b",
+        "2026-11-14", "P1"),
+    "alpha1_foundation_2016.html": ("16d2755df76fde450730176c17071999d341e4a0ddd36f6bfd986d64e9d24fa8",
+        "2026-12-07", "P2"),
+    "C0010674.html": ("6bb6fa8d873aac2f2a352e44cc2b5b65d4c9504a34fb3ba7b3f16e38e3baca1b",
+        "2026-12-07", "P2"),
+    "allele-CYP2C19.json": ("86c76fe35fbb6f1f48eb9b2c22c99c2c3eda01fbe6192d271699c1f2d7dae08c",
+        "2026-12-07", "P2"),
+    "recommendation-CYP2C19-RxNorm_17128.json": ("9ffe420f28aaabfa0ef6f540fc172cd777183019045e633b3e3cea2947dfca65",
+        "2026-12-07", "P2"),
+    "allele-CYP2C9.json": ("3c9a2d260b716151b6a421c48bbfa5d421914c386fa33dac3c36c58e0a678244",
+        "2026-12-07", "P2"),
+    "recommendation-CYP2C9-RxNorm_140587.json": ("a265f3338b4a6efd3007dbb32dc91e62fd914455fe630ec0b0325e1305a87a09",
+        "2026-12-07", "P2"),
+    "allele-TPMT.json": ("45ff0d8ddf19ee123efc39ebf50a2af508ddb31049a7ff4ecf9ec9a7af543b51",
+        "2026-12-07", "P2"),
+    "recommendation-TPMT-RxNorm_103.json": ("d23f61483e2ba15e95b34803708badcff96278b03997aa328b789887a3843ba6",
+        "2026-12-07", "P2"),
+    "gene-result-TPMT.json": ("834681db6a701035d2cf990e6063c18369c7c21785ed2f994790abcd28393b9a",
+        "2026-12-07", "P2"),
+    "allele-SLCO1B1.json": ("3e23e9acdfca3d34411c16c6972f91018c3c0b70a9c0342798336c48a0848d06",
+        "2026-12-07", "P2"),
+    "recommendation-DPYD-RxNorm_4492.json": ("0d8a5a15a769bb8d43c8f539595ef512f65764f717f5b950b7da23f82c4202c8",
+        "2026-12-07", "P2"),
+    "recommendation-NUDT15-RxNorm_103.json": ("d23f61483e2ba15e95b34803708badcff96278b03997aa328b789887a3843ba6",
+        "2026-12-07", "P2"),
+    "allele-ABCG2.json": ("99d24317f2013b6b207db9782d44a16e2ce3c0e4e8effb09123ffdd180a85e52",
+        "2026-12-07", "P2"),
+    "recommendation-ABCG2-RxNorm_301542.json": ("5ef4853e1b6eed1ae6d316250422028a03e9f9f551c3ca025dcefb9dd29fcd87",
+        "2026-12-07", "P2"),
+    "gene-result-DPYD.json": ("7006a1953897c840ab4330e1aedf4f9faf80927d014ed18776be63bb956db494",
+        "2026-12-07", "P2"),
+    "gene-result-NUDT15.json": ("f90b938bb42e678d194f5471066e4131c54e9a84b7783463a15ea80802a6603c",
+        "2026-12-07", "P2"),
+}
+# T10 row by row: (text id, owner, fact, source id or "-", source file, place, passage sha256)
+S2_T10_ROWS = (
+    ("iron-uptake", "rs1800562",
+     "the gut takes up more iron",
+     "medgen:C3469186", "C3469186.html",
+     "text line 77",
+     "5fb1b37fa2b1f64fb9224b1dbb53170c02f832873a4799a5cdfb6c2c7809f2a6"),
+    ("iron-uptake", "rs1800562",
+     "inherited",
+     "genereviews:NBK1440", "NBK1440.html",
+     "text line 73",
+     "f5f94f22fdecf7678d8c007e7e21598e9444053555227b2826e40e4709969c28"),
+    ("vein-clot-tendency", "rs1799963",
+     "blood clots in the veins",
+     "genereviews:NBK1148", "NBK1148.html",
+     "text line 58",
+     "1e970267f66910317e66a938f900be31aa880e08e9c007c2418ddf067a1a5659"),
+    ("vein-clot-tendency", "rs1799963",
+     "a tendency, not a certainty",
+     "genereviews:NBK1148", "NBK1148.html",
+     "text line 58",
+     "047153b0c0433b709da98721a768c597afbc6921c717c6007773e46285ee14da"),
+    ("vein-clot-tendency", "rs1799963",
+     "inherited",
+     "genereviews:NBK1148", "NBK1148.html",
+     "text line 67",
+     "efa0f0fd82823246efe1defcd3e4007f67ca88056399e49a181afea3cff2d3bc"),
+    ("vein-clot-tendency", "rs6025",
+     "blood clots in the veins",
+     "genereviews:NBK1368", "NBK1368.html",
+     "text line 69",
+     "ed8de60b5b1dfe50033aa2da0f87707f4a727ddff095babda3b964ab4ae85dbc"),
+    ("vein-clot-tendency", "rs6025",
+     "a tendency, not a certainty",
+     "genereviews:NBK1368", "NBK1368.html",
+     "text line 80",
+     "2714fcb34d9200920657333ab5f649894918479a461d1e87737043cfdf24b030"),
+    ("vein-clot-tendency", "rs6025",
+     "inherited",
+     "genereviews:NBK1368", "NBK1368.html",
+     "text line 80",
+     "e388c785f9811068c5b686f2e4097420306b031075265e9dad091baa4ec71fb2"),
+    ("oxalate-stones", "rs121908529",
+     "stones made of calcium oxalate form",
+     "medgen:C0268164", "medgen-esummary-r89.xml",
+     "C0268164 Definition",
+     "c32a108fcaf9b185fb193cd6af35f9b7891765db7d9e598104f6fff3505ded9e"),
+    ("oxalate-stones", "rs185803104",
+     "stones made of calcium oxalate form",
+     "medgen:C3150878", "medgen-esummary-r89.xml",
+     "C3150878 Definition",
+     "ab4d85dfef1b8252e5d0f228587929c0e2d4eeb2d555f895804fda87dda62700"),
+    ("oxalate-stones", "rs180177314",
+     "stones made of calcium oxalate form",
+     "medgen:C0268165", "medgen-esummary-r89.xml",
+     "C0268165 Definition",
+     "bb6ef00f5ca280712ef852f6be97118bb5b2ba7113987498a05feb56befcfeca"),
+    ("ldl-cholesterol", "rs11591147",
+     "the cholesterol that LDL particles hold",
+     "guideline:lpa-acc-aha-2026", "acc_aha_2026.html",
+     "text line 517",
+     "dc077d4c37412dd7a204dc164c55f4ad34e7f236d71713bde7ba95bd9a2e3958"),
+    ("ldl-cholesterol", "rs11591147",
+     "the cholesterol that LDL particles hold",
+     "guideline:lpa-acc-aha-2026", "acc_aha_2026.html",
+     "text line 521",
+     "64f6f240d5f13e86467b6a935961b60f20a5bea66dcefe718bed4338b3ff9473"),
+    ("hormone-precursor-form", "rs10741657",
+     "a hormone precursor",
+     "pmid:29343764", "pubmed-pmid-batch-aa.xml",
+     "PMID 29343764 abstract",
+     "2fa11c32d7b4789564b7db157cd3bbb3fcb998087c1ce485f9ef5c7369b760ba"),
+    ("hormone-precursor-form", "rs10741657",
+     "its main circulating form",
+     "pmid:37963177", "pubmed-gwas.xml",
+     "PMID 37963177 abstract",
+     "9816e0d6c3b58d2d316fc61c37def9779a066c1a2aebe4bc579989aaf26a13be"),
+    ("lpa-particle", "rs10455872",
+     "a particle similar to LDL with one added protein strand",
+     "guideline:lpa-acc-aha-2026", "acc_aha_2026.html",
+     "text line 538",
+     "afcf41b04dbc0086af4c9fad8ca07bce31ed4d46cf2a573c062778e21a94ee4c"),
+    ("lpa-particle", "rs10455872",
+     "its amount is set mostly by the LPA gene",
+     "guideline:lpa-acc-aha-2026", "acc_aha_2026.html",
+     "text line 538",
+     "55482a377a76d83a2726275cfce68f26ae2b297869eb77a128c0850b1da01e28"),
+    ("lpa-particle", "rs10455872",
+     "the Lp(a) of the passages is the Lipoprotein(a) of the label",
+     "guideline:lpa-acc-aha-2026", "acc_aha_2026.html",
+     "text lines 334-335",
+     "789a198d41409b0826724af447ab8a0bdd858ba1db37b116be0a139852d19ba3"),
+    ("aat-protein", "rs28929474",
+     "a protein that circulates in the blood and blocks some enzymes",
+     "guideline:serpina1-alpha1-foundation-2016", "alpha1_foundation_2016.html",
+     "text line 135",
+     "74c1311bc4cddf40f26c37e79e7640406f1b2f6f01d8e7a19ebad09348fcc4ed"),
+    ("cf-organs", "rs113993960",
+     "several organ systems: airways, pancreas, intestine, sweat glands",
+     "medgen:C0010674", "C0010674.html",
+     "text line 75",
+     "3ac75c2615e74cc8658028387ac3aaed334dc085e03770ccc82714eb244bb592"),
+    ("gene-enzyme-medicines", "CYP2C19",
+     "an enzyme",
+     "guideline:cpic-cyp2c19-alleles", "allele-CYP2C19.json",
+     "$[0].findings",
+     "4ab6c4a66a3eabf057bae602f6ad2a29528de0f500660481c7da52a24ebb40d5"),
+    ("gene-enzyme-medicines", "CYP2C19",
+     "helps the body process some medicines",
+     "cpic:cyp2c19-lansoprazole", "recommendation-CYP2C19-RxNorm_17128.json",
+     "$[2].implications.CYP2C19",
+     "25d39eba3930afc8e1bcf1c46132a296dbbb3655691975b02971c20e641198af"),
+    ("gene-enzyme-medicines", "CYP2C9",
+     "an enzyme",
+     "guideline:cpic-cyp2c9-alleles", "allele-CYP2C9.json",
+     "$[22].findings",
+     "35b564593e056439977d0b0d8ecd5e64dd4889817ac10811fa4b6d4aefc6623a"),
+    ("gene-enzyme-medicines", "CYP2C9",
+     "helps the body process some medicines",
+     "cpic:cyp2c9-celecoxib", "recommendation-CYP2C9-RxNorm_140587.json",
+     "$[2].implications.CYP2C9",
+     "11ca9f9fbe1200b105915f2b971522e405afe27a6d5785aeab48a1de44906cd5"),
+    ("gene-enzyme-medicines", "TPMT",
+     "an enzyme",
+     "guideline:cpic-tpmt-alleles", "allele-TPMT.json",
+     "$[0].findings",
+     "6e6f9d81e160228aaa6b9030b6480d51316d765b5b153694e2bbf4817d13a64d"),
+    ("gene-enzyme-medicines", "TPMT",
+     "helps the body process some medicines",
+     "cpic:tpmt-mercaptopurine", "recommendation-TPMT-RxNorm_103.json",
+     "$[0].implications.TPMT",
+     "1f19cc3289368f945513d7f850eb8829b7354f84ede9e3df06ccabb42b976147"),
+    ("gene-enzyme-medicines", "TPMT",
+     "helps the body process some medicines",
+     "-", "gene-result-TPMT.json",
+     "$[0].consultationtext",
+     "cfe97ae97aa506d5b824a063a393424a1ecced57b3ed14c3dd51e4ebee9e7db1"),
+    ("gene-transport-medicines", "SLCO1B1",
+     "a protein that transports some medicines",
+     "guideline:cpic-slco1b1-alleles", "allele-SLCO1B1.json",
+     "$[1].findings",
+     "35316103763b368bf07b01edd9fb05d0f26858ad2b3455afa67d7bb21daacbba"),
+    ("gene-transport-medicines", "SLCO1B1",
+     "a protein that transports some medicines",
+     "guideline:cpic-slco1b1-alleles", "allele-SLCO1B1.json",
+     "$[41].findings",
+     "ab9e6f03b170ed6ac43bfe9220846dc8e9ac962218e5656b857fe720728eb971"),
+    ("gene-medicine-effect", "DPYD",
+     "influences what some medicines do in the body",
+     "cpic:dpyd-fluorouracil", "recommendation-DPYD-RxNorm_4492.json",
+     "$[3].implications.DPYD",
+     "813d189d9d864dc515f1d7307c70c20cc4723d5691486eaf8254b684ef74a44e"),
+    ("gene-medicine-effect", "DPYD",
+     "influences what some medicines do in the body",
+     "-", "gene-result-DPYD.json",
+     "$[1].consultationtext",
+     "55fac43c7048747abc9bcb3d6265bb4151ee024709c090f48e5888ecdb0c9137"),
+    ("gene-medicine-effect", "NUDT15",
+     "influences what some medicines do in the body: one contrast of the two places $[0] and $[1] of one "
+     "file",
+     "cpic:nudt15-mercaptopurine", "recommendation-NUDT15-RxNorm_103.json",
+     "$[0]",
+     "21fd6cccf6d92249086a704e7e64a51b4c49e1f42a3234a370766d1d63d702c4"),
+    ("gene-medicine-effect", "NUDT15",
+     "influences what some medicines do in the body: one contrast of the two places $[0] and $[1] of one "
+     "file",
+     "cpic:nudt15-mercaptopurine", "recommendation-NUDT15-RxNorm_103.json",
+     "$[1]",
+     "3d699098c0540508fac438927978e6eacbcd2afaf234511f98175b4ab477d50a"),
+    ("gene-medicine-effect", "NUDT15",
+     "influences what some medicines do in the body",
+     "-", "gene-result-NUDT15.json",
+     "$[2].consultationtext",
+     "0dc19a8f669af175b613842a39c9630f391db0fe1ef66573b02e02eaacf673c3"),
+    ("gene-medicine-effect", "ABCG2",
+     "influences what some medicines do in the body",
+     "guideline:cpic-abcg2-alleles", "allele-ABCG2.json",
+     "$[1].findings",
+     "de9f1a9d94badbe74ba0ec981e78e97a338c05dfd4b794eacf8fa86c5639ab88"),
+    ("gene-medicine-effect", "ABCG2",
+     "influences what some medicines do in the body",
+     "cpic:abcg2-rosuvastatin", "recommendation-ABCG2-RxNorm_301542.json",
+     "$[1].implications.ABCG2",
+     "cfb45a72fdbd8f6fc4eee964cb8bb2602a997ade79bd14e04132348d6ca2ddcf"),
+)
+S2_T10_HEADER = ["text id", "kind", "text (with slot)", "text sha256", "applies to", "source ids", "fact",
+                 "support (source id or file, place)", "passage sha256", "source sha256", "retrieved (UTC date)",
+                 "tier", "RD-32 reviewer", "owner approval"]
+S2_T10_REVIEWER, S2_T10_OWNER = "snp-v060-S2-R-SPEC-r339", "E4, 2026-12-24"
+
+
+def s2_entry_owners():
+    """rsID -> (text id, label) of the single markers that own a text."""
+    return {rsid: (text_id, label) for text_id, (kind, _t, _h, owners) in S2_TEXTS.items() if kind != "gene"
+            for rsid, label in owners}
+
+
+def s2_gene_owners():
+    """gene -> text id."""
+    return {gene: text_id for text_id, (kind, _t, _h, owners) in S2_TEXTS.items() if kind == "gene" for gene in owners}
+
+
+def s2_explanation(owner):
+    """The approved `explanation` field of one rsID or gene."""
+    markers, genes = s2_entry_owners(), s2_gene_owners()
+    return {"text_id": markers[owner][0] if owner in markers else genes[owner],
+            "source_ids": list(S2_EXPLANATION_SOURCES[owner])}
+
+
+def s2_expected_registry():
+    return {text_id: {"kind": kind, "text": text,
+                      "applies_to": [{"gene": o} if kind == "gene" else {"rsid": o[0], "label": o[1]} for o in owners]}
+            for text_id, (kind, text, _hash, owners) in S2_TEXTS.items()}
+
+
+def s2_expected_t10():
+    """The rows of T10 as cells, in the order of the literals."""
+    rows, markers = [], s2_entry_owners()
+    for text_id, owner, fact, source_id, name, place, passage in S2_T10_ROWS:
+        kind, text, text_hash, _owners = S2_TEXTS[text_id]
+        digest, retrieved, tier = S2_TEXT_SOURCE_FILES[name]
+        rows.append(dict(zip(S2_T10_HEADER, (
+            text_id, kind, "`%s`" % text, text_hash, owner if kind == "gene" else "%s %s" % (owner, markers[owner][1]),
+            ";".join(S2_EXPLANATION_SOURCES[owner]), fact, "%s; %s; %s" % (source_id, name, place), passage, digest,
+            retrieved, tier, S2_T10_REVIEWER, S2_T10_OWNER))))
+    return rows
+
+
+def s2_text_record_problems(registry, rows):
+    """What differs between a text registry with its T10 rows (as cell mappings) and the approved literals."""
+    problems = []
+    if registry != s2_expected_registry():
+        problems.append("registry")
+    for text_id, row in registry.items():
+        if text_id not in S2_TEXTS or hashlib.sha256(row["text"].encode("utf-8")).hexdigest() != S2_TEXTS[text_id][2]:
+            problems.append("text hash of " + text_id)
+    want = s2_expected_t10()
+
+    def key(row):
+        return tuple(row.get(column, "") for column in S2_T10_HEADER)
+    if sorted(map(key, rows)) != sorted(map(key, want)):
+        problems.append("rows")
+    if any(not all(key(row)) for row in rows):
+        problems.append("empty cell")
+    shown, owned, typed, facts = set(), set(), set(), set()
+    for row in rows:
+        owner = row["applies to"].split(" ")[0]
+        shown.add((row["text id"], owner))
+        source_id = row["support (source id or file, place)"].split(";")[0]
+        description = row["fact"]
+        if owner == "NUDT15":
+            # the two rows of the contrast say so in their fact cell; it is the fact of the gene-result row
+            description = description.removesuffix(": one contrast of the two places $[0] and $[1] of one file")
+        fact = (row["text id"], owner, description)
+        facts.add(fact)
+        if source_id != "-":
+            typed.add(fact)
+            if source_id not in row["source ids"].split(";"):
+                problems.append("a support id outside the source ids of %s" % owner)
+    for text_id, row in registry.items():
+        owned.update((text_id, item.get("gene") or item.get("rsid")) for item in row["applies_to"])
+    if shown != owned:
+        problems.append("owners of T10 and registry")
+    # a typed id stands behind every fact of every item; the extra support of a gene-result table never stands alone
+    if facts - typed:
+        problems.append("a fact without a typed id")
+    return problems
+
+
+# S2b (E6, E10): the explanation of each owner stands among the approved additions, beside the data fields of S2a
+for _owner in sorted(s2_entry_owners()) + sorted(s2_gene_owners()):
+    S2_ADDED_FIELDS.setdefault(_owner, {})["explanation"] = s2_explanation(_owner)
+
+
+def _run_v060s2b(attempt):
+    def registry_is_the_approved_one():
+        import content
+        _require("eleven texts, eighteen owners", len(S2_TEXTS) == 11
+                 and len(s2_entry_owners()) == 11 and len(s2_gene_owners()) == 7)
+        _require("the registry differs from the approved one: %r" % sorted(content.TEXTS),
+                 content.TEXTS == s2_expected_registry())
+        _require("the registry passes the form rules and bans", content.check_registry(content.TEXTS) == [])
+        for text_id, (_kind, text, digest, _owners) in S2_TEXTS.items():
+            _require("%s: the hash of E4" % text_id,
+                     hashlib.sha256(content.TEXTS[text_id]["text"].encode("utf-8")).hexdigest() == digest
+                     and hashlib.sha256(text.encode("utf-8")).hexdigest() == digest)
+        return True
+    attempt("V060S2.T-TEXT.registry_is_the_approved_one", registry_is_the_approved_one)
+
+    def t10_holds_exactly_the_approved_rows():
+        import content
+        rows = _s2_table(S2_T10_HEADER)
+        _require("T10 has %d rows, %d are approved" % (len(rows), len(S2_T10_ROWS)), len(rows) == len(S2_T10_ROWS) == 36)
+        problems = s2_text_record_problems(content.TEXTS, rows)
+        _require("T10 and the registry differ from the approved record: %r" % problems, not problems)
+        _require("rs1799807 has no row", not any(r["applies to"].startswith("rs1799807") for r in rows))
+        return True
+    attempt("V060S2.T-TEXT.t10_holds_exactly_the_approved_rows", t10_holds_exactly_the_approved_rows)
+
+    def record_check_refuses_each_change():
+        registry, rows = s2_expected_registry(), s2_expected_t10()
+        _require("the accepted twin: %r" % s2_text_record_problems(registry, rows),
+                 s2_text_record_problems(registry, rows) == [])
+
+        def extra_owner(reg, _rows):
+            reg["iron-uptake"]["applies_to"].append({"rsid": "rs9000001", "label": "Invented condition"})
+
+        def moved_owner(reg, _rows):
+            reg["cf-organs"]["applies_to"], reg["iron-uptake"]["applies_to"] = \
+                reg["iron-uptake"]["applies_to"], reg["cf-organs"]["applies_to"]
+
+        def letter(reg, _rows):
+            reg["cf-organs"]["text"] = reg["cf-organs"]["text"].replace("sweat", "sweet")
+
+        def twelfth(reg, _rows):
+            reg["invented-text"] = {"kind": "gene", "text": "<gene> is a gene.", "applies_to": [{"gene": "TESTG1"}]}
+
+        def date(_reg, table):
+            table[0]["retrieved (UTC date)"] = "2026-12-08"
+
+        def tier(_reg, table):
+            table[0]["tier"] = "P1"
+
+        def blank_owner(_reg, table):
+            table[0]["owner approval"] = ""
+
+        def blank_reviewer(_reg, table):
+            table[0]["RD-32 reviewer"] = ""
+
+        def inherited_row(_reg, table):
+            del table[1]
+
+        def nudt15_row(_reg, table):
+            del table[[i for i, r in enumerate(table) if r["support (source id or file, place)"].endswith("; $[1]")][0]]
+
+        def added_row(_reg, table):
+            table.append(dict(table[0], fact="an invented fact"))
+
+        def other_id(_reg, table):
+            table[0]["source ids"] = "pmid:990000001"
+        for change in (extra_owner, moved_owner, letter, twelfth, date, tier, blank_owner, blank_reviewer,
+                       inherited_row, nudt15_row, added_row, other_id):
+            reg, table = copy.deepcopy(registry), copy.deepcopy(rows)
+            change(reg, table)
+            _require("%s is accepted" % change.__name__, s2_text_record_problems(reg, table) != [])
+        # R350-1: a fact of its own on a row without a typed id is named as such, whatever else the item types; the
+        # changed row differs from the literals too, so the problem is read by its name
+        extras = [i for i, r in enumerate(rows) if r["support (source id or file, place)"].startswith("-;")]
+        _require("three rows of extra support: %d" % len(extras), len(extras) == 3)
+        for index in extras:
+            table = copy.deepcopy(rows)
+            table[index]["fact"] = "an invented separate fact"
+            _require("%s: a fact with untyped support only is accepted" % table[index]["applies to"],
+                     "a fact without a typed id" in s2_text_record_problems(registry, table))
+        return True
+    attempt("V060S2.T-TEXT.record_check_refuses_each_change", record_check_refuses_each_change)
+
+    def the_list_names_the_approved_texts():
+        import content
+        approved = content.load_list()
+        entries = {e["key"]["rsid"]: e for e in approved["entries"]}
+        order = [v["rsid"] for v in read_panel()["variants"] if v["rsid"] in entries]
+        _require("twelve entries in panel order: %r" % list(entries),
+                 [e["key"]["rsid"] for e in approved["entries"]] == order and len(order) == 12)
+        _require("the seven genes", sorted(approved["genes"]) == sorted(s2_gene_owners()))
+        got = {rsid: e["explanation"] for rsid, e in entries.items() if "explanation" in e}
+        _require("eleven entries hold the approved field",
+                 got == {rsid: s2_explanation(rsid) for rsid in s2_entry_owners()})
+        _require("rs1799807 is listed without a text", "rs1799807" in entries and "rs1799807" not in got)
+        for rsid, (_text_id, label) in s2_entry_owners().items():
+            _require("%s: the label is the listed one" % rsid, entries[rsid]["key"]["label"] == label)
+        _require("each gene record holds its explanation only",
+                 approved["genes"] == {gene: {"explanation": s2_explanation(gene)} for gene in s2_gene_owners()})
+        return True
+    attempt("V060S2.T-TEXT.the_list_names_the_approved_texts", the_list_names_the_approved_texts)
+
+    def panel_holds_the_approved_explanations():
+        panel = read_panel()
+        got = {v["rsid"]: v["explanation"] for v in panel["variants"] if "explanation" in v}
+        _require("the eleven entry explanations: %r" % sorted(got),
+                 got == {rsid: s2_explanation(rsid) for rsid in s2_entry_owners()})
+        genes = {g: t["explanation"] for g, t in panel["pgx_genes"].items() if "explanation" in t}
+        _require("the seven gene explanations: %r" % sorted(genes),
+                 genes == {gene: s2_explanation(gene) for gene in s2_gene_owners()})
+        return True
+    attempt("V060S2.T-PANEL.panel_holds_the_approved_explanations", panel_holds_the_approved_explanations)
+
+
 def run(check):
     def attempt(name, fn):
         try:
@@ -8059,6 +9260,8 @@ def run(check):
     _run_r255_char(attempt)
     _run_r255_bound(attempt)
     _run_r255_merge(attempt)
+    _run_v060s2(attempt)
+    _run_v060s2b(attempt)
     _run_r255_retired(attempt)
     _run_r255_superset(attempt)
     _run_r255_adja(attempt)
@@ -8637,7 +9840,8 @@ STAGED_PGX_NOT_INCLUDED = {
 # pin move r239 item 7 (owner ruling D1): rs1800462 has no entry and TPMT lists it as unresolved
 # pin move r266 item 4: the source labels of the pgx-only build count its twelve entries (was b7fd8f83...)
 # pin move r292 item 2: the stamp of the nine-entry base is 0.5.1 (was d7e0f3eca25ec0710705c4e1a6eba73b941cc2750ed0bbbdb7ba5974bdaabdb3); with the stamp set back to 0.5.0 the old digest is reproduced
-STAGED_COMBINED_DIGEST = "1bba9afd4dcf44b19c426ca4c1d858bcb03d106cda9e7e13f191f7718223ecc0"
+# pin move v0.6.0 S5 (release verification): the version stamp 0.6.0 (was 1bba9afd4dcf44b19c426ca4c1d858bcb03d106cda9e7e13f191f7718223ecc0)
+STAGED_COMBINED_DIGEST = "31775b1430b03aabc704befdce70d00ead52b6552f0a90c232f2fac0eaa6557f"
 _T7_KEYS = {"rsID": "rsid", "allele name": "allele_name", "effect allele (fwd, GRCh37)": "effect_allele",
             "strand reconciliation": "strand_reconciliation", "function term": "function_term",
             "phenotype contribution": "phenotype_contribution", "actionable drugs": "actionable_drugs",
@@ -8753,12 +9957,32 @@ def r266_merged_label(source, *staged_files):
     return "%s, %s and %s (%d %s)" % (head, tail, dates.pop(), len(served), "entry" if len(served) == 1 else "entries")
 
 
-def _staged_combined_build(staged, fast_track=None, raw=False):
+def _s2_build_in_process(argv, approved):
+    """`build_panel.main` in this process with the fixed loader of this module giving `approved`: (exit code, standard
+    error). The loader is restored on every exit."""
+    build_panel = importlib.import_module("build_panel")
+    content = build_panel.report_content
+    real = content.load_list
+    out, err = io.StringIO(), io.StringIO()
+    content.load_list = lambda path=None: copy.deepcopy(approved) if path is None else real(path)
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = build_panel.main(argv)
+    finally:
+        content.load_list = real
+    return code, err.getvalue()
+
+
+def _staged_combined_build(staged, fast_track=None, raw=False, approved=S2_EMPTY_LIST, prior=None):
     """The nine shipped entries plus the staged ones, built offline into a temporary panel from the in-repository cache
     of the shipped panel and the staged build inputs (GRCh37 placement and the gnomAD frequency of the effect allele,
     from the frozen pack). With `fast_track` (the staged fast-track file, r233) its entries follow the staged PGx
     entries, merged by `merge_staged_fast_track`. Returns the combined panel (the bytes of the built file with `raw`).
-    The base is the nine-entry base (r255, D-6), so the build is the same before and after the merge."""
+    The base is the nine-entry base (r255, D-6), so the build is the same before and after the merge. The content list of
+    these historical builds is `approved`, the empty one by default (v0.6.0 S2); with None the build is the real command
+    line in its own process, which reads the shipped list. With `prior` the output file holds those bytes before the
+    build, and the result is (exit code, standard error, the file's bytes after it), for a build that is to be
+    refused."""
     merge = _s3b9_merge()
     shipped_panel = r255_nine_entry_panel(read_panel())
     directory = tempfile.mkdtemp(prefix="s3b9-combined-")
@@ -8786,23 +10010,33 @@ def _staged_combined_build(staged, fast_track=None, raw=False):
         lines = []
         for rs, b in build_inputs.items():
             coords[rs] = (b["chromosome"], b["position"], b["reference_allele"], b["alternate_alleles"])
-            lines.append("\t".join([b["chromosome"], str(b["position"]), rs, b["reference_allele"], effect[rs], ".",
-                                    "PASS", "AF=%r" % b["gnomad_af"]]))
+            lines.append(s2_gnomad_row(rs, b["chromosome"], b["position"], b["reference_allele"], effect[rs],
+                                       b["gnomad_af"]))
         fr.write_dbsnp_tsv(os.path.join(directory, "dbsnp.tsv"), coords)
         with open(os.path.join(directory, "gnomad.small.vcf"), "a", encoding="utf-8") as fh:
             fh.write("\n".join(lines) + "\n")
         labels = {s["source"]: s for s in shipped_panel["sources"]}
         out = os.path.join(directory, "combined.json")
-        cmd = [sys.executable, "-B", os.path.join(ROOT, "tools", "build_panel.py"), "--targets", paths["targets.json"],
-               "--curated-evidence", paths["evidence.json"], "--cache", directory,
+        argv = ["--targets", paths["targets.json"], "--curated-evidence", paths["evidence.json"], "--cache", directory,
                "--retrieved-at", shipped_panel["sources"][0]["retrieved_at"],
                "--dbsnp-release", r266_merged_label("dbSNP", *staged_files),
                "--clinvar-release", labels["ClinVar"]["release"],
                "--gnomad-release", r266_merged_label("gnomAD", *staged_files),
                "--gwas-release", labels["GWAS Catalog"]["release"],
                "-o", out]
-        proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
-        _require("the combined build failed: " + proc.stderr.strip()[-400:], proc.returncode == 0)
+        if prior is not None:
+            with open(out, "wb") as fh:
+                fh.write(prior)
+        if approved is None:
+            cmd = [sys.executable, "-B", os.path.join(ROOT, "tools", "build_panel.py")] + argv
+            proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+            code, error = proc.returncode, proc.stderr
+        else:
+            code, error = _s2_build_in_process(argv, approved)
+        if prior is not None:
+            with open(out, "rb") as fh:
+                return code, error, fh.read()
+        _require("the combined build failed: " + error.strip()[-400:], code == 0)
         if raw:
             with open(out, "rb") as fh:
                 return fh.read()
@@ -8910,7 +10144,7 @@ def _run_s3b9_curation(attempt):
 
     def combined_build():
         staged = _v030_read_json(STAGED_PGX_REL)
-        shipped_panel = read_nine_panel()
+        shipped_panel = s2_without_additions(read_nine_panel())
         combined = _staged_combined_build(staged)
         digest = hashlib.sha256(json.dumps(combined, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
         _require("the combined build digest is pinned (got %s)" % digest, digest == STAGED_COMBINED_DIGEST)
@@ -9029,14 +10263,20 @@ S3B10_FT_COUNTS = {"entries": 3, "evidence": 1}
 # pin move r241 item 2: the staged carrier entry, its evidence entry and its build input join the combined panel
 # pin move r266 item 4: the source labels (was 8e95727b...)
 # pin move r292 item 2: the panel_version stamp (was 58f01cc6728ff21f236366cd31f0d59c8bfc1410d00cc589f042292278af1019); with the stamp set back to 0.5.0 the old digest is reproduced
-S3B10_FT_DIGEST = "80b80d9a9fa1aa72230c4ba50eb10827691e489fe2b7af4550c55280ec40161f"
+# pin move v0.6.0 S5 (release verification): the version stamp 0.6.0 (was 80b80d9a9fa1aa72230c4ba50eb10827691e489fe2b7af4550c55280ec40161f)
+S3B10_FT_DIGEST = "5385a4885d05f485d17c6b720d87aff32d131403ae98e17f305e924fea295980"
 # pin move r292 item 2: the three files moved with their panel_version line only (were f111193852f37397f25420bebd4656ea50e3dcdc052d9de69da0b961f265b734, cdf4d15056399b0014fb778b1699ae8e94d180a0596cb6889b6b4350bbc463e3 and 6c9f7332dfc7c8c91d13c9dc764e6ef25f1daf7ac676178dd6f23b147ba8f3ab)
 S3B10_SHIPPED_SHA256 = {
     # pin move r255 item 2: the three files after the merge and the rebuild (were 25ea15ff..., 40231a7b... and f9ef7d59...)
-    "data/targets.release.json": "2dbaf05329993abd3d476f157b1cc7c0f985de011d47df3326305f6147131543",
+    # pin move v0.6.0 S5 (release verification): the version stamp 0.6.0 (was 2dbaf05329993abd3d476f157b1cc7c0f985de011d47df3326305f6147131543)
+    "data/targets.release.json": "8900f95c70ff9c2ea8cf8c970fa2a5bb172f20724b53c626aab2a9391a0d10c0",
     # pin move r266 item 4: the dbSNP and gnomAD source labels (was 678880be3631c7b72f4ea38f077b79f1405da2c41e2e2981b3cd84e98d00ec40)
-    "data/targets.release-panel.json": "746f8d3c2f32be70febd8207acc2356d01f2f5298cbab30946e50fdfedd345ab",
-    "data/targets.release-evidence.json": "b4bd496b921d992a2f422a77b43a238edc6832fe2e04180e7179a6f79049684c",
+    # pin move v0.6.0 S2a: the content fields and their source row (was 746f8d3c2f32be70febd8207acc2356d01f2f5298cbab30946e50fdfedd345ab)
+    # pin move v0.6.0 S2b: the approved explanations (was 1ed7523423bd9c4181b0276a7c4e83996e455e79ae9bd575487db4a785027cac)
+    # pin move v0.6.0 S5 (release verification): the version stamp 0.6.0 (was c729f6377388c9053763df1928be9668c24cade0d197aba1ece3dd7b421fc10b)
+    "data/targets.release-panel.json": "600aa108e73d190dafc2e3e4deaec67b538eb9eb75eea5fd7d0fd7a989aaaae9",
+    # pin move v0.6.0 S5 (release verification): the version stamp 0.6.0 (was b4bd496b921d992a2f422a77b43a238edc6832fe2e04180e7179a6f79049684c)
+    "data/targets.release-evidence.json": "64369bf42ec5b36fe2c306521c5ccbad415c6923ac952bdd5c54410e38098d61",
 }
 S3B10_FT_KEYS = ("note", "variants", "evidence", "build_inputs", "provenance")
 
@@ -9240,7 +10480,7 @@ def _run_s3b10_staged(attempt):
 
     def combined_build():
         staged_pgx, staged_ft = _v030_read_json(STAGED_PGX_REL), _v030_read_json(S3B10_FT_REL)
-        shipped_panel = read_nine_panel()
+        shipped_panel = s2_without_additions(read_nine_panel())
         combined = _staged_combined_build(staged_pgx, staged_ft)
         digest = hashlib.sha256(json.dumps(combined, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
         _require("the combined build digest is pinned (got %s)" % digest, digest == S3B10_FT_DIGEST)
@@ -9292,7 +10532,7 @@ def _run_s3b10_staged(attempt):
             with open(os.path.join(ROOT, rel), "rb") as fh:
                 got = hashlib.sha256(fh.read()).hexdigest()
             _require("%s is byte-identical to the shipped file (got %s)" % (rel, got), got == want)
-        _require("panel_version is 0.5.1 (release verification, r292 item 2)", _v030_read_json("data/targets.release.json")["panel_version"] == "0.5.1")
+        _require("panel_version is 0.6.0 (release verification, v0.6.0 S5)", _v030_read_json("data/targets.release.json")["panel_version"] == "0.6.0")
         targets = _v030_read_json("data/targets.release.json")
         _require("the shipped targets hold the two merged discussion_prompt entries (r255 item 2)",
                  len([v for v in targets["variants"] if v.get("result_type") == "discussion_prompt"]) == 2)
@@ -10989,9 +12229,12 @@ def r255_nine_hashes(fixture, panel):
     annotate = importlib.import_module("annotate")
     stage3_run = importlib.import_module("run")
     doc = annotate.build_findings(os.path.join(ROOT, "fixtures", fixture), panel)
+    # RD-85 projection points (report structure from the document as it is, then findings)
+    projection = importlib.import_module("test_report_content")
+    report = projection.project_structure(stage3_run.template_ir(doc, "0" * 64))
+    doc = projection.project_findings(doc)
     nine = [f for f in doc["findings"] if f.get("rsid") in R255_NINE]
     ids = {f["finding_id"] for f in nine}
-    report = stage3_run.template_ir(doc, "0" * 64)
     claims = [[s["title"], c] for s in report["sections"] if s["title"] != "Summary" for c in s["claims"]
               if c["citations"] and all(ci["finding_id"] in ids for ci in c["citations"])]
 
@@ -11076,11 +12319,16 @@ def _run_r255_merge(attempt):
                  _r255_dump(targets) == _r255_file_bytes("data/targets.release.json"))
         _require("data/targets.release-evidence.json is the merged evidence file, byte for byte",
                  _r255_dump(evidence) == _r255_file_bytes("data/targets.release-evidence.json"))
-        built = _staged_combined_build(pgx, ft, raw=True)
+        # v0.6.0 S2: the shipped panel is the command line's own build with the shipped list; the pinned digest is of the
+        # historical build with the empty list; without the verified additions the two are the same panel
+        built = _staged_combined_build(pgx, ft, raw=True, approved=None)
         _require("data/targets.release-panel.json is the offline rebuild of the merged files, byte for byte",
                  built == _r255_file_bytes("data/targets.release-panel.json"))
-        digest = hashlib.sha256(json.dumps(json.loads(built), sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
-        _require("the shipped panel has the pinned combined digest (got %s)" % digest, digest == S3B10_FT_DIGEST)
+        historical = json.loads(_staged_combined_build(pgx, ft, raw=True))
+        digest = hashlib.sha256(json.dumps(historical, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        _require("the historical rebuild has the pinned combined digest (got %s)" % digest, digest == S3B10_FT_DIGEST)
+        _require("the shipped panel without the verified additions is the historical rebuild",
+                 s2_without_additions(json.loads(built)) == historical)
         return True
     attempt("R255.the_three_files_reproduce_from_the_merge_and_the_rebuild",
             the_three_files_reproduce_from_the_merge_and_the_rebuild)
@@ -11105,8 +12353,8 @@ def _run_r255_merge(attempt):
         _require("the shipped evidence file holds the pgx tables block and the CFTR entry",
                  evidence.get("pgx") == pgx["pgx"] and evidence["entries"][-1] == ft["evidence"][0])
         for name, doc in (("targets", targets), ("evidence", evidence), ("panel", panel)):
-            _require("%s: panel_version is 0.5.1 (release verification, r292 item 2)" % name,
-                     doc["panel_version"] == "0.5.1")
+            _require("%s: panel_version is 0.6.0 (release verification, v0.6.0 S5)" % name,
+                     doc["panel_version"] == "0.6.0")
         return True
     attempt("R255.the_merged_panel_holds_twenty_four_entries_in_merge_order",
             the_merged_panel_holds_twenty_four_entries_in_merge_order)
@@ -11123,6 +12371,8 @@ def _run_r255_merge(attempt):
         sys.path.insert(0, os.path.join(ROOT, "stage2"))
         annotate = importlib.import_module("annotate")
         doc = annotate.build_findings(os.path.join(ROOT, "fixtures", "raw.release.synthetic.txt"), read_panel())
+        # RD-85 projection point (findings)
+        doc = importlib.import_module("test_report_content").project_findings(doc)
         kinds = {}
         for f in doc["findings"]:
             kinds[f["result_type"]] = kinds.get(f["result_type"], 0) + 1
@@ -11353,7 +12603,12 @@ def r256_build(fixture, panel):
     finally:
         shutil.rmtree(directory)
     md = run.render(doc, ir)
-    return doc, ir, md, errors, validate_report.notice_violations(doc, md)
+    notice = validate_report.notice_violations(doc, md)
+    # RD-85 projection points: the historical digests and scans read the base projection; the checks above read the
+    # document and report as they are
+    projection = importlib.import_module("test_report_content")
+    doc, ir = projection.project_findings(doc), projection.project_structure(ir)
+    return doc, ir, projection.project_markdown(doc, ir), errors, notice
 
 
 def r256_digest(obj):
@@ -11790,6 +13045,11 @@ R266C_UNCHANGED_DATA = {
     'data/condition_aliases.json': 'bc233a8d5642530ae829cfbfb1833f0136186340ad51df81c70a6964726d04ce',
     'data/panel.sample.json': '4dfa749fb7df944e661981207a429ade39e8b1337c0cc5fcca5784e0021519cc',
     'data/targets.carrier.json': 'e9e7453a440ce51609b350b62a2f321c12374286355178edd3a52b47698c4f10',
+    # pin move v0.6.0 S2a: the list holds the nine approved entries (was the empty list,
+    # 4ed926b70bba34463e88927c9c125abc0c101b50324ab1c24b0e34a8016d6064)
+    # pin move v0.6.0 S2b: the eleven explanations, three entries and seven genes added (was
+    # c19ae471b80b8c193315106cab2f714f6eebe555bf7fe77a3f1f6b08f756ba5c)
+    'data/targets.release-content.json': '9852ab5070d84386bb9478f1aed58b39c8ff8325ff9966cbe9b1108286da6271',
     'data/targets.release-fast-track.json': '16d4cc2fb3ccc61b28b46472726588c789c2d798c479f7e4f59367cc9dcfc961',
     'data/targets.release-pgx.json': 'ea1e26315b64a0325aceaf3d376dc4e52f0147c36465fa3ae20aa8e1e6286bc0',
     'data/targets.sample.json': '0f1ae6151508f8bafeb3c64986d5f59c4cd0704f4ee6a859d795fe97047a93ad',
@@ -11797,7 +13057,11 @@ R266C_UNCHANGED_DATA = {
 }
 R266C_NORMALIZED_DATA = {
     'data/targets.release-evidence.json': '400e9f1a35e2e49d7bc0e8ba40b0977f20b80e97c091ae986ddacf67aadf9aa1',
-    'data/targets.release-panel.json': '42296111b1af688cbf75450e79c99f7ca5ba603ea76188d1920cb390b8f6d44b',
+    # pin move v0.6.0 S2a: the content fields and their source row (was
+    # 42296111b1af688cbf75450e79c99f7ca5ba603ea76188d1920cb390b8f6d44b)
+    # pin move v0.6.0 S2b: the approved explanations (was
+    # 3a98eae54bd0158f5b04e9620f3200555cd533fe65a1ff53558102d131e5bfe9)
+    'data/targets.release-panel.json': '1764c3b24d6ccd327b8b3d6906f0c29cb29eb3c95548858a4e21415d3388577a',
     'data/targets.release.json': 'c9805abe733958f4f3f4abdf6d29c61921ad177c69195a05165ef252bfa75926',
 }
 R266C_FIXTURES = {
@@ -12009,6 +13273,8 @@ R292C_FIXTURES = {
 def r292c_data_without_stamp(rel):
     obj = _v030_read_json(rel)
     obj.pop("panel_version", None)
+    if rel == "data/targets.release-panel.json":
+        obj = s2_without_additions(obj)  # v0.6.0 S2: the pin is of everything but the verified additions
     return _r255_dump(obj)
 
 
@@ -12046,6 +13312,214 @@ def _r292c_release_layer():
                                      for s in ir["sections"] for c in s["claims"]], sort_keys=True)))
         _require("%s: document, report or claims differ beyond the pipeline version: %r" % (fixture, got),
                  got == R292C_FIXTURES[fixture])
+    return True
+
+
+# =============================================================================
+# v0.6.0 S5 release verification (sheet 5.3, corrections F2 and F3): CHARACTERIZATION. The release verification changes only
+# the version stamps. These gates stand beside the R292C gates and read what R292C does not: the whole bytes of the three
+# release data files (the v0.6.0 content fields included), and the five files that `run --template-only` writes, not
+# projected. Only the named stamp slots are set aside, each after its value is checked: the `panel_version` line of a data
+# file; the pipeline version of findings.json and of the two Pipeline lines; the findings hash of report.ir.json and
+# report.run.json. The input hash stays pinned. They pass on the base and must pass unmodified after the change.
+# =============================================================================
+V060RV_DATA = {
+    'data/targets.release.json':
+        '86d43a6aa2f5996531314d46b9052a3bb6ccbd4ba5622103e3118f9d88429606',
+    'data/targets.release-evidence.json':
+        'd496f5003fa7998e6acf3e6b6c787cf4759ab8466f16c87abb4aa43343428fb7',
+    'data/targets.release-panel.json':
+        'baf19ed52727233485ecc264e9dbb36337c09eed89ff4250a5bfd2cbca83ea56',
+}
+V060RV_OUTPUTS = {
+    'raw.fast-track.cftr.synthetic.txt': {
+        'findings.json': 'b0b1201eee06bd6ff7f0d5b0692f509210f4f71d7254d1eef810d33f3e3fb9d6',
+        'report.html': '759042680c4b1cd4f0aef290cb61c11c1b2a4afd4f15dd6d39aff39b0ffa9988',
+        'report.ir.json': 'a23bf11629ebd4709c277fe746f5c32eb2c73620cf68560a794b5ca7586c2933',
+        'report.md': 'df835b632fc258197cc01fb37e27fb471e994776f30dbfb3d913202962ad64ce',
+        'report.run.json': '57afb43a0e0960ea3db79faef3dec9e7e417ef64cd9fc640032153c173ad1a6a',
+    },
+    'raw.fast-track.states.synthetic.txt': {
+        'findings.json': '27365347ce96edef45ccf36fdbfd6954fca641a01e386fbe5740b0f4e4c5f01e',
+        'report.html': '2a80d7f15137505fdb5ccc80889f1810bb37bcc7271d5a5c01048b0f38c09e7b',
+        'report.ir.json': 'e245d91f9a7f7ba9be1857151815b57529563fa9575de3a152a33fe6509317c5',
+        'report.md': '2c5f3a22c570928e8361199b6bcfb19da85ac673f04e883e92c27d064acee2a3',
+        'report.run.json': '2bec5c810bf30b97cd20a12acf081e70bbd3d1d31063d7113fbb20ee5b382a15',
+    },
+    'raw.fast-track.synthetic.txt': {
+        'findings.json': '0a42334529f4db7dd7acfdaa407a91f41c09c13d66a88e705934e29f28e6f5fa',
+        'report.html': '0309d6846a34d73cf76679ab252c2184394790d9e029fc7d5b9168ef196c4a02',
+        'report.ir.json': 'b144e4f6e5a8e575b19778d5470197aa05ae63a56e4e7f0b8af3b41d9c01136a',
+        'report.md': '14cfdd11621f40eb21d932ac5b509968eac944389569549f018ca606ff86f619',
+        'report.run.json': '8fa5652b0a07ca6d64cd2d75f4cc5eac56fc976ab41f0305d803066bcb1889a4',
+    },
+    'raw.pgx-staged.synthetic.txt': {
+        'findings.json': '095a7207d35527f4b38a3ae31c49b21c0dc2703d74c011a5ef3d92123ba73551',
+        'report.html': '4d1c79956725ec1cbb6eaf318c84f3c65f2925da4ec50f84fc8eea36a0fe5631',
+        'report.ir.json': '7060b61eb6b4c4dcd307d0cf6bc2d2b11a3c208fadad25c877dc6ae2720d281e',
+        'report.md': '8a77bb5fc2e00087e378a843afd01204909867e896212a5aa9fbe09f923c5c06',
+        'report.run.json': '84770fd89005f384680338494acb8a35395838775cca7730e0fb1373c0fa6a02',
+    },
+    'raw.pgx.synthetic.txt': {
+        'findings.json': '863476fbdff638277d9b72f0b2a3f5022b0e37e8dae0efcdd708dd81275bb829',
+        'report.html': '3fb949305cdb0bb146d2356418e9b67c8aeea8477ce09a5e46e4e79d0400e8dd',
+        'report.ir.json': '06f4fd023a2b0792bf8e1452dff4adae612e6002e12d2456df97c222a9db3866',
+        'report.md': '0e4f744d69e385cd1f36985c02f5b729abcc1ced225af012dbd626a932d929a4',
+        'report.run.json': '97c34fa0372e53e27832bae7aa8d263db007808d963a8bd67a38c9091d54ee20',
+    },
+    'raw.release.synthetic.states.txt': {
+        'findings.json': '5763319ec1a17572604edffc7f4bf101ba925c7bdabccd34b53e790c3cb13540',
+        'report.html': 'cfe5ac67e39ca9c4fe2b5d65c2e69d3c9bb5d99afb6f11170394a38e840d459b',
+        'report.ir.json': '1558656059549cf866dad269046662dfbbd9c0d9e7b3ce2e413d24b38b922add',
+        'report.md': 'c47aac18cf2644e72bf60db10acef9ea2bc97d516e651024079eca3cec020bd0',
+        'report.run.json': '2e906cee0f8f4ede2e6049e04dac231c2659b8570765dccb86b702f106639ec5',
+    },
+    'raw.release.synthetic.txt': {
+        'findings.json': '0328930d47da3256eed47952e4e7749d622ea64c7d63ffd849d008ce130869cb',
+        'report.html': '8430328ff33d4f37067b045ce6baac95a535132f98d4cf647ef9a804eebb723f',
+        'report.ir.json': 'f49082829511389ed82185bb1fee8c5d6f3f40c20a26d1ca15d12a3bdf2f1b6f',
+        'report.md': '650b93a5e154f695db7d5e77b97202399b10c07f78c2259d1b2c87e70e868f8e',
+        'report.run.json': '5e0238b5dc7662ff11cdad31b0ecdf49305b69924dde1025c38f22b5a312ec61',
+    },
+    'raw.sample.txt': {
+        'findings.json': 'f1be202cce4ce98ae5db128cadbe135ba522b6d307ba1aa897c3f7557205da53',
+        'report.html': '0b550191db05f7acab05f26a353928926ee7c8966846bfef874cc49a6d4aa1d4',
+        'report.ir.json': '9637a41b8274c978869e8f124d3a0503cf10a9f364bc7e416bebf1fbe07452f0',
+        'report.md': 'd6cb1d3309203df767b8de18c589613689e4fe0271dc32e2bc9282b49af91a1d',
+        'report.run.json': 'ef3f215b9cc507f9cf653dc5d822269d0e94880c2a8e44162267ae0c227c474d',
+    },
+    'raw.sex.txt': {
+        'findings.json': '3e76d5fbbfe8e1f0dd6a753adfc22da51feb7622f005776137533dd088154a05',
+        'report.html': '9bd27dd5d573ef233f910d11c487a6e911e27d40523be7579ada7710a36c7cba',
+        'report.ir.json': '5f2376d74751b0d29536d1f701e955730c5972faf44cb4857f81f2a7d8d505a8',
+        'report.md': '1088a8630a13632192b59c4434d2cf0a6f909993a00cb2eea8e104ebc0a0d6d2',
+        'report.run.json': '3cf1d03c62900da31e25ac3b4f244424662f3eeb984b3a1f67be6784c71b0a5e',
+    },
+    'raw.v050.frames-female.synthetic.txt': {
+        'findings.json': 'a227c732c9f7a71e1da955b8eda175291ced6e9542c5f29525e0e1b9e6199252',
+        'report.html': '15608222818618b2516d964b8ebdb8117e43155c70f8e258c1b5c142a4bdad47',
+        'report.ir.json': '06f4fd023a2b0792bf8e1452dff4adae612e6002e12d2456df97c222a9db3866',
+        'report.md': 'f8505dc8badbebd5efcd8c39fcb50244b2d46bcca006582ed03884b2429e6b0d',
+        'report.run.json': '39dae41d3bc1e38f04bf53e60f004b9ba078fcb0caee6533fd9ae706f817f876',
+    },
+    'raw.v050.frames-male.synthetic.txt': {
+        'findings.json': '1feaf8c846a7eafa5c7aec5c6d2003bf7763dbcc99d522d57b29983357b91cff',
+        'report.html': 'ab5fab3c9e1f173bb0436c928a8691385e63486fcb2e106fec2294d0c16cc63b',
+        'report.ir.json': '06f4fd023a2b0792bf8e1452dff4adae612e6002e12d2456df97c222a9db3866',
+        'report.md': '38594f0323f6ace679e8bddf39c821299c4a9b07427483d32aa20cdf1d666aa1',
+        'report.run.json': 'e4573a52a7aa835f15a9317adf1280b659ec994ec57f6a91c41a3938de50f065',
+    },
+    'raw.v050.frames.synthetic.txt': {
+        'findings.json': 'ab82582beeddf9d064eb4811ffd01c35c613282351168f5c83ba202165d109e9',
+        'report.html': 'c47b01d40c7da046ec121db5310f3ba11b046c36cace8b3566c1a9141b3d5be0',
+        'report.ir.json': '06f4fd023a2b0792bf8e1452dff4adae612e6002e12d2456df97c222a9db3866',
+        'report.md': 'e4e499e5982970a42844c020b52070ad8295702e143bf0b0c881a25caf22e97b',
+        'report.run.json': 'd953720714198c8d75a85ef9260b076a4bc443d7f880abc01918525dd04b4b09',
+    },
+    'raw.v050.release-hom.synthetic.txt': {
+        'findings.json': '1bd31fba8fb4bba6740f37eea2a98341f0942354061300508928c59c39e65961',
+        'report.html': 'd1f2e7c5da440c385c5eeb81517bb4e11196b956f5fc1fd3bf42c5b35a60802b',
+        'report.ir.json': 'b99d96c7bc900853027c18d63d30eced7a9ad8f47bb6bcf7c7c95396cf0e49cf',
+        'report.md': '36b38c416ac89b709067da6009052ee1f942a4849568c35704ae1c7caf942824',
+        'report.run.json': '5d1fac41a88a0a8eceecedd6eacc95dede20a5dbf08def4e26d42ed73ca9251e',
+    },
+    'raw.v050.release-missing.synthetic.txt': {
+        'findings.json': 'cb603d516af7821377530cdd3a703b4f1b950e1d2a6ce4ea101432404a46df4d',
+        'report.html': '8267efe69a0950eb22159106f257703926725139e480b867cdf8ac4cfa9dd69b',
+        'report.ir.json': '7682919dd86b82217435fdd6bdbf56a41b275e303e839ad8ecf0fa3f65853f7b',
+        'report.md': '931d7da6e3efbf255203cbf42a3988f03b353981390bfd487ce5f1f90742cdc2',
+        'report.run.json': '2909301563b83acfc1487e3e7f5a9babbc649f5f79d742e7499a044e533bae3d',
+    },
+    'raw.v050.release-named.synthetic.txt': {
+        'findings.json': '7c771ca7d3df2963c2ec9691af76a9ba32c985f72f7d55bc5e61b43a860ca499',
+        'report.html': '7bfa2c32e4e3e6954819427433297569f175eba658039d803e5d5b145ecfc172',
+        'report.ir.json': 'a3265aa523db1702992257780e64f444790c28f5e4d5f250395b9561cabb2e5b',
+        'report.md': '1fb8928599e80d20ba8a21082ffebd8fd4365972c41aeffe690931a3fc6886b3',
+        'report.run.json': '36722b74bb5ad502e37f775ec64ae3da1009ec2b160d02309a6e8e222b1d2dec',
+    },
+}
+
+
+@r256r_gate("V060RV.release_data_files_differ_only_in_the_panel_version_line")
+def _v060rv_data_bytes():
+    import snp_insights
+    line = ('\n  "panel_version": "%s",\n' % snp_insights.__version__).encode()
+    _require("the three release data files are pinned",
+             sorted(V060RV_DATA) == sorted(R292C_STAMP_ONLY_DATA) and len(V060RV_DATA) == 3)
+    for rel, want in V060RV_DATA.items():
+        raw = _r255_file_bytes(rel)
+        _require("%s: one panel_version line, holding the current version" % rel,
+                 raw.count(line) == 1 and raw.count(b'"panel_version"') == 1)
+        got = r266c_sha(raw.replace(line, b'\n  "panel_version": "SLOT",\n'))
+        _require("%s: bytes differ outside the panel_version line: %s" % (rel, got), got == want)
+    return True
+
+
+@r256r_gate("V060RV.run_outputs_of_every_fixture_differ_only_in_the_stamps")
+def _v060rv_run_outputs():
+    from pathlib import Path
+    from unittest import mock
+    page = importlib.import_module("test_report_html")  # the fixed clock and the slot check of the stored-report pins
+    annotate, run, validate_report, _caveats = r256_modules()
+    fixtures = r256_release_fixtures()
+    _require("exactly the fifteen pinned fixtures: %r" % sorted(set(fixtures) ^ set(V060RV_OUTPUTS)),
+             len(fixtures) == 15 and set(fixtures) == set(V060RV_OUTPUTS))
+    for fixture in fixtures:
+        directory = tempfile.mkdtemp(prefix="v060rv-run-")
+        try:
+            folder = Path(directory)
+            with mock.patch.object(annotate, "datetime", page.Clock), mock.patch.object(run, "datetime", page.Clock):
+                rc, _out, err, calls = page.invoke(page.arguments(folder, pair=(fixture, "targets.release-panel.json")))
+            _require("%s: run exits 0 without a model: %r %r" % (fixture, rc, err), rc == 0 and calls == 0)
+            _require("%s: the five files" % fixture, set(os.listdir(directory)) == set(page.ALL) and len(page.ALL) == 5)
+            findings = folder / "findings.json"
+            errors, _warnings = validate_report.check(str(findings), page.load(folder, "report.ir.json"),
+                                                      findings=page.load(folder, "findings.json"))
+            _require("%s: the report is valid: %r" % (fixture, errors[:3]), errors == [])
+            got = {name: page.normalized(folder, name, findings) for name in sorted(page.ALL)}
+        finally:
+            shutil.rmtree(directory)
+        _require("%s: the folder is removed" % fixture, not os.path.exists(directory))
+        _require("%s: each file holds its one stamp or findings-hash slot with the current value: %r"
+                 % (fixture, sorted(name for name in got if got[name] is None)), None not in got.values())
+        _require("%s: files differ beyond the stamps: %r"
+                 % (fixture, sorted(name for name in got if got[name] != V060RV_OUTPUTS[fixture][name])),
+                 got == V060RV_OUTPUTS[fixture])
+    return True
+
+
+# v0.6.0 S5: the values that the moved file pins had with the stamp of v0.5.1.
+V060RV_BEFORE_SHIPPED = {
+    "data/targets.release.json": "2dbaf05329993abd3d476f157b1cc7c0f985de011d47df3326305f6147131543",
+    "data/targets.release-evidence.json": "b4bd496b921d992a2f422a77b43a238edc6832fe2e04180e7179a6f79049684c",
+    "data/targets.release-panel.json": "c729f6377388c9053763df1928be9668c24cade0d197aba1ece3dd7b421fc10b",
+}
+V060RV_BEFORE_STAGED_COMBINED = "1bba9afd4dcf44b19c426ca4c1d858bcb03d106cda9e7e13f191f7718223ecc0"
+V060RV_BEFORE_S3B10_FT = "80b80d9a9fa1aa72230c4ba50eb10827691e489fe2b7af4550c55280ec40161f"
+
+
+@r256r_gate("V060RV.moved_file_pins_reproduce_with_the_v051_stamp_put_back")
+def _v060rv_moved_file_pins():
+    now, before = b'\n  "panel_version": "0.6.0",\n', b'\n  "panel_version": "0.5.1",\n'
+    _require("the three shipped files", sorted(V060RV_BEFORE_SHIPPED) == sorted(S3B10_SHIPPED_SHA256))
+    for rel, want in V060RV_BEFORE_SHIPPED.items():
+        raw = _r255_file_bytes(rel)
+        _require("%s: one panel_version line at this release" % rel, raw.count(now) == 1)
+        got = r266c_sha(raw.replace(now, before))
+        _require("%s: the earlier pin is not reproduced: %s" % (rel, got), got == want)
+        _require("%s: the moved pin differs from the earlier one" % rel, S3B10_SHIPPED_SHA256[rel] != want)
+    _require("the reviewed panel pin is the shipped one",
+             REVIEWED_PANEL_SHA256 == S3B10_SHIPPED_SHA256["data/targets.release-panel.json"])
+    pgx, ft = _v030_read_json(STAGED_PGX_REL), _v030_read_json(S3B10_FT_REL)
+    for label, built, want in (("staged combined", _staged_combined_build(pgx), V060RV_BEFORE_STAGED_COMBINED),
+                               ("with the fast track", _staged_combined_build(pgx, ft), V060RV_BEFORE_S3B10_FT)):
+        _require("%s: the build states this release" % label, built["panel_version"] == "0.6.0")
+        built["panel_version"] = "0.5.1"
+        got = hashlib.sha256(json.dumps(built, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        _require("%s: the earlier digest is not reproduced: %s" % (label, got), got == want)
+    _require("the targets shape check refuses the previous stamp",
+             list(check_targets_shape(dict(_v030_read_json("data/targets.release.json"), panel_version="0.5.1")))
+             == ["shape: panel_version '0.5.1'"])
     return True
 
 

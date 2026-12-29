@@ -14,6 +14,7 @@ is importable (the semantic rules run regardless).
 """
 import contextlib
 import hashlib
+import importlib
 import io
 import json
 import os
@@ -133,7 +134,7 @@ def _hf(finding_id, rsid, gene, condition, state, zygosity, result_type, effect=
         call = {"state": "not_applicable"}
     finding = {
         "finding_id": finding_id, "rsid": rsid, "gene": gene, "condition": condition,
-        "assayability": "snp",
+        "assayability": "snp", "chromosome": "1",  # schema-required; a detected line cites it (v0.6.0 RD-42)
         "coverage": {"state": "not_covered" if state in ("not_covered", "not_assayable")
                      else "covered", "source": "AncestryDNA TESTARRAY-1 file manifest"},
         "call": call,
@@ -281,11 +282,16 @@ def _run_behavior(attempt):
         for want in ("Health-related: carrier status", "Health-related: associations", "Traits"):
             _require(f"missing section {want!r}", want in titles)
         by = {f["finding_id"]: f for f in fs}
+        spanning = []  # v0.6.0 RD-77: the list of detected results is the one further section that spans types
         for sec in ir["sections"]:
             if sec["section_id"] == "s_summary":
                 continue
             groups = _groups(ir, sec, by)
+            if sec["section_id"] == "s_detected_first":
+                spanning.append(len(groups) > 1)
+                continue
             _require(f"section {sec['section_id']} mixes result types {groups}", len(groups) <= 1)
+        _require(f"s_detected_first is there once and spans types: {spanning}", spanning == [True])
         return True
     attempt("R4A.sections_split_by_result_type", sections_split_by_result_type)
 
@@ -593,10 +599,15 @@ def _run_behavior(attempt):
         summary = _section(ir, "s_summary")
         _require(f"Summary does not span multiple result types: {_groups(ir, summary, by)}",
                  len(_groups(ir, summary, by)) > 1)
+        spanning = []  # v0.6.0 RD-77: the list of detected results is the one further section that spans types
         for sec in ir["sections"]:
             if sec["section_id"] == "s_summary" or not sec["claims"]:
                 continue
+            if sec["section_id"] == "s_detected_first":
+                spanning.append(len(_groups(ir, sec, by)) > 1)
+                continue
             _require(f"section {sec['section_id']} mixes result types", len(_groups(ir, sec, by)) <= 1)
+        _require(f"s_detected_first is there once and spans types: {spanning}", spanning == [True])
         return True
     attempt("R4A.summary_is_r9_exception", summary_is_r9_exception)
 
@@ -880,6 +891,8 @@ def _run_4a2_behavior(attempt):
             with open(path, "w") as fh:
                 json.dump(doc, fh)
             ir = stage3_run.template_ir(doc, stage3_run.sha256_file(path))
+        # v0.6.0 RD-79: a model reply holds none of the reserved content that only code writes
+        ir = importlib.import_module("test_report_content").strip_reserved(ir)
         ir["sections"] = [s for s in ir["sections"] if s["section_id"] != "s_summary"]
         ir["generated_by"] = "template"  # a model claiming the template label
         rc, markdown, out_ir, audit = _main_run(doc, ["--mode", "full", "--attempts", "1"], json.dumps(ir))
@@ -949,7 +962,7 @@ def _run_4a2_behavior(attempt):
         doc = _mixed_doc()
         ir, errors = _report(doc)
         _require(f"pristine template IR invalid: {errors}", not errors)
-        bad = json.loads(json.dumps(ir))
+        bad = importlib.import_module("test_report_content").strip_reserved(ir)
         moved = _section(bad, "s_traits")["claims"].pop()
         _section(bad, "s_carrier_status")["claims"].append(moved)
         errors = _validate_ir(doc, bad)
@@ -983,7 +996,7 @@ def _run_4a2_behavior(attempt):
         _require(f"sample report fixture invalid: {errors}", not errors)
         doc = _mixed_doc()
         ir, _errors = _report(doc)
-        model = json.loads(json.dumps(ir))
+        model = importlib.import_module("test_report_content").strip_reserved(ir)
         model["sections"] = [s for s in model["sections"] if s["section_id"] != "s_summary"]
         moved = _section(model, "s_traits")["claims"].pop()
         _section(model, "s_carrier_status")["claims"].append(moved)

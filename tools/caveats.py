@@ -6,6 +6,13 @@ The narrator selects caveat IDs; the renderer expands them here, so caveat
 wording is never authored by the model.
 """
 
+# RD-30: the caveat of a section that holds a frequency claim. It is never offered to a model and never stands in
+# s_discussion_prompts or s_pgx.
+FREQUENCY_SCOPE_TEXT = ("A frequency range describes groups of people in a public database, not the reader. Groups with "
+                        "few recorded copies are left out, and not every detected result has a range. This report does "
+                        "not infer ancestry, and it does not say which group applies.")
+CONTENT_CAVEAT_IDS = ("frequency_scope",)
+
 CAVEAT_REGISTRY = {
     "array_limits": "Array-based genotyping covers a small fraction of the genome (~0.02%), is chip-dependent, and is not diagnostic grade.",
     "not_covered": "This marker was not measured by the array; no genotype or confidence applies.",
@@ -33,6 +40,7 @@ CAVEAT_REGISTRY = {
     # established, PGX-7), so every TPMT gene result says so. This is the one place the text is written.
     "tpmt_coverage": ("This result does not read the TPMT rs1800462 marker, because its orientation on this array "
                       "cannot be established from public records. The TPMT *2 allele is therefore not assessed."),
+    "frequency_scope": FREQUENCY_SCOPE_TEXT,
 }
 
 # The ids registered for the two new result types only (DP-22, PGX-21). They are never offered to a model: the

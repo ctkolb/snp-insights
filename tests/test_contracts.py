@@ -1350,12 +1350,14 @@ def char9_artifacts(name):
     """(findings document, template IR, rendered Markdown) of one synthetic release fixture."""
     annotate = importlib.import_module("annotate")
     stage3 = importlib.import_module("run")
-    render_report = importlib.import_module("render_report")
     panel = char9_panel()
     doc = annotate.build_findings(os.path.join(ROOT, "fixtures", name), panel, {})
     doc["provenance"]["generated_at"] = CHAR9_FIXED_AT
-    ir = stage3.template_ir(doc, "0" * 64)
-    return doc, ir, render_report.render(doc, ir)
+    # RD-85 projection points (report structure from the document as it is, then findings and Markdown)
+    projection = importlib.import_module("test_report_content")
+    ir = projection.project_structure(stage3.template_ir(doc, "0" * 64))
+    doc = projection.project_findings(doc)
+    return doc, ir, projection.project_markdown(doc, ir)
 
 
 def _char9_nine_entry_document_and_report_unchanged():
@@ -1462,7 +1464,9 @@ def _dp8_every_known_result_type_has_a_section():
         ir = stage3.template_ir(one, "0" * 64)
         _require("a %s finding is cited by its own section %s" % (rt, by_type[rt]),
                  fid in _section_citations(ir, by_type[rt]))
-        others = {s["section_id"] for s in ir["sections"] if s["section_id"] not in ("s_summary", by_type[rt])
+        # v0.6.0 RD-49: the list of detected results is no result section, and its citations are not counted
+        others = {s["section_id"] for s in ir["sections"]
+                  if s["section_id"] not in ("s_summary", "s_detected_first", by_type[rt])
                   and fid in _section_citations(ir, s["section_id"])}
         _require("a %s finding is in no other result section: %r" % (rt, others), not others)
     return True
@@ -1474,7 +1478,7 @@ def _dp8_every_known_result_type_has_a_section():
 # sha256 of the canonical JSON of schema_additions().
 S2_SCHEMA_DEFS = ("carries_new_type", "gene_symbol", "rsid", "star_allele", "typed_source_id", "prompt", "pgx")
 S2_SCHEMA_ADDITIONS_SHA256 = "3726859fb9282955e7f9778c6bf27910e9d9ccd3f83eb70e7334580f5063a933"  # moved r203-F2, r203-F7, r208 (evidence.route, RC-6), r217-F8 (pgx vocabulary, typed source, rare_ppv), r224 item 5 (the closed marker label in pgx.defining_markers[].allele_name and pgx.alleles_detected), r224 item 6 (pgx.ambiguous_drugs)
-SCHEMA_VERSIONS = ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]
+SCHEMA_VERSIONS = ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"]  # pin move (v0.6.0 S1, RD-72)
 # r203-F7: the end-of-input construction appended to each identifier pattern. `$` alone
 # also matches before a final line feed under Python's re.search, which jsonschema uses;
 # the negative lookahead `(?![\s\S])` holds only at the end of the input, in both the
@@ -1499,6 +1503,8 @@ def _schema():
 
 
 def schema_additions(schema):
+    # v0.6.0 S1 (sheet 4.2): the 1.4.0 parts are taken out first and pinned on their own (V060S1.T-SCHEMA)
+    schema = importlib.import_module("test_report_content").strip_1_4_0(schema)
     finding = schema["$defs"]["finding"]
     return {
         "schema_version": schema["properties"]["schema_version"],
@@ -1525,8 +1531,8 @@ def _dp_schema_1_3_0_structure():
     schema = _schema()
     defs, finding = schema["$defs"], schema["$defs"]["finding"]
     _require("the version enum is %r" % SCHEMA_VERSIONS, schema["properties"]["schema_version"] == {"enum": SCHEMA_VERSIONS})
-    _require("the provenance conditional names 1.1.0, 1.2.0 and 1.3.0 (DP-6)",
-             schema["allOf"][0]["if"]["properties"]["schema_version"] == {"enum": ["1.1.0", "1.2.0", "1.3.0"]}
+    _require("the provenance conditional names 1.1.0, 1.2.0, 1.3.0 and 1.4.0 (DP-6, RD-72)",
+             schema["allOf"][0]["if"]["properties"]["schema_version"] == {"enum": ["1.1.0", "1.2.0", "1.3.0", "1.4.0"]}
              and schema["allOf"][0]["then"] == {"properties": {"provenance": {"required": ["input_build", "build_basis"]}}})
     _require("the result_type enum is %r" % SCHEMA_RESULT_TYPES, finding["properties"]["result_type"] == {"enum": SCHEMA_RESULT_TYPES})
     # DP-6 both directions: a new type present => 1.3.0, and 1.3.0 => a new type present.
@@ -1534,9 +1540,10 @@ def _dp_schema_1_3_0_structure():
     _require("carries_new_type names exactly the two new types",
              carries["properties"]["findings"]["contains"]["properties"]["result_type"] == {"enum": list(NEW_TYPES)})
     gates = schema["allOf"][1:]
-    _require("two document conditionals were added", len(gates) == 2)
-    _require("a new type present requires 1.3.0", gates[0]["if"] == _ref("carries_new_type")
-             and gates[0]["then"] == {"properties": {"schema_version": {"const": "1.3.0"}}, "required": ["schema_version"]})
+    _require("two document conditionals of DP-6 and two of RD-72", len(gates) == 4)
+    _require("a new type present requires 1.3.0 or 1.4.0", gates[0]["if"] == _ref("carries_new_type")
+             and gates[0]["then"] == {"properties": {"schema_version": {"enum": ["1.3.0", "1.4.0"]}},
+                                      "required": ["schema_version"]})
     _require("1.3.0 requires a new type present",
              gates[1]["if"] == {"properties": {"schema_version": {"const": "1.3.0"}}, "required": ["schema_version"]}
              and gates[1]["then"] == _ref("carries_new_type"))
@@ -2100,6 +2107,15 @@ def r247_marker_only(f):
     return r246_text("PGF-02m", f["gene"], _WORDS[pgx["measured_count"]], _WORDS[pgx["defining_total"]])
 
 
+def _r203_result_claims(ir, finding_id):
+    """The claims that state the result of one finding: every claim that cites it outside the Summary, without exactly
+    the v0.6.0 additions (the list of detected results, and the finding's own cx_ claims of RD-3)."""
+    added = {"cx_%s_%s" % (kind, finding_id[2:]) for kind in ("about", "direction", "frequency")}
+    return [cl for s in ir["sections"] if s["section_id"] not in ("s_summary", "s_detected_first")
+            for cl in s["claims"]
+            if cl["claim_id"] not in added and finding_id in {c["finding_id"] for c in cl["citations"]}]
+
+
 def _r203_detected_claim(kind, zygosity, alleles=None):
     stage3 = importlib.import_module("run")
     doc = new_type_doc(kind) if kind in ("test", "drug") else char9_artifacts("raw.release.synthetic.txt")[0]
@@ -2115,9 +2131,13 @@ def _r203_detected_claim(kind, zygosity, alleles=None):
     if alleles is not None:
         f["pgx"]["alleles_detected"] = alleles
     ir = stage3.template_ir(doc, "0" * 64)
-    claims = [cl for s in ir["sections"] if s["section_id"] != "s_summary" for cl in s["claims"]
-              if f["finding_id"] in {c["finding_id"] for c in cl["citations"]}]
+    claims = _r203_result_claims(ir, f["finding_id"])
     _require("%s/%s: one result claim" % (kind, zygosity), len(claims) == 1)
+    more = json.loads(json.dumps(ir))
+    section = next(s for s in more["sections"] if claims[0]["claim_id"] in [c["claim_id"] for c in s["claims"]])
+    section["claims"].append(dict(claims[0], claim_id="xx_extra"))
+    _require("%s/%s: another claim that cites the finding is counted" % (kind, zygosity),
+             len(_r203_result_claims(more, f["finding_id"])) == 2)
     return doc, ir, claims[0]
 
 
@@ -3223,13 +3243,16 @@ def _rc_text_is_final_and_generic():
     # pin move r232 item D (owner ruling D5): AL-060 to AL-064, the five S3 rows, follow AL-059
     # pin move r243 (owner answer "accept all"): AL-065 to AL-068 (S3 close) follow AL-064; nine S3 rows
     # pin move r266 item 6 (owner answer "Approve all."): AL-069 to AL-071 (S4) follow AL-068, so every index from the end moves by three
+    # pin move v0.6.0 S5b (owner decision G7): AL-072 to AL-088 follow AL-071, so every index from the end moves by 17
+    # pin move v0.6.0 S5 (owner decisions G7 and G25): AL-089 follows AL-088, so every index from the end moves by one more
     _require("the register ends at AL-056 (the only S1 row, owner-accepted S1-R194-N01), then AL-057 to AL-059 (S2), "
-             "then AL-060 to AL-068 (S3), then AL-069 to AL-071 (S4): %r" % rows[-17:],
-             [r[0] for r in rows[-17:]] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+             "then AL-060 to AL-068 (S3), then AL-069 to AL-071 (S4), then AL-072 to AL-089 (v0.6.0): %r" % rows[-35:],
+             [r[0] for r in rows[-35:]] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
                                            "AL-060", "AL-061", "AL-062", "AL-063", "AL-064",
-                                           "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071"]
-             and rows[-16][1] == "S1" and [r[1] for r in rows[-15:-12]] == ["S2", "S2", "S2"]
-             and [r[1] for r in rows[-12:-3]] == ["S3"] * 9 and [r[1] for r in rows[-3:]] == ["S4"] * 3)
+                                           "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071",
+                                           "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088", "AL-089"]
+             and rows[-34][1] == "S1" and [r[1] for r in rows[-33:-30]] == ["S2", "S2", "S2"]
+             and [r[1] for r in rows[-30:-21]] == ["S3"] * 9 and [r[1] for r in rows[-21:-18]] == ["S4"] * 3)
     _require("Q-8 fallback sentence present", "no palindromic entry without a public data-side forward-strand statement" in _flat(text))
     return True
 
@@ -3697,11 +3720,15 @@ def _s2_last_row_pin_moves():
     # pin move r232 item D (owner ruling D5): AL-060 to AL-064 (S3) follow the three S2 rows
     # pin move r243: AL-065 to AL-068 follow AL-064, so the three S2 rows sit four places further from the end
     # pin move r266 item 6: AL-069 to AL-071 (S4) follow AL-068, so the three S2 rows sit three places further from the end
-    _require("the register is in order and ends AL-055 to AL-059, then AL-060 to AL-068, then AL-069 to AL-071: %r" % ids[-17:],
-             ids == sorted(ids) and ids[-17:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+    # pin move v0.6.0 S5b (owner decision G7): AL-072 to AL-088 follow AL-071
+    # pin move v0.6.0 S5 (owner decisions G7 and G25): AL-089 follows AL-088
+    _require("the register is in order and ends AL-055 to AL-059, then AL-060 to AL-068, then AL-069 to AL-071, "
+             "then AL-072 to AL-089: %r" % ids[-35:],
+             ids == sorted(ids) and ids[-35:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
                                                   "AL-060", "AL-061", "AL-062", "AL-063", "AL-064",
-                                                  "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071"])
-    for row, rule, old in ((rows[-15], "RC-4", "AL-021 and AL-048"), (rows[-14], "RC-1", "AL-014"), (rows[-13], "RC-2", "AUTO-1")):
+                                                  "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071",
+                                                  "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088", "AL-089"])
+    for row, rule, old in ((rows[-33], "RC-4", "AL-021 and AL-048"), (rows[-32], "RC-1", "AL-014"), (rows[-31], "RC-2", "AUTO-1")):
         cells = [c.strip() for c in row.strip().strip("|").split("|")]
         _require("%s has the seven cells of the register: %d" % (cells[0], len(cells)), len(cells) == 7)
         _require("%s is the S2 row of %s, naming %s" % (cells[0], rule, old), cells[1] == "S2"
@@ -3777,8 +3804,14 @@ S2C5_CHECKERS_SHA256 = "148100d6b7e5dae4b7877f77ee68e02fe9f7710e675fec39f6bdf7d6
 # pin move r292 item 2 (version policy 0.5.1): the same digests moved again with provenance.pipeline_version (0.5.0 to 0.5.1);
 # with PIPELINE_VERSION set back to 0.5.0 the digests of the base are reproduced (the IR digests never moved), so nothing else moved.
 S2C5_RAW_SEX_DIGESTS = {
-    "sex_panel": {"doc": "16aa118d1a4efd136905986942d31bfca88d63118f4e7b1e3454e3ebe65b89a0", "ir": "b85733144a75d8ee67c9035ef7f2c2a5ea86db7f60da037264de2f974266a08d", "md": "29240d4e8b073b29c5a504086cf1e56ccfa3557b76d98512ea6e7d53c49c43fe"},
+    "sex_panel": {"doc": "2e5f63fda6fb6ccb9d2617ee880a33d1fea85d04318f1f529066e49dea617891", "ir": "b85733144a75d8ee67c9035ef7f2c2a5ea86db7f60da037264de2f974266a08d", "md": "4517bfc087b91f6964b4d5de2c1b668d58d5fd111fd8e33d44b3cba88bca85bc"},
     "release_panel": {"doc": "1f1c8709edc821beacf41d10c49fbf044ea95863eadc16d21e3b39223cea2cb7", "ir": "570b28cfeebb770e73da99060b27cf00ad18a017f2a4eada215c395ba85fada2", "md": "e44fb33bb018cf0a59d8f569fb7d8e0e9b90425961d96ffd9a9d9819b6ca9196"}}
+# pin move v0.6.0 S5 (release verification): the sex-chromosome panel is compared directly, so its document and report
+# moved with provenance.pipeline_version; the values below are reproduced with the stamp of v0.5.1 put back.
+S2C5_SEX_PANEL_BEFORE_060 = {
+    "doc": "16aa118d1a4efd136905986942d31bfca88d63118f4e7b1e3454e3ebe65b89a0",
+    "ir": "b85733144a75d8ee67c9035ef7f2c2a5ea86db7f60da037264de2f974266a08d",
+    "md": "29240d4e8b073b29c5a504086cf1e56ccfa3557b76d98512ea6e7d53c49c43fe"}
 
 
 def _s2c5_row_sha(trp, row):
@@ -3812,8 +3845,14 @@ def s2c5_raw_sex_artifacts():
         doc = annotate.build_findings(os.path.join(ROOT, "fixtures", "raw.sex.txt"), panel, {})
         doc["provenance"]["generated_at"] = CHAR9_FIXED_AT
         ir = stage3.template_ir(doc, "0" * 64)
+        md = None
+        if name == "release_panel":
+            # RD-85 projection points; the sex-chromosome panel is a legacy panel and is compared directly
+            projection = importlib.import_module("test_report_content")
+            doc, ir = projection.project_findings(doc), projection.project_structure(ir)
+            md = projection.project_markdown(doc, ir)
         out[name] = {"doc": _canon_sha(doc), "ir": _canon_sha(ir),
-                     "md": hashlib.sha256(render_report.render(doc, ir).encode("utf-8")).hexdigest()}
+                     "md": hashlib.sha256((md or render_report.render(doc, ir)).encode("utf-8")).hexdigest()}
     return out
 
 
@@ -3881,6 +3920,15 @@ def _s2c5_raw_sex_outputs_byte_identical():
     sex-chromosome panel and for the nine-entry release panel. Passes on the base."""
     got = s2c5_raw_sex_artifacts()
     _require("a raw.sex.txt output changed: %r" % got, got == S2C5_RAW_SEX_DIGESTS)
+    doc = importlib.import_module("annotate").build_findings(os.path.join(ROOT, "fixtures", "raw.sex.txt"),
+                                                             _s2c5_sex_panel(), {})
+    doc["provenance"]["generated_at"] = CHAR9_FIXED_AT
+    back = importlib.import_module("test_report_content").restore_stamp(doc)
+    ir = importlib.import_module("run").template_ir(back, "0" * 64)
+    md = importlib.import_module("render_report").render(back, ir)
+    old = {"doc": _canon_sha(back), "ir": _canon_sha(ir), "md": hashlib.sha256(md.encode("utf-8")).hexdigest()}
+    _require("with the v0.5.1 stamp put back the earlier values are not reproduced: %r" % old,
+             old == S2C5_SEX_PANEL_BEFORE_060)
     return True
 
 
@@ -5602,7 +5650,8 @@ def _s2r7_char_annotator_outputs_unchanged():
              set(S2R7_CHAR_DIGESTS) == {(p, r) for p in ("panel.sample.json", "targets.release-panel.json")
                                          for r in S2R7_CHAR_RAWS})
     for (panel_name, raw_name), (version, count, digest) in S2R7_CHAR_DIGESTS.items():
-        doc = s2r7_annotator_doc(panel_name, raw_name)
+        # RD-85 projection point (findings), here and not in the builder that the payload gates use
+        doc = importlib.import_module("test_report_content").project_findings(s2r7_annotator_doc(panel_name, raw_name))
         _require("%s/%s: schema_version %r" % (panel_name, raw_name, doc["schema_version"]), doc["schema_version"] == version)
         _require("%s/%s: %d findings" % (panel_name, raw_name, count), len(doc["findings"]) == count)
         _require("%s/%s: no new-type finding" % (panel_name, raw_name),
@@ -6129,13 +6178,26 @@ def _s2r7_assembly_matches_the_caller():
     return True
 
 
+def _s2_versions():
+    """(RD-72) the versions of two documents of the shipped panel: without and with a gene finding. Both are 1.4.0 once
+    the approved list adds a field to the panel, as the literal of tests/test_release_panel.py states it."""
+    filled = bool(_trp().S2_ADDED_FIELDS)
+    return ("1.4.0", "1.4.0") if filled else ("1.2.0", "1.3.0")
+
+
 def _s2r7_assembly_schema_version():
     """DP-6: the annotator emits 1.3.0 for a document that carries a pgx_gene finding, and the existing findings of
     that document are byte-identical to the 1.2.0 document of the same raw file without the gene."""
+    projection = importlib.import_module("test_report_content")  # RD-85: the statements about the earlier versions
+    plain_version, gene_version = _s2_versions()
     without = s2r7_pgx_doc({})
-    _require("without a new type: 1.2.0", without["schema_version"] == "1.2.0")
+    _require("the version as written without a new type: %r" % without["schema_version"],
+             without["schema_version"] == plain_version)
+    _require("without a new type: 1.2.0", projection.project_findings(without)["schema_version"] == "1.2.0")
     doc = s2r7_pgx_doc(s2r7_scenario_genes("confirmed_term"))
-    _require("with a pgx_gene finding: 1.3.0", doc["schema_version"] == "1.3.0")
+    _require("the version as written with a pgx_gene finding: %r" % doc["schema_version"],
+             doc["schema_version"] == gene_version)
+    _require("with a pgx_gene finding: 1.3.0", projection.project_findings(doc)["schema_version"] == "1.3.0")
     _require("the existing findings are unchanged", doc["findings"][:9] == without["findings"])
     _require("the contradictions are unchanged", doc["contradictions"] == without["contradictions"])
     only = s2r7_pgx_doc(s2r7_scenario_genes("reference"), base=False)
@@ -6643,7 +6705,15 @@ def _s2r7f_f5_identifiers_in_one_exact_form():
 # provenance.pipeline_version (0.4.0 to 0.5.0); with PIPELINE_VERSION set back to 0.4.0 the old digests are reproduced, so nothing else moved.
 # pin move r292 item 2 (version policy 0.5.1): the same digests moved again with provenance.pipeline_version (0.5.0 to 0.5.1);
 # with PIPELINE_VERSION set back to 0.5.0 the digests of the base are reproduced (the IR digests never moved), so nothing else moved.
+# pin move v0.6.0 S5 (release verification): the payloads moved with provenance.pipeline_version; the earlier values
+# are reproduced with the stamp of v0.5.1 put back into the document (the request is not projected).
 S2R7F_BASE_PAYLOADS = {
+    ("raw.release.synthetic.txt", "local"): "812a22161b1c1ab789bebb4c8007da0c8df2b8ccc02b5458b0865ed9f1e0a8ee",
+    ("raw.release.synthetic.txt", "online"): "f3c36e1075b34fd794406913036c4a9109e990cea0d5565cd9d2b188a8e78bc3",
+    ("raw.release.synthetic.states.txt", "local"): "4ca673a6528c282b78cd23ca52cb9cfac6a2da26203e35eb4af82dd35f3e53a9",
+    ("raw.release.synthetic.states.txt", "online"): "8ca2424afe6da824b8cc4fae2b00e3866dc2213b68689a28bac0eb3eb91b79cd",
+}
+S2R7F_BASE_PAYLOADS_BEFORE_060 = {
     ("raw.release.synthetic.txt", "local"): "d71d3ede16f8ce720bd5e67152448bbfc9b61531fb950140676cfb016afd446a",
     ("raw.release.synthetic.txt", "online"): "32ff72b30c1812ee936824cfb9cb4222e39e14a7f9292d5a89a81c11c6dce123",
     ("raw.release.synthetic.states.txt", "local"): "0590f850339427b7eba5dcdbc1ae23b67596433b732e0a7f7508addd684acc13",
@@ -6655,7 +6725,15 @@ S2R7F_BASE_PAYLOADS = {
 # provenance.pipeline_version (0.4.0 to 0.5.0); with PIPELINE_VERSION set back to 0.4.0 the old digests are reproduced, so nothing else moved.
 # pin move r292 item 2 (version policy 0.5.1): the same digests moved again with provenance.pipeline_version (0.5.0 to 0.5.1);
 # with PIPELINE_VERSION set back to 0.5.0 the digests of the base are reproduced (the IR digests never moved), so nothing else moved.
+# pin move v0.6.0 S5 (release verification): the payloads moved with provenance.pipeline_version; the earlier values
+# are reproduced with the stamp of v0.5.1 put back into the document (the request is not projected).
 S2R7F_R259_PAYLOADS = {
+    ("raw.release.synthetic.txt", "local"): "04f4e0c39251e8f33c042ea747e1ff71dd12b3a3bd5db6d965aebe30ba6655ae",
+    ("raw.release.synthetic.txt", "online"): "f69b4901466e6dc2c6889db83498ddb9d799181c5d560d19f2d4075fee39007e",
+    ("raw.release.synthetic.states.txt", "local"): "e2ea156a2fc66b6e064680c5833201f7ff21d2a3703a834faa9f7b29b63fee37",
+    ("raw.release.synthetic.states.txt", "online"): "67b3f219aaf219a5fbb98688e0f95875e206d840a43d8ec3df82a5ea658a52ec",
+}
+S2R7F_R259_PAYLOADS_BEFORE_060 = {
     ("raw.release.synthetic.txt", "local"): "56e2e9c6d4dbf681b0532c92660732352051322d654d1e439257853d37e148bb",
     ("raw.release.synthetic.txt", "online"): "9203609ac22c1d7bf5d88fe3ca54c7c30a206a68f07078982cf0c324250dc9ec",
     ("raw.release.synthetic.states.txt", "local"): "69f7676b52526ded6cc7f52765d0145836f51baf507966cbc2043c7084ac84ee",
@@ -6665,18 +6743,45 @@ S2R7F_BASE_CAVEAT_IDS = ("array_limits", "no_call", "not_assayable", "not_covere
                          "strand_resolved", "uninterpretable")
 
 
+def _s2r7f_at_base_places(doc):
+    """RD-79: a copy of the real document with only the version value and the added source rows set to their values at
+    the base (the third place, the findings hash, is fixed by the caller). A row is removed only when it equals the
+    literal one; every other row stays."""
+    out = json.loads(json.dumps(doc))
+    added = _trp().S2_ADDED_SOURCE_ROWS
+    rows = out["provenance"]["annotation_snapshots"]
+    if added and rows[-len(added):] == added:
+        del rows[-len(added):]
+    out["schema_version"] = "1.2.0"
+    return out
+
+
 def _s2r7f_b2_full_payload_of_existing_documents_as_at_base():
     """B-2: the full-mode payload of an existing 1.2.0 document is byte-identical to base 5a50d12: the Allowed
     caveat_ids list leaves out the ids the registry added for the new types."""
     prompt = importlib.import_module("prompt")
     caveats = importlib.import_module("caveats")
-    _require("the new-type ids are exactly the registry's additions since base 5a50d12",
-             set(caveats.CAVEAT_REGISTRY) - set(caveats.NEW_TYPE_CAVEAT_IDS) == set(S2R7F_BASE_CAVEAT_IDS)
-             and set(caveats.NEW_TYPE_CAVEAT_IDS) <= set(caveats.CAVEAT_REGISTRY))
+    # pin move v0.6.0 S3 (RD-30): the additions were exactly NEW_TYPE_CAVEAT_IDS; the content caveat joins them
+    _require("the content caveat ids", caveats.CONTENT_CAVEAT_IDS == ("frequency_scope",))
+    added = set(caveats.NEW_TYPE_CAVEAT_IDS) | set(caveats.CONTENT_CAVEAT_IDS)
+    _require("the new-type and content ids are exactly the registry's additions since base 5a50d12",
+             set(caveats.CAVEAT_REGISTRY) - added == set(S2R7F_BASE_CAVEAT_IDS)
+             and added <= set(caveats.CAVEAT_REGISTRY))
     from unittest import mock
+    trp = _trp()
+    bare = trp.s2_without_additions(trp.r255_nine_entry_panel(trp.read_panel()))
     for (raw, mode), want in S2R7F_BASE_PAYLOADS.items():
-        doc = s2r7_annotator_doc("targets.release-panel.json", raw)
-        _require("%s: a 1.2.0 document" % raw, doc["schema_version"] == "1.2.0")
+        real = s2r7_annotator_doc("targets.release-panel.json", raw)
+        _require("%s: the version as written %r" % (raw, real["schema_version"]),
+                 real["schema_version"] == _s2_versions()[0])
+        doc = _s2r7f_at_base_places(real)
+        # A last source row that differs in any one field must stay (R346-3).
+        for field in trp.S2_ADDED_SOURCE_ROWS[-1]:
+            other = json.loads(json.dumps(real))
+            other["provenance"]["annotation_snapshots"][-1][field] += "x"
+            _require("%s: a source row with a different %s stays" % (raw, field),
+                     _s2r7f_at_base_places(other)["provenance"]["annotation_snapshots"]
+                     == other["provenance"]["annotation_snapshots"])
         kw = {"redact_alleles": True, "omit_input_hash": True} if mode == "online" else {}
         # pin move r259 F-04: the base payload is reproduced with the header-value step (prompt.header_free) as the
         # identity, so nothing else changed since base 5a50d12; the payload as sent is pinned in S2R7F_R259_PAYLOADS.
@@ -6687,9 +6792,27 @@ def _s2r7f_b2_full_payload_of_existing_documents_as_at_base():
         msgs = prompt.build_messages(doc, "0" * 64, **kw)
         got = hashlib.sha256(json.dumps(msgs, sort_keys=True).encode()).hexdigest()
         _require("%s/%s: the payload as sent differs from r259: %s" % (raw, mode, got), got == S2R7F_R259_PAYLOADS[(raw, mode)])
+        back = importlib.import_module("test_report_content").restore_stamp(doc)
+        with mock.patch.object(prompt, "header_free", lambda view: view):
+            got = hashlib.sha256(json.dumps(prompt.build_messages(back, "0" * 64, **kw), sort_keys=True).encode()).hexdigest()
+        _require("%s/%s: the earlier base payload is not reproduced: %s" % (raw, mode, got),
+                 got == S2R7F_BASE_PAYLOADS_BEFORE_060[(raw, mode)])
+        got = hashlib.sha256(json.dumps(prompt.build_messages(back, "0" * 64, **kw), sort_keys=True).encode()).hexdigest()
+        _require("%s/%s: the earlier payload as sent is not reproduced: %s" % (raw, mode, got),
+                 got == S2R7F_R259_PAYLOADS_BEFORE_060[(raw, mode)])
         allowed = [ln for ln in msgs[1]["content"].splitlines() if ln.startswith("Allowed caveat_ids")][0]
         _require("%s/%s: no new-type caveat id is offered" % (raw, mode),
                  not any(k in allowed for k in ("prompt_scope", "pgx_limits", "pgx_population", "g6pd_scope")))
+        # the control without content: the panel without the additions gives the pinned payload with nothing set
+        plain = s2r7_annotator_doc("targets.release-panel.json", raw, panel=bare)
+        _require("%s: the document without content is 1.2.0" % raw, plain["schema_version"] == "1.2.0")
+        got = hashlib.sha256(json.dumps(prompt.build_messages(plain, "0" * 64, **kw), sort_keys=True).encode()).hexdigest()
+        _require("%s/%s: without content the payload differs: %s" % (raw, mode, got), got == S2R7F_R259_PAYLOADS[(raw, mode)])
+        # a fourth difference is seen through the three places
+        seeded = json.loads(json.dumps(doc))
+        seeded["provenance"]["manifest_row_count"] += 1
+        got = hashlib.sha256(json.dumps(prompt.build_messages(seeded, "0" * 64, **kw), sort_keys=True).encode()).hexdigest()
+        _require("%s/%s: a fourth difference is not seen" % (raw, mode), got != S2R7F_R259_PAYLOADS[(raw, mode)])
     return True
 
 
@@ -9916,6 +10039,16 @@ def _r252_altered_medicine_sentence_refused():
     return True
 
 
+def _r252_gene_only(doc, *findings):
+    """F1 of the S2 plan review: a document of gene results of `doc` alone. They hold no content field, so it declares
+    1.3.0 (RD-72), while `doc` itself also holds the entries of the shipped panel."""
+    fields = importlib.import_module("content").CONTENT_FIELDS
+    _require("the parent's version as written: %r" % doc["schema_version"], doc["schema_version"] == _s2_versions()[1])
+    _require("gene results only, none with a content field",
+             all(f.get("result_type") == "pgx_gene" and not any(x in f for x in fields) for f in findings))
+    return dict(doc, findings=list(findings), schema_version="1.3.0")
+
+
 @r252_gate("R252.f1_no_medicine_sentence_without_an_actionable_confirmed_allele_or_with_other_citations")
 def _r252_no_sentence_without_actionable_or_with_other_citations():
     """F1: the sentence (and any medicine) is refused in a claim of a result with a confirmed allele but no actionable
@@ -9925,7 +10058,7 @@ def _r252_no_sentence_without_actionable_or_with_other_citations():
     with r246_registry({}):
         doc = r246_doc(r246_genes("rs9000801", "rs9000803"))
         g = next(f for f in doc["findings"] if f.get("gene") == "TESTG1")
-        one_doc = dict(doc, findings=[g])
+        one_doc = _r252_gene_only(doc, g)
         ir, claim = _r252_template(one_doc)
         _require("no actionable medicine: control has no sentence: %r" % claim["text"], "Mention this" not in claim["text"])
         _require("no actionable medicine: control validates", _r245_validate(one_doc, ir) == [])
@@ -9942,7 +10075,7 @@ def _r252_no_sentence_without_actionable_or_with_other_citations():
     with r246_registry(R246_ACT):
         doc = r246_doc(r246_genes("rs9000801", "rs9000803", drugs="otherdrug,zetadrug"))
         g = next(f for f in doc["findings"] if f.get("gene") == "TESTG1")
-        one_doc = dict(doc, findings=[g])
+        one_doc = _r252_gene_only(doc, g)
         ir, claim = _r252_template(one_doc)
         drugs = prompts.confirmed_drugs("TESTG1", g["pgx"]["alleles_detected"])
         sentence = R252_SENTENCE % prompts.drugs_phrase(drugs)
@@ -9953,7 +10086,7 @@ def _r252_no_sentence_without_actionable_or_with_other_citations():
         # two gene results, and none: the sentence is refused whatever it names
         other = r246_doc(r246_single_genes("rs9000801", "rs9000804", drugs="zetadrug"))
         g2 = next(f for f in other["findings"] if f.get("gene") == "TESTG2")
-        two_doc = dict(doc, findings=[g, g2])
+        two_doc = _r252_gene_only(doc, g, g2)
         two_ir = importlib.import_module("run").template_ir(two_doc, "0" * 64)
         base = [s for s in two_ir["sections"] if s["section_id"] == "s_pgx"][0]["claims"]
         first = next(c for c in base if c["citations"][0]["finding_id"] == g["finding_id"])
@@ -10029,7 +10162,7 @@ def _r252_only_level_a_or_b_names_a_medicine():
         pairs["cpic:testg1-zetadrug"] = {"gene": "TESTG1", "drug": "zetadrug", "level": "C"}
         doc = r246_doc(r246_genes("rs9000801", "rs9000803", drugs="otherdrug,zetadrug"))
         g = next(f for f in doc["findings"] if f.get("gene") == "TESTG1")
-        one_doc = dict(doc, findings=[g])
+        one_doc = _r252_gene_only(doc, g)
         ir, claim = _r252_template(one_doc)
         _require("no sentence for level C pairs: %r" % claim["text"], "Mention this" not in claim["text"]
                  and "medicine" not in claim["text"])
@@ -11748,7 +11881,8 @@ def _r260_f10_readme_excerpt():
     line = r260_expected_summary(doc)["cl_summary_total"]
     _require("the expected total line names the findings: %r" % line, line.startswith("nineteen findings were examined: "))
     readme = _read(os.path.join(ROOT, "README.md"))
-    _require("README.md quotes %r" % line, "- " + line + " [f_" in readme)
+    # pin move v0.6.0 S3b (RD-51): the excerpt ends with its marker; was `"- " + line + " [f_" in readme`
+    _require("README.md quotes %r" % line, "- " + line + " [ref " in readme)
     _require("README.md no longer quotes the old line", "nineteen curated markers" not in readme)
     return True
 

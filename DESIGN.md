@@ -396,23 +396,55 @@ and a `snp-insights` console script. It dispatches by hand on the first argument
 or `scripts/` at call time and forwarding every later argument verbatim.
 `run RAW PANEL [--out-dir DIR] [--force] [narrate args...]` annotates to
 `DIR/findings.json` then narrates to `DIR/report.md`, also writing
-`report.ir.json` and `report.run.json`; it never overwrites without `--force`,
-refuses symlinked outputs even with `--force`, refuses `-o`/`--out`, forwards
-everything after a `--` untouched, creates files mode 0600 and a created
-directory 0700, and prints a reminder that `findings.json` is private. The CLI
-never adds, removes, or rewrites the endpoint/model/privacy flags; the online
-gate (exit 2 without `--accept-privacy-risk`) is unchanged. It front-loads the
-repository's tool directories on `sys.path` and refuses a same-named module
-loaded from outside the repository.
+`report.ir.json`, `report.run.json` and `report.html`. Before writing, `run`
+checks for existing output and refuses it unless `--force` was given. It also
+checks for a symlinked output and refuses it even with `--force`. It refuses
+`-o`/`--out`, forwards everything after a `--` untouched, creates files mode
+0600 and a created directory 0700, and prints a reminder that `findings.json`
+is private. With `--force` an existing file other than `report.html` keeps its
+mode (docs/accepted-limits.md, AL-084). The CLI never adds, removes, or
+rewrites the endpoint/model/privacy flags; the online gate (exit 2 without
+`--accept-privacy-risk`) is unchanged. It front-loads the repository's tool
+directories on `sys.path` and refuses a same-named module loaded from outside
+the repository.
 
 ### D33 — Packaging
 **Decision (User, 2026-10-25).** `pyproject.toml` uses the setuptools backend with
 `packages = ["snp_insights"]`, no runtime dependencies, an optional
 `schema = ["jsonschema"]` extra, license `GPL-3.0-or-later`, and the
-`snp-insights = "snp_insights.cli:main"` console script; version `0.5.1`. In-repo
+`snp-insights = "snp_insights.cli:main"` console script; version `0.6.0`. In-repo
 use works via `python -m snp_insights`; a wheel installed outside the repository
 is **not supported**, because the sub-tools live outside the package. The guard
 allowlist was extended additively to permit `pyproject.toml` and `snp_insights/`.
+
+### D34 — Report content fields
+**Decision (User, 2026-12-22).** A finding of a release-format document can
+carry three optional content fields, `direction`, `frequency` and `explanation`
+(findings schema 1.4.0; an older document still validates). They come from the
+approved content list `data/targets.release-content.json` through the panel
+build and the annotator, never from a model. Where a field is present and its
+conditions hold (a direction and a frequency only for a detected result), the
+template states it in a closed sentence frame as a `cx_` claim, and a first
+section lists the detected results. Validator rule R13 checks the fields, the
+claims and the section. These claims and the section are code-owned: a template
+report and a skeleton report have them, an accepted full-mode report and every
+report of a legacy-format document do not. For a release-format document the
+Markdown report prints each sentence first and moves its citation tags to a
+reference list at the end of the section; a legacy-format document keeps the
+inline layout. The contract is docs/report-content.md.
+
+### D35 — HTML report
+**Decision (User, 2026-12-22).** `run` also writes `report.html`: one
+self-contained page, rendered from the same report IR as `report.md` by the
+standard library only (`tools/render_html.py`). The page holds no script and
+loads nothing from the network when it is opened. Its links to the public
+databases are plain links, every value is escaped, and the page carries
+directives that a browser applies: a content security policy that allows only
+the page's own style, no referrer, and DNS prefetch off. The page is checked
+against the Markdown report before any report file is written, and it is
+published first, as a file of mode 0600 that is created exclusively or, with
+`--force`, replaces the old one in one step. `narrate` alone writes no page.
+The contract is docs/report-content.md, RD-57 to RD-69.
 
 ---
 
@@ -558,3 +590,5 @@ allowlist was extended additively to permit `pyproject.toml` and `snp_insights/`
 | D31 | Category-aware association derivation (`carrier`/`trait`/absent) | Model / User | 2026-10-25 |
 | D32 | Single-entrypoint `snp-insights` CLI with `run` and tool-module integrity | Model / User | 2026-10-25 |
 | D33 | Packaging: `pyproject.toml` (setuptools, no runtime deps); wheel outside the repo unsupported | Model / User | 2026-10-25 |
+| D34 | Report content fields (direction, frequency, explanation), detected-first section, reference lists | User | 2026-12-22 |
+| D35 | Self-contained HTML report written by `run` | User | 2026-12-22 |
