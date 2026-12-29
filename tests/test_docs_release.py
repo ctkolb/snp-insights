@@ -3023,7 +3023,7 @@ def _v050p_roadmap_sections():
 
 
 ROADMAP_PLAN_SECTION = (
-    "## v0.7.0 \u2014 An invented plan\n\n**Status: planned.** Not approved for a build.\n\n"
+    "## v90.0.0 \u2014 An invented plan\n\n**Status: planned.** Not approved for a build.\n\n"
     "The plan keeps the shipped panel and leaves release tagging to the owner.\n\n")
 
 
@@ -3031,11 +3031,12 @@ def _roadmap_planned_sections_need_no_pin_move():
     """Owner decision (2026-12-29): a section for a version after the last shipped one may be added, edited or removed
     without a pin move, between the shipped sections and Later, when its status paragraph reads planned and it claims
     no release; the Later section may gain paragraphs after its pinned one. The shipped headings, their order, the
-    planned status and the pinned Later paragraph stay refused when changed."""
+    planned status and the pinned Later paragraph stay refused when changed. The invented sections carry versions far
+    above any real one, so the gate holds whether or not the roadmap has a planned section of its own."""
     text = _read(ROADMAP)
     _require("the roadmap as committed has problems", not _roadmap_structure_problems(text) + _roadmap_later_problems(text))
     at = text.index("## Later")
-    second = ROADMAP_PLAN_SECTION.replace("0.7.0", "0.8.0")
+    second = ROADMAP_PLAN_SECTION.replace("90.0.0", "91.0.0")
     accepted = {
         "one planned section": text[:at] + ROADMAP_PLAN_SECTION + text[at:],
         "two planned sections in version order": text[:at] + ROADMAP_PLAN_SECTION + second + text[at:],
@@ -3050,18 +3051,18 @@ def _roadmap_planned_sections_need_no_pin_move():
         return text[:at] + ROADMAP_PLAN_SECTION.replace(old, new) + text[at:]
 
     refused = {
-        "a planned section with a shipped status": plan("**Status: planned.**", "**Status: shipped (tag v0.7.0).**"),
+        "a planned section with a shipped status": plan("**Status: planned.**", "**Status: shipped (tag v90.0.0).**"),
         "a planned section with no status paragraph": plan("**Status: planned.** Not approved for a build.\n\n", ""),
         "a planned status that claims a release": plan("Not approved for a build.", "It shipped."),
         "a planned section with a second status line": plan("The plan keeps", "**Status: shipped.**\n\nThe plan keeps"),
-        "a planned section that states a release": plan("The plan keeps", "v0.7.0 was released. The plan keeps"),
-        "a planned section that names its tag": plan("The plan keeps", "It is done (tag v0.7.0). The plan keeps"),
-        "a planned section for a shipped version": plan("v0.7.0", "v0.6.0"),
-        "a planned section for an older version": plan("v0.7.0", "v0.2.0"),
+        "a planned section that states a release": plan("The plan keeps", "v90.0.0 was released. The plan keeps"),
+        "a planned section that names its tag": plan("The plan keeps", "It is done (tag v90.0.0). The plan keeps"),
+        "a planned section for a shipped version": plan("v90.0.0", "v0.6.0"),
+        "a planned section for an older version": plan("v90.0.0", "v0.2.0"),
         "planned sections out of version order": text[:at] + second + ROADMAP_PLAN_SECTION + text[at:],
         "the same planned version twice": text[:at] + ROADMAP_PLAN_SECTION + ROADMAP_PLAN_SECTION + text[at:],
-        "a section that is not a version": plan("## v0.7.0 \u2014 An invented plan", "## Candidate \u2014 An invented plan"),
-        "a version heading with no title": plan("## v0.7.0 \u2014 An invented plan", "## v0.7.0"),
+        "a section that is not a version": plan("## v90.0.0 \u2014 An invented plan", "## Candidate \u2014 An invented plan"),
+        "a version heading with no title": plan("## v90.0.0 \u2014 An invented plan", "## v90.0.0"),
         "a planned section after Later": text + "\n" + ROADMAP_PLAN_SECTION.rstrip("\n") + "\n",
         "a planned section before a shipped one": text.replace(
             ROADMAP_V060_HEADING, ROADMAP_PLAN_SECTION + ROADMAP_V060_HEADING),
