@@ -96,6 +96,25 @@ staged merge refuses a T7 `actionable drugs` cell that differs from it, an added
 Enforcement: NEW-CHECK (S3 BUILD r224:
 `actionable_derived` in stage2/haplotype.py and its gate), CURATOR + REVIEW.
 
+**Guideline without recommendation rows (amended: v070-R6).** Owner ruling of 2026-12-29, for v0.7.0; this paragraph
+has had no independent specification review yet. CPIC publishes the warfarin guideline as a dosing algorithm: the pair
+of VKORC1 and warfarin is at level A and CPIC uses it for a recommendation, and the CPIC recommendation table holds no
+row for warfarin (read from the public CPIC API on 2026-12-29; unverified until the capture). The derivation above
+therefore derives nothing, and the VKORC1 row of T1 was excluded `drug-not-named`. For a pair of the closed list
+below, a medicine is actionable for an allele by a second route, `guideline-excerpt`, when all of these hold: (a) the
+CPIC pair of the gene and the medicine is at level `A` or `B` at the capture date, and the capture records that CPIC
+uses it for a recommendation; (b) the capture records that the CPIC recommendation table holds no row for the medicine
+(a table with a row for the medicine keeps the derivation above, and this route derives nothing); (c) a guideline
+record of the pack (a `guideline:` source, DP-9) carries an excerpt with a hash, and the excerpt states that the tested
+allele changes the response to the medicine or the dose it needs; (d) the T7 row records the allele, the medicine, the
+record id and the route, and `PGX_ACTIONABLE` records the same route for the same key. The closed list is one pair:
+VKORC1 (rs9923231) with warfarin. Adding a pair needs a contract amendment. The claim is a frame of PGX-20 with the
+sentence of DP-17 unchanged: it names the medicine and states no dose, no direction of a dose change, no algorithm and
+no combination with CYP2C9 (PGX-13); the excerpt is never copied into a claim. The route applies to VKORC1 only:
+warfarin is not named under CYP2C9 by this amendment. Until the v0.7.0 build that adds the route, the derivation is
+unchanged and the VKORC1 row stays excluded `drug-not-named`. Enforcement: NEW-CHECK (v0.7.0 S0: this paragraph;
+v0.7.0 S3: the route in the derivation and its gate, on invented rows first), CURATOR + REVIEW.
+
 **PGX-4 Result type and finding identity.** Result type `pgx_gene`, category `pgx`
 (DP-3). One finding per gene. `rsid` is `null`; `gene` is the symbol; `chromosome` is
 the gene's chromosome; `position` is the smallest GRCh37 position of the defining
