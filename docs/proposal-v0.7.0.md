@@ -38,21 +38,29 @@ point for a capture; none is a curation decision.
    level A whose guideline gives no recommendation rows. Without that amendment the row
    stays excluded.
 
-Rulings 7 and 8 were delegated by the owner to the drafting session on 2026-12-29 and
-are the owner's to overturn. Their reasons rest on public facts that are unverified
-until a capture.
+Rulings 7 and 8 were accepted by the owner on 2026-12-29, on the facts below, which were
+read from the public CPIC API and from public summaries and are unverified until a
+capture.
 
-7. **CYP3A5 rs776746: stays excluded in v0.7.0.** The tested allele (`*3`) is the common
-   allele with no function, and the CPIC recommendation that differs from the default
-   applies to a reader who does not carry two copies of it. Stating that would assert
-   an allele the array did not show, which PGX-9 forbids, and other alleles with no
-   function are not tested. The gene is looked at again with the multi-marker results
-   after v0.7.0. The T1 row keeps `owner-declined`, with this reason recorded.
-8. **HFE rs1799945: stays excluded in v0.7.0.** The T1 row records no guideline with a
-   class excerpt (DP-9), a markedly lower penetrance than the entry already in the
-   panel, and a palindromic marker. None of these changed. It is looked at again with
-   the multi-marker results, as part of a two-marker HFE genotype, if the manifest
-   search resolves its strand.
+7. **CYP3A5 rs776746: excluded outright.** It is not a candidate for v0.7.0 or for the
+   multi-marker results. The tested allele (`*3`) is the common allele with no function.
+   The CPIC recommendation for tacrolimus that differs from the standard dose applies to
+   a reader who carries a working copy, and the standard dose applies to a reader with
+   two copies of `*3`. A gene result would therefore print a detected line for most
+   readers, whom the guideline leaves at the standard dose, and would make no statement
+   for a reader with no copy of `*3`, whom the guideline most concerns. A call without
+   `*3` is also not a working copy unless `*6` and `*7` are tested. The gene comes back
+   only under a contract for results that state a working copy, which is not planned.
+   The T1 row keeps `owner-declined`, with this reason recorded.
+8. **HFE rs1799945.** (a) **Alone: ruled out permanently.** About one reader in five
+   carries the allele (gnomAD G 0.108 in the T1 row), the T1 row records no guideline
+   with a class excerpt (DP-9) and a markedly lower penetrance than the HFE entry of the
+   panel, and public summaries of the guideline record say that routine testing for it
+   is no longer recommended. (b) **With one copy of the rs1800562 allele: a conditional
+   candidate for the multi-marker results.** It needs the multi-marker contract, a
+   resolved strand for this palindromic marker, and a guideline record with an excerpt
+   that supports a prompt for that two-marker genotype. If any of the three fails, it
+   stays out.
 9. **Roadmap gates.** A section of docs/roadmap.md for a version after the last shipped
    one may be added, edited or removed without a pin move when its status reads planned
    and it claims no release; the shipped sections stay pinned. This is a separate
@@ -98,7 +106,7 @@ curation. Recalculate after S0 and again after S2.
 ## After v0.7.0 (sketch only)
 
 - **Multi-marker results:** a general contract for a result read from several markers;
-  APOE behind an opt-in; G6PD, CYP2B6, CYP3A5 and a two-marker HFE genotype if the contract covers them; the CYP2D6
+  APOE behind an opt-in; G6PD and CYP2B6 if the contract covers them; the two-marker HFE genotype under the conditions of ruling 8; the CYP2D6
   statement. These share one findings schema version.
 - **Reach:** raw files of other kinds, with assayability recorded per array; a report
   of what changed since the last run.
