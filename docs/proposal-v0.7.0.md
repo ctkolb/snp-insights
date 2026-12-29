@@ -1,10 +1,9 @@
 # Proposal: v0.7.0, panel composition
 
-Status: **draft, not approved as a plan.** This document records nine owner rulings and
-sketches a release. It changes no code, no panel, no schema, no contract and no other
-document. It is not the roadmap: docs/roadmap.md still says that the panel-composition
-direction is not scheduled. A section moves to the roadmap only through the build loop,
-with its gate.
+Status: **the owner rulings and the working notes behind the planned v0.7.0 section of
+docs/roadmap.md.** The roadmap section is the plan; this document records the rulings of
+2026-12-29 and their reasons. It changes no code, no panel and no schema. Where the two
+differ, the roadmap section and the contracts govern.
 
 Every rsID, gene, allele and array statement below is **unverified** and a starting
 point for a capture; none is a curation decision.
@@ -34,9 +33,10 @@ point for a capture; none is a curation decision.
    (DP-17), with no dose and no combination with CYP2C9 (PGX-13). The row was excluded
    `drug-not-named` because the CPIC warfarin pair has no recommendation rows in the
    capture, so the `actionable` derivation of PGX-3 derives nothing. The ruling
-   therefore needs an amendment to PGX-3, written and reviewed in S0, for a pair at
-   level A whose guideline gives no recommendation rows. Without that amendment the row
-   stays excluded.
+   therefore needs an amendment to PGX-3 for a pair at level A whose guideline gives no
+   recommendation rows. The paragraph "Guideline without recommendation rows" of PGX-3
+   (amended: v070-R6) is that amendment; it is reviewed in S0, and the row stays
+   excluded until the build that adds the route.
 
 Rulings 7 and 8 were accepted by the owner on 2026-12-29, on the facts below, which were
 read from the public CPIC API and from public summaries and are unverified until a
