@@ -126,7 +126,7 @@ Proposed stages
 
 Estimate **14–20 builder and reviewer tickets**. Recalculate after the contract review. The owner handles the private checkpoint and release tagging.
 
-After v0.6.0 the candidate direction is panel composition: APOE behind an explicit opt-in, and a second look at common variants that a default rule or an owner decision left out (VKORC1, CYP3A5, HFE rs1799945 and the ancestry-informative trait exclusions). It is not scheduled and needs its own approval.
+After v0.6.0 the direction is panel composition; the v0.7.0 section describes it and states what it leaves out.
 
 ## v0.7.0 — Panel composition
 
