@@ -328,9 +328,8 @@ downloads and the SNPedia path.
   available, so a marker may not be on your array version.
 - The release panel has eight health entries and two trait entries. It also holds
   two discussion-prompt entries and twelve pharmacogenomics entries (seven genes),
-  merged for v0.5.0 and unchanged in v0.5.1 (tag v0.5.1). v0.6.0, a release
-  candidate until the owner tags it, keeps the same markers and call rules and adds
-  content fields to entries.
+  merged for v0.5.0 and unchanged in v0.5.1 (tag v0.5.1). v0.6.0 (tag v0.6.0)
+  keeps the same markers and call rules and adds content fields to entries.
 - The panel is small and public: it is a reproducible starting point, not a
   screening panel.
 - Only template-only narration is verified in this release; the skeleton and full
@@ -413,7 +412,7 @@ inventory, and [SECURITY.md](SECURITY.md) to report an issue.
 
 ## Status
 
-Version 0.6.0 is a release candidate until the owner tags it: panel version 0.6.0
+Version 0.6.0 shipped (tag v0.6.0): panel version 0.6.0
 and package version 0.6.0. For a release-format document it makes the template
 report say more about each finding and easier to read (a list of detected results
 first, reference lists, and, where an entry has the approved field, a short
