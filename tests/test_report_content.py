@@ -451,7 +451,9 @@ CH4_SCHEMA_ERRORS = {
 CH5_DOCUMENTS = {
     "docs/disease-associations.md": "614ed330e3747795ccb8f75d147efd197d19bde4b4bfe4c9e02971d4d0d8cfa7",
     "docs/discussion-prompts.md": "9d6135acc6a7bc24e31749d21a447ac568344131ff3fe21c945a8a64dbf50f4e",
-    "docs/pharmacogenomics.md": "917ab96356ed5a2a166717922850becf9a39d976a9312f4e4cb7ff0e5107e616",
+    # pin move v070-R6 (owner ruling of 2026-12-29): PGX-3 gains the paragraph "Guideline without recommendation rows";
+    # the value before it was 917ab96356ed5a2a166717922850becf9a39d976a9312f4e4cb7ff0e5107e616
+    "docs/pharmacogenomics.md": "0a64a0582115a11ca22ec0b243b6abe47469d6894267f41dd30db0bd051c8340",
 }
 CH6_BASE_SCHEMA = "e9ec14452b94d8230a0f20bd75758d6b55acb30f9619d7d6f5f78fa031baecf5"
 
