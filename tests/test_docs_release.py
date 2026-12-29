@@ -5442,6 +5442,7 @@ POST060_PENDING_CLAIMS = (
     "The v0.6.0 release is pending.",
     "v0.6.0 is a candidate.",
     "The checkpoint for v0.6.0 is still pending.",
+    "The tag for v0.6.0 is still outstanding.",
     "The tag and the publication of v0.6.0 are the owner's.",
     "It is a release candidate.",
     "These are release-candidate notes.",
