@@ -78,8 +78,18 @@ Every criterion must be satisfied from a captured primary source.
    entries: replicated under the Replication rule.
 7. Report safety: the entry can be reported without implying a diagnosis or an
    absolute risk, and its only honest wording is not a recommendation.
-8. Not ancestry inference: ancestry-informative traits are excluded unless the
-   owner decides otherwise.
+8. Not ancestry inference: no text that code writes infers or states the
+   reader's ancestry; for a sentence that a model writes, see the accepted limit
+   of RD-86 of docs/report-content.md. A trait is not excluded for being
+   ancestry-informative alone (owner decision O1 of the v0.7.0 run, 2026-12-29);
+   it still passes every other criterion. An included entry whose rsID is in the list of RD-86 of
+   docs/report-content.md cites `v070-O1` in its `limitations` cell, its
+   population difference is verified from approved population evidence before
+   inclusion, and its section carries the ancestry sentence of RD-86. Another
+   scoped entry that turns out to be ancestry-informative during curation has
+   that evidence recorded, and the owner decides its disposition and any change
+   to the list of RD-86. A row excluded as `ancestry-informative` keeps that
+   record until it is curated again.
 9. Genericity: records contain public identifiers only (rsIDs, ClinVar ids,
    PMIDs, dates); no private paths, names or data.
 10. Autosomal: the GRCh37 chromosome from the captured dbSNP record is `1` to
