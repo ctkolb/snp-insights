@@ -141,7 +141,7 @@ Approved direction. Add more of the common, well-supported findings that a reade
 | VKORC1 | The VKORC1 row is curated again, and its claim may name warfarin with no dose and no combination | An amendment to the evidence bar of the pharmacogenomics contract for a guideline without recommendation rows |
 | Blocked by a missing source | The carrier rows excluded only because the packs hold no inheritance source are judged on evidence | A capture of an inheritance source per gene; the hereditary-cancer rows are ruled out and are not considered |
 | Other trait exclusions | The trait rows excluded for a single study or for no independent confirmation are checked against a new capture | The bar is unchanged, so a row moves only if the evidence did |
-| Medicine index | The report lists, per medicine, the gene results that name it | An amendment to the report-content contract; built by code from the medicine registry |
+| Medicine index | The report lists, per medicine, the gene results that name it; a report that a model wrote in full and that was accepted has no such list | An amendment to the report-content contract; built by code from the medicine registry |
 
 - Keep array presence as it is: an entry may be included while its presence on the array is unverified, and a marker absent from a file is reported as not measured.
 - Keep every new claim at the level of the evidence: no advice, no diagnosis, no dose, no treatment change, and no absolute or personal risk figure.
