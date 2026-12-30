@@ -898,20 +898,21 @@ rs12913832, rs1800407, rs1805007, rs1805008, rs1426654, rs16891982, rs1042602, r
 Code places the caveat of this clause and that of RD-97 (`vkorc1_scope`), and no model does. No code-owned claim
 contains either caveat sentence. Code does not offer either id or insert either text into model instructions. The
 repair conversation echoes the model's reply verbatim, including any model-supplied occurrence of either id or text.
-Model-authored prose remains subject to existing wording checks. In the
-skeleton route a reply holds sentences only, and code builds the candidate with the caveat already placed. In the full
-route, for a reply that reads as a report, code removes both ids from every section the model wrote, puts back its own
-sections as today, places this caveat by the rule above, and only then validates, for every document, with or without a
-new-type finding; the report that passes, R6 included, is the one written. A reply that cannot be read so is refused as
-today. Attempts, the discard of RD-79 and the repair request do not change. The renderer and R6 read the same rule; R6 refuses a
-section that lacks the caveat, holds it twice or holds it against this rule, and either new caveat in a legacy document.
+Model-authored prose remains subject to existing wording checks. In the skeleton route a reply holds sentences only,
+and code builds the candidate with the caveat already placed. In the full route, for a reply that reads as a report,
+code removes both ids from every section the model wrote, puts back its own sections as today, places this caveat by
+the rule above, and only then validates, for every document, with or without a new-type finding; the report that
+passes, R6 included, is the one written. A reply that cannot be read so is refused as today. Attempts, the discard of
+RD-79 and the repair request do not change. The renderer and R6 read the same rule; R6 refuses a section that lacks
+the caveat, holds it twice or holds it against this rule, and either new caveat in a legacy document.
 
 In an accepted full-mode or skeleton report, model-written trait prose can imply ancestry. Code adds the caveat, and
 this run adds no semantic inference check; this is an accepted limit (owner decision D4 of 2026-12-29). Check: each
-listed rsID, the right rsID with a wrong allele, a listed rsID with no approved record, a state other than
-`detected`, a listed trait cited only outside `s_traits`, a wrong and a doubled placement; an accepted skeleton reply; an accepted full-mode reply with renamed and split sections and with an omitted
-trait; a full-mode reply for a document with no new-type finding; a full-mode reply that holds either id or either
-text together with an unrelated error, with the final R6 result and the exact first and repair requests; every route [v0.7.0 S3].
+listed rsID, the right rsID with a wrong allele, a listed rsID with no approved record, a state other than `detected`,
+a listed trait cited only outside `s_traits`, a wrong and a doubled placement; an accepted skeleton reply; an accepted
+full-mode reply with renamed and split sections and with an omitted trait; a full-mode reply for a document with no
+new-type finding; a full-mode reply that holds either id or either text together with an unrelated error, with the
+final R6 result and the exact first and repair requests; every route [v0.7.0 S3].
 
 **RD-87 Section.** A code-owned report of a document in which RD-89 lists at least one medicine has one section with id
 `s_medicine_index` and title "Medicines named by gene results", directly after `s_pgx`. A report in which no medicine is
