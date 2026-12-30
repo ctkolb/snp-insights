@@ -6330,8 +6330,8 @@ def _v060s2_report_content_moved_citation():
     line numbers are read from the sentence, so a later move changes the page and not this gate."""
     section = _section(_read(REPORT_CONTENT_DOC), "1. Current behavior")
     found = re.match(r"Line numbers are those of commit `aa50d773b472d5180de381cd47e37d35474df153`, except "
-                     r"(docs/panel-curation\.md:([0-9]+)-([0-9]+)), which are those of the file after v0\.6\.0 "
-                     r"S2[a-z]?\.", _flat(section))
+                     r"(docs/panel-curation\.md:([0-9]+)-([0-9]+)), which are those of the file after the v0\.7\.0 "
+                     r"criterion-8 amendment\.", _flat(section))  # pin move v0.7.0 S0
     _require("section 1 does not open with the exception for the moved citation", found is not None)
     moved, first, last = found.group(1), int(found.group(2)), int(found.group(3))
     rows = [line for line in section.split("\n") if line.startswith("|") and moved in line]

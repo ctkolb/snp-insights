@@ -3555,7 +3555,9 @@ RESERVE_BOUND = 3
 # was 58e6e6e2b41774570d0a69b0c1e7ba816e98444730e5f832e7cecde23a56eac1.
 # Re-pinned by v0.5.0 S3 FIX r240 (item 1, RC-0.4): the Typed ids section amends the r228-I text so a T1 sources cell may
 # cite the guideline ids of a staged prompt; was afc7651d0ac075c3d0bd4f987ab280de132afdcbb4e80e1a80fd4d63f204477a.
-METHOD_HASH_1BA = "57e1884729e4b6b5beb0eac27da6eba911ab2cd15b369d2d2d155b0632d81f07"
+# Re-pinned by v0.7.0 S0 BUILD r430 (RC-0.4): criterion 8 is amended (owner decision O1); was
+# 57e1884729e4b6b5beb0eac27da6eba911ab2cd15b369d2d2d155b0632d81f07.
+METHOD_HASH_1BA = "1b1e442a6ac77717652723b0c630925ad87680f4c45afe441c9c96b84ddfbe08"
 PACK_IDS = ("N0a", "N0b", "N0c", "N0d")
 
 

@@ -13212,6 +13212,65 @@ def _v070s0_model_echo():
     _require("the absolute ban on request text is gone", "no request that code writes holds either text" not in clause)
     return True
 
+V070S0_CRITERION_8 = r"""8. Not ancestry inference: no text that code writes infers or states the
+   reader's ancestry; for a sentence that a model writes, see the accepted limit
+   of RD-86 of docs/report-content.md. A trait is not excluded for being
+   ancestry-informative alone (owner decision O1 of the v0.7.0 run, 2026-12-29);
+   it still passes every other criterion. An included entry whose rsID is in the list of RD-86 of
+   docs/report-content.md cites `v070-O1` in its `limitations` cell, its
+   population difference is verified from approved population evidence before
+   inclusion, and its section carries the ancestry sentence of RD-86. Another
+   scoped entry that turns out to be ancestry-informative during curation has
+   that evidence recorded, and the owner decides its disposition and any change
+   to the list of RD-86. A row excluded as `ancestry-informative` keeps that
+   record until it is curated again."""
+V070S0_SECTIONS_1_TO_11_SHA256 = "faa6e9831f5074297442c874989255a199f9ba53aaeab417a993e08f5da6eb26"  # the same byte slice at b669a07
+
+
+@v070s0_gate("V070S0.criterion8_lifts_the_ancestry_exclusion")
+def _v070s0_criterion8():
+    """G1 (owner decision O1): criterion 8 equals the approved block, line for line, and the old sentence is gone."""
+    text = _doc_text(os.path.join(DOCS, "panel-curation.md"))
+    start = text.index("\n8. Not ancestry inference:") + 1
+    _require("criterion 8 equals the approved block",
+             text[start:text.index("\n9. ", start)].rstrip("\n") == V070S0_CRITERION_8)
+    _require("the exclusion of ancestry-informative traits is gone",
+             "ancestry-informative traits are excluded unless the owner decides otherwise" not in _flat(text))
+    return True
+
+
+def _v070s0_sections_1_to_11_problems(data):
+    """r429 F05, on the bytes of docs/report-content.md, with no normalization: sections 1 to 11 run from the LF before
+    `## 1. ` through the last LF of section 11's table; one blank line (one LF) separates section 12, which is last."""
+    start, at = data.index(b"\n## 1. "), data.index(b"\n## 12. ")
+    kept = data[start:at]  # the separator LF and section 12 are what is removed, and nothing else
+    problems = []
+    if not kept.endswith(b"|\n") or b"\n## " in data[at + 1:]:
+        problems.append("separator or last section")
+    for new, old, count in ((b"docs/panel-curation.md:1471-1472", b"docs/panel-curation.md:1461-1462", 2),
+                            (b"after the v0.7.0 criterion-8 amendment.", b"after v0.6.0 S2b.", 1)):
+        if kept.count(new) != count:
+            problems.append("%r occurs %d times" % (new, kept.count(new)))
+        kept = kept.replace(new, old)
+    if hashlib.sha256(kept).hexdigest() != V070S0_SECTIONS_1_TO_11_SHA256:
+        problems.append("the bytes differ from the base")
+    return problems
+
+
+@v070s0_gate("V070S0.report_content_sections_1_to_11_unchanged")
+def _v070s0_sections_1_to_11():
+    """G5: apart from the two citation edits, sections 1 to 11 are the base bytes; an extra-LF control fails."""
+    with open(V070S0_RC_DOC, "rb") as fh:
+        data = fh.read()
+    _require("sections 1 to 11: %r" % _v070s0_sections_1_to_11_problems(data),
+             _v070s0_sections_1_to_11_problems(data) == [])
+    at = data.index(b"\n## 12. ")
+    control = data[:at] + b"\n" + data[at:]
+    _require("an extra LF before section 12 is refused",
+             "separator or last section" in _v070s0_sections_1_to_11_problems(control)
+             and "the bytes differ from the base" in _v070s0_sections_1_to_11_problems(control))
+    return True
+
 
 if __name__ == "__main__":
     sys.exit(main())
