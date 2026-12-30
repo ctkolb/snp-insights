@@ -616,7 +616,7 @@ def _accepted_limits_rows_append_only():
     # pin move r266 item 6: AL-069 to AL-071 (owner answer "Approve all.") extend them again
     # pin move v0.6.0 S5b: AL-072 to AL-088 extend them again
     # pin move v0.6.0 S5 (owner decision G25): AL-089 extends them again
-    _require("only the approved rows AL-014..AL-089 were appended",
+    _require("only the approved rows AL-014..AL-093 were appended",
              [l[2:8] for l in appended]
              == sorted(NEW_ROW_SHA256) + sorted(CLOSURE_ROWS) + sorted(APPENDED_ROWS))
     return True
@@ -2010,6 +2010,18 @@ AL_089_ROW = (
     '| AL-089 | S5 | The check that keeps the current documents worded as a release candidate is a text scan. It refuses the plain ways of announcing v0.6.0 that it lists; some other wordings of such a claim pass (words between the verb and the version, a line with no version, link or underscore markup, other verbs or adverbs), and it can refuse a true sentence that denies a release in a form it does not read. | LOW | Owner decisions G23 and G24: a text scan cannot read every wording. | 2026-12-27 | A status sentence is written by hand before the tag, or the check is reused for a later release. |'
 )
 
+# pin move v0.7.0 S0: AL-090, byte for byte
+AL_090_ROW = (
+    "| AL-090 | S0 (v0.7.0) | D4: in an accepted full-mode or skeleton report, model-written trait prose can imply ancestry. Code adds the ancestry caveat; this run adds no semantic inference check. | CRITICAL | The v0.7.0 run excludes model-narration work (owner decision D4). | 2026-12-29 | A full-mode or skeleton report states or suggests where the reader's ancestors came from, or narration work is taken up. |")
+# pin move v0.7.0 S0: AL-091, byte for byte
+AL_091_ROW = (
+    '| AL-091 | S0 (v0.7.0) | D5: a standalone check cannot detect that the medicine index was removed by hand from a stored report. | MEDIUM | A check that does not know the route cannot tell such a report from one of an earlier release (owner decision D5). | 2026-12-29 | A stored report is used as evidence of which medicines its gene results name, or the report gains a version marker. |')
+# pin move v0.7.0 S0: AL-092, byte for byte
+AL_092_ROW = (
+    '| AL-092 | S0 (v0.7.0) | D6: a gene claim can name a medicine whose CPIC pair it does not cite, because `prompt.source_ids` holds at most four gene-level pairs. The medicine index cites no pair. | HIGH | Not fixed in this run; the named medicines come from the code registry of PGX-3 (owner decision D6). | 2026-12-29 | A reader or a tool takes the cited pairs as the evidence for each named medicine. |')
+# pin move v0.7.0 S0: AL-093, byte for byte
+AL_093_ROW = (
+    "| AL-093 | S0 (v0.7.0) | E2: a findings file edited by hand can make a gene claim print another gene's medicine, any registered medicine (`pgf_02u_text` in tools/prompts.py), and the medicine index copies it. | HIGH | Not fixed in this run; the index copies the names as the gene claim prints them (owner decision E2). | 2026-12-29 | A findings file from outside the pipeline is narrated, or the gene claim gains a check of its medicines. |")
 APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-033": AL_033_ROW,
                  "AL-034": AL_034_ROW,
@@ -2072,7 +2084,9 @@ APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-087": AL_087_ROW,
                  "AL-088": AL_088_ROW,
                  # pin move v0.6.0 S5 (owner decision G25): AL-089 after AL-088
-                 "AL-089": AL_089_ROW}
+                 "AL-089": AL_089_ROW,
+                 # pin move v0.7.0 S0: AL-090 to AL-093 after AL-089
+                 "AL-090": AL_090_ROW, "AL-091": AL_091_ROW, "AL-092": AL_092_ROW, "AL-093": AL_093_ROW}
 NARRATION_NOT_VERIFIED = "not verified against a live model"
 FAILURE_EXAMPLE = (
     "template IR failed validation (bug):",
@@ -2201,13 +2215,13 @@ def _r6_template_failure_example_is_real():
 def _r6_accepted_limits_al031_al032_verbatim():
     text = _read(LIMITS)
     found = _rows(text, set(APPENDED_ROWS))
-    _require("AL-031..AL-089 all present", sorted(found) == sorted(APPENDED_ROWS))
+    _require("AL-031..AL-093 all present", sorted(found) == sorted(APPENDED_ROWS))
     for rid, row in APPENDED_ROWS.items():
         _require("%s differs from the approved text" % rid, found[rid] == row)
         _require("%s appears once" % rid, text.count(row) == 1)
     order = [l[2:8] for l in text.split("\n") if re.match(r"\| AL-\d{3} \|", l)]
     tail = len(APPENDED_ROWS)
-    _require("AL-031 starts the appended rows, which end the register in order at AL-089",
+    _require("AL-031 starts the appended rows, which end the register in order at AL-093",
              order == sorted(order) and order[-tail:] == sorted(APPENDED_ROWS)
              and order[-tail:][:2] == ["AL-031", "AL-032"])
     _require("AL-030 sits directly before AL-031", order[-tail - 1] == "AL-030")
@@ -2217,13 +2231,15 @@ def _r6_accepted_limits_al031_al032_verbatim():
     # pin move r266 item 6: AL-069 to AL-071 (S4) follow AL-068
     # pin move v0.6.0 S5b: AL-072 to AL-088 follow AL-071
     # pin move v0.6.0 S5 (owner decision G25): AL-089 follows AL-088
-    _require("AL-055 to AL-089 end the register in order (RC-0.5, Q-14, ruling D5, r243, r266, v0.6.0 S5b, G25)",
-             order[-35:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+    # pin move v0.7.0 S0: AL-090 to AL-093 follow AL-089
+    _require("AL-055 to AL-093 end the register in order (RC-0.5, Q-14, ruling D5, r243, r266, v0.6.0 S5b, G25)",
+             order[-39:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
                              "AL-060", "AL-061", "AL-062", "AL-063", "AL-064",
                              "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071",
-                             "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088", "AL-089"])
-    _require("AL-068 is followed by AL-069 to AL-089 and nothing follows the AL-089 row",
-             "".join(APPENDED_ROWS["AL-%03d" % n] + "\n" for n in range(68, 90)) == text[text.index(AL_068_ROW):])
+                             "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088", "AL-089",
+                             "AL-090", "AL-091", "AL-092", "AL-093"])
+    _require("AL-068 is followed by AL-069 to AL-093 and nothing follows the AL-093 row",
+             "".join(APPENDED_ROWS["AL-%03d" % n] + "\n" for n in range(68, 94)) == text[text.index(AL_068_ROW):])
     return True
 
 
@@ -6036,6 +6052,8 @@ LOOP_SPEC_V070S0_LINES = (
     '- **Severity.** CRITICAL: the report states or implies something false about a result, or reads as advice, a dose, a diagnosis, a personal risk figure or an ancestry inference; or private data leaves the machine. HIGH: a claim or number with no cited field; a validator that accepts what it must reject; a weaker file mode or guard; an unintended change to a shipped finding or sentence; a license breach in a tracked file. MEDIUM: a defect in behavior or verification that does not yet put a wrong statement in a report, including a gate that cannot fail (HIGH when it is the only check of a CRITICAL or HIGH risk); a tracked record that misstates behavior. LOW: clarity or maintenance, with no effect on results or checks.',
     '- **Catch-up record.** One pull request of 2026-12-29 was made outside the build loop. Pull request 37 (commit 8dd2e5baa3daacadaebeb4436dec426260991ae3) added the planned v0.7.0 section of docs/roadmap.md, the gate `PLAN.roadmap_planned_sections_need_no_pin_move` (which loosened the roadmap heading and Later checks), the paragraph "Guideline without recommendation rows" of PGX-3 with its gate `V070S0.pgx3_records_the_guideline_excerpt_route`, a move of the hash pin of docs/pharmacogenomics.md in tests/test_report_content.py, and the two proposal documents.',
     '- **Pin moves (S0 run record of v0.7.0).** The last paragraph of the v0.6.0 section of docs/roadmap.md now states the direction as panel composition; `POST060.roadmap_shipped_section` pins that paragraph whole, where it pinned its closing sentence. The exact-tail, file-end and section-order pins of docs/loop-spec.md in tests/test_docs_release.py move past this record and stay exact.',
+    "- **S0 contract (v0.7.0).** The contract amendments are criterion 8 of docs/panel-curation.md; PGX-1, PGX-2, PGX-3, PGX-5, PGX-13 and PGX-21 of docs/pharmacogenomics.md; and section 12 (RD-86 to RD-97) of docs/report-content.md. No code, data file or schema changes. Owner decisions of 2026-12-29 on the S0 reviews: D2, the medicine index lists only the medicines that a gene result prints by name; D3, a VKORC1 scope caveat that names no medicine, in the gene section only; D4, code adds the ancestry caveat, and that model-written trait prose in an accepted full-mode or skeleton report can imply ancestry is an accepted limit; D5, that a standalone check cannot detect an index removed by hand is an accepted limit; D6, that a gene claim can name a medicine whose CPIC pair it does not cite is an accepted limit, not fixed in this run; E1, the S1 capture records a reviewed excerpt assertion (publication id and excerpt hash, medicine, marker, source reference sequence and position, allele or a cited unambiguous alias), and S2 and S3 reconcile it and the CPIC definition independently to the same dbSNP GRCh37 placement and forward letter, with no publication text in a tracked file; E2, the index copies medicine names as the gene claim prints them, and that a hand-edited findings file can make a gene claim, and so the index, print another gene's medicine is an accepted limit (HIGH), not fixed in this run; E3, the index does not carry the `prompt_scope` caveat, which stays in the gene section; E4, an accepted full-mode report has no medicine index, and the Medicine index row of docs/roadmap.md says so. Model narration is unchanged apart from where code places its own caveats. The included-row bounds (carrier 8, trait 7) do not change in S0; if the S2 roster would cross either, the owner's decision on the bound or the roster is recorded before the merge. F01: if the S1 search finds a public array manifest, no report wording changes until a separate reviewed amendment of the report-content contract is approved. Pin moves: the method hash of docs/panel-curation.md, the hash of docs/pharmacogenomics.md, the clause range and the snapshot label of the report-content gates, the register pins, and the S0 lines of this file.",
+    '- **Unrecorded pull request.** Pull request 36 (commit be0dc7ffeefb5836defef8eb9b8aab59e9b35864, "mark v0.6.0 as shipped") was made outside the build loop and had no record.',
 )
 
 

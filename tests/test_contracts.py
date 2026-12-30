@@ -3245,14 +3245,16 @@ def _rc_text_is_final_and_generic():
     # pin move r266 item 6 (owner answer "Approve all."): AL-069 to AL-071 (S4) follow AL-068, so every index from the end moves by three
     # pin move v0.6.0 S5b (owner decision G7): AL-072 to AL-088 follow AL-071, so every index from the end moves by 17
     # pin move v0.6.0 S5 (owner decisions G7 and G25): AL-089 follows AL-088, so every index from the end moves by one more
+    # pin move v0.7.0 S0: AL-090 to AL-093 follow AL-089, so every index from the end moves by four
     _require("the register ends at AL-056 (the only S1 row, owner-accepted S1-R194-N01), then AL-057 to AL-059 (S2), "
-             "then AL-060 to AL-068 (S3), then AL-069 to AL-071 (S4), then AL-072 to AL-089 (v0.6.0): %r" % rows[-35:],
-             [r[0] for r in rows[-35:]] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+             "then AL-060 to AL-068 (S3), then AL-069 to AL-071 (S4), then AL-072 to AL-089 (v0.6.0), then AL-090 to AL-093 (v0.7.0): %r" % rows[-39:],
+             [r[0] for r in rows[-39:]] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
                                            "AL-060", "AL-061", "AL-062", "AL-063", "AL-064",
                                            "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071",
-                                           "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088", "AL-089"]
-             and rows[-34][1] == "S1" and [r[1] for r in rows[-33:-30]] == ["S2", "S2", "S2"]
-             and [r[1] for r in rows[-30:-21]] == ["S3"] * 9 and [r[1] for r in rows[-21:-18]] == ["S4"] * 3)
+                                           "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088", "AL-089",
+                                                  "AL-090", "AL-091", "AL-092", "AL-093"]
+             and rows[-38][1] == "S1" and [r[1] for r in rows[-37:-34]] == ["S2", "S2", "S2"]
+             and [r[1] for r in rows[-34:-25]] == ["S3"] * 9 and [r[1] for r in rows[-25:-22]] == ["S4"] * 3)
     _require("Q-8 fallback sentence present", "no palindromic entry without a public data-side forward-strand statement" in _flat(text))
     return True
 
@@ -3722,13 +3724,15 @@ def _s2_last_row_pin_moves():
     # pin move r266 item 6: AL-069 to AL-071 (S4) follow AL-068, so the three S2 rows sit three places further from the end
     # pin move v0.6.0 S5b (owner decision G7): AL-072 to AL-088 follow AL-071
     # pin move v0.6.0 S5 (owner decisions G7 and G25): AL-089 follows AL-088
+    # pin move v0.7.0 S0: AL-090 to AL-093 follow AL-089, so every index from the end moves by four
     _require("the register is in order and ends AL-055 to AL-059, then AL-060 to AL-068, then AL-069 to AL-071, "
-             "then AL-072 to AL-089: %r" % ids[-35:],
-             ids == sorted(ids) and ids[-35:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+             "then AL-072 to AL-089, then AL-090 to AL-093: %r" % ids[-39:],
+             ids == sorted(ids) and ids[-39:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
                                                   "AL-060", "AL-061", "AL-062", "AL-063", "AL-064",
                                                   "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071",
-                                                  "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088", "AL-089"])
-    for row, rule, old in ((rows[-33], "RC-4", "AL-021 and AL-048"), (rows[-32], "RC-1", "AL-014"), (rows[-31], "RC-2", "AUTO-1")):
+                                                  "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088", "AL-089",
+                                                  "AL-090", "AL-091", "AL-092", "AL-093"])
+    for row, rule, old in ((rows[-37], "RC-4", "AL-021 and AL-048"), (rows[-36], "RC-1", "AL-014"), (rows[-35], "RC-2", "AUTO-1")):
         cells = [c.strip() for c in row.strip().strip("|").split("|")]
         _require("%s has the seven cells of the register: %d" % (cells[0], len(cells)), len(cells) == 7)
         _require("%s is the S2 row of %s, naming %s" % (cells[0], rule, old), cells[1] == "S2"
