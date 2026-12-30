@@ -130,7 +130,7 @@ After v0.6.0 the direction is panel composition; the v0.7.0 section describes it
 
 ## v0.7.0 — Panel composition
 
-**Status: planned.** No stage has started, and no contract or panel change has been approved for a build.
+**Status: planned.** The S0 contract is written; no panel change has been approved for a build.
 
 Approved direction. Add more of the common, well-supported findings that a reader expects, on the result kinds the report already has. First, amend and independently review the contracts that the owner decisions below change; no curation comes before that approval.
 

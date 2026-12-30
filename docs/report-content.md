@@ -875,8 +875,8 @@ forbidden word put in an existing claim, in a list line and in a `cx_` claim is 
 
 ## 12. v0.7.0: the ancestry sentence, the medicine index and the VKORC1 scope caveat
 
-These clauses add to the clauses above. Where one of them changes RD-6, RD-49, RD-77, RD-79, RD-80, RD-81, RD-83 or
-RD-85 it says so; every other clause stands as it is. They apply to release-format documents only.
+These clauses add to the clauses above. Where one of them changes RD-6, RD-49, RD-75, RD-77, RD-79, RD-80, RD-81, RD-83
+or RD-85 it says so; every other clause stands as it is. They apply to release-format documents only.
 
 **RD-86 Ancestry sentence.** The caveat id `ancestry_frequency` has this fixed text:
 
@@ -997,7 +997,10 @@ reserved name [v0.7.0 S3].
 
 **RD-94 Amended rules and routes.** RD-77 gains one row: under R12, place, the claims of an accepted `s_medicine_index`
 may cite a new-type finding. Every other rule applies to them unchanged; a section that R13 does not accept gets no
-exemption. The route table of RD-83 is extended for the index:
+exemption. RD-75's inventory of reserved frames and its exception for an extra section also cover the medicine index
+section that is accepted as a whole under RD-87 and RD-90 to RD-94. Any other extra section that holds a claim, an
+incomplete index, and an index on an accepted full or legacy report are refused. The route table of RD-83 is extended
+for the index:
 
 | route | index, when RD-89 lists a medicine |
 |---|---|
