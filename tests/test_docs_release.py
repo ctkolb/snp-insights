@@ -5918,9 +5918,10 @@ def _r292_loop_spec_section():
     _require("the record is the second-to-last section (the v0.6.0 S0 run sheet record follows it)", [ln for _, ln in _headings(text)][-4] == LOOP_SPEC_R292_HEADING)  # pin move r295: the v0.6.0 S0 run sheet record follows, v0.7.0 S0
     # pin move v0.6.0 S5b: the register goes on after AL-071 with the v0.6.0 rows, none of them of the r292 verification
     # pin move v0.6.0 S5 (owner decision G25): one more v0.6.0 row, AL-089
+    # pin move v0.7.0 S0: AL-090 to AL-093 are the v0.7.0 S0 rows, none of them of the r292 verification
     _require("no accepted-limits row was added by the release verification",
              [r for r in re.findall(r"^\| (AL-\d{3}) \|", _read(os.path.join(DOCS, "accepted-limits.md")), re.M)
-              if r > "AL-071"] == ["AL-%03d" % n for n in range(72, 90)])
+              if r > "AL-071"] == ["AL-%03d" % n for n in range(72, 94)])
     return True
 
 
