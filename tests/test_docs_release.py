@@ -6055,14 +6055,15 @@ LOOP_SPEC_V070S0_LINES = (
     '- **Pin moves (S0 run record of v0.7.0).** The last paragraph of the v0.6.0 section of docs/roadmap.md now states the direction as panel composition; `POST060.roadmap_shipped_section` pins that paragraph whole, where it pinned its closing sentence. The exact-tail, file-end and section-order pins of docs/loop-spec.md in tests/test_docs_release.py move past this record and stay exact.',
     "- **S0 contract (v0.7.0).** The contract amendments are criterion 8 of docs/panel-curation.md; PGX-1, PGX-2, PGX-3, PGX-5, PGX-13 and PGX-21 of docs/pharmacogenomics.md; and section 12 (RD-86 to RD-97) of docs/report-content.md. No code, data file or schema changes. Owner decisions of 2026-12-29 on the S0 reviews: D2, the medicine index lists only the medicines that a gene result prints by name; D3, a VKORC1 scope caveat that names no medicine, in the gene section only; D4, code adds the ancestry caveat, and that model-written trait prose in an accepted full-mode or skeleton report can imply ancestry is an accepted limit; D5, that a standalone check cannot detect an index removed by hand is an accepted limit; D6, that a gene claim can name a medicine whose CPIC pair it does not cite is an accepted limit, not fixed in this run; E1, the S1 capture records a reviewed excerpt assertion (publication id and excerpt hash, medicine, marker, source reference sequence and position, allele or a cited unambiguous alias), and S2 and S3 reconcile it and the CPIC definition independently to the same dbSNP GRCh37 placement and forward letter, with no publication text in a tracked file; E2, the index copies medicine names as the gene claim prints them, and that a hand-edited findings file can make a gene claim, and so the index, print another gene's medicine is an accepted limit (HIGH), not fixed in this run; E3, the index does not carry the `prompt_scope` caveat, which stays in the gene section; E4, an accepted full-mode report has no medicine index, and the Medicine index row of docs/roadmap.md says so. Model narration is unchanged apart from where code places its own caveats. The included-row bounds (carrier 8, trait 7) do not change in S0; if the S2 roster would cross either, the owner's decision on the bound or the roster is recorded before the merge. F01: if the S1 search finds a public array manifest, no report wording changes until a separate reviewed amendment of the report-content contract is approved. Pin moves: the method hash of docs/panel-curation.md, the hash of docs/pharmacogenomics.md, the clause range and the snapshot label of the report-content gates, the register pins, and the S0 lines of this file.",
     '- **Unrecorded pull request.** Pull request 36 (commit be0dc7ffeefb5836defef8eb9b8aab59e9b35864, "mark v0.6.0 as shipped") was made outside the build loop and had no record.',
+    '- **Deferred to S3 planning.** S0 code review finding S0-R432-F01: a listed trait whose approved population-evidence record names another allele is printed without the ancestry sentence of RD-86, and no clause refuses it. The S3 plan decides the refusal and where the records are held, and is reviewed. Pin moves: the opening of section 12 of docs/report-content.md and each of its clauses are held with their Markdown whitespace, with RD-75 among the clauses that the section changes and its extension in RD-94; `V070S0.report_content_preamble_unchanged` holds the text before section 1; the record pins of this file in tests/test_docs_release.py move past this bullet and stay exact.',
 )
 
 
 def _v070s0_loop_spec_run_sheet_record():
     """r420: the v0.7.0 S0 run sheet record is the last section of docs/loop-spec.md, word for word, after one blank
     line: the scope, the stages and risk tiers, the definition of done, the exclusions, the owner decisions, the
-    planning answers, the failure priorities, the severity scale, the catch-up record for pull request 37 and the pin
-    moves; no model name, machine path, URL or amount."""
+    planning answers, the failure priorities, the severity scale, the catch-up record for pull request 37, the pin
+    moves and the finding deferred to S3 planning; no model name, machine path, URL or amount."""
     text = _read(LOOP_SPEC)
     _require("one v0.7.0 S0 run sheet heading", text.count(LOOP_SPEC_V070S0_HEADING) == 1)
     body = "\n".join(LOOP_SPEC_V070S0_LINES)
@@ -6072,7 +6073,7 @@ def _v070s0_loop_spec_run_sheet_record():
     for word in ("**Scope.**", "**Stages and risk tiers.**", "**Definition of done.**", "**Exclusions.**",
                  "**Owner decisions (2026-12-29).**", "**Answers to the planning questions (2026-12-29).**",
                  "**Failure priorities, in order.**", "**Severity.**", "**Catch-up record.**",
-                 "**Pin moves (S0 run record of v0.7.0).**", "Pull request 37",
+                 "**Pin moves (S0 run record of v0.7.0).**", "Pull request 37", "**Deferred to S3 planning.**",
                  "commit 8dd2e5baa3daacadaebeb4436dec426260991ae3",
                  "`PLAN.roadmap_planned_sections_need_no_pin_move`",
                  "`V070S0.pgx3_records_the_guideline_excerpt_route`", "`POST060.roadmap_shipped_section`"):

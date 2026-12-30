@@ -12906,7 +12906,8 @@ def _r276_superset_table_refusals():
 
 # =============================================================================
 # v0.7.0 S0 BUILD r430: the approved texts of the S0 contract amendments (sheet r428 as corrected by review r429). Each
-# gate holds its text literally, so a change of meaning that keeps the keywords still fails. Line wraps are not content.
+# gate holds its text literally, so a change of meaning that keeps the keywords still fails. Section 12 of
+# docs/report-content.md is held with its Markdown whitespace (r431 F2); in the other texts line wraps are not content.
 # =============================================================================
 V070S0_GATES = []
 
@@ -12925,8 +12926,8 @@ V070S0_STATUS = r"""Status: the owner approved this contract for v0.6.0 on 2026-
 implemented yet. Section 12 (RD-86 to RD-97) is the v0.7.0 amendment; its stages are stages of the v0.7.0 run."""
 V070S0_SECTION_INTRO = r"""## 12. v0.7.0: the ancestry sentence, the medicine index and the VKORC1 scope caveat
 
-These clauses add to the clauses above. Where one of them changes RD-6, RD-49, RD-77, RD-79, RD-80, RD-81, RD-83 or
-RD-85 it says so; every other clause stands as it is. They apply to release-format documents only."""
+These clauses add to the clauses above. Where one of them changes RD-6, RD-49, RD-75, RD-77, RD-79, RD-80, RD-81, RD-83
+or RD-85 it says so; every other clause stands as it is. They apply to release-format documents only."""
 V070S0_CLAUSES = {
     86: r"""**RD-86 Ancestry sentence.** The caveat id `ancestry_frequency` has this fixed text:
 
@@ -12948,20 +12949,21 @@ rs12913832, rs1800407, rs1805007, rs1805008, rs1426654, rs16891982, rs1042602, r
 Code places the caveat of this clause and that of RD-97 (`vkorc1_scope`), and no model does. No code-owned claim
 contains either caveat sentence. Code does not offer either id or insert either text into model instructions. The
 repair conversation echoes the model's reply verbatim, including any model-supplied occurrence of either id or text.
-Model-authored prose remains subject to existing wording checks. In the
-skeleton route a reply holds sentences only, and code builds the candidate with the caveat already placed. In the full
-route, for a reply that reads as a report, code removes both ids from every section the model wrote, puts back its own
-sections as today, places this caveat by the rule above, and only then validates, for every document, with or without a
-new-type finding; the report that passes, R6 included, is the one written. A reply that cannot be read so is refused as
-today. Attempts, the discard of RD-79 and the repair request do not change. The renderer and R6 read the same rule; R6 refuses a
-section that lacks the caveat, holds it twice or holds it against this rule, and either new caveat in a legacy document.
+Model-authored prose remains subject to existing wording checks. In the skeleton route a reply holds sentences only,
+and code builds the candidate with the caveat already placed. In the full route, for a reply that reads as a report,
+code removes both ids from every section the model wrote, puts back its own sections as today, places this caveat by
+the rule above, and only then validates, for every document, with or without a new-type finding; the report that
+passes, R6 included, is the one written. A reply that cannot be read so is refused as today. Attempts, the discard of
+RD-79 and the repair request do not change. The renderer and R6 read the same rule; R6 refuses a section that lacks
+the caveat, holds it twice or holds it against this rule, and either new caveat in a legacy document.
 
 In an accepted full-mode or skeleton report, model-written trait prose can imply ancestry. Code adds the caveat, and
 this run adds no semantic inference check; this is an accepted limit (owner decision D4 of 2026-12-29). Check: each
-listed rsID, the right rsID with a wrong allele, a listed rsID with no approved record, a state other than
-`detected`, a listed trait cited only outside `s_traits`, a wrong and a doubled placement; an accepted skeleton reply; an accepted full-mode reply with renamed and split sections and with an omitted
-trait; a full-mode reply for a document with no new-type finding; a full-mode reply that holds either id or either
-text together with an unrelated error, with the final R6 result and the exact first and repair requests; every route [v0.7.0 S3].""",
+listed rsID, the right rsID with a wrong allele, a listed rsID with no approved record, a state other than `detected`,
+a listed trait cited only outside `s_traits`, a wrong and a doubled placement; an accepted skeleton reply; an accepted
+full-mode reply with renamed and split sections and with an omitted trait; a full-mode reply for a document with no
+new-type finding; a full-mode reply that holds either id or either text together with an unrelated error, with the
+final R6 result and the exact first and repair requests; every route [v0.7.0 S3].""",
     87: r"""**RD-87 Section.** A code-owned report of a document in which RD-89 lists at least one medicine has one section with id
 `s_medicine_index` and title "Medicines named by gene results", directly after `s_pgx`. A report in which no medicine is
 listed has no such section, and nothing is printed in its place. A legacy document never has it. An accepted full-mode
@@ -13038,7 +13040,10 @@ frame code killed by a literal expected sentence; a main claim removed while the
 reserved name [v0.7.0 S3].""",
     94: r"""**RD-94 Amended rules and routes.** RD-77 gains one row: under R12, place, the claims of an accepted `s_medicine_index`
 may cite a new-type finding. Every other rule applies to them unchanged; a section that R13 does not accept gets no
-exemption. The route table of RD-83 is extended for the index:
+exemption. RD-75's inventory of reserved frames and its exception for an extra section also cover the medicine index
+section that is accepted as a whole under RD-87 and RD-90 to RD-94. Any other extra section that holds a claim, an
+incomplete index, and an index on an accepted full or legacy report are refused. The route table of RD-83 is extended
+for the index:
 
 | route | index, when RD-89 lists a medicine |
 |---|---|
@@ -13138,17 +13143,18 @@ def _v070s0_clause(n):
 
 @v070s0_gate("V070S0.report_content_v070_section")
 def _v070s0_report_content_section():
-    """G3: title, status and section 12; each of RD-86 to RD-97 equals its approved text, and the state table, the route
-    table, the ten rsIDs and the two fixed texts stand as literal values."""
+    """G3: title, status and section 12; the opening of section 12 and each of RD-86 to RD-97 equal their approved texts
+    with their Markdown whitespace, and the state table, the route table, the ten rsIDs and the two fixed texts stand as
+    literal values."""
     text, sec = _v070s0_section_12()
     _require("the title names RD-1 to RD-97", text.split("\n")[0] == V070S0_TITLE)
     _require("the status paragraph is the approved one", _flat(V070S0_STATUS) in [_flat(p) for p in text.split("\n\n")])
     _require("the heading and opening of section 12",
-             _flat(sec[:sec.index("\n**RD-86 ")]) == _flat(V070S0_SECTION_INTRO))
+             sec[:sec.index("\n**RD-86 ")] == V070S0_SECTION_INTRO + "\n")
     _require("the clauses of section 12 are RD-86 to RD-97, each once and in order",
              re.findall(r"^\*\*RD-([0-9]+) ", sec, re.M) == [str(n) for n in range(86, 98)])
     for n, approved in V070S0_CLAUSES.items():
-        _require("RD-%d equals its approved text" % n, _flat(_v070s0_clause(n)) == _flat(approved))
+        _require("RD-%d equals its approved text" % n, _v070s0_clause(n) == approved + "\n")
     for n, rows in ((89, V070S0_STATE_ROWS), (94, V070S0_ROUTE_ROWS)):
         got = tuple(l for l in _v070s0_clause(n).split("\n") if l.startswith("|"))
         _require("the table of RD-%d: %r" % (n, got), got == rows)
@@ -13273,6 +13279,23 @@ def _v070s0_sections_1_to_11():
     _require("an extra LF before section 12 is refused",
              "separator or last section" in _v070s0_sections_1_to_11_problems(control)
              and "the bytes differ from the base" in _v070s0_sections_1_to_11_problems(control))
+    return True
+
+V070S0_PREAMBLE_SHA256 = "615da061439b1d68b9cac91f6d20cb2ee5e8db12f20551ce3a9934bb1e7ac5f7"  # the bytes before "## 1. " at 8dd2e5b
+
+
+@v070s0_gate("V070S0.report_content_preamble_unchanged")
+def _v070s0_preamble():
+    """Apart from the approved title and status edits, the text before section 1 is the base text, byte for byte."""
+    with open(V070S0_RC_DOC, "rb") as fh:
+        data = fh.read()
+    kept = data[:data.index(b"\n## 1. ")]
+    for new, old in ((b"(clauses RD-1 to RD-97)", b"(clauses RD-1 to RD-85)"),
+                     (b"implemented yet. Section 12 (RD-86 to RD-97) is the v0.7.0 amendment; its stages are stages of "
+                      b"the v0.7.0 run.", b"implemented yet.")):
+        _require("%r stands once before section 1" % new, kept.count(new) == 1)
+        kept = kept.replace(new, old)
+    _require("the text before section 1 is the base text", hashlib.sha256(kept).hexdigest() == V070S0_PREAMBLE_SHA256)
     return True
 
 V070S0_PGX_CYP2C9_ROW = '| CYP2C9 | haplotype | rs1799853, rs1057910 (more at capture) | NSAIDs, phenytoin | no dose; no combination with VKORC1 (PGX-13); warfarin is never named under CYP2C9 (amended: v070-S0) |'
