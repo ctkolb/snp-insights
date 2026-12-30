@@ -6151,15 +6151,16 @@ REPORT_CONTENT_DOC = os.path.join(DOCS, "report-content.md")
 
 
 def _v060s0_report_content_contract():
-    """r308: docs/report-content.md exists, defines clauses RD-1 to RD-85 once each with none missing, and its RD-82
+    """r308: docs/report-content.md exists, defines clauses RD-1 to RD-97 once each with none missing, and its RD-82
     names DP-23 and C-42."""
     _require("docs/report-content.md exists", os.path.isfile(REPORT_CONTENT_DOC))
     text = _read(REPORT_CONTENT_DOC)
     ids = sorted(int(n) for n in re.findall(r"^\*\*RD-([0-9]+) ", text, re.M))
-    missing = sorted(set(range(1, 86)) - set(ids))
+    # pin move v0.7.0 S0: section 12 adds RD-86 to RD-97
+    missing = sorted(set(range(1, 98)) - set(ids))
     repeated = sorted({n for n in ids if ids.count(n) > 1})
-    _require("clauses RD-1..RD-85 once each: missing %r, repeated %r, found %d" % (missing, repeated, len(ids)),
-             ids == list(range(1, 86)))
+    _require("clauses RD-1..RD-97 once each: missing %r, repeated %r, found %d" % (missing, repeated, len(ids)),
+             ids == list(range(1, 98)))
     rd82 = text[text.index("\n**RD-82 "):text.index("\n**RD-83 ")]
     for name in ("DP-23", "C-42"):
         _require("RD-82 names %s" % name, re.search(r"\b%s\b" % name, rd82) is not None)
