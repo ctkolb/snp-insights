@@ -453,7 +453,9 @@ CH5_DOCUMENTS = {
     "docs/discussion-prompts.md": "9d6135acc6a7bc24e31749d21a447ac568344131ff3fe21c945a8a64dbf50f4e",
     # pin move v070-R6 (owner ruling of 2026-12-29): PGX-3 gains the paragraph "Guideline without recommendation rows";
     # the value before it was 917ab96356ed5a2a166717922850becf9a39d976a9312f4e4cb7ff0e5107e616
-    "docs/pharmacogenomics.md": "0a64a0582115a11ca22ec0b243b6abe47469d6894267f41dd30db0bd051c8340",
+    # pin move v0.7.0 S0: the S0 amendments of PGX-1, -2, -3, -5, -13 and -21; the value before it was
+    # 0a64a0582115a11ca22ec0b243b6abe47469d6894267f41dd30db0bd051c8340
+    "docs/pharmacogenomics.md": "e878646fee33dbd4c7a6418da5b24d8a8c270022141c876948d48a7ae94bb571",
 }
 CH6_BASE_SCHEMA = "e9ec14452b94d8230a0f20bd75758d6b55acb30f9619d7d6f5f78fa031baecf5"
 
