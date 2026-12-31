@@ -13769,9 +13769,12 @@ V070S2_NEW_T4 = (
 # Projections (plan section 3): a cell is put back to its pre-S2 value only when it holds exactly the S2 value, so
 # the gates that read the pre-S2 record still see every other change.
 V070S2_PRIOR_T1 = {
-    'rs1801152': {'decision': ('included', 'excluded'), 'reason code': ('-', 'evidence-not-in-pack')},
-    'rs80338737': {'decision': ('included', 'excluded'), 'reason code': ('-', 'evidence-not-in-pack')},
-    'rs62653012': {'decision': ('included', 'excluded'), 'reason code': ('-', 'evidence-not-in-pack'), 'label used in report': ('RPE65-related recessive retinopathy', 'not provided')},
+    'rs1801152': {'direction/meaning': ('one copy: carrier; two copies: phenylketonuria', '-'),
+                  'decision': ('included', 'excluded'), 'reason code': ('-', 'evidence-not-in-pack')},
+    'rs80338737': {'direction/meaning': ('one copy: carrier; two copies: arginine:glycine amidinotransferase deficiency', '-'),
+                  'decision': ('included', 'excluded'), 'reason code': ('-', 'evidence-not-in-pack')},
+    'rs62653012': {'direction/meaning': ('one copy: carrier; two copies: RPE65-related recessive retinopathy', '-'),
+                  'decision': ('included', 'excluded'), 'reason code': ('-', 'evidence-not-in-pack'), 'label used in report': ('RPE65-related recessive retinopathy', 'not provided')},
     'rs1801133': {'label used in report': ('Plasma homocysteine levels', 'Plasma total homocysteine'), 'reason code': ('evidence-not-in-pack', 'ancestry-informative')},
     'rs671': {'effect allele (fwd, GRCh37)': ('A', '-'), 'build/strand': ('GRCh37/forward', '-'), 'reason code': ('single-study', 'ancestry-informative')},
     'rs4988235': {'reason code': ('no-independent-confirmation', 'ancestry-informative')},
@@ -13787,7 +13790,10 @@ V070S2_PRIOR_T1 = {
     'rs28730670': {'reason code': ('inheritance-out-of-scope', 'evidence-not-in-pack')},
     'rs60449251': {'reason code': ('inheritance-out-of-scope', 'evidence-not-in-pack'), 'label used in report': ('Alexander disease', 'not provided')},
     'rs61622935': {'reason code': ('inheritance-out-of-scope', 'evidence-not-in-pack')},
-    'rs28942080': {'reason code': ('inheritance-unresolved', 'evidence-not-in-pack')},
+    'rs28942080': {'sources (typed ids)': (
+        'dbsnp:rs28942080;clinvar:vcv:3696;gnomad:19-11224419-G-A;clinvar:rcv:RCV000003884;clingen:assertion_81788cfe-7520-4821-b80b-3ee0b2018909-2021-02-24T170000.000Z',
+        'dbsnp:rs28942080;clinvar:vcv:3696;gnomad:19-11224419-G-A;clingen:assertion_81788cfe-7520-4821-b80b-3ee0b2018909-2021-02-24T170000.000Z'),
+                   'reason code': ('inheritance-unresolved', 'evidence-not-in-pack')},
     'rs80356655': {'reason code': ('inheritance-unresolved', 'evidence-not-in-pack')},
     'rs4987049': {'reason code': ('owner-declined', 'evidence-not-in-pack')},
     'rs80358461': {'reason code': ('owner-declined', 'evidence-not-in-pack')},
@@ -13890,6 +13896,12 @@ def check_v070s2_orientation(tables):
 def _v070s2_t4_cells(r):
     return (r["rsID"], r["study accession"], r["PMID"], r["effect allele (fwd, GRCh37)"], r["orientation"],
             r["direction"], r["p-value"], r["cohort id"], r["counted"])
+
+
+# row id of a counted row: (trait (reported), sample ancestry, sample size), from the captured study and association
+V070S2_COUNTED_FIELDS = {
+    'a227838466': ('Alcohol flushing', 'East Asian discovery, East Asian replication', '13456+1560'),
+}
 
 
 def check_v070s2_t4_complete(tables):
@@ -14022,6 +14034,10 @@ def _v070s2_orientation_gate():
         world = _v070s2_edit(tables, "T1", "rsID", "rs671", rationale=bad)
         _has(check_v070s2_orientation(world), "orientation-differs: rs671 a227838466 claims verified", what)
         _has(check_v070s2_orientation(world), "orientation-site-differs: rs671", what)
+    _require("the placement of rs671 is written once", why.count("NC_000012.11 12:112241766") == 1)
+    moved = _v070s2_edit(tables, "T1", "rsID", "rs671",
+                         rationale=why.replace("NC_000012.11 12:112241766", "NC_000012.11 13:112241766"))
+    _has(check_v070s2_orientation(moved), "orientation-site-differs: rs671", "a chromosome its accession does not name")
     listed = next(r for r in tables["T1"] if r["rsID"] == "rs1801133")["rationale"]
     for claim in ("", "; gnomAD complement frequency 0", "; risk allele 0.33 against 0.3396", "; frequency 0.50"):
         _require("a listed complement stays unverified whatever a frequency says",
@@ -14038,6 +14054,10 @@ def _v070s2_t4_complete_gate():
     for rid in ("a34069", "a34051"):  # an opposing row, an unknown-cohort row
         _has(check_v070s2_t4_complete(_v070s2_without(tables, "T4", "row id", rid)), "t4-row-missing: rs12913832 " + rid, rid)
     _has(check_v070s2_t4_complete(_v070s2_edit(tables, "T4", "row id", "a15590", counted="yes")), "t4-row-differs", "claim")
+    for cell, value in (("trait (reported)", "Alcohol flush reaction"), ("sample ancestry", "European"),
+                        ("sample size", "1000000")):
+        _has(check_v070s2_t4_complete(_v070s2_edit(tables, "T4", "row id", "a227838466", **{cell: value})),
+             "t4-counted-fields-differ: a227838466", cell)
     return True
 
 
@@ -14093,7 +14113,7 @@ V070S2_MATRIX = {
     'rs28730670': ('Immunodeficiency 14', '132806=A/match/P/3;541092=T/other-allele/B/2;578525=G/other-allele/P/3', 'eligible', '132806', 'reviewed by expert panel', '3', 'AD', 'excluded', 'inheritance-out-of-scope', 'RCV000119275'),
     'rs60449251': ('Alexander disease', '66478=C/match/P/3', 'eligible', '66478', 'reviewed by expert panel', '3', 'AD', 'excluded', 'inheritance-out-of-scope', 'RCV000192119'),
     'rs61622935': ('Alexander disease', '16172=A/match/P/3;16173=T/other-allele/P/0', 'eligible', '16172', 'reviewed by expert panel', '3', 'AD', 'excluded', 'inheritance-out-of-scope', 'RCV000017555'),
-    'rs28942080': ('Hypercholesterolemia, familial, 1', '3696=A/other-condition/P/3;251900=T/other-allele/P/3;993226=C/other-allele/P/3', 'excluded:no-allele-condition-match', '-', '-', '-', 'UNRESOLVED', 'excluded', 'inheritance-unresolved', None),
+    'rs28942080': ('Hypercholesterolemia, familial, 1', '3696=A/match/P/3;251900=T/other-allele/P/3;993226=C/other-allele/P/3', 'eligible', '3696', 'reviewed by expert panel', '3', 'UNRESOLVED', 'excluded', 'inheritance-unresolved', 'RCV000003884'),
     'rs80356655': ('Maturity-onset diabetes of the young type 2', '16134=A/match/P/2;3024420=C/other-allele/P/3;3024421=T/other-allele/P/3', 'eligible', '16134', 'criteria provided, multiple submitters, no conflicts', '2', 'UNRESOLVED', 'excluded', 'inheritance-unresolved', 'RCV000020167'),
 }
 V070S2_CARRIER_RSIDS = (
@@ -14101,6 +14121,13 @@ V070S2_CARRIER_RSIDS = (
     'rs75354240', 'rs104893894', 'rs28940289', 'rs61748478', 'rs61748485', 'rs363811',
     'rs28730670', 'rs60449251', 'rs61622935', 'rs28942080', 'rs80356655',
 )
+# rsID: (the statement the captured record supports, the earlier statement that it does not support)
+_V070S2_MODEL_FACT = ("the cited ClinVar record states autosomal recessive inheritance, but ClinVar is not an accepted "
+                      "inheritance source", "no captured structured record states a model")
+V070S2_RATIONALE_FACTS = {
+    'rs28940289': _V070S2_MODEL_FACT, 'rs61748478': _V070S2_MODEL_FACT, 'rs61748485': _V070S2_MODEL_FACT,
+    'rs28942080': ("the pair is eligible at 3 stars (RCV000003884", "no-allele-condition-match"),
+}
 V070S2_CLINGEN = {
     'PAH': 'assertion_5a617cb4-94ec-4f34-b97e-10d9808a1581-2020-04-24T160000.000Z',
     'GATM': 'assertion_d63bfeff-882d-400f-af17-277a702fd09b-2019-03-08T170000.000Z',
@@ -14167,6 +14194,9 @@ def check_v070s2_health_tables(tables):
         want = ["clinvar:rcv:" + rcv] if rcv else []
         if cited != want or not set(want) <= set(t5.get(rs, ())):
             errors.append("record-differs: %s cites %r, matched %r" % (rs, cited, want))
+    for rs, (stated, unsupported) in V070S2_RATIONALE_FACTS.items():
+        if stated not in t1[rs]["rationale"] or unsupported in t1[rs]["rationale"]:
+            errors.append("rationale-fact-differs: %s" % rs)
     added = sum(1 for r in tables["T3"] if r["rsID"] in V070S2_CARRIER_RSIDS)
     if added != len(V070S2_MATRIX):
         errors.append("t3-addition-count: %d, the matrix gives %d" % (added, len(V070S2_MATRIX)))
@@ -14179,7 +14209,7 @@ def _v070s2_health_tables_gate():
     _clean(check_v070s2_health_tables(tables), "the carrier records against the label matrix")
     cases = (("T1", "rs61748485", {"label used in report": "not provided"}, "t1-differs: rs61748485"),
              ("T1", "rs74602141", {"reason code": "evidence-not-in-pack"}, "t1-differs: rs74602141"),
-             ("T2", "rs28942080", {"pair outcome": "eligible"}, "t2-differs: rs28942080"),
+             ("T2", "rs28942080", {"pair outcome": "excluded:no-allele-condition-match"}, "t2-differs: rs28942080"),
              ("T2", "rs80356655", {"stars": "3"}, "t2-differs: rs80356655"),
              ("T3", "rs363811", {"model": "AR"}, "t3-differs: rs363811"),
              ("T3", "rs28730670", {"model": "UNRESOLVED"}, "t3-differs: rs28730670"))
@@ -14190,6 +14220,11 @@ def _v070s2_health_tables_gate():
     shared = _v070s2_edit(tables, "T1", "rsID", "rs80356655",
                           **{"sources (typed ids)": src.replace("RCV000020167", "RCV006978316")})
     _has(check_v070s2_health_tables(shared), "record-differs: rs80356655", "the shared record as the matched one")
+    for rs, (stated, unsupported) in V070S2_RATIONALE_FACTS.items():
+        why = next(r for r in tables["T1"] if r["rsID"] == rs)["rationale"]
+        for bad, what in ((why.replace(stated, ""), "the statement removed"), (why + "; " + unsupported, "both stated")):
+            _has(check_v070s2_health_tables(_v070s2_edit(tables, "T1", "rsID", rs, rationale=bad)),
+                 "rationale-fact-differs: " + rs, what)
     return True
 
 
@@ -14548,6 +14583,11 @@ def _v070s2_staged_join_gate():
              "join-build_inputs: rs80338737 has 0"),
             (dict(staged, variants=staged["variants"][1:]), "join-variants: rs1801152 has 0")):
         _has(check_v070s2_staged_join(tables, edited), code, code)
+    why = next(r for r in tables["T1"] if r["rsID"] == "rs1801152")["rationale"]
+    _require("the refusal case edits the named GRCh37 placement", why.count("NC_000012.11 12:103234251") == 1)
+    _has(check_v070s2_staged_join(_v070s2_edit(tables, "T1", "rsID", "rs1801152", rationale=why.replace(
+        "NC_000012.11 12:103234251", "NC_000012.11 13:103234251")), staged),
+         "build-input-t1-differs: rs1801152", "a T1 rationale chromosome that differs from the accession")
     stars = _v070s2_edit(tables, "T2", "rsID", rs, stars="2")
     _has(check_v070s2_staged_join(stars, staged), "evidence-record-differs: " + rs, "T2 stars that differ")
     src = next(r for r in tables["T5"] if r["rsID"] == rs)["pack file index id"]
@@ -14582,6 +14622,107 @@ def _v070s2_carrier_rationale_gate():
     other = _v070s2_edit(tables, "T1", "rsID", rs, assayability_status="assayed")
     _has(check_v070s2_carrier_rationale(other, staged, listed), "assayability-differs: " + rs, "assayability")
     return True
+
+# The safety text of the three included carriers, cell by cell (owner decisions 1 and 2 of the S2 code reviews)
+_V070S2_LIMITS = ("array presence not verified; one of many %s variants, so a result without it does not exclude carrier "
+                  "status; a detected copy is an array call that should be confirmed by a clinical-grade test; the "
+                  "`rare_ppv` caveat is not attached while the gnomAD frequency is null, and S3 attaches it")
+_V070S2_D8 = ("; multi-allelic site (dbSNP alternates %s): criteria 1 and 4 are read for the reference/effect pair "
+              "(D8)")
+_V070S2_WHY = ("strand: non-palindromic %(shown)s (dbSNP %(site)s); S0 carrier-batch finder row (r221 survey Part B): "
+               "ClinVar VCV %(vid)s, Pathogenic, reviewed by expert panel, %(submitters)s, label %(label)s from its "
+               "condition list; v0.7.0 S2 (owner approval %(entry)s, 2026-12-31): ClinVar %(rcv)s, Pathogenic, "
+               "reviewed by expert panel (VariationID %(vid)s); AR from GeneReviews %(nbk)s, confirmed by the owner "
+               "from its Mode of Inheritance section, with a ClinGen gene-disease record; criterion 4: the %(pair)s "
+               "reference and effect pair is non-palindromic; criterion 7: carrier status only, one copy is not the "
+               "condition, two copies are never worded as affected, and no diagnosis, risk figure or recommendation "
+               "follows; criterion 8: the gnomAD v2.1.1 lookup of the variant answers Variant not found, which is no "
+               "frequency figure and not a zero; no captured structured record shows the variant to be "
+               "ancestry-informative, it is not in the list of RD-86 and it is not flagged; assayability stays "
+               "unknown-provisional")
+V070S2_CARRIER_TEXT = {
+    "rs1801152": {
+        "direction/meaning": "one copy: carrier; two copies: phenylketonuria",
+        "rationale": _V070S2_WHY % {
+            "shown": "G/T", "site": "NC_000012.11 12:103234251 G>A,C,T", "vid": "1810390",
+            "submitters": "1 submitters", "label": "'Phenylketonuria'", "entry": "A3", "rcv": "RCV002509877",
+            "nbk": "NBK1504", "pair": "G/T"},
+        "limitations": _V070S2_LIMITS % "PAH" + _V070S2_D8 % "A, C, T"},
+    "rs80338737": {
+        "direction/meaning": "one copy: carrier; two copies: arginine:glycine amidinotransferase deficiency",
+        "rationale": _V070S2_WHY % {
+            "shown": "C/T", "site": "NC_000015.9 15:45661562 C>A,T", "vid": "7302", "submitters": "4 submitters",
+            "label": "'Arginine:glycine amidinotransferase deficiency'", "entry": "A4", "rcv": "RCV000007725",
+            "nbk": "NBK3794", "pair": "C/T"},
+        "limitations": _V070S2_LIMITS % "GATM" + _V070S2_D8 % "A, T"},
+    "rs62653012": {
+        "direction/meaning": "one copy: carrier; two copies: RPE65-related recessive retinopathy",
+        "rationale": _V070S2_WHY % {
+            "shown": "T/C", "site": "NC_000001.10 1:68903895 T>C", "vid": "98826", "submitters": "2 submitters",
+            "label": "'not provided'", "entry": "A5", "rcv": "RCV003764785", "nbk": "NBK549574", "pair": "T/C"},
+        "limitations": _V070S2_LIMITS % "RPE65"},
+}
+V070S2_CAUTION = "the `rare_ppv` caveat is not attached while the gnomAD frequency is null, and S3 attaches it"
+
+
+def check_v070s2_carrier_text(tables):
+    """The direction or carrier marking, the classification and criteria record, and the limits of a result of each
+    included carrier, each as a whole cell: an added, removed or reversed statement is refused."""
+    errors, t1 = [], {r["rsID"]: r for r in tables["T1"]}
+    for rs, cells in V070S2_CARRIER_TEXT.items():
+        errors += ["carrier-text-differs: %s %s" % (rs, c) for c, want in cells.items() if t1[rs][c] != want]
+    return _result(errors, len(V070S2_CARRIER_TEXT))
+
+
+@v070s2_gate("V070S2.carrier_text")
+def _v070s2_carrier_text_gate():
+    tables = _v070s2_tables()
+    _clean(check_v070s2_carrier_text(tables), "the safety text of the three carriers")
+    for rs, cell, old, new in (
+            ("rs1801152", "limitations", "should be confirmed by", "needs no confirmation by"),
+            ("rs80338737", "limitations", "does not exclude carrier status", "excludes carrier status"),
+            ("rs1801152", "rationale", "or recommendation follows", "or recommendation follows, seek treatment"),
+            ("rs1801152", "rationale", "ClinVar RCV002509877, Pathogenic", "ClinVar RCV002509877, Uncertain significance"),
+            ("rs62653012", "limitations", "is an array call", "is a rare-allele array call"),
+            ("rs62653012", "rationale", "unknown-provisional", "unknown-provisional; a rare variant"),
+            ("rs80338737", "direction/meaning", "one copy: carrier", "one copy: affected")):
+        row = next(r for r in tables["T1"] if r["rsID"] == rs)
+        _require("the refusal case edits the row: " + old, row[cell].count(old) == 1)
+        _has(check_v070s2_carrier_text(_v070s2_edit(tables, "T1", "rsID", rs, **{cell: row[cell].replace(old, new)})),
+             "carrier-text-differs: %s %s" % (rs, cell), new)
+    return True
+
+
+def check_v070s2_rare_caution(tables, staged, loop_text):
+    """A null frequency gives the rarity `unknown`, so no detected copy of a staged carrier gets `rare_ppv`. Until S3
+    attaches it, each limitations cell and the S2 run record say so by name."""
+    errors, t1 = [], {r["rsID"]: r for r in tables["T1"]}
+    for rs in V070S2_APPROVED_RSIDS:
+        if staged["build_inputs"].get(rs, {}).get("gnomad_af", 0) is not None:
+            errors.append("caution-frequency-held: %s" % rs)
+        if V070S2_CAUTION not in t1[rs]["limitations"]:
+            errors.append("caution-not-recorded: %s" % rs)
+    record = [l for l in loop_text.split("\n") if l.startswith("- **S2 run record (v0.7.0")]
+    if len(record) != 1 or V070S2_CAUTION not in record[0]:
+        errors.append("caution-not-handed-over")
+    return _result(errors, len(V070S2_APPROVED))
+
+
+@v070s2_gate("V070S2.rare_caution_handoff")
+def _v070s2_rare_caution_gate():
+    tables, staged, text = _v070s2_tables(), _v070s2_staged(), _v070s2_loop_spec()
+    _clean(check_v070s2_rare_caution(tables, staged, text), "the missing rare-call caution, recorded and handed to S3")
+    for rs in V070S2_APPROVED_RSIDS:
+        limits = next(r for r in tables["T1"] if r["rsID"] == rs)["limitations"]
+        edited = _v070s2_edit(tables, "T1", "rsID", rs, limitations=limits.replace(V070S2_CAUTION, ""))
+        _has(check_v070s2_rare_caution(edited, staged, text), "caution-not-recorded: " + rs, rs)
+    _has(check_v070s2_rare_caution(tables, staged, text.replace(V070S2_CAUTION, "")), "caution-not-handed-over",
+         "the run record without it")
+    held = copy.deepcopy(staged)
+    held["build_inputs"]["rs1801152"]["gnomad_af"] = 0.001
+    _has(check_v070s2_rare_caution(tables, held, text), "caution-frequency-held: rs1801152", "a frequency held")
+    return True
+
 
 V070S2_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 9: "nine", 10: "ten", 13: "thirteen", 44: "44"}
 
