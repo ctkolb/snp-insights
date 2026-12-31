@@ -20,6 +20,8 @@ Three families of ids:
   R1B.char_*  characterization of files this work must not touch.
 """
 import contextlib
+import html
+import collections
 import copy
 import datetime
 from decimal import Decimal
@@ -8184,12 +8186,15 @@ def _run_s2_pairs(attempt):
 # these reads the list as its own source: the expected values are literals of this file and the curation record.
 # =============================================================================
 S2_LIST_REL = "data/targets.release-content.json"
+# pin move v0.7.0 S3: the list names the successor capture; the v0.6.0 manifest stays in its curation bullet
+S2_PRIOR_MANIFEST_SHA256 = "931cddbb0f5ebaeefb4c63cb7b59444ec8013b4a3bb5276c486f513ccaf214c8"
 S2_CAPTURE = {"dataset": "gnomad_r2_1",
-              "manifest_sha256": "931cddbb0f5ebaeefb4c63cb7b59444ec8013b4a3bb5276c486f513ccaf214c8",
+              "manifest_sha256": "6f9bea7a8de509a2a447728a770e12131f2e2285d52dce812d8a19b324a5adc1",
               "disjoint_samples": {"path": "gnomad-v2-1-news.html",
                                    "sha256": "bc4626df221eafb340bc49abcf2d5c76a293190e21327194033dda46ac664a79"}}
 S2_ENTRY_ORDER = ("rs1800562", "rs1799963", "rs6025", "rs1799807", "rs121908529", "rs185803104", "rs180177314",
-                  "rs11591147", "rs10741657", "rs10455872", "rs28929474", "rs113993960")
+                  "rs11591147", "rs10741657", "rs10455872", "rs28929474", "rs113993960",
+                  "rs1801152", "rs80338737", "rs62653012")  # pin move v0.7.0 S3: the three merged carriers
 # sha256 of the canonical JSON of each frequency record, derived from the frozen capture by an offline check outside the
 # repository (sheet r340 6.4, C-SIDE), never from the list.
 S2_RECORD_DIGESTS = {
@@ -8536,10 +8541,13 @@ def _run_v060s2(attempt):
     def capture_named_by_the_list_is_the_recorded_one():
         import content
         _require("the list names the capture", content.load_list()["capture"] == S2_CAPTURE)
-        bullet = [line for line in read_doc().splitlines() if line.startswith("- v0.6.0 frequency capture:")]
-        _require("one capture bullet", len(bullet) == 1)
-        for digest in (S2_CAPTURE["manifest_sha256"], S2_CAPTURE["disjoint_samples"]["sha256"]):
-            _require("the capture bullet records %s..." % digest[:12], digest in bullet[0])
+        # pin move v0.7.0 S3: the v0.6.0 bullet keeps its manifest; the successor capture has its own bullet
+        for start, manifest in (("- v0.6.0 frequency capture:", S2_PRIOR_MANIFEST_SHA256),
+                                ("- v0.7.0 successor frequency capture:", S2_CAPTURE["manifest_sha256"])):
+            bullet = [line for line in read_doc().splitlines() if line.startswith(start)]
+            _require("one capture bullet %r" % start, len(bullet) == 1)
+            for digest in (manifest, S2_CAPTURE["disjoint_samples"]["sha256"]):
+                _require("the capture bullet records %s..." % digest[:12], digest in bullet[0])
         return True
     attempt("V060S2.T-CAP.capture_named_by_the_list_is_the_recorded_one", capture_named_by_the_list_is_the_recorded_one)
 
@@ -8551,9 +8559,9 @@ def _run_v060s2(attempt):
         got = {key: fields for key, fields in got.items() if fields}
         _require("the entries and gene tables hold exactly the approved fields: %r" % sorted(got),
                  _v030_digest(got) == _v030_digest(S2_ADDED_FIELDS))
-        _require("six frequencies, two directions, eleven and seven explanations",
+        _require("six frequencies, two directions, fourteen and seven explanations",  # pin move v0.7.0 S3
                  [sum(name in f for f in got.values()) for name in ("frequency", "direction", "explanation")]
-                 == [6, 2, 18])
+                 == [6, 2, 21])
         _require("no row of a gene table holds a field", content._field_inside(
             [value for table in panel["pgx_genes"].values() for value in table.values()
              if isinstance(value, list)]) is None)
@@ -8742,7 +8750,11 @@ S2_TEXTS = {
          "ABCG2",)),
 }
 # owner of a text (rsID or gene) -> its explanation.source_ids, in order
+# v0.7.0 S3 (D-texts): the three texts of the merged carriers, their sources and second reading
 S2_EXPLANATION_SOURCES = {
+    "rs1801152": ["genereviews:NBK1504"],
+    "rs80338737": ["genereviews:NBK3794"],
+    "rs62653012": ["genereviews:NBK549574"],
     "rs1800562": ["genereviews:NBK1440", "medgen:C3469186"],
     "rs1799963": ["genereviews:NBK1148"],
     "rs6025": ["genereviews:NBK1368"],
@@ -8764,6 +8776,12 @@ S2_EXPLANATION_SOURCES = {
 }
 # source file -> (sha256 of the whole file, retrieval date, tier)
 S2_TEXT_SOURCE_FILES = {
+    "217-genereviews-NBK1504.pdf": ("0f25ff0e2f9eb2f001cd719b661da2ef7a3916cac0896eb2632c569d6fb1f72e",
+        "2026-12-30", "P2"),
+    "209-genereviews-NBK3794.pdf": ("789ae1399f3e22abd38602b576d7cefdaecf77e61bfc89f22027e7844c1623d2",
+        "2026-12-30", "P2"),
+    "208-genereviews-NBK549574.pdf": ("049c8f1322f6ce979dedcf5c93b3dcc4fb8a6e9a7410ae7dda139b6687210ce0",
+        "2026-12-30", "P2"),
     "C3469186.html": ("51ae40a746dddc85a23ef1faca52937312cfb20f4ea11f870c7c82a8add4b2c5",
         "2026-12-07", "P2"),
     "NBK1440.html": ("dc5cba555cec8077c5d663b4cf8a70fd3ac3e7fb86a31010eeb8b1d2e28605bb",
@@ -8813,6 +8831,24 @@ S2_TEXT_SOURCE_FILES = {
     "gene-result-NUDT15.json": ("f90b938bb42e678d194f5471066e4131c54e9a84b7783463a15ea80802a6603c",
         "2026-12-07", "P2"),
 }
+S2_TEXTS.update({
+    "phenylalanine-buildup": (
+        "condition",
+        "<label> is an inherited condition in which the amino acid phenylalanine builds up in the blood.",
+        "5d82d968876e63fad872e2ce566c16102dcf7b55af77343f46b5a95063c62149",
+        (("rs1801152", "Phenylketonuria"),)),
+    "creatine-making": (
+        "condition",
+        "<label> is an inherited condition that disturbs how the body makes creatine.",
+        "c062c5e1efa38d275a54fa7f0fb967f2dea94ba8172a74cc1346b573bc4b4317",
+        (("rs80338737", "Arginine:glycine amidinotransferase deficiency"),)),
+    "retina-degeneration": (
+        "condition",
+        "<label> is an inherited condition in which the retina of the eye degenerates over time.",
+        "b9d81e651be63c39513bb93d558173486b6c67246f4db9b4765bd3ea233438a7",
+        (("rs62653012", "RPE65-related recessive retinopathy"),)),
+})
+
 # T10 row by row: (text id, owner, fact, source id or "-", source file, place, passage sha256)
 S2_T10_ROWS = (
     ("iron-uptake", "rs1800562",
@@ -8998,6 +9034,30 @@ S2_T10_ROWS = (
      "$[1].implications.ABCG2",
      "cfb45a72fdbd8f6fc4eee964cb8bb2602a997ade79bd14e04132348d6ca2ddcf"),
 )
+# v0.7.0 S3: the eight rows of the three texts, hashed by the trim rule of the T10 introduction (r462 F07)
+V070S3_T10_ROWS = tuple(
+    (text_id, owner, fact, "genereviews:" + book, name, place, passage)
+    for text_id, owner, book, name, facts in (
+        ("phenylalanine-buildup", "rs1801152", "NBK1504", "217-genereviews-NBK1504.pdf", (
+            ("builds up in the blood", "text lines 358-359",
+             "320386414a49b1ae2c6094f061bdb2f284203f5bb9a9a82fe8d9426ac15a4ba8"),
+            ("inherited", "text line 72", "ffb81d3e26ad6d7fcce9bfc7db28b6c5bc09ce88e6b2c753b35a10c83dcb4f1d"),
+            ("phenylalanine is an amino acid", "text line 541",
+             "d62b0474bcbbfa56f716f1c19cfac95610b3675b7900f2bb2598e6fe048613b0"))),
+        ("creatine-making", "rs80338737", "NBK3794", "209-genereviews-NBK3794.pdf", (
+            ("a disorder of creatine synthesis", "text lines 12-13",
+             "a96f095059233260b967e142960233f91d87e24ebbcfc155441e305092bed966"),
+            ("inherited", "text lines 38-39", "999c8f0a74d3934345167f0aa4c402caa66fc36e95759e954fa10795330ac703"))),
+        ("retina-degeneration", "rs62653012", "NBK549574", "208-genereviews-NBK549574.pdf", (
+            ("degeneration of the retina", "text line 5",
+             "274a74035b1ae6ed940db8f00f8cdbc820e7749844fa03680b820c3fbd3afce6"),
+            ("inherited", "text lines 61-62", "484280c71218baec7542f46b45742362c3532219cacf95ff7a7563e1ec7409a3"),
+            ("over time", "text lines 228-230",
+             "f3cd8398af7978baa4f11540715590ef58e6eb96449cc966a927587e2e59ca12"))))
+    for fact, place, passage in facts)
+S2_T10_ROWS += V070S3_T10_ROWS
+V070S3_T10_REVIEWER, V070S3_T10_OWNER = "snp-v070-S3-R-SPEC-r462", "D-texts, 2026-12-31"
+V070S3_TEXT_IDS = ("phenylalanine-buildup", "creatine-making", "retina-degeneration")
 S2_T10_HEADER = ["text id", "kind", "text (with slot)", "text sha256", "applies to", "source ids", "fact",
                  "support (source id or file, place)", "passage sha256", "source sha256", "retrieved (UTC date)",
                  "tier", "RD-32 reviewer", "owner approval"]
@@ -9034,10 +9094,12 @@ def s2_expected_t10():
     for text_id, owner, fact, source_id, name, place, passage in S2_T10_ROWS:
         kind, text, text_hash, _owners = S2_TEXTS[text_id]
         digest, retrieved, tier = S2_TEXT_SOURCE_FILES[name]
+        reviewer, approval = ((V070S3_T10_REVIEWER, V070S3_T10_OWNER) if text_id in V070S3_TEXT_IDS
+                              else (S2_T10_REVIEWER, S2_T10_OWNER))
         rows.append(dict(zip(S2_T10_HEADER, (
             text_id, kind, "`%s`" % text, text_hash, owner if kind == "gene" else "%s %s" % (owner, markers[owner][1]),
             ";".join(S2_EXPLANATION_SOURCES[owner]), fact, "%s; %s; %s" % (source_id, name, place), passage, digest,
-            retrieved, tier, S2_T10_REVIEWER, S2_T10_OWNER))))
+            retrieved, tier, reviewer, approval))))
     return rows
 
 
@@ -9090,8 +9152,9 @@ for _owner in sorted(s2_entry_owners()) + sorted(s2_gene_owners()):
 def _run_v060s2b(attempt):
     def registry_is_the_approved_one():
         import content
-        _require("eleven texts, eighteen owners", len(S2_TEXTS) == 11
-                 and len(s2_entry_owners()) == 11 and len(s2_gene_owners()) == 7)
+        # pin move v0.7.0 S3: three texts and three owners more
+        _require("fourteen texts, twenty-one owners", len(S2_TEXTS) == 14
+                 and len(s2_entry_owners()) == 14 and len(s2_gene_owners()) == 7)
         _require("the registry differs from the approved one: %r" % sorted(content.TEXTS),
                  content.TEXTS == s2_expected_registry())
         _require("the registry passes the form rules and bans", content.check_registry(content.TEXTS) == [])
@@ -9105,7 +9168,8 @@ def _run_v060s2b(attempt):
     def t10_holds_exactly_the_approved_rows():
         import content
         rows = _s2_table(S2_T10_HEADER)
-        _require("T10 has %d rows, %d are approved" % (len(rows), len(S2_T10_ROWS)), len(rows) == len(S2_T10_ROWS) == 36)
+        # pin move v0.7.0 S3: eight rows of the three new texts
+        _require("T10 has %d rows, %d are approved" % (len(rows), len(S2_T10_ROWS)), len(rows) == len(S2_T10_ROWS) == 44)
         problems = s2_text_record_problems(content.TEXTS, rows)
         _require("T10 and the registry differ from the approved record: %r" % problems, not problems)
         _require("rs1799807 has no row", not any(r["applies to"].startswith("rs1799807") for r in rows))
@@ -9175,11 +9239,12 @@ def _run_v060s2b(attempt):
         approved = content.load_list()
         entries = {e["key"]["rsid"]: e for e in approved["entries"]}
         order = [v["rsid"] for v in read_panel()["variants"] if v["rsid"] in entries]
-        _require("twelve entries in panel order: %r" % list(entries),
-                 [e["key"]["rsid"] for e in approved["entries"]] == order and len(order) == 12)
+        # pin move v0.7.0 S3: fifteen entries, fourteen of them with a text
+        _require("fifteen entries in panel order: %r" % list(entries),
+                 [e["key"]["rsid"] for e in approved["entries"]] == order and len(order) == 15)
         _require("the seven genes", sorted(approved["genes"]) == sorted(s2_gene_owners()))
         got = {rsid: e["explanation"] for rsid, e in entries.items() if "explanation" in e}
-        _require("eleven entries hold the approved field",
+        _require("fourteen entries hold the approved field",
                  got == {rsid: s2_explanation(rsid) for rsid in s2_entry_owners()})
         _require("rs1799807 is listed without a text", "rs1799807" in entries and "rs1799807" not in got)
         for rsid, (_text_id, label) in s2_entry_owners().items():
@@ -9192,7 +9257,7 @@ def _run_v060s2b(attempt):
     def panel_holds_the_approved_explanations():
         panel = read_panel()
         got = {v["rsid"]: v["explanation"] for v in panel["variants"] if "explanation" in v}
-        _require("the eleven entry explanations: %r" % sorted(got),
+        _require("the fourteen entry explanations: %r" % sorted(got),
                  got == {rsid: s2_explanation(rsid) for rsid in s2_entry_owners()})
         genes = {g: t["explanation"] for g, t in panel["pgx_genes"].items() if "explanation" in t}
         _require("the seven gene explanations: %r" % sorted(genes),
@@ -9960,12 +10025,23 @@ R266_NINE_RELEASE_LABELS = {
 }
 
 
-def r266_merged_label(source, *staged_files):
-    head, tail = R266_NINE_RELEASE_LABELS[source].rsplit(" and ", 1)
+def _r266_add_capture(label, date, served):
+    head, tail = label.rsplit(" and ", 1)
+    return "%s, %s and %s (%d %s)" % (head, tail, date, served, "entry" if served == 1 else "entries")
+
+
+def r266_merged_label(source, *staged_files, later=()):
+    """The label of `source`: the nine captures, then the capture of `staged_files`, then one capture for each file of
+    `later` that the source served. A file without a frequency serves no gnomAD entry (v0.7.0 S3, F08)."""
     dates = {f["provenance"]["retrieved"] for f in staged_files}
     _require("the staged files carry one retrieval date: %r" % sorted(dates), len(dates) == 1)
     served = {rs for f in staged_files for rs in f["build_inputs"]}
-    return "%s, %s and %s (%d %s)" % (head, tail, dates.pop(), len(served), "entry" if len(served) == 1 else "entries")
+    label = _r266_add_capture(R266_NINE_RELEASE_LABELS[source], dates.pop(), len(served))
+    for f in later:
+        count = sum(1 for b in f["build_inputs"].values() if source == "dbSNP" or b["gnomad_af"] is not None)
+        if count:
+            label = _r266_add_capture(label, f["provenance"]["retrieved"], count)
+    return label
 
 
 def _s2_build_in_process(argv, approved):
@@ -9984,7 +10060,7 @@ def _s2_build_in_process(argv, approved):
     return code, err.getvalue()
 
 
-def _staged_combined_build(staged, fast_track=None, raw=False, approved=S2_EMPTY_LIST, prior=None):
+def _staged_combined_build(staged, fast_track=None, raw=False, approved=S2_EMPTY_LIST, prior=None, later=()):
     """The nine shipped entries plus the staged ones, built offline into a temporary panel from the in-repository cache
     of the shipped panel and the staged build inputs (GRCh37 placement and the gnomAD frequency of the effect allele,
     from the frozen pack). With `fast_track` (the staged fast-track file, r233) its entries follow the staged PGx
@@ -9993,7 +10069,8 @@ def _staged_combined_build(staged, fast_track=None, raw=False, approved=S2_EMPTY
     these historical builds is `approved`, the empty one by default (v0.6.0 S2); with None the build is the real command
     line in its own process, which reads the shipped list. With `prior` the output file holds those bytes before the
     build, and the result is (exit code, standard error, the file's bytes after it), for a build that is to be
-    refused."""
+    refused. The files of `later` (the v0.7.0 staged carrier file) follow by the fast-track merge; an entry of theirs
+    with no captured frequency gets no gnomAD row."""
     merge = _s3b9_merge()
     shipped_panel = r255_nine_entry_panel(read_panel())
     directory = tempfile.mkdtemp(prefix="s3b9-combined-")
@@ -10007,6 +10084,10 @@ def _staged_combined_build(staged, fast_track=None, raw=False, approved=S2_EMPTY
             targets, evidence_file = _s3b10_merge()(targets, evidence_file, fast_track)
             build_inputs.update(fast_track["build_inputs"])
             staged_entries += list(fast_track["variants"])
+        for extra in later:
+            targets, evidence_file = _s3b10_merge()(targets, evidence_file, extra)
+            build_inputs.update(extra["build_inputs"])
+            staged_entries += list(extra["variants"])
         paths = {}
         for name, obj in (("targets.json", targets), ("evidence.json", evidence_file)):
             paths[name] = os.path.join(directory, name)
@@ -10021,8 +10102,9 @@ def _staged_combined_build(staged, fast_track=None, raw=False, approved=S2_EMPTY
         lines = []
         for rs, b in build_inputs.items():
             coords[rs] = (b["chromosome"], b["position"], b["reference_allele"], b["alternate_alleles"])
-            lines.append(s2_gnomad_row(rs, b["chromosome"], b["position"], b["reference_allele"], effect[rs],
-                                       b["gnomad_af"]))
+            if b["gnomad_af"] is not None:
+                lines.append(s2_gnomad_row(rs, b["chromosome"], b["position"], b["reference_allele"], effect[rs],
+                                           b["gnomad_af"]))
         fr.write_dbsnp_tsv(os.path.join(directory, "dbsnp.tsv"), coords)
         with open(os.path.join(directory, "gnomad.small.vcf"), "a", encoding="utf-8") as fh:
             fh.write("\n".join(lines) + "\n")
@@ -10030,9 +10112,9 @@ def _staged_combined_build(staged, fast_track=None, raw=False, approved=S2_EMPTY
         out = os.path.join(directory, "combined.json")
         argv = ["--targets", paths["targets.json"], "--curated-evidence", paths["evidence.json"], "--cache", directory,
                "--retrieved-at", shipped_panel["sources"][0]["retrieved_at"],
-               "--dbsnp-release", r266_merged_label("dbSNP", *staged_files),
+               "--dbsnp-release", r266_merged_label("dbSNP", *staged_files, later=later),
                "--clinvar-release", labels["ClinVar"]["release"],
-               "--gnomad-release", r266_merged_label("gnomAD", *staged_files),
+               "--gnomad-release", r266_merged_label("gnomAD", *staged_files, later=later),
                "--gwas-release", labels["GWAS Catalog"]["release"],
                "-o", out]
         if prior is not None:
@@ -14833,6 +14915,9 @@ def v070s3_pre_merge_panel():
     """The release panel without the three carriers that v0.7.0 S3 merges; before the merge it is the panel itself."""
     panel = read_panel()
     panel["variants"] = [v for v in panel["variants"] if v.get("rsid") not in V070S3_CARRIER_RSIDS]
+    for source in panel["sources"]:
+        if source["source"] == "dbSNP" and source["release"] == V070S3_DBSNP_AFTER:
+            source["release"] = V070S3_DBSNP_BEFORE
     return panel
 
 
@@ -15368,6 +15453,674 @@ def _v070s3_unheld_full_route():
                  record["used_fallback"] is True and written["generated_by"] == "template"
                  and "array_confirm" in v070s3_lists(written)["s_carrier_status"])
     return True
+
+
+# ---- C3: the merge of the three approved carriers (sheet sections 2, 4 and 8; r462 F07 to F10) ------------------------
+V070S3_APPROVED = V070S3_CARRIER_RSIDS
+V070S3_STAGED_COUNT = 24  # the entries of the panel before the merge
+# The pre-merge targets entries, evidence entries and PGx block, canonical digests; they equal the v0.6.0 release
+V070S3_PRIOR_DIGESTS = {
+    "targets": "e21d99bf61d4e42dc8db3173f5568a4cac3598de46c95ea3e204188dcddda563",
+    "evidence": "b46752a23dcb57b59ac0872d6680b99b4d85b62b805bdf9bbaa5fce3a8b95b91",
+    "pgx": "3a64e0dca14b99879a57bab0c2363693cacc3cdba0a4305fd7ba621cc4450130",
+}
+V070S3_PRIOR_EVIDENCE_COUNT = 8
+V070S3_DBSNP_BEFORE = ("variation-api-2026-11-11 (3 entries), 2026-11-14 (5 entries), 2026-11-23 (1 entry) and "
+                       "2026-12-07 (15 entries)")
+V070S3_DBSNP_AFTER = ("variation-api-2026-11-11 (3 entries), 2026-11-14 (5 entries), 2026-11-23 (1 entry), "
+                      "2026-12-07 (15 entries) and 2026-12-30 (3 entries)")
+V070S3_GNOMAD_LABEL = ("graphql-2026-11-11 (3 entries), 2026-11-14 (5 entries), 2026-11-23 (1 entry) and "
+                       "2026-12-07 (15 entries)")
+
+
+def _v070s3_canonical(obj):
+    data = json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(data.encode("utf-8")).hexdigest()
+
+
+def _v070s3_evidence():
+    return _v030_read_json("data/targets.release-evidence.json")
+
+
+def check_v070s3_merged_identity(t1_rows, targets, evidence, staged):
+    """The pure identity of the merged record and files: no projection and no rebuild. Each code names one difference."""
+    entries, ids = _entries(targets), [e.get("rsid") for e in _entries(targets)]
+    included = [r["rsID"] for r in _live(t1_rows, "included")]
+    evidence_ids = [e.get("rsid") for e in evidence.get("entries", [])]
+    errors = ["duplicate-target: %s" % rs for rs in sorted(set(ids)) if ids.count(rs) > 1]
+    errors += ["duplicate-row: %s" % rs for rs in sorted(set(included)) if included.count(rs) > 1]
+    errors += ["duplicate-evidence: %s" % rs for rs in sorted(set(evidence_ids)) if evidence_ids.count(rs) > 1]
+    errors += ["row-without-entry: %s" % rs for rs in sorted(set(included) - set(ids))]
+    errors += ["entry-without-row: %s" % rs for rs in sorted(set(ids) - set(included))]
+    errors += list(check_row_matches_entries(t1_rows, entries))
+    errors += ["approved-missing: %s" % rs for rs in V070S3_APPROVED if rs not in ids]
+    prior, suffix = entries[:V070S3_STAGED_COUNT], entries[V070S3_STAGED_COUNT:]
+    if _v070s3_canonical(prior) != V070S3_PRIOR_DIGESTS["targets"]:
+        errors.append("shipped-prefix-differs")
+    suffix_ids = [e.get("rsid") for e in suffix]
+    errors += ["unapproved-entry: %s" % rs for rs in suffix_ids if rs not in V070S3_APPROVED]
+    if sorted(suffix_ids) == sorted(V070S3_APPROVED) and suffix_ids != list(V070S3_APPROVED):
+        errors.append("suffix-order-differs")
+    by_staged = {v["rsid"]: v for v in staged["variants"]}
+    errors += ["suffix-entry-differs: %s" % e.get("rsid") for e in suffix
+               if e.get("rsid") in by_staged and e != by_staged[e.get("rsid")]]
+    old = evidence.get("entries", [])
+    if _v070s3_canonical(old[:V070S3_PRIOR_EVIDENCE_COUNT]) != V070S3_PRIOR_DIGESTS["evidence"]:
+        errors.append("evidence-prefix-differs")
+    if old[V070S3_PRIOR_EVIDENCE_COUNT:] != staged["evidence"]:
+        errors.append("evidence-suffix-differs")
+    if _v070s3_canonical(evidence.get("pgx")) != V070S3_PRIOR_DIGESTS["pgx"]:
+        errors.append("evidence-pgx-differs")
+    return _result(errors, len(included))
+
+
+def v070s3_require_merged_identity():
+    """Every projection of the merged files calls this first (F09)."""
+    _clean(check_v070s3_merged_identity(doc_tables(read_doc())["T1"], read_targets(), _v070s3_evidence(),
+                                        _v070s2_staged()), "the merged identity, before any projection")
+
+
+def v070s3_prior_targets():
+    v070s3_require_merged_identity()
+    out = _v030_read_json("data/targets.release.json")
+    out["variants"] = [v for v in out["variants"] if v["rsid"] not in V070S3_APPROVED]
+    return out
+
+
+def v070s3_prior_evidence():
+    v070s3_require_merged_identity()
+    out = _v070s3_evidence()
+    out["entries"] = [e for e in out["entries"] if e["rsid"] not in V070S3_APPROVED]
+    return out
+
+
+def v070s3_prior_rows(t1_rows):
+    """`t1_rows` without the three merged carriers, for a gate that states an earlier count."""
+    v070s3_require_merged_identity()
+    return [r for r in t1_rows if r["rsID"] not in V070S3_APPROVED]
+
+
+@v070s3_gate("V070S3.merged_join")
+def _v070s3_merged_join():
+    tables, targets = doc_tables(read_doc()), read_targets()
+    t1, evidence, staged = tables["T1"], _v070s3_evidence(), _v070s2_staged()
+    _clean(check_v070s3_merged_identity(t1, targets, evidence, staged), "the merged record, targets and evidence")
+    first, last = targets["variants"][0]["rsid"], targets["variants"][-1]["rsid"]
+
+    def world(t1_edit=None, targets_edit=None, evidence_edit=None):
+        rows, t, e = copy.deepcopy(t1), copy.deepcopy(targets), copy.deepcopy(evidence)
+        for edit, obj in ((t1_edit, rows), (targets_edit, t), (evidence_edit, e)):
+            if edit:
+                edit(obj)
+        return check_v070s3_merged_identity(rows, t, e, staged)
+
+    def row(rsid):
+        return lambda rows: next(r for r in rows if r["rsID"] == rsid)
+
+    def extra_rows(rows):
+        rows.append(dict(row("rs62653012")(rows), rsID="rs9999999"))
+
+    def extra_entry(t):
+        t["variants"].append(dict(t["variants"][-1], rsid="rs9999999"))
+
+    def swap(a, b):
+        def edit(t):
+            v = t["variants"]
+            v[a], v[b] = v[b], v[a]
+        return edit
+
+    def drop_row(rsid):
+        return lambda rows: rows.remove(row(rsid)(rows))
+
+    def drop_entry(rsid):
+        return lambda t: t["variants"].remove(next(v for v in t["variants"] if v["rsid"] == rsid))
+    cases = (
+        ("a shipped field, table side", dict(t1_edit=lambda rows: row(first)(rows).update(gene="GENEA")),
+         "row-field-differs: " + first),
+        ("a shipped field, data side", dict(targets_edit=lambda t: t["variants"][0].update(gene="GENEA")),
+         "shipped-prefix-differs"),
+        ("a staged field", dict(targets_edit=lambda t: t["variants"][-1].update(assayability="indel")),
+         "suffix-entry-differs: " + last),
+        ("an unapproved entry in both", dict(t1_edit=extra_rows, targets_edit=extra_entry),
+         "unapproved-entry: rs9999999"),
+        ("a shipped entry gone from both", dict(t1_edit=drop_row(first), targets_edit=drop_entry(first)),
+         "shipped-prefix-differs"),
+        ("a duplicate in the targets", dict(targets_edit=lambda t: t["variants"].append(dict(t["variants"][0]))),
+         "duplicate-target: " + first),
+        ("a duplicate in the table", dict(t1_edit=lambda rows: rows.append(dict(row(first)(rows)))),
+         "duplicate-row: " + first),
+        ("two shipped entries reordered", dict(targets_edit=swap(0, 1)), "shipped-prefix-differs"),
+        ("two merged entries reordered", dict(targets_edit=swap(-1, -2)), "suffix-order-differs"),
+        ("an approved entry missing", dict(t1_edit=drop_row("rs80338737"), targets_edit=drop_entry("rs80338737")),
+         "approved-missing: rs80338737"),
+        ("a shipped evidence row", dict(evidence_edit=lambda e: e["entries"][0].update(review_stars=4)),
+         "evidence-prefix-differs"),
+        ("evidence reordered", dict(evidence_edit=lambda e: e["entries"].insert(0, e["entries"].pop(1))),
+         "evidence-prefix-differs"),
+        ("a duplicate evidence row", dict(evidence_edit=lambda e: e["entries"].append(dict(e["entries"][0]))),
+         "duplicate-evidence: "),
+        ("a merged evidence row", dict(evidence_edit=lambda e: e["entries"][-1].update(review_stars=4)),
+         "evidence-suffix-differs"),
+        ("the PGx block", dict(evidence_edit=lambda e: e["pgx"].update(extra=1)), "evidence-pgx-differs"),
+    )
+    for label, edits, code in cases:
+        _has(world(**edits), code, label)
+    got = [r["rsID"] for r in v070s3_prior_rows(t1)]
+    _require("the projection removes the three merged rows and nothing else",
+             got == [r["rsID"] for r in t1 if r["rsID"] not in V070S3_APPROVED] and len(got) == len(t1) - 3)
+    return True
+
+
+@v070s3_gate("V070S3.merged_rebuild")
+def _v070s3_merged_rebuild():
+    """The staged merge on the validated pre-merge projection and the offline rebuild give the three tracked files."""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    build_panel = importlib.import_module("build_panel")
+    staged = _v070s2_staged()
+    targets, evidence = build_panel.merge_staged_fast_track(v070s3_prior_targets(), v070s3_prior_evidence(), staged)
+    _require("data/targets.release.json is the merge, byte for byte",
+             _r255_dump(targets) == _r255_file_bytes("data/targets.release.json"))
+    _require("data/targets.release-evidence.json is the merge, byte for byte",
+             _r255_dump(evidence) == _r255_file_bytes("data/targets.release-evidence.json"))
+    built = _staged_combined_build(_v030_read_json(STAGED_PGX_REL), _v030_read_json(S3B10_FT_REL), raw=True,
+                                   approved=None, later=(staged,))
+    _require("data/targets.release-panel.json is the offline rebuild, byte for byte",
+             built == _r255_file_bytes("data/targets.release-panel.json"))
+    return True
+
+
+def check_v070s3_source_counts(panel):
+    """F08: dbSNP served every placement, gnomAD only the entries with a held frequency; each label counts its own."""
+    labels = {x["source"]: x["release"] for x in panel["sources"]}
+    placed = [v for v in panel["variants"] if v.get("chromosome") and v.get("position")]
+    held = [v for v in panel["variants"] if v.get("gnomad_af") is not None]
+    errors = []
+    for source, label, want, counts, served in (
+            ("dbSNP", labels["dbSNP"], V070S3_DBSNP_AFTER, [3, 5, 1, 15, 3], placed),
+            ("gnomAD", labels["gnomAD"], V070S3_GNOMAD_LABEL, [3, 5, 1, 15], held)):
+        if label != want:
+            errors.append("%s-label-differs" % source)
+        got = [int(n) for n in re.findall(r"\((\d+) entr(?:y|ies)\)", label)]
+        if got != counts or sum(got) != len(served):
+            errors.append("%s-count-differs: %r served %d" % (source, got, len(served)))
+    if len(placed) != 27 or len(held) != 24:
+        errors.append("served: %d placed, %d with a frequency" % (len(placed), len(held)))
+    return _result(errors, len(panel["variants"]))
+
+
+@v070s3_gate("V070S3.source_counts")
+def _v070s3_source_counts():
+    panel = read_panel()
+    _clean(check_v070s3_source_counts(panel), "the labels and served counts of the merged panel")
+    control = copy.deepcopy(panel)
+    next(v for v in control["variants"] if v["rsid"] == "rs1801152")["gnomad_af"] = 0.001
+    _has(check_v070s3_source_counts(control), "gnomAD-count-differs", "a frequency on a merged entry")
+    pgx, ft, staged = _v030_read_json(STAGED_PGX_REL), _v030_read_json(S3B10_FT_REL), _v070s2_staged()
+    for source, want in (("dbSNP", V070S3_DBSNP_AFTER), ("gnomAD", V070S3_GNOMAD_LABEL)):
+        _require("the derived %s label" % source, r266_merged_label(source, pgx, ft, later=(staged,)) == want)
+    given = copy.deepcopy(staged)
+    given["build_inputs"]["rs1801152"]["gnomad_af"] = 0.001
+    _require("a gnomAD row for a merged entry changes the gnomAD label",
+             r266_merged_label("gnomAD", pgx, ft, later=(given,)) != V070S3_GNOMAD_LABEL)
+    built = json.loads(_staged_combined_build(pgx, ft, raw=True, approved=None, later=(given,)))
+    _has(check_v070s3_source_counts(built), "gnomAD-label-differs", "the panel built with that gnomAD row")
+    return True
+
+
+# ---- C3, section 8 comparison 2: the outputs of before the merge are frozen on the pre-merge tip ----------------------
+def v070s3_outputs(fixture, panel):
+    """(findings document, template report, Markdown, HTML) of one raw fixture and panel, as the commands write them."""
+    annotate, run, validate_report, _caveats = r256_modules()
+    render_html = importlib.import_module("render_html")
+    doc = annotate.build_findings(os.path.join(ROOT, "fixtures", fixture), panel, annotate.load_aliases(ALIASES_PATH))
+    doc["provenance"]["generated_at"] = R256_FIXED_AT
+    with tempfile.TemporaryDirectory(prefix="v070s3-out-") as directory:
+        path = os.path.join(directory, "findings.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, indent=2)
+        ir = run.template_ir(doc, run.sha256_file(path))
+        errors, _warnings = validate_report.check(path, ir, findings=doc)
+    _require("the output folder is removed", not os.path.exists(directory))
+    md = run.render(doc, ir)
+    page = render_html.write(render_html.blocks(doc, ir))
+    _require("%s validates: %r %r" % (fixture, errors, validate_report.notice_violations(doc, md)),
+             errors == [] and validate_report.notice_violations(doc, md) == [])
+    _require("%s: the HTML self-check" % fixture, render_html.check(page, doc, ir, md) == [])
+    return doc, ir, md, page
+
+
+def v070s3_output_digest(doc, ir, md, page):
+    return r256_digest([doc, ir, md, page])
+
+
+def v070s3_claims(ir):
+    out = {}
+    for section in ir["sections"]:
+        for claim in section["claims"]:
+            _require("a claim id stands once: " + claim["claim_id"], claim["claim_id"] not in out)
+            out[claim["claim_id"]] = (section["section_id"], claim)
+    return out
+
+
+def v070s3_per_id(doc, ir, rsids_left_out=V070S3_APPROVED):
+    """{finding id or claim id: digest} of every shipped finding and of every claim that cites one of them alone."""
+    findings = {f["finding_id"]: r256_digest(f)[:12] for f in doc["findings"] if f.get("rsid") not in rsids_left_out}
+    claims = {claim_id: r256_digest([section, claim])[:12]
+              for claim_id, (section, claim) in v070s3_claims(ir).items()
+              if {c["finding_id"] for c in claim["citations"]} <= set(findings)
+              and len({c["finding_id"] for c in claim["citations"]}) == 1}
+    return dict(findings, **claims)
+
+
+def v070s3_frozen_ids(fixture):
+    return dict(item.split("=") for item in v070s3_frozen()["ids"][fixture].split())
+
+
+def check_v070s3_shipped(doc, ir, frozen):
+    got = v070s3_per_id(doc, ir)
+    errors = ["missing: " + i for i in frozen if i not in got]
+    errors += ["added: " + i for i in got if i not in frozen]
+    errors += ["changed: " + i for i in frozen if i in got and got[i] != frozen[i]]
+    return _result(errors, len(frozen))
+
+
+@v070s3_gate("V070S3.pre_merge_projection_is_frozen")
+def _v070s3_pre_merge_projection():
+    """CHARACTERIZATION: without the three carriers, and with the earlier dbSNP label, every output is the one of before
+    the merge; a projection that leaves another difference is caught."""
+    panel, frozen = v070s3_pre_merge_panel(), v070s3_frozen()["outputs"]
+    _require("fifteen frozen fixtures", len(frozen) == 15)
+    for fixture, want in sorted(frozen.items()):
+        _require("%s differs from the outputs of before the merge" % fixture,
+                 v070s3_output_digest(*v070s3_outputs(fixture, panel)) == want)
+    control = v070s3_pre_merge_panel()
+    control["sources"][0]["release"] += " "
+    fixture = "raw.release.synthetic.txt"
+    _require("one more changed source letter is caught",
+             v070s3_output_digest(*v070s3_outputs(fixture, control)) != frozen[fixture])
+    return True
+
+
+@v070s3_gate("V070S3.shipped_results_unchanged")
+def _v070s3_shipped_results_unchanged():
+    """CHARACTERIZATION, frozen on the pre-merge tip: every shipped finding and each of its claims is unchanged by id."""
+    panel = read_panel()
+    pinned = v070s3_frozen()
+    _require("one frozen list per frozen fixture", sorted(pinned["ids"]) == sorted(pinned["outputs"])
+             and len(pinned["ids"]) == 15)
+    for fixture in sorted(pinned["ids"]):
+        doc, ir, _md, _page = v070s3_outputs(fixture, panel)
+        _clean(check_v070s3_shipped(doc, ir, v070s3_frozen_ids(fixture)), fixture)
+    fixture = "raw.release.synthetic.txt"
+    doc, ir, _md, _page = v070s3_outputs(fixture, panel)
+    frozen = v070s3_frozen_ids(fixture)
+    changed = copy.deepcopy(ir)
+    claim = next(c for s in changed["sections"] for c in s["claims"] if c["claim_id"] in frozen)
+    claim["text"] += " "
+    _has(check_v070s3_shipped(doc, changed, frozen), "changed: " + claim["claim_id"], "one changed shipped claim")
+    other = copy.deepcopy(doc)
+    other["findings"][0]["gene"] += " "
+    _has(check_v070s3_shipped(other, ir, frozen), "changed: " + other["findings"][0]["finding_id"],
+         "one changed finding value")
+    return True
+
+
+V070S3_WORDS = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
+                "seventeen eighteen nineteen twenty twenty-one twenty-two").split()
+
+
+def v070s3_plus3(word):
+    out = V070S3_WORDS[V070S3_WORDS.index(word.lower()) + 3]
+    return out[0].upper() + out[1:] if word[0].isupper() else out
+
+
+def v070s3_counts_after(claim_id, text):
+    """The only changes a merge of three unmeasured carriers may make to a count sentence: each total, and each count of
+    results that were not measured or are not in the list, is three higher."""
+    def up(match):
+        return match.group(1) + v070s3_plus3(match.group(2))
+    patterns = {
+        "cl_summary_carrier_status": ((r"^()([A-Za-z-]+)(?= carrier status markers)", up),),
+        "cl_summary_total": ((r"^()([A-Za-z-]+)(?= findings were)", up),),
+        "dl_counts": ((r"^()([A-Za-z-]+)(?= of the )", up), (r"( of the )([a-z-]+)(?= results)", up),
+                      (r"(, )([a-z-]+)(?= classified as having a marker that was not measured)", up)),
+    }
+    for pattern, replacement in patterns.get(claim_id, ()):
+        text, count = re.subn(pattern, replacement, text)
+        _require("%s: the count phrase occurs once" % claim_id, count == 1)
+    if claim_id in ("cl_summary_carrier_status", "cl_summary_total"):
+        text, count = re.subn(r", ([a-z-]+) (?:was|were) not measured,",
+                              lambda m: ", %s were not measured," % v070s3_plus3(m.group(1)), text)
+        _require("%s: one not-measured count" % claim_id, count == 1)
+    return text
+
+
+V070S3_CHANGED_CLAIMS = ("cl_summary_carrier_status", "cl_summary_total", "dl_counts", "dl_empty", "dl_scope")
+# The claims that the merge adds to every fixture: rsid -> (label, gene, explanation)
+V070S3_NEW_LINES = {
+    "rs1801152": ("Phenylketonuria", "PAH",
+                  "Phenylketonuria is an inherited condition in which the amino acid phenylalanine builds up in the "
+                  "blood."),
+    "rs80338737": ("Arginine:glycine amidinotransferase deficiency", "GATM",
+                   "Arginine:glycine amidinotransferase deficiency is an inherited condition that disturbs how the body "
+                   "makes creatine."),
+    "rs62653012": ("RPE65-related recessive retinopathy", "RPE65",
+                   "RPE65-related recessive retinopathy is an inherited condition in which the retina of the eye "
+                   "degenerates over time."),
+}
+V070S3_NOT_MEASURED = ("%s (%s): this marker was not measured by this array. That gives no information about whether "
+                       "the effect allele is present.")
+V070S3_LINKS = ("- %(rsid)s: [dbSNP](https://www.ncbi.nlm.nih.gov/snp/%(rsid)s) · "
+                "[ClinVar](https://www.ncbi.nlm.nih.gov/clinvar/?term=%(rsid)s) · "
+                "[SNPedia](https://www.snpedia.com/index.php/%(rsid)s) · "
+                "[OMIM](https://www.omim.org/search?search=%(rsid)s) · "
+                "[MedlinePlus Genetics](https://medlineplus.gov/genetics/gene/%(gene)s/) · "
+                "[GeneReviews](https://www.ncbi.nlm.nih.gov/books/?term=%(term)s)")
+V070S3_TERMS = {"rs1801152": "Phenylketonuria", "rs80338737": "Arginine%3Aglycine+amidinotransferase+deficiency",
+                "rs62653012": "RPE65-related+recessive+retinopathy"}
+
+
+def _v070s3_md_lines(md):
+    """The report lines without the reference lists and reference numbers (those follow the claim citations)."""
+    return [re.sub(r" \[ref [0-9]+\]", "", line) for line in md.split("\n") if not line.startswith("- [ref ")]
+
+
+def _v070s3_page_lines(page):
+    lines = []
+    for line in page.split("\n"):
+        if 'id="ref-' in line:
+            continue
+        text = re.sub(r"\[ref [0-9]+\]", "", html.unescape(re.sub(r"<[^>]*>", "", line))).strip()
+        if text:
+            lines.append(text)
+    return lines
+
+
+def _v070s3_delta(old, new):
+    old, new = collections.Counter(old), collections.Counter(new)
+    return sorted((old - new).elements()), sorted((new - old).elements())
+
+
+def check_v070s3_differences(old, new):
+    """The literal inventory of every difference the merge may make between two output sets of one fixture."""
+    (doc_a, ir_a, md_a, page_a), (doc_b, ir_b, md_b, page_b) = old, new
+    errors = []
+    by_a = {f["finding_id"]: f for f in doc_a["findings"]}
+    added = [f for f in doc_b["findings"] if f["finding_id"] not in by_a]
+    if [f for f in doc_b["findings"] if f["finding_id"] in by_a] != doc_a["findings"]:
+        errors.append("shipped-findings")
+    if [(f["rsid"], f["state"]) for f in added] != [(rs, "not_covered") for rs in V070S3_APPROVED]:
+        errors.append("new-findings")
+    new_ids = {f["finding_id"]: f["rsid"] for f in added}
+    strip = lambda d: {k: v for k, v in d.items() if k not in ("findings", "provenance")}  # noqa: E731
+    pa, pb = copy.deepcopy(doc_a["provenance"]), copy.deepcopy(doc_b["provenance"])
+    snaps_a, snaps_b = pa.pop("annotation_snapshots"), pb.pop("annotation_snapshots")
+    expected_snaps = [dict(s, release=V070S3_DBSNP_AFTER) if s["source"] == "dbSNP" else s for s in snaps_a]
+    if strip(doc_a) != strip(doc_b) or pa != pb or snaps_b != expected_snaps or snaps_a == snaps_b:
+        errors.append("provenance")
+    if {k for k in set(ir_a) | set(ir_b) if k != "sections" and ir_a.get(k) != ir_b.get(k)} != {"findings_hash"}:
+        errors.append("report-keys")
+    shape = lambda ir: [(s["section_id"], s["title"], s["caveat_ids"]) for s in ir["sections"]]  # noqa: E731
+    if shape(ir_a) != shape(ir_b):
+        errors.append("sections-or-caveats")
+    claims_a, claims_b = v070s3_claims(ir_a), v070s3_claims(ir_b)
+    want_new = {}
+    for finding_id, rsid in new_ids.items():
+        label, gene, explanation = V070S3_NEW_LINES.get(rsid, ("", "", ""))
+        want_new["cl_" + finding_id[2:]] = ("s_carrier_status", V070S3_NOT_MEASURED % (label, gene))
+        want_new["cx_about_" + finding_id[2:]] = ("s_carrier_status", explanation)
+    if set(claims_a) - set(claims_b):
+        errors.append("claims-removed")
+    if {i: (claims_b[i][0], claims_b[i][1]["text"]) for i in set(claims_b) - set(claims_a)} != want_new:
+        errors.append("new-claims")
+    changed_texts_a, changed_texts_b = [], []
+    for claim_id in claims_a:
+        if claim_id not in claims_b or claims_a[claim_id] == claims_b[claim_id]:
+            continue
+        (section_a, a), (section_b, b) = claims_a[claim_id], claims_b[claim_id]
+        kept = [c for c in b["citations"] if c["finding_id"] not in new_ids]
+        if (claim_id not in V070S3_CHANGED_CLAIMS or section_a != section_b or kept != a["citations"]
+                or len(b["citations"]) == len(kept)
+                or {k: v for k, v in a.items() if k not in ("text", "citations")}
+                != {k: v for k, v in b.items() if k not in ("text", "citations")}):
+            errors.append("changed-claim: " + claim_id)
+        elif b["text"] != v070s3_counts_after(claim_id, a["text"]):
+            errors.append("changed-text: " + claim_id)
+        elif b["text"] != a["text"]:
+            changed_texts_a.append(a["text"])
+            changed_texts_b.append(b["text"])
+    if not {"cl_summary_carrier_status", "cl_summary_total", "dl_counts", "dl_scope"} <= {
+            i for i in claims_a if claims_a[i] != claims_b.get(i)}:
+        errors.append("an expected change is absent")
+    source = "- dbSNP %s (public domain (NCBI)), retrieved 2026-11-23T19:22:03Z"
+    claim_lines = [V070S3_NOT_MEASURED % (label, gene) for label, gene, _text in V070S3_NEW_LINES.values()]
+    links = [V070S3_LINKS % {"rsid": rs, "gene": V070S3_NEW_LINES[rs][1].lower(), "term": V070S3_TERMS[rs]}
+             for rs in V070S3_APPROVED]
+    removed, added_lines = _v070s3_delta(_v070s3_md_lines(md_a), _v070s3_md_lines(md_b))
+    want_removed = ["  " + source % V070S3_DBSNP_BEFORE] + ["- " + t for t in changed_texts_a]
+    want_added = (["  " + source % V070S3_DBSNP_AFTER] + ["- " + t for t in changed_texts_b]
+                  + ["- " + line for line in claim_lines]
+                  + ["  - " + text for _l, _g, text in V070S3_NEW_LINES.values()] + links * 2)
+    if (removed, added_lines) != (sorted(want_removed), sorted(want_added)):
+        errors.append("markdown")
+    removed, added_lines = _v070s3_delta(_v070s3_page_lines(page_a), _v070s3_page_lines(page_b))
+    plain = [re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", line)[2:] for line in links]
+    want_removed = [source[2:] % V070S3_DBSNP_BEFORE] + changed_texts_a
+    want_added = ([source[2:] % V070S3_DBSNP_AFTER] + changed_texts_b + claim_lines
+                  + [text for _l, _g, text in V070S3_NEW_LINES.values()] + plain * 2)
+    if (removed, added_lines) != (sorted(want_removed), sorted(want_added)):
+        errors.append("html")
+    hrefs = lambda page: re.findall(r'href="(https:[^"]*)"', page)  # noqa: E731
+    want_hrefs = [u for line in links for u in re.findall(r"\((https:[^)]*)\)", line)] * 2
+    if _v070s3_delta(hrefs(page_a), hrefs(page_b)) != ([], sorted(want_hrefs)):
+        errors.append("html-links")
+    return _result(errors, len(doc_b["findings"]))
+
+
+@v070s3_gate("V070S3.merged_differences")
+def _v070s3_merged_differences():
+    merged, prior = read_panel(), v070s3_pre_merge_panel()
+    sample = None
+    for fixture in sorted(v070s3_frozen()["outputs"]):
+        old, new = v070s3_outputs(fixture, prior), v070s3_outputs(fixture, merged)
+        _clean(check_v070s3_differences(old, new), fixture)
+        if fixture == "raw.release.synthetic.txt":
+            sample = (old, new)
+    old, new = sample
+
+    def edited(edit):
+        out = copy.deepcopy(new)
+        out = [out[0], out[1], out[2], out[3]]
+        edit(out)
+        return check_v070s3_differences(old, tuple(out))
+    first = next(c["claim_id"] for s in new[1]["sections"] for c in s["claims"] if c["claim_id"] in v070s3_claims(old[1]))
+
+    def claim_text(out):
+        v070s3_claims(out[1])[first][1]["text"] += " "
+    _has(edited(claim_text), "changed-claim: " + first, "another changed claim")
+    _has(edited(lambda out: out.__setitem__(2, out[2] + "\nOne more line.")), "markdown", "another report line")
+    _has(edited(lambda out: out.__setitem__(3, out[3].replace("</ul>", "<li>More.</li>\n</ul>", 1))), "html",
+         "another page line")
+    return True
+
+
+# ---- C3: the alleles of the three carriers, their states and placement (sheet section 2.3; r462 F10) -----------------
+# rsid: (accession of the staged build input, reference, effect allele, declared alternates)
+V070S3_ALLELES = {
+    "rs1801152": ("NC_000012.11", "G", "T", ["A", "C", "T"]),
+    "rs80338737": ("NC_000015.9", "C", "T", ["A", "T"]),
+    "rs62653012": ("NC_000001.10", "T", "C", ["C"]),
+}
+V070S3_GENOTYPES = {  # rsid: {expected kind: genotypes}
+    "rs1801152": {"reference": "GG", "no-effect": "GA AA CC AC", "het": "GT TA TC", "hom": "TT", "nocall": "00"},
+    "rs80338737": {"reference": "CC", "no-effect": "AA CA", "het": "CT TA", "hom": "TT", "uninterpretable": "GG CG",
+                   "nocall": "00"},
+    "rs62653012": {"reference": "TT", "het": "TC", "hom": "CC", "uninterpretable": "GG GT AA", "nocall": "00"},
+}
+V070S3_TIER = (" Evidence tier: established, from ClinVar's review level: ClinVar lists this record as Pathogenic with "
+               "three review stars (reviewed by expert panel); this is a review level, not a count of independent "
+               "studies.")
+V070S3_STATES = {  # kind: (state, zygosity, sentence after "<label> (<gene>): ")
+    "reference": ("covered_reference", "hom_ref", "no copy of the effect allele was found in the genotype at this position."),
+    "no-effect": ("covered_reference", "hom_ref", "no copy of the effect allele was found in the genotype at this position."),
+    "het": ("detected", "het", "one copy of the effect allele {effect} was detected (carrier status for {label}; one copy "
+                               "is not the condition itself)." + V070S3_TIER),
+    "hom": ("detected", "hom_alt", "two copies of the effect allele {effect} were detected (carrier status refers to one "
+                                   "copy; this report does not diagnose {label})." + V070S3_TIER),
+    "uninterpretable": ("covered_uninterpretable", "unknown",
+                        "this position was measured, but the call could not be interpreted, so no genotype is given."),
+    "nocall": ("covered_nocall", "unknown",
+               "this position is on the array, but the array returned no call, so no genotype is available."),
+    "absent": ("not_covered", None, "this marker was not measured by this array. That gives no information about "
+                                    "whether the effect allele is present."),
+}
+V070S3_PLAIN_CITES = ["state", "condition", "rsid", "gene", "effect_allele"]
+V070S3_DETECTED_CITES = ["state", "call.zygosity", "result_type", "effect_allele", "condition", "evidence.association",
+                         "evidence.clinvar.significance", "evidence.clinvar.review_stars",
+                         "evidence.clinvar.review_status_text"]
+
+
+def v070s3_built_finding(panel, rows):
+    """(findings document, template report) of invented rows (rsid, chromosome, position, two letters)."""
+    annotate, run, _validate_report, _caveats = r256_modules()
+    lines = ["#Invented synthetic raw data for a test; not a real person.",
+             "#Data was collected using AncestryDNA array version: TESTARRAY-1",
+             "#using human reference build 37.1 coordinates.", "rsid\tchromosome\tposition\tallele1\tallele2"]
+    lines += ["%s\t%s\t%d\t%s\t%s" % (rsid, chromosome, position, pair[0], pair[1])
+              for rsid, chromosome, position, pair in rows]
+    with tempfile.TemporaryDirectory(prefix="v070s3-matrix-") as directory:
+        path = os.path.join(directory, "raw.txt")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
+        doc = annotate.build_findings(path, panel, annotate.load_aliases(ALIASES_PATH))
+    _require("the matrix folder is removed", not os.path.exists(directory))
+    doc["provenance"]["generated_at"] = R256_FIXED_AT
+    return doc, run.template_ir(doc, "0" * 64)
+
+
+def v070s3_require_state(doc, ir, rsid, kind, label_of_case):
+    gene, label = V070S3_CARRIERS[rsid][0], V070S3_CARRIERS[rsid][1]
+    state, zygosity, sentence = V070S3_STATES[kind]
+    finding = v070s3_finding(doc, rsid)
+    got = (finding["state"], finding["call"].get("zygosity"))
+    _require("%s: %r" % (label_of_case, got), got == (state, zygosity))
+    claim = v070s3_claims(ir)["cl_" + finding["finding_id"][2:]][1]
+    effect = V070S3_ALLELES[rsid][2]
+    want = "%s (%s): %s" % (label, gene, sentence.format(effect=effect, label=label))
+    _require("%s: the carrier sentence %r" % (label_of_case, claim["text"]), claim["text"] == want)
+    cited = [c["field_path"] for c in claim["citations"]]
+    _require("%s: the citations %r" % (label_of_case, claim["citations"]),
+             {c["finding_id"] for c in claim["citations"]} == {finding["finding_id"]}
+             and cited == (V070S3_DETECTED_CITES if state == "detected" else V070S3_PLAIN_CITES))
+    _require("%s: the caution stands only on a detected copy" % label_of_case,
+             (V070S3_CONFIRM in finding["caveats"]) == (state == "detected") and V070S3_RARE not in finding["caveats"]
+             and finding["confidence"]["array_reliability"]["rarity_class"] == "unknown")
+
+
+@v070s3_gate("V070S3.allele_matrix")
+def _v070s3_allele_matrix():
+    panel = read_panel()
+    by_id = {v["rsid"]: v for v in panel["variants"]}
+    _require("the panel holds the three carriers", set(V070S3_ALLELES) <= set(by_id))
+    staged = _v070s2_staged()["build_inputs"]
+    for rsid, (accession, reference, effect, alternates) in V070S3_ALLELES.items():
+        _gene, _label, chromosome, position = V070S3_CARRIERS[rsid][:4]
+        entry = by_id[rsid]
+        _require("%s: the pinned locus and alleles" % rsid,
+                 (entry["chromosome"], entry["position"], entry["reference_allele"], entry["effect_allele"],
+                  entry["alternate_alleles"], entry["alternate_allele"], staged[rsid]["accession"])
+                 == (chromosome, position, reference, effect, alternates, effect, accession))
+        for kind, genotypes in V070S3_GENOTYPES[rsid].items():
+            for pair in genotypes.split():
+                doc, ir = v070s3_built_finding(panel, [(rsid, chromosome, position, pair)])
+                v070s3_require_state(doc, ir, rsid, kind, "%s %s" % (rsid, pair))
+        doc, ir = v070s3_built_finding(panel, [("rs1800562", "6", 26093141, "GG")])
+        v070s3_require_state(doc, ir, rsid, "absent", rsid + " with no row")
+    return True
+
+
+@v070s3_gate("V070S3.placement")
+def _v070s3_placement():
+    panel = read_panel()
+    _require("the panel holds the three carriers", set(V070S3_ALLELES) <= {v["rsid"] for v in panel["variants"]})
+    for rsid, (_accession, reference, effect, _alternates) in V070S3_ALLELES.items():
+        chromosome, position = V070S3_CARRIERS[rsid][2:4]
+        wrong = "5" if chromosome != "5" else "6"
+        het, ref_ref = reference + effect, reference + reference
+        cases = (
+            ("another chromosome, nothing at the locus", [(rsid, wrong, position, het)], "absent", "high",
+             ["rsID present in file on a different chromosome; not matched",
+              "panel locus (rsID+position) not present in file manifest"]),
+            ("another chromosome, a row at the locus", [(rsid, wrong, position, het),
+                                                        ("rs9999999", chromosome, position, ref_ref)],
+             "reference", "medium", ["rsID present in file on a different chromosome; not matched",
+                                     "matched by position; rsID absent from file"]),
+            ("another position", [(rsid, chromosome, position + 857, het)], "het", "medium",
+             ["rsID and chromosome agree with dbSNP snapshot", "file build GRCh37 matches panel build GRCh37",
+              "position differs from snapshot"]),
+            ("found by position only", [("rs9999998", chromosome, position, het)], "het", "medium",
+             ["matched by position; rsID absent from file"]),
+        )
+        for label, rows, kind, level, basis in cases:
+            doc, ir = v070s3_built_finding(panel, rows)
+            v070s3_require_state(doc, ir, rsid, kind, "%s %s" % (rsid, label))
+            got = v070s3_finding(doc, rsid)["confidence"]["annotation_mapping"]
+            _require("%s, %s: %r" % (rsid, label, got), got == {"level": level, "basis": basis})
+        # the reference-state finding holds no gnomAD link, so no reference letter is witnessed: the sentence stays the
+        # conservative zero-effect one
+        doc, ir = v070s3_built_finding(panel, [(rsid, chromosome, position, ref_ref)])
+        v070s3_require_state(doc, ir, rsid, "reference", rsid + " REF/REF")
+        finding = v070s3_finding(doc, rsid)
+        _require("%s: no gnomAD link: %r" % (rsid, finding["references"]),
+                 "gnomad" not in json.dumps(finding["references"]).lower())
+    return True
+
+
+@v070s3_gate("V070S3.unheld_record_is_the_panel")
+def _v070s3_unheld_record():
+    """I3: the three identities of the record are exactly the panel entries with no held frequency."""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    content = importlib.import_module("content")
+
+    def problems(record):
+        panel = {v["rsid"]: (v["chromosome"], v["position"], v["effect_allele"])
+                 for v in read_panel()["variants"] if v.get("gnomad_af") is None}
+        return record != panel
+    record = content.UNHELD_FREQUENCY_CARRIERS
+    _require("the record and the panel entries with no frequency differ", not problems(record))
+    for index, value in enumerate(("13", 1, "A")):
+        changed = list(record["rs1801152"])
+        changed[index] = value
+        _require("a changed field %d of the record is caught" % index,
+                 problems(dict(record, rs1801152=tuple(changed))))
+    return True
+
+
+V070S3_T10_SENTENCE = (
+    "For a saved PDF, `text line N` counts, from 1, the non-empty lines of the output of `pdftotext -layout` (poppler "
+    "26.12.0), a line feed or a form feed ending a line, with each line trimmed; `text lines N-M` is an inclusive range "
+    "whose passage is those lines joined by one space. The passage sha256 of such a row is the SHA-256 of the UTF-8 "
+    "bytes of that passage, with no trailing newline and without the case folding and word reduction above.")
+
+
+@v070s3_gate("V070S3.t10_pdf_rule")
+def _v070s3_t10_pdf_rule():
+    text = read_doc()
+    section = text[text.index("### T10 Explanation texts"):text.index("### T11 Direction table")]
+    intro = " ".join(section[:section.index("| text id |")].split())
+    _require("the T10 introduction states the rule of a PDF line", intro.count(V070S3_T10_SENTENCE) == 1)
+    return True
+
+
+# Frozen on the pre-merge tip (the panel of before the three carriers), by the helpers above; the file is pinned here.
+V070S3_PRE_REL = "fixtures/v070.premerge.digests.json"
+V070S3_PRE_SHA256 = "e3709feeb5eeb5ac04bee11acb655db0c2edae4ca3e43a8375d8e9317fa03a66"
+
+
+def v070s3_frozen():
+    data = _r255_file_bytes(V070S3_PRE_REL)
+    _require("the frozen digests file is the pinned one", hashlib.sha256(data).hexdigest() == V070S3_PRE_SHA256)
+    return json.loads(data)
 
 
 if __name__ == "__main__":
