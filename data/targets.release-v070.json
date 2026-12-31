@@ -1,0 +1,125 @@
+{
+  "note": "Staged curated carrier data of v0.7.0 S2 (owner approvals A3, A4 and A5 of docs/loop-spec.md): three carrier_status entries, their ClinVar evidence entries and their GRCh37 build inputs. No shipped file holds them and no build reads this file; S3 merges it with merge_staged_fast_track. The gnomAD v2.1.1 lookup of each variant answered Variant not found, so no frequency figure is held: the null values are no zero.",
+  "variants": [
+    {
+      "rsid": "rs1801152",
+      "gene": "PAH",
+      "condition": "Phenylketonuria",
+      "category": "carrier",
+      "result_type": "carrier_status",
+      "effect_allele": "T",
+      "assayability": "snp",
+      "strand": "forward"
+    },
+    {
+      "rsid": "rs80338737",
+      "gene": "GATM",
+      "condition": "Arginine:glycine amidinotransferase deficiency",
+      "category": "carrier",
+      "result_type": "carrier_status",
+      "effect_allele": "T",
+      "assayability": "snp",
+      "strand": "forward"
+    },
+    {
+      "rsid": "rs62653012",
+      "gene": "RPE65",
+      "condition": "RPE65-related recessive retinopathy",
+      "category": "carrier",
+      "result_type": "carrier_status",
+      "effect_allele": "C",
+      "assayability": "snp",
+      "strand": "forward"
+    }
+  ],
+  "evidence": [
+    {
+      "rsid": "rs1801152",
+      "condition": "Phenylketonuria",
+      "clinvar_record": "clinvar:rcv:RCV002509877",
+      "significance": "Pathogenic",
+      "review_status": "reviewed by expert panel",
+      "review_stars": 3
+    },
+    {
+      "rsid": "rs80338737",
+      "condition": "Arginine:glycine amidinotransferase deficiency",
+      "clinvar_record": "clinvar:rcv:RCV000007725",
+      "significance": "Pathogenic",
+      "review_status": "reviewed by expert panel",
+      "review_stars": 3
+    },
+    {
+      "rsid": "rs62653012",
+      "condition": "RPE65-related recessive retinopathy",
+      "clinvar_record": "clinvar:rcv:RCV003764785",
+      "significance": "Pathogenic",
+      "review_status": "reviewed by expert panel",
+      "review_stars": 3
+    }
+  ],
+  "build_inputs": {
+    "rs1801152": {
+      "accession": "NC_000012.11",
+      "chromosome": "12",
+      "position": 103234251,
+      "reference_allele": "G",
+      "alternate_alleles": [
+        "A",
+        "C",
+        "T"
+      ],
+      "gnomad_af": null,
+      "gnomad_frequency": null,
+      "gnomad_variant": null
+    },
+    "rs80338737": {
+      "accession": "NC_000015.9",
+      "chromosome": "15",
+      "position": 45661562,
+      "reference_allele": "C",
+      "alternate_alleles": [
+        "A",
+        "T"
+      ],
+      "gnomad_af": null,
+      "gnomad_frequency": null,
+      "gnomad_variant": null
+    },
+    "rs62653012": {
+      "accession": "NC_000001.10",
+      "chromosome": "1",
+      "position": 68903895,
+      "reference_allele": "T",
+      "alternate_alleles": [
+        "C"
+      ],
+      "gnomad_af": null,
+      "gnomad_frequency": null,
+      "gnomad_variant": null
+    }
+  },
+  "provenance": {
+    "packs": [
+      {
+        "pack": "evidence/v0.7.0-carrier",
+        "manifest_sha256": "85fcd0e7ed75e0603e6871198287936dc56eacccee5b1470dbf5e6e005a05176",
+        "entries": 433
+      },
+      {
+        "pack": "evidence/v0.7.0-frequency",
+        "manifest_sha256": "6f9bea7a8de509a2a447728a770e12131f2e2285d52dce812d8a19b324a5adc1",
+        "entries": 135
+      }
+    ],
+    "retrieved": "2026-12-30",
+    "owner_decisions": [
+      "S2 plan acceptance 2026-12-31",
+      "S2 chapter confirmations 2026-12-31",
+      "S2 approval A3",
+      "S2 approval A4",
+      "S2 approval A5"
+    ],
+    "build_command": "S3: merge_staged_fast_track(data/targets.release.json, data/targets.release-evidence.json, data/targets.release-v070.json)"
+  }
+}
