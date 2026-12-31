@@ -13824,9 +13824,14 @@ def v070s2_prior_tables(tables):
     return out
 
 
+V070S2_ADDED_STARTS = ("For v0.7.0 no candidate was added", "- v0.7.0 S1 captures (")
+
+
 def v070s2_added_line(line):
-    """True for a line that S2 added to docs/panel-curation.md: a T4 row of the reconciliation, or the T2 or T3 row
-    of an S2 carrier."""
+    """True for a line that S2 added to docs/panel-curation.md: a T4 row of the reconciliation, the T2 or T3 row of an
+    S2 carrier, the v0.7.0 limitation paragraph or the provenance bullet of the S1 captures."""
+    if line.startswith(V070S2_ADDED_STARTS):
+        return True
     cells = [c.strip() for c in line.split("|")]
     if len(cells) == len(T4_HEADER) + 2 and cells[2] in V070S2_NEW_T4:
         return True
@@ -13834,7 +13839,14 @@ def v070s2_added_line(line):
 
 
 def v070s2_prior_lines(lines):
-    return [l for l in lines if not v070s2_added_line(l)]
+    """The lines of docs/panel-curation.md without the ones S2 added; the added paragraph takes its blank line."""
+    out, paragraph = [], False
+    for l in lines:
+        added = v070s2_added_line(l)
+        if not added and not (paragraph and not l):
+            out.append(l)
+        paragraph = added and l.startswith(V070S2_ADDED_STARTS[0])
+    return out
 
 
 _V070S2_SITE_RE = re.compile(r"dbSNP (NC_[0-9]{6}\.[0-9]+) [0-9]+:([0-9]+) ([ACGT])>([ACGT](?:,[ACGT])*)(?![A-Za-z0-9,>])")
