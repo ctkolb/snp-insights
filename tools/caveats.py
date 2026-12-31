@@ -41,11 +41,17 @@ CAVEAT_REGISTRY = {
     "tpmt_coverage": ("This result does not read the TPMT rs1800462 marker, because its orientation on this array "
                       "cannot be established from public records. The TPMT *2 allele is therefore not assessed."),
     "frequency_scope": FREQUENCY_SCOPE_TEXT,
+    # D-F02 (v0.7.0 S3): a detected copy of an approved carrier with no held frequency (tools/content.py).
+    "array_confirm": "Array calls can be inaccurate; this result should be confirmed by a clinical-grade test.",
 }
 
 # The ids registered for the two new result types only (DP-22, PGX-21). They are never offered to a model: the
 # full-mode payload lists the other ids, as before the new types (r218 B-2).
 NEW_TYPE_CAVEAT_IDS = ("prompt_scope", "pgx_limits", "pgx_population", "g6pd_scope", "dpyd_coverage", "tpmt_coverage")
+
+# D-F02: the ids that code places by rule. They are never offered to a model: the full-mode payload omits the id and the
+# text, and code adds the id to each section that cites a finding that needs it.
+PLACED_CAVEAT_IDS = ("array_confirm",)
 
 # PGX-21 (r259 F-06): the gene-specific caveats and the gene each belongs to. The validator accepts one in a section only
 # when the section cites a gene result of that gene. A new gene-specific caveat is added here; the annotator

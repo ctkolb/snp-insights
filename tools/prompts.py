@@ -1064,6 +1064,8 @@ def required_caveats(findings_cited):
         rarity = f.get("confidence", {}).get("array_reliability", {}).get("rarity_class")
         if rarity in ("rare", "ultra_rare") and f["state"] == "detected":
             keys.add("rare_ppv")
+        if content.needs_array_confirm(f):
+            keys.add("array_confirm")  # D-F02: no held frequency
     return sorted(keys)
 
 

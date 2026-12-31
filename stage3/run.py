@@ -399,6 +399,11 @@ def template_ir(findings, findings_hash, approved=None):
     byte-for-byte.
     """
     fs = findings["findings"]
+    for f in fs:
+        # D-F02: a result with no held frequency and without its warning is refused, on every route, before any call
+        problem = content.unheld_caution_problem(f)
+        if problem:
+            raise ReportRefused(problem)
     if any("result_type" in f for f in fs):
         sections = _release_sections(findings, approved)
     else:
@@ -580,8 +585,26 @@ def parse_and_check(text, findings_path, findings, restore=False, approved=None,
         report.pop("generated_by", None)  # only code labels a report as template-made
         if restore:
             restore_code_owned(report, findings, approved)
+            place_code_caveats(report, findings)
     errors, _ = check_report(findings_path, report, findings, approved, route)
     return report, errors
+
+
+def place_code_caveats(report, findings):
+    """D-F02, F02, F06 (v0.7.0 S3): on the full route code places the caution, never the model. In every release document
+    `array_confirm` leaves every model section and is added to each section that cites a finding that needs it, and
+    `rare_ppv` leaves a section that cites a result with no held frequency and no rare one. A section of another shape is
+    left for the validator to refuse."""
+    if not any("result_type" in f for f in findings["findings"]) or not isinstance(report.get("sections"), list):
+        return
+    for section in report["sections"]:
+        if not isinstance(section, dict) or not isinstance(section.get("caveat_ids"), list):
+            continue
+        needs_confirm, no_rare = content.section_cautions(section, findings)
+        dropped = ("array_confirm", "rare_ppv") if no_rare else ("array_confirm",)
+        section["caveat_ids"] = [c for c in section["caveat_ids"] if c not in dropped]
+        if needs_confirm:
+            section["caveat_ids"].append("array_confirm")
 
 
 def restore_code_owned(report, findings, approved=None):

@@ -128,8 +128,11 @@ def gnomad_link_allele(variant, release_format):
     """The alternate allele the gnomAD link names: the allele of the record that supplied
     gnomad_af when it is a declared alternate, else the panel's singular alternate."""
     alt = variant.get("alternate_allele")
-    if not release_format or variant.get("gnomad_af") is None:
+    if not release_format:
         return alt
+    if variant.get("gnomad_af") is None:
+        # D-Q6: a release finding that holds no frequency has no gnomAD link (tools/references.py needs an allele)
+        return None if "result_type" in variant else alt
     key = (variant.get("rsid"), variant.get("chromosome"), variant.get("position"),
            variant.get("reference_allele"))
     allele = GNOMAD_FREQUENCY_ALLELE.get(key)
@@ -414,6 +417,10 @@ def annotate_variant(variant, raw, merges=None, sex="unknown", panel_build=SUPPO
         for field in report_content.CONTENT_FIELDS:
             if field in variant:
                 finding[field] = copy.deepcopy(variant[field])
+    if report_content.unheld_carrier(finding):
+        # D-F02, D-Q4: attached by rule to a detected copy of an approved carrier with no held frequency
+        finding["caveats"].append(CAVEAT_REGISTRY["array_confirm"])
+        finding["confidence"]["array_reliability"]["ppv_note"] = CAVEAT_REGISTRY["array_confirm"]
     return finding
 
 

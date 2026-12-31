@@ -792,6 +792,11 @@ def check(findings_path, report, findings=None, approved=None, route=None):
         pgx = f.get("pgx") or {}
         if f.get("result_type") == "pgx_gene" and pgx.get("class") != "haplotype" and pgx.get("phenotype_term") is not None:
             err("R2", f"finding {f.get('finding_id')}: a single-marker gene cannot carry a phenotype term")
+    for f in findings["findings"]:
+        # D-F02: the warning of a result with no held frequency is judged on the finding, cited or not
+        problem = content.unheld_caution_problem(f)
+        if problem:
+            err("R2", problem)
     contradiction_ids = {c["contradiction_id"] for c in findings["contradictions"]}
     # RD-2 to RD-5, RD-40, RD-75, RD-83; what it accepts is what the amended rules below leave out (RD-77)
     reserved = reserved_errors(findings, report, approved, route)
@@ -818,6 +823,15 @@ def check(findings_path, report, findings=None, approved=None, route=None):
         for cvid in caveat_ids:
             if cvid not in CAVEAT_REGISTRY:
                 err("R6", f"section {sid}: unknown caveat_id {cvid!r}")
+        # D-F02, F02: the caveat follows what the section cites, never the document
+        needs_confirm, no_rare = content.section_cautions(section, findings)
+        if needs_confirm and "array_confirm" not in caveat_ids:
+            err("R2", f"section {sid}: a cited finding requires caveat_id 'array_confirm'")
+        if not needs_confirm and "array_confirm" in caveat_ids:
+            err("R6", f"section {sid}: caveat_id 'array_confirm' needs a cited result with no held frequency")
+        if no_rare and "rare_ppv" in caveat_ids:
+            err("R6", f"section {sid}: caveat_id 'rare_ppv' needs a cited rare result beside a cited result with no "
+                      f"held frequency")
         # PGX-21 (r259 F-06): a gene-specific caveat only in a section that cites a gene result of its gene.
         cited_genes = {findings_by_id[c.get("finding_id")].get("gene") for claim in section.get("claims", [])
                        for c in claim.get("citations", []) if c.get("finding_id") in findings_by_id
