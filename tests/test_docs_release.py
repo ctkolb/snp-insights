@@ -616,7 +616,7 @@ def _accepted_limits_rows_append_only():
     # pin move r266 item 6: AL-069 to AL-071 (owner answer "Approve all.") extend them again
     # pin move v0.6.0 S5b: AL-072 to AL-088 extend them again
     # pin move v0.6.0 S5 (owner decision G25): AL-089 extends them again
-    _require("only the approved rows AL-014..AL-093 were appended",
+    _require("only the approved rows AL-014..AL-094 were appended",
              [l[2:8] for l in appended]
              == sorted(NEW_ROW_SHA256) + sorted(CLOSURE_ROWS) + sorted(APPENDED_ROWS))
     return True
@@ -2022,6 +2022,11 @@ AL_092_ROW = (
 # pin move v0.7.0 S0: AL-093, byte for byte
 AL_093_ROW = (
     "| AL-093 | S0 (v0.7.0) | E2: a findings file edited by hand can make a gene claim print another gene's medicine, any registered medicine (`pgf_02u_text` in tools/prompts.py), and the medicine index copies it. | HIGH | Not fixed in this run; the index copies the names as the gene claim prints them (owner decision E2). | 2026-12-29 | A findings file from outside the pipeline is narrated, or the gene claim gains a check of its medicines. |")
+# pin move v0.7.0 S1 (owner accepted S1-F02, 2026-12-31): AL-094, byte for byte
+AL_094_ROW = (
+    '| AL-094 | S1 (v0.7.0) | S1-F02: no record shows that the addresses of three manually saved CPIC terms pages were checked before the save; they were checked when the files were registered. | LOW | The check cannot be made after the fact. The same addresses had passed the check for scripted requests, and no evidence content is affected. | 2026-12-31 | A later run relies on the capture log to prove that every manual save was checked first. |'
+)
+
 APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-033": AL_033_ROW,
                  "AL-034": AL_034_ROW,
@@ -2086,7 +2091,9 @@ APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  # pin move v0.6.0 S5 (owner decision G25): AL-089 after AL-088
                  "AL-089": AL_089_ROW,
                  # pin move v0.7.0 S0: AL-090 to AL-093 after AL-089
-                 "AL-090": AL_090_ROW, "AL-091": AL_091_ROW, "AL-092": AL_092_ROW, "AL-093": AL_093_ROW}
+                 "AL-090": AL_090_ROW, "AL-091": AL_091_ROW, "AL-092": AL_092_ROW, "AL-093": AL_093_ROW,
+                 # pin move v0.7.0 S1 (owner accepted S1-F02, 2026-12-31): AL-094 after AL-093
+                 "AL-094": AL_094_ROW}
 NARRATION_NOT_VERIFIED = "not verified against a live model"
 FAILURE_EXAMPLE = (
     "template IR failed validation (bug):",
@@ -2215,13 +2222,13 @@ def _r6_template_failure_example_is_real():
 def _r6_accepted_limits_al031_al032_verbatim():
     text = _read(LIMITS)
     found = _rows(text, set(APPENDED_ROWS))
-    _require("AL-031..AL-093 all present", sorted(found) == sorted(APPENDED_ROWS))
+    _require("AL-031..AL-094 all present", sorted(found) == sorted(APPENDED_ROWS))
     for rid, row in APPENDED_ROWS.items():
         _require("%s differs from the approved text" % rid, found[rid] == row)
         _require("%s appears once" % rid, text.count(row) == 1)
     order = [l[2:8] for l in text.split("\n") if re.match(r"\| AL-\d{3} \|", l)]
     tail = len(APPENDED_ROWS)
-    _require("AL-031 starts the appended rows, which end the register in order at AL-093",
+    _require("AL-031 starts the appended rows, which end the register in order at AL-094",
              order == sorted(order) and order[-tail:] == sorted(APPENDED_ROWS)
              and order[-tail:][:2] == ["AL-031", "AL-032"])
     _require("AL-030 sits directly before AL-031", order[-tail - 1] == "AL-030")
@@ -2232,14 +2239,15 @@ def _r6_accepted_limits_al031_al032_verbatim():
     # pin move v0.6.0 S5b: AL-072 to AL-088 follow AL-071
     # pin move v0.6.0 S5 (owner decision G25): AL-089 follows AL-088
     # pin move v0.7.0 S0: AL-090 to AL-093 follow AL-089
-    _require("AL-055 to AL-093 end the register in order (RC-0.5, Q-14, ruling D5, r243, r266, v0.6.0 S5b, G25)",
-             order[-39:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+    # pin move v0.7.0 S1 (owner accepted S1-F02, 2026-12-31): AL-094 follows AL-093
+    _require("AL-055 to AL-094 end the register in order (RC-0.5, Q-14, ruling D5, r243, r266, v0.6.0 S5b, G25)",
+             order[-40:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
                              "AL-060", "AL-061", "AL-062", "AL-063", "AL-064",
                              "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071",
                              "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088", "AL-089",
-                             "AL-090", "AL-091", "AL-092", "AL-093"])
-    _require("AL-068 is followed by AL-069 to AL-093 and nothing follows the AL-093 row",
-             "".join(APPENDED_ROWS["AL-%03d" % n] + "\n" for n in range(68, 94)) == text[text.index(AL_068_ROW):])
+                             "AL-090", "AL-091", "AL-092", "AL-093", "AL-094"])
+    _require("AL-068 is followed by AL-069 to AL-094 and nothing follows the AL-094 row",
+             "".join(APPENDED_ROWS["AL-%03d" % n] + "\n" for n in range(68, 95)) == text[text.index(AL_068_ROW):])
     return True
 
 
@@ -5919,9 +5927,10 @@ def _r292_loop_spec_section():
     # pin move v0.6.0 S5b: the register goes on after AL-071 with the v0.6.0 rows, none of them of the r292 verification
     # pin move v0.6.0 S5 (owner decision G25): one more v0.6.0 row, AL-089
     # pin move v0.7.0 S0: AL-090 to AL-093 are the v0.7.0 S0 rows, none of them of the r292 verification
+    # pin move v0.7.0 S1 (owner accepted S1-F02, 2026-12-31): AL-094 is a v0.7.0 S1 row, not of the r292 verification
     _require("no accepted-limits row was added by the release verification",
              [r for r in re.findall(r"^\| (AL-\d{3}) \|", _read(os.path.join(DOCS, "accepted-limits.md")), re.M)
-              if r > "AL-071"] == ["AL-%03d" % n for n in range(72, 94)])
+              if r > "AL-071"] == ["AL-%03d" % n for n in range(72, 95)])
     return True
 
 
