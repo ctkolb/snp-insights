@@ -9269,6 +9269,8 @@ def run(check):
     _run_r255_adja(attempt)
     for name, fn in R256R_GATES:
         attempt(name, fn)
+    for name, fn in V070S2_GATES:
+        attempt(name, fn)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -13522,6 +13524,110 @@ def _v060rv_moved_file_pins():
     _require("the targets shape check refuses the previous stamp",
              list(check_targets_shape(dict(_v030_read_json("data/targets.release.json"), panel_version="0.5.1")))
              == ["shape: panel_version '0.5.1'"])
+    return True
+
+
+# =============================================================================
+# v0.7.0 S2, curation (the 47 rows of the accepted plan sheet, corrections C1 to C6). Every literal below is the
+# approved record, never a value derived from the file under test.
+# =============================================================================
+V070S2_GATES = []
+
+
+def v070s2_gate(name):
+    def register(fn):
+        V070S2_GATES.append((name, fn))
+        return fn
+    return register
+
+
+V070S2_UNTOUCHED = {
+    "data/targets.release.json":
+        "8900f95c70ff9c2ea8cf8c970fa2a5bb172f20724b53c626aab2a9391a0d10c0",
+    "data/targets.release-evidence.json":
+        "64369bf42ec5b36fe2c306521c5ccbad415c6923ac952bdd5c54410e38098d61",
+    "data/targets.release-content.json":
+        "9852ab5070d84386bb9478f1aed58b39c8ff8325ff9966cbe9b1108286da6271",
+    "data/targets.release-panel.json":
+        "600aa108e73d190dafc2e3e4deaec67b538eb9eb75eea5fd7d0fd7a989aaaae9",
+    "data/targets.release-pgx.json":
+        "ea1e26315b64a0325aceaf3d376dc4e52f0147c36465fa3ae20aa8e1e6286bc0",
+    "data/targets.release-fast-track.json":
+        "16d4cc2fb3ccc61b28b46472726588c789c2d798c479f7e4f59367cc9dcfc961",
+    "data/condition_aliases.json":
+        "bc233a8d5642530ae829cfbfb1833f0136186340ad51df81c70a6964726d04ce",
+}
+V070S2_LOOP_SPEC_REL = "docs/loop-spec.md"
+V070S2_POPULATION_PREFIX = "- **S2 population record rs1801133 (v0.7.0; owner decision D11).** "
+V070S2_POPULATION = {
+    'rsID':
+        'rs1801133',
+    'placement':
+        'GRCh37 1:11856378',
+    'ref':
+        'G',
+    'effect':
+        'A',
+    'dataset':
+        'gnomAD v2.1.1 gnomad_r2_1',
+    'capture':
+        'v0.7.0-frequency, new requests 2026-12-30',
+    'manifest sha256':
+        '6f9bea7a8de509a2a447728a770e12131f2e2285d52dce812d8a19b324a5adc1',
+    'response sha256':
+        'efc413962b7f207ee2b15a42788a6448bf1e8dcb466fa591ce6fa3b7d46c1ffd',
+    'request sha256':
+        '2abbb18e00e8c957b9472b4ecdb78a91453135b7eef9190b7d075d92795cd35a',
+    'A exome':
+        'afr 0.1076, amr 0.5027, asj 0.4569, eas 0.2905, fin 0.2307, nfe 0.3396, sas 0.1451',
+    'A genome':
+        'afr 0.1107, amr 0.4693, asj 0.4621, eas 0.2884, fin 0.2319, nfe 0.3260',
+}
+
+
+def _v070s2_loop_spec():
+    with open(os.path.join(ROOT, *V070S2_LOOP_SPEC_REL.split("/")), encoding="utf-8") as fh:
+        return fh.read()
+
+
+def check_v070s2_population_record(text):
+    """The one population record line of the S2 record equals the approved tuple of rs1801133, field for field."""
+    lines = [l for l in text.split("\n") if l.startswith(V070S2_POPULATION_PREFIX)]
+    if len(lines) != 1:
+        return _result(["population-record-count: %d" % len(lines)], len(lines))
+    got, errors = {}, []
+    for part in lines[0][len(V070S2_POPULATION_PREFIX):].rstrip(".").split("; "):
+        key, sep, value = part.partition(": ")
+        if not sep or key in got:
+            errors.append("population-field-malformed: %r" % part[:40])
+        got[key] = value
+    errors += ["population-field-missing: %s" % k for k in V070S2_POPULATION if k not in got]
+    errors += ["population-field-unknown: %s" % k for k in got if k not in V070S2_POPULATION]
+    errors += ["population-field-differs: %s" % k for k, v in V070S2_POPULATION.items() if k in got and got[k] != v]
+    return _result(errors, len(got))
+
+
+@v070s2_gate("V070S2.population_record")
+def _v070s2_population_record():
+    text = _v070s2_loop_spec()
+    _clean(check_v070s2_population_record(text), "the rs1801133 population record")
+    line = next(l for l in text.split("\n") if l.startswith(V070S2_POPULATION_PREFIX))
+    for old, new, code in (("effect: A", "effect: T", "population-field-differs: effect"),
+                           ("1:11856378", "1:11856379", "population-field-differs: placement"),
+                           ("response sha256: efc4", "response sha256: 0fc4", "population-field-differs: response sha256"),
+                           ("ref: G; ", "", "population-field-missing: ref"),
+                           ("nfe 0.3396", "nfe 0.3397", "population-field-differs: A exome")):
+        _require("the refusal case edits the record: %r" % old, line.count(old) == 1)
+        _has(check_v070s2_population_record(text.replace(line, line.replace(old, new))), code, old)
+    _has(check_v070s2_population_record(text + "\n" + line), "population-record-count", "a second record")
+    return True
+
+
+@v070s2_gate("V070S2.shipped_bytes_unchanged")
+def _v070s2_shipped_bytes_unchanged():
+    for rel, want in sorted(V070S2_UNTOUCHED.items()):
+        got = _sha256_file(os.path.join(ROOT, *rel.split("/")))
+        _require("%s: the S2 curation does not change it: %s" % (rel, got), got == want)
     return True
 
 

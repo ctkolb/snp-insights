@@ -616,7 +616,7 @@ def _accepted_limits_rows_append_only():
     # pin move r266 item 6: AL-069 to AL-071 (owner answer "Approve all.") extend them again
     # pin move v0.6.0 S5b: AL-072 to AL-088 extend them again
     # pin move v0.6.0 S5 (owner decision G25): AL-089 extends them again
-    _require("only the approved rows AL-014..AL-094 were appended",
+    _require("only the approved rows AL-014..AL-097 were appended",
              [l[2:8] for l in appended]
              == sorted(NEW_ROW_SHA256) + sorted(CLOSURE_ROWS) + sorted(APPENDED_ROWS))
     return True
@@ -2027,6 +2027,21 @@ AL_094_ROW = (
     '| AL-094 | S1 (v0.7.0) | S1-F02: no record shows that the addresses of three manually saved CPIC terms pages were checked before the save; they were checked when the files were registered. | LOW | The check cannot be made after the fact. The same addresses had passed the check for scripted requests, and no evidence content is affected. | 2026-12-31 | A later run relies on the capture log to prove that every manual save was checked first. |'
 )
 
+# pin move v0.7.0 S2: AL-095, byte for byte
+AL_095_ROW = (
+    "| AL-095 | S2 (v0.7.0) | A condition or trait name is matched when it appears inside a longer name, so a study of another measure can count as the label in a capture or a ClinVar match. | LOW | The trait matcher and the alias file stay unchanged in this run (owner decision D9). The replication checker uses exact or alias equality. | 2026-12-31 | A captured or matched record of another measure decides an entry's eligibility. |"
+)
+
+# pin move v0.7.0 S2: AL-096, byte for byte
+AL_096_ROW = (
+    "| AL-096 | S2 (v0.7.0) | A negated phrase such as 'non-red hair' matches the label it negates. | LOW | The trait matcher and the alias file stay unchanged in this run (owner decision D9). | 2026-12-31 | A label with a negated form is curated from a matched record. |"
+)
+
+# pin move v0.7.0 S2: AL-097, byte for byte
+AL_097_ROW = (
+    "| AL-097 | S2 (v0.7.0) | Earlier trait rows marked verified from the dbSNP record alone were not checked again against the per-row rule. | MEDIUM | The per-row orientation rule applies to the ten markers that S2 adjudicates; the shipped trait rs11591147 and the excluded rs2282679 would not pass it, and changing a shipped entry's evidence is outside S2. | 2026-12-31 | A shipped trait entry's evidence is curated again, or the rule is applied to the whole trait table. |"
+)
+
 APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-033": AL_033_ROW,
                  "AL-034": AL_034_ROW,
@@ -2093,7 +2108,9 @@ APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  # pin move v0.7.0 S0: AL-090 to AL-093 after AL-089
                  "AL-090": AL_090_ROW, "AL-091": AL_091_ROW, "AL-092": AL_092_ROW, "AL-093": AL_093_ROW,
                  # pin move v0.7.0 S1 (owner accepted S1-F02, 2026-12-31): AL-094 after AL-093
-                 "AL-094": AL_094_ROW}
+                 "AL-094": AL_094_ROW,
+                 # pin move v0.7.0 S2: AL-095 to AL-097 after AL-094
+                 "AL-095": AL_095_ROW, "AL-096": AL_096_ROW, "AL-097": AL_097_ROW}
 NARRATION_NOT_VERIFIED = "not verified against a live model"
 FAILURE_EXAMPLE = (
     "template IR failed validation (bug):",
@@ -2222,13 +2239,13 @@ def _r6_template_failure_example_is_real():
 def _r6_accepted_limits_al031_al032_verbatim():
     text = _read(LIMITS)
     found = _rows(text, set(APPENDED_ROWS))
-    _require("AL-031..AL-094 all present", sorted(found) == sorted(APPENDED_ROWS))
+    _require("AL-031..AL-097 all present", sorted(found) == sorted(APPENDED_ROWS))
     for rid, row in APPENDED_ROWS.items():
         _require("%s differs from the approved text" % rid, found[rid] == row)
         _require("%s appears once" % rid, text.count(row) == 1)
     order = [l[2:8] for l in text.split("\n") if re.match(r"\| AL-\d{3} \|", l)]
     tail = len(APPENDED_ROWS)
-    _require("AL-031 starts the appended rows, which end the register in order at AL-094",
+    _require("AL-031 starts the appended rows, which end the register in order at AL-097",
              order == sorted(order) and order[-tail:] == sorted(APPENDED_ROWS)
              and order[-tail:][:2] == ["AL-031", "AL-032"])
     _require("AL-030 sits directly before AL-031", order[-tail - 1] == "AL-030")
@@ -2240,14 +2257,15 @@ def _r6_accepted_limits_al031_al032_verbatim():
     # pin move v0.6.0 S5 (owner decision G25): AL-089 follows AL-088
     # pin move v0.7.0 S0: AL-090 to AL-093 follow AL-089
     # pin move v0.7.0 S1 (owner accepted S1-F02, 2026-12-31): AL-094 follows AL-093
-    _require("AL-055 to AL-094 end the register in order (RC-0.5, Q-14, ruling D5, r243, r266, v0.6.0 S5b, G25)",
-             order[-40:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+    # pin move v0.7.0 S2: AL-095 to AL-097 follow AL-094, so every index from the end moves by three
+    _require("AL-055 to AL-097 end the register in order (RC-0.5, Q-14, ruling D5, r243, r266, v0.6.0 S5b, G25)",
+             order[-43:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
                              "AL-060", "AL-061", "AL-062", "AL-063", "AL-064",
                              "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071",
                              "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088", "AL-089",
-                             "AL-090", "AL-091", "AL-092", "AL-093", "AL-094"])
-    _require("AL-068 is followed by AL-069 to AL-094 and nothing follows the AL-094 row",
-             "".join(APPENDED_ROWS["AL-%03d" % n] + "\n" for n in range(68, 95)) == text[text.index(AL_068_ROW):])
+                             "AL-090", "AL-091", "AL-092", "AL-093", "AL-094", "AL-095", "AL-096", "AL-097"])
+    _require("AL-068 is followed by AL-069 to AL-097 and nothing follows the AL-097 row",
+             "".join(APPENDED_ROWS["AL-%03d" % n] + "\n" for n in range(68, 98)) == text[text.index(AL_068_ROW):])
     return True
 
 
@@ -5928,9 +5946,10 @@ def _r292_loop_spec_section():
     # pin move v0.6.0 S5 (owner decision G25): one more v0.6.0 row, AL-089
     # pin move v0.7.0 S0: AL-090 to AL-093 are the v0.7.0 S0 rows, none of them of the r292 verification
     # pin move v0.7.0 S1 (owner accepted S1-F02, 2026-12-31): AL-094 is a v0.7.0 S1 row, not of the r292 verification
+    # pin move v0.7.0 S2: AL-095 to AL-097 are v0.7.0 S2 rows, none of them of the r292 verification
     _require("no accepted-limits row was added by the release verification",
              [r for r in re.findall(r"^\| (AL-\d{3}) \|", _read(os.path.join(DOCS, "accepted-limits.md")), re.M)
-              if r > "AL-071"] == ["AL-%03d" % n for n in range(72, 95)])
+              if r > "AL-071"] == ["AL-%03d" % n for n in range(72, 98)])
     return True
 
 
@@ -6066,6 +6085,19 @@ LOOP_SPEC_V070S0_LINES = (
     '- **Unrecorded pull request.** Pull request 36 (commit be0dc7ffeefb5836defef8eb9b8aab59e9b35864, "mark v0.6.0 as shipped") was made outside the build loop and had no record.',
     '- **Deferred to S3 planning.** S0 code review finding S0-R432-F01: a listed trait whose approved population-evidence record names another allele is printed without the ancestry sentence of RD-86, and no clause refuses it. The S3 plan decides the refusal and where the records are held, and is reviewed. Pin moves: the opening of section 12 of docs/report-content.md and each of its clauses are held with their Markdown whitespace, with RD-75 among the clauses that the section changes and its extension in RD-94; `V070S0.report_content_preamble_unchanged` holds the text before section 1; the record pins of this file in tests/test_docs_release.py move past this bullet and stay exact.',
     '- **S1 captures (v0.7.0).** Public sources only; no code, data file, schema or report sentence changes. Packs are kept off the repository; times are UTC. v0.7.0-manifest (16 files, manifest sha256 d37a43c6f5ad69c26550f1a45c0119e9215a237814d2f3573cacff88af5f3b93; 2026-12-31). v0.7.0-cpic (164 files, manifest sha256 0b03c637ccfce96a10dbacd95cee309d4664149f72790f7a2bdb9b8a5a2851ac; captured 2026-12-30 as 166 files, manifest sha256 f19808d1310a809b4933c3204565b94e0c8c8b054eefbeb2702361fe813f73e0). v0.7.0-cpic-supp (3 files, manifest sha256 5d646f70506c041a4c740f148bc26d8a46d915c1c262cce6127a563a7c68676c; metadata only; 2026-12-30). v0.7.0-carrier (433 files, manifest sha256 85fcd0e7ed75e0603e6871198287936dc56eacccee5b1470dbf5e6e005a05176; 2026-12-30; captured as 431 files, manifest sha256 79b7e681b34f0086bafa70459eabe9399fdf0463bfac3e706882ae6388e03cb7; one or more dispositions corrected after review). v0.7.0-trait (653 files, manifest sha256 b34dfde933a31394eb8e0d3955126e2fe0465e3e465c50bdc5f75130a974d162; 2026-12-30). v0.7.0-nongwas (903 files, manifest sha256 fa963197dbf16959b05a973ee7656ee78e0425eff79f90f71c900661a9e8e5e8; 2026-12-31). v0.7.0-frequency (135 files, manifest.json sha256 6f9bea7a8de509a2a447728a770e12131f2e2285d52dce812d8a19b324a5adc1; new requests 2026-12-30), the successor of the unchanged v0.6.0 frequency capture (manifest.json sha256 931cddbb0f5ebaeefb4c63cb7b59444ec8013b4a3bb5276c486f513ccaf214c8); the tracked list entry does not change in S1. Manifest search: for marker inventory and for forward reporting of every probe, the vendor pages, the array maker and the public repositories are inconclusive; the owner\'s web queries found no chip name or marker list and say nothing on strand. Vendor and array-maker pages were not opened because their terms on AI tools were not confirmed. None found in the searched sources (repository searches on 2026-12-31 UTC; owner web queries reported on 2026-12-30); no wording or exclusion changes. VKORC1: inconclusive. No reference sequence accession was found in either guideline publication (the owner checked the supplements), so the guideline-excerpt route derives nothing. One publisher\'s terms restrict processing by AI tools, so its copies, the excerpt and two copies of the same articles from another host were removed by owner decision; hashes stay in the pack\'s removal record. Not held: full text or supplements of any trait publication (the source\'s server failed on every request); PubMed records for the GWAS-route publications (server errors); ClinPGx annotations (terms page not readable); 11 MedlinePlus gene pages (not found). Licenses read at capture: CPIC and ClinGen CC0 1.0; gnomAD CC0 1.0 for primary data; MedlinePlus Genetics gene summaries public domain; NCBI data under NCBI policies; GWAS Catalog under EMBL-EBI terms; GeneReviews noncommercial unmodified copies, private only; other publications metadata only or private only, no text tracked. Owner decision of 2026-12-30 on finding AF-2: the clause "and other medicines in the same guideline" can state a shared guideline that does not hold for the result it is printed on; severity HIGH; it is fixed in S3 with a reviewed contract amendment of PGX-16 of docs/pharmacogenomics.md and RD-89 of docs/report-content.md that shortens the clause to "and other medicines". S1 changes no sentence.',
+    # pin move v0.7.0 S2: the S2 curation record follows the S1 capture record
+    '- **S2 curation record (v0.7.0): owner decisions (2026-12-31).** The decisions D1 to D14 of the S2 plan, quoted: "D1 (F01, F04) each counted association row needs a verified strand of its own; the orientation rule is a named, fail-closed check. A row that cannot be verified does not count. State for rs1801133 which structured field would verify each counted row, what the rows give, and whether it still replicates; if no structured evidence can verify a row, say so and give the resulting disposition. D2 (F02) the owner will read the Mode of Inheritance sections of the PAH, GATM and RPE65 chapters and confirm the model and the meaning of one and two copies. Without that confirmation those three entries stay excluded. The sheet gives the exact form of the confirmation and how it is recorded (facts, chapter id, capture hash; no chapter wording). The reading is pending: do not open any chapter. D3 (F06) a narrow staged-entry partition that keeps every existing check on the shipped entries. D4 (F07) tests/test_contracts.py is in the BUILD\'s scope; its existing checks are kept by explicit projections. D5 the carrier bound is raised from 8 by exactly the number of carriers the owner approves, at most 11. D6 at most one included carrier marker per gene. D7 the six dominant-looking rows stay excluded, with the reason the evidence supports (F10); no new LDLR alias or relabel. D8 rs62653012 is relabeled to the condition its ClinVar record names; each other placeholder label is decided on its own. D9 the trait matcher and the alias file stay unchanged; the two LOW matching faults (tools/evidence.py, condition_matches) are recorded as accepted limits. D10 rs1801133 label "Plasma homocysteine levels". D11 the owner approves the rs1801133 population record in S2. D12 unnamed cohorts and unread publications are recorded as not judged, never as no evidence; rs16891982 stays excluded as palindromic. D13 the ITGA2B, ITGB3, IL7R, ETHE1 and VWF rows stay excluded as unresolved. D14 the O5, O7 and O8 records as the old sheet\'s section 1.4; VKORC1 stays drug-not-named."',
+    '- **S2 plan acceptance (v0.7.0, 2026-12-31).** The owner answered "accept 1-11", meaning: "the sheet is accepted and plan review is closed; the corrections above; labels rs1799970 "Phenylketonuria", rs61748485 "von Willebrand disease type 2N", rs60449251 "Alexander disease", rs363811 "Marfan syndrome"; orientation from allele letters only for the ten adjudicated markers; rs1426654 effect unresolved; rs1801133 excluded; unconfirmed candidate = inheritance-unresolved, confirmed but declined = owner-declined. Accepted limits: AL-095 and AL-096 (LOW, the two matcher faults of sheet 2d) and AL-097 (MEDIUM, the text of sheet section 5 question 6)." The corrections, quoted: "C1 (F01) join variants, evidence and build_inputs of the staged file by the approved rsID set, exactly one of each; compare the real GRCh37 build input and the RCV, condition, significance group, review status and stars with the approval and T1/T2/T5; refuse a changed coordinate or review status. C2 (F02) record the criteria 4, 7 and 8 rationale beside A3 to A5; a lookup miss is no frequency; a candidate shown to be ancestry-informative stays excluded and you stop. C3 (F03) record the final label, considered cell, outcome, T3 presence and T1 code from the label decisions below; derive the T3 addition count from that matrix. C4 (F04) a trait direction from an odds ratio only if captured structured fields identify the modeled event and the effect allele; else direction missing, and recompute the drop and code (rs1042602). C5 (F05) also keep tests/test_contracts.py near 3718-3745 (C1 cut) and give the ten-entry assertion near 2717-2718 the validated shipped projection (C4 cut). C6 (F06) resolve the rs671 cohort from the exact study of association 227838466; if it cannot be resolved, record it unknown and recompute the code." Plan text: the corrections override the plan where they differ.',
+    '- **S2 chapter confirmations (v0.7.0, 2026-12-31).** The owner answered in chat, per chapter C-PAH, C-GATM and C-RPE65: question 1 "yes", question 3 "yes", and then for question 2 of all three "yes for all". All nine answers are yes.',
+    '- **S2 chapter C-PAH (v0.7.0).** Entry rs1801152; genereviews:NBK1504; capture sha256 0f25ff0e2f9eb2f001cd719b661da2ef7a3916cac0896eb2632c569d6fb1f72e; model AR; one copy: carrier; two copies: phenylketonuria; answers 1 yes, 2 yes, 3 yes; confirmed by the owner from the Mode of Inheritance section, 2026-12-31.',
+    '- **S2 chapter C-GATM (v0.7.0).** Entry rs80338737; genereviews:NBK3794; capture sha256 789ae1399f3e22abd38602b576d7cefdaecf77e61bfc89f22027e7844c1623d2; model AR; one copy: carrier; two copies: arginine:glycine amidinotransferase deficiency; answers 1 yes, 2 yes, 3 yes; confirmed by the owner from the Mode of Inheritance section, 2026-12-31.',
+    '- **S2 chapter C-RPE65 (v0.7.0).** Entry rs62653012; genereviews:NBK549574; capture sha256 049c8f1322f6ce979dedcf5c93b3dcc4fb8a6e9a7410ae7dda139b6687210ce0; model AR; one copy: carrier; two copies: RPE65-related recessive retinopathy; answers 1 yes, 2 yes, 3 yes; confirmed by the owner from the Mode of Inheritance section, 2026-12-31.',
+    '- **S2 entry lines (v0.7.0, 2026-12-31).** The owner answered "13 approve all." A3, A4 and A5 are each approve; rs62653012 takes the label "RPE65-related recessive retinopathy"; the carrier bound is 11 (8 + 3 approved).',
+    '- **S2 approval A3 (v0.7.0).** rs1801152; PAH; "Phenylketonuria"; carrier_status / carrier; T; GRCh37 12:103234251 G>T; clinvar:rcv:RCV002509877 (P, 3*); approve.',
+    '- **S2 approval A4 (v0.7.0).** rs80338737; GATM; "Arginine:glycine amidinotransferase deficiency"; carrier_status / carrier; T; GRCh37 15:45661562 C>T; clinvar:rcv:RCV000007725 (P, 3*); approve.',
+    '- **S2 approval A5 (v0.7.0).** rs62653012; RPE65; "RPE65-related recessive retinopathy"; carrier_status / carrier; C; GRCh37 1:68903895 T>C; clinvar:rcv:RCV003764785 (P, 3*); approve.',
+    '- **S2 criteria for A3 to A5 (v0.7.0).** Criterion 4: each REF and effect ALT pair (G/T, C/T, T/C) is non-palindromic. Criterion 7: the wording is carrier status only; one copy is not the condition, two copies are never worded as affected, and no diagnosis, risk figure or recommendation follows. Criterion 8: the gnomAD v2.1.1 lookup of each of the three variants answers "Variant not found", which is no frequency figure and not a zero; no captured structured record shows any of the three to be ancestry-informative, none is in the list of RD-86, and none is flagged. Assayability stays unknown-provisional.',
+    '- **S2 population record rs1801133 (v0.7.0; owner decision D11).** rsID: rs1801133; placement: GRCh37 1:11856378; ref: G; effect: A; dataset: gnomAD v2.1.1 gnomad_r2_1; capture: v0.7.0-frequency, new requests 2026-12-30; manifest sha256: 6f9bea7a8de509a2a447728a770e12131f2e2285d52dce812d8a19b324a5adc1; response sha256: efc413962b7f207ee2b15a42788a6448bf1e8dcb466fa591ce6fa3b7d46c1ffd; request sha256: 2abbb18e00e8c957b9472b4ecdb78a91453135b7eef9190b7d075d92795cd35a; A exome: afr 0.1076, amr 0.5027, asj 0.4569, eas 0.2905, fin 0.2307, nfe 0.3396, sas 0.1451; A genome: afr 0.1107, amr 0.4693, asj 0.4621, eas 0.2884, fin 0.2319, nfe 0.3260.',
 )
 
 
