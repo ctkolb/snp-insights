@@ -617,7 +617,7 @@ def _accepted_limits_rows_append_only():
     # pin move r266 item 6: AL-069 to AL-071 (owner answer "Approve all.") extend them again
     # pin move v0.6.0 S5b: AL-072 to AL-088 extend them again
     # pin move v0.6.0 S5 (owner decision G25): AL-089 extends them again
-    _require("only the approved rows AL-014..AL-097 were appended",
+    _require("only the approved rows AL-014..AL-099 were appended",
              [l[2:8] for l in appended]
              == sorted(NEW_ROW_SHA256) + sorted(CLOSURE_ROWS) + sorted(APPENDED_ROWS))
     return True
@@ -2043,6 +2043,14 @@ AL_097_ROW = (
     "| AL-097 | S2 (v0.7.0) | Earlier trait rows marked verified from the dbSNP record alone were not checked again against the per-row rule. | MEDIUM | The per-row orientation rule applies to the ten markers that S2 adjudicates; the shipped trait rs11591147 and the excluded rs2282679, rs6544713 and rs6795970 would not pass it, and changing a shipped entry's evidence is outside S2. | 2026-12-31 | A shipped trait entry's evidence is curated again, or the rule is applied to the whole trait table. |"
 )
 
+# pin move v0.7.0 S3: AL-098 and AL-099, byte for byte
+AL_098_ROW = (
+    '| AL-098 | S3 (v0.7.0) | In an accepted full-mode or skeleton report, model-written text can reword a carrier result, two copies included, so that it reads as a diagnosis. The code-owned routes are not affected. This run excludes model-narration work. | CRITICAL | No narration change (owner answer to F01). | 2026-12-31 | Narration work is taken up, or model narration is enabled for a real file. |'
+)
+AL_099_ROW = (
+    '| AL-099 | S3 (v0.7.0) | The carrier confirmation caution is printed once per section, including where the section cites several results. Its singular wording may leave the reader unsure which result it qualifies. | LOW | The caution words are kept (owner answer to NQ1). | 2026-12-31 | Caveats move to individual results. |'
+)
+
 APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-033": AL_033_ROW,
                  "AL-034": AL_034_ROW,
@@ -2111,7 +2119,9 @@ APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  # pin move v0.7.0 S1 (owner accepted S1-F02, 2026-12-31): AL-094 after AL-093
                  "AL-094": AL_094_ROW,
                  # pin move v0.7.0 S2: AL-095 to AL-097 after AL-094
-                 "AL-095": AL_095_ROW, "AL-096": AL_096_ROW, "AL-097": AL_097_ROW}
+                 "AL-095": AL_095_ROW, "AL-096": AL_096_ROW, "AL-097": AL_097_ROW,
+                 # pin move v0.7.0 S3: AL-098 and AL-099 after AL-097
+                 "AL-098": AL_098_ROW, "AL-099": AL_099_ROW}
 NARRATION_NOT_VERIFIED = "not verified against a live model"
 FAILURE_EXAMPLE = (
     "template IR failed validation (bug):",
@@ -2240,13 +2250,13 @@ def _r6_template_failure_example_is_real():
 def _r6_accepted_limits_al031_al032_verbatim():
     text = _read(LIMITS)
     found = _rows(text, set(APPENDED_ROWS))
-    _require("AL-031..AL-097 all present", sorted(found) == sorted(APPENDED_ROWS))
+    _require("AL-031..AL-099 all present", sorted(found) == sorted(APPENDED_ROWS))
     for rid, row in APPENDED_ROWS.items():
         _require("%s differs from the approved text" % rid, found[rid] == row)
         _require("%s appears once" % rid, text.count(row) == 1)
     order = [l[2:8] for l in text.split("\n") if re.match(r"\| AL-\d{3} \|", l)]
     tail = len(APPENDED_ROWS)
-    _require("AL-031 starts the appended rows, which end the register in order at AL-097",
+    _require("AL-031 starts the appended rows, which end the register in order at AL-099",
              order == sorted(order) and order[-tail:] == sorted(APPENDED_ROWS)
              and order[-tail:][:2] == ["AL-031", "AL-032"])
     _require("AL-030 sits directly before AL-031", order[-tail - 1] == "AL-030")
@@ -2259,14 +2269,16 @@ def _r6_accepted_limits_al031_al032_verbatim():
     # pin move v0.7.0 S0: AL-090 to AL-093 follow AL-089
     # pin move v0.7.0 S1 (owner accepted S1-F02, 2026-12-31): AL-094 follows AL-093
     # pin move v0.7.0 S2: AL-095 to AL-097 follow AL-094, so every index from the end moves by three
-    _require("AL-055 to AL-097 end the register in order (RC-0.5, Q-14, ruling D5, r243, r266, v0.6.0 S5b, G25)",
-             order[-43:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+    _require("AL-055 to AL-099 end the register in order (RC-0.5, Q-14, ruling D5, r243, r266, v0.6.0 S5b, G25)",
+             order[-45:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
                              "AL-060", "AL-061", "AL-062", "AL-063", "AL-064",
                              "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071",
                              "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088", "AL-089",
-                             "AL-090", "AL-091", "AL-092", "AL-093", "AL-094", "AL-095", "AL-096", "AL-097"])
-    _require("AL-068 is followed by AL-069 to AL-097 and nothing follows the AL-097 row",
-             "".join(APPENDED_ROWS["AL-%03d" % n] + "\n" for n in range(68, 98)) == text[text.index(AL_068_ROW):])
+                             "AL-090", "AL-091", "AL-092", "AL-093", "AL-094", "AL-095", "AL-096", "AL-097",
+                             "AL-098", "AL-099"])
+    # pin move v0.7.0 S3: AL-098 and AL-099 follow AL-097, so every index from the end moves by two
+    _require("AL-068 is followed by AL-069 to AL-099 and nothing follows the AL-099 row",
+             "".join(APPENDED_ROWS["AL-%03d" % n] + "\n" for n in range(68, 100)) == text[text.index(AL_068_ROW):])
     return True
 
 
@@ -5955,7 +5967,7 @@ def _r292_loop_spec_section():
     # pin move v0.7.0 S2: AL-095 to AL-097 are v0.7.0 S2 rows, none of them of the r292 verification
     _require("no accepted-limits row was added by the release verification",
              [r for r in re.findall(r"^\| (AL-\d{3}) \|", _read(os.path.join(DOCS, "accepted-limits.md")), re.M)
-              if r > "AL-071"] == ["AL-%03d" % n for n in range(72, 98)])
+              if r > "AL-071"] == ["AL-%03d" % n for n in range(72, 100)])
     return True
 
 
@@ -6105,6 +6117,18 @@ LOOP_SPEC_V070S0_LINES = (
     '- **S2 criteria for A3 to A5 (v0.7.0).** Criterion 4: each REF and effect ALT pair (G/T, C/T, T/C) is non-palindromic. Criterion 7: the wording is carrier status only; one copy is not the condition, two copies are never worded as affected, and no diagnosis, risk figure or recommendation follows. Criterion 8: the gnomAD v2.1.1 lookup of each of the three variants answers "Variant not found", which is no frequency figure and not a zero; no captured structured record shows any of the three to be ancestry-informative, none is in the list of RD-86, and none is flagged. Assayability stays unknown-provisional.',
     '- **S2 population record rs1801133 (v0.7.0; owner decision D11).** rsID: rs1801133; placement: GRCh37 1:11856378; ref: G; effect: A; dataset: gnomAD v2.1.1 gnomad_r2_1; capture: v0.7.0-frequency, new requests 2026-12-30; manifest sha256: 6f9bea7a8de509a2a447728a770e12131f2e2285d52dce812d8a19b324a5adc1; response sha256: efc413962b7f207ee2b15a42788a6448bf1e8dcb466fa591ce6fa3b7d46c1ffd; request sha256: 2abbb18e00e8c957b9472b4ecdb78a91453135b7eef9190b7d075d92795cd35a; A exome: afr 0.1076, amr 0.5027, asj 0.4569, eas 0.2905, fin 0.2307, nfe 0.3396, sas 0.1451; A genome: afr 0.1107, amr 0.4693, asj 0.4621, eas 0.2884, fin 0.2319, nfe 0.3260.',
     '- **S2 run record (v0.7.0, 2026-12-31).** Curation only; no shipped data file, code, schema, report sentence or call behavior changes. T1 keeps 94 rows. Of the 47 rows judged again, three carrier rows are included and staged in data/targets.release-v070.json (approvals A3, A4 and A5) and 44 are excluded. Pin moves: the carrier bound goes from 8 to 11 (owner decision D5); the gates that compare T1 with the shipped files read it without the three staged rsIDs after the partition is proved (owner decision D3), until S3 merges them; the gates of earlier stages read the S2 cells and rows as they stood before; the accepted-limits register pins move by AL-095, AL-096 and AL-097; the curation release paragraph gate and one line citation gate read that earlier view; the staged file joins the pinned data files. After the two S2 code reviews the owner answered "Accept all" (2026-12-31) to four decisions: (1) Carrier limitations keep "should be confirmed by a clinical-grade test", drop "rare" (and "rare-allele") for the three staged carriers; a gate protects the wording. The shipped CFTR row is not changed. (2) S3 attaches the rare-call caution (`rare_ppv`) to the three carriers although their frequency is null. Until then the records say that it is not attached, and the fix round changes no pipeline code. (3) The rs28942080 row is corrected to the captured record and stays excluded. (4) AL-097 also names rs6544713 and rs6795970. Each difference from the accepted sheet: rs1042602 takes no-independent-confirmation, not evidence-not-in-pack, because correction C4 leaves its odds-ratio row without a direction; T4 row a15595 (rs12913832) reads no:direction-missing, not no:cohort-unknown, for the same correction; and, by decision 3, the pair of rs28942080 is eligible at 3 stars, not no-allele-condition-match, and the row stays excluded as inheritance-unresolved. Open for S3: the build inputs of the three entries hold a null gnomAD frequency; the `rare_ppv` caveat is not attached while the gnomAD frequency is null, and S3 attaches it (decision 2); docs/report-content.md cites two lines of docs/panel-curation.md by number, and those numbers no longer match the current file.',
+    # pin move v0.7.0 S3: the S3 records of the first build follow the S2 run record
+    '- **S3 plan acceptance (v0.7.0, 2026-12-31).** The S3 plan sheet, revision 1, was reviewed (snp-v070-S3-R-SPEC-r462). The owner answered "yes to all": the plan is accepted; F01 is an accepted limit with no narration change (AL-098); NQ2 and F02: "A section citing an unheld-frequency detected carrier may carry rare_ppv only if that same section cites a detected rare or ultra_rare finding."; F03: the guaranteed caution covers the three approved identities only, used the same way at annotation, template preflight and validation, and other custom-panel carriers with no frequency are unchanged; F05: only the new closing clause is generated, and an unedited stored v0.6.0 report with the old clause is refused; NQ1: the caution words are kept and a limit is recorded (AL-099); NQ3: the table T1 sentence "the report attaches the `array_confirm` caveat to a detected copy, because no gnomAD frequency is held" is approved; NQ4: the RD-86 wording of that review is approved, recorded here and built in the second S3 build.',
+    '- **S3 decision D-F02 (v0.7.0, 2026-12-31).** "Where a carrier holds no frequency, a second caution wording, exactly: "Array calls can be inaccurate; this result should be confirmed by a clinical-grade test." The `rare_ppv` text stays unchanged on every known-rare path." This supersedes the part of the S2 run record that names `rare_ppv` for rs1801152, rs80338737 and rs62653012.',
+    '- **S3 decision D-F03 (v0.7.0, 2026-12-31).** "The closing clause is exactly "and other medicines linked to this gene". It supersedes "and other medicines" (AF-2). PGX-16 and RD-89 are amended to it." AF-2 is superseded by this decision.',
+    '- **S3 decision D-F06/Q8 (v0.7.0, 2026-12-31).** "RD-86 is amended: a release-format trait on a listed rsID with no matching approved record is refused at build, annotation and validation, cited or not. Records are held in code."',
+    '- **S3 decision D-texts (v0.7.0, 2026-12-31).** "Explanation texts T1, T2, T3 are approved as worded (sha256 unchanged). Only their source locators change (F08)."',
+    '- **S3 decision D-Q4 (v0.7.0, 2026-12-31).** "The caution is attached by rule and pinned to the three approved carriers."',
+    '- **S3 decision D-Q6,7,9-14 (v0.7.0, 2026-12-31).** "Accepted as recommended: omit the gnomAD link where a release finding holds no frequency; add the 2026-12-30 capture to the dbSNP label only; build RD-86; build no part of the excerpt route; amend the RD-97 check line; cite curation bullets by name; change only the counts in docs/owner-checkpoint.md; two BUILD tickets."',
+    '- **S3 RD-86 refusal wording (v0.7.0, NQ4).** "Refuse a listed release-format trait that has no approved record or differs in GRCh37 chromosome, position or forward effect allele. At annotation, the existing build check first refuses an unsupported panel build or a conflicting stated input build. At panel build, validation and Stage 3 preflight, refuse a listed trait when its panel or findings provenance is not explicitly GRCh37. A trait-record diagnostic names the finding and failed item without echoing its value. Legacy entries without result_type are unaffected. Check supported and unsupported build cases at each entry point, the matched trait, each individual record mismatch and missing record, cited and uncited at validation. The output directory remains unchanged on refusal."',
+    '- **S3 text approval T1 (v0.7.0).** phenylalanine-buildup; sha256 5d82d968876e63fad872e2ce566c16102dcf7b55af77343f46b5a95063c62149; rs1801152; "Phenylketonuria"; approve; 2026-12-31.',
+    '- **S3 text approval T2 (v0.7.0).** creatine-making; sha256 c062c5e1efa38d275a54fa7f0fb967f2dea94ba8172a74cc1346b573bc4b4317; rs80338737; "Arginine:glycine amidinotransferase deficiency"; approve; 2026-12-31.',
+    '- **S3 text approval T3 (v0.7.0).** retina-degeneration; sha256 b9d81e651be63c39513bb93d558173486b6c67246f4db9b4765bd3ea233438a7; rs62653012; "RPE65-related recessive retinopathy"; approve; 2026-12-31.',
 )
 
 

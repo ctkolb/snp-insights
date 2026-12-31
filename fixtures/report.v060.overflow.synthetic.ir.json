@@ -1,0 +1,197 @@
+{
+  "ir_version": "1.0.0",
+  "report_id": "r_model",
+  "generated_by": "template",
+  "findings_hash": "84d2f08a113bb5dd990484d04ce550302bd77e5a2b6e6e5a0e16388486f5c244",
+  "sections": [
+    {
+      "section_id": "s_detected_first",
+      "title": "Results with a detected allele",
+      "claims": [
+        {
+          "claim_id": "dl_7b3ab91b401d",
+          "text": "CYP2C19: tested alleles detected: one copy of *2. Details: Pharmacogenomics.",
+          "citations": [
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "state"
+            },
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "gene"
+            },
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "chromosome"
+            },
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "pgx.alleles_detected"
+            },
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "pgx.detected_markers"
+            },
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "pgx.defining_markers"
+            },
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "result_type"
+            }
+          ]
+        },
+        {
+          "claim_id": "dl_scope",
+          "text": "This list only says which tested alleles were detected. A result left out of this list is not a reassurance.",
+          "citations": [
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "state"
+            }
+          ]
+        }
+      ],
+      "caveat_ids": [
+        "array_limits"
+      ]
+    },
+    {
+      "section_id": "s_summary",
+      "title": "Summary",
+      "claims": [
+        {
+          "claim_id": "cl_summary_pgx_gene",
+          "text": "one pharmacogenomic gene result was examined: one was measured, zero were not measured, and zero returned no call or an uninterpretable result.",
+          "citations": [
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "state"
+            }
+          ]
+        },
+        {
+          "claim_id": "cl_summary_total",
+          "text": "one finding was examined: one was measured, zero were not measured, and zero returned no call or an uninterpretable result.",
+          "citations": [
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "state"
+            }
+          ]
+        },
+        {
+          "claim_id": "cl_summary_input",
+          "text": "This report reads array version TESTARRAY-1 against build GRCh37.",
+          "citations": [
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "coverage.source"
+            }
+          ]
+        },
+        {
+          "claim_id": "cl_summary_coverage",
+          "text": "The array covers a tiny fraction of the genome.",
+          "citations": [
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "state"
+            }
+          ]
+        },
+        {
+          "claim_id": "cl_summary_zero_traits",
+          "text": "This release panel contains no trait markers.",
+          "citations": [
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "result_type"
+            }
+          ]
+        }
+      ],
+      "caveat_ids": [
+        "array_limits"
+      ]
+    },
+    {
+      "section_id": "s_pgx",
+      "title": "Pharmacogenomics",
+      "claims": [
+        {
+          "claim_id": "cl_7b3ab91b401d",
+          "text": "CYP2C19: three of three defining markers were measured. Detected: one copy of *2. The source term for this tested combination is \"intermediate metabolizer\". Mention this result to your doctor or pharmacist before starting citalopram, clopidogrel, escitalopram, lansoprazole and other medicines in the same guideline. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.",
+          "citations": [
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "state"
+            },
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "gene"
+            },
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "pgx.defining_total"
+            },
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "pgx.measured_count"
+            },
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "pgx.alleles_detected"
+            },
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "pgx.class"
+            },
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "pgx.completeness"
+            },
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "pgx.phasing"
+            },
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "prompt.source_ids"
+            },
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "pgx.phenotype_term"
+            }
+          ]
+        },
+        {
+          "claim_id": "cx_about_7b3ab91b401d",
+          "text": "CYP2C19 is a gene for an enzyme that helps the body process some medicines.",
+          "citations": [
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "gene"
+            },
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "explanation.text_id"
+            },
+            {
+              "finding_id": "f_7b3ab91b401d",
+              "field_path": "explanation.source_ids"
+            }
+          ]
+        }
+      ],
+      "caveat_ids": [
+        "array_limits",
+        "pgx_limits",
+        "pgx_population",
+        "prompt_scope"
+      ]
+    }
+  ],
+  "omitted_findings": []
+}

@@ -3252,14 +3252,16 @@ def _rc_text_is_final_and_generic():
     # pin move v0.7.0 S1 (owner accepted S1-F02, 2026-12-31): AL-094 follows AL-093, so every index from the end moves by one
     # pin move v0.7.0 S2: AL-095 to AL-097 follow AL-094, so every index from the end moves by three
     _require("the register ends at AL-056 (the only S1 row, owner-accepted S1-R194-N01), then AL-057 to AL-059 (S2), "
-             "then AL-060 to AL-068 (S3), then AL-069 to AL-071 (S4), then AL-072 to AL-089 (v0.6.0), then AL-090 to AL-097 (v0.7.0): %r" % rows[-43:],
-             [r[0] for r in rows[-43:]] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+             "then AL-060 to AL-068 (S3), then AL-069 to AL-071 (S4), then AL-072 to AL-089 (v0.6.0), then AL-090 to AL-099 (v0.7.0): %r" % rows[-45:],
+             [r[0] for r in rows[-45:]] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
                                            "AL-060", "AL-061", "AL-062", "AL-063", "AL-064",
                                            "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071",
                                            "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088", "AL-089",
-                                                  "AL-090", "AL-091", "AL-092", "AL-093", "AL-094", "AL-095", "AL-096", "AL-097"]
-             and rows[-42][1] == "S1" and [r[1] for r in rows[-41:-38]] == ["S2", "S2", "S2"]
-             and [r[1] for r in rows[-38:-29]] == ["S3"] * 9 and [r[1] for r in rows[-29:-26]] == ["S4"] * 3)
+                                                  "AL-090", "AL-091", "AL-092", "AL-093", "AL-094", "AL-095", "AL-096", "AL-097",
+                                                  "AL-098", "AL-099"]
+             # pin move v0.7.0 S3: AL-098 and AL-099 follow AL-097, so every index from the end moves by two
+             and rows[-44][1] == "S1" and [r[1] for r in rows[-43:-40]] == ["S2", "S2", "S2"]
+             and [r[1] for r in rows[-40:-31]] == ["S3"] * 9 and [r[1] for r in rows[-31:-28]] == ["S4"] * 3)
     _require("Q-8 fallback sentence present", "no palindromic entry without a public data-side forward-strand statement" in _flat(text))
     return True
 
@@ -3738,13 +3740,14 @@ def _s2_last_row_pin_moves():
     # pin move v0.7.0 S1 (owner accepted S1-F02, 2026-12-31): AL-094 follows AL-093, so every index from the end moves by one
     # pin move v0.7.0 S2 (F05): AL-095 to AL-097 follow AL-094, so every index from the end moves by three
     _require("the register is in order and ends AL-055 to AL-059, then AL-060 to AL-068, then AL-069 to AL-071, "
-             "then AL-072 to AL-089, then AL-090 to AL-097: %r" % ids[-43:],
-             ids == sorted(ids) and ids[-43:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+             "then AL-072 to AL-089, then AL-090 to AL-099: %r" % ids[-45:],
+             ids == sorted(ids) and ids[-45:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
                                                   "AL-060", "AL-061", "AL-062", "AL-063", "AL-064",
                                                   "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071",
                                                   "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088", "AL-089",
-                                                  "AL-090", "AL-091", "AL-092", "AL-093", "AL-094", "AL-095", "AL-096", "AL-097"])
-    for row, rule, old in ((rows[-41], "RC-4", "AL-021 and AL-048"), (rows[-40], "RC-1", "AL-014"), (rows[-39], "RC-2", "AUTO-1")):
+                                                  "AL-090", "AL-091", "AL-092", "AL-093", "AL-094", "AL-095", "AL-096", "AL-097",
+                                                  "AL-098", "AL-099"])
+    for row, rule, old in ((rows[-43], "RC-4", "AL-021 and AL-048"), (rows[-42], "RC-1", "AL-014"), (rows[-41], "RC-2", "AUTO-1")):
         cells = [c.strip() for c in row.strip().strip("|").split("|")]
         _require("%s has the seven cells of the register: %d" % (cells[0], len(cells)), len(cells) == 7)
         _require("%s is the S2 row of %s, naming %s" % (cells[0], rule, old), cells[1] == "S2"
@@ -7359,7 +7362,7 @@ def _s3b8_02u_claim_checks(run_mod, prompt, doc, f):
         prompts_mod.DRUGS.clear()
         prompts_mod.DRUGS.update(saved)
     _require("more than four drugs: the cap and the registry clause: %r" % text5, "starting zeta medicine, other medicine, "
-             "third medicine, fourth medicine and other medicines in the same guideline." in text5 and "fifth" not in text5)
+             "third medicine, fourth medicine and other medicines linked to this gene." in text5 and "fifth" not in text5)
     # pin move r254 item 2 (DP-33, owner decision S4 D-3): the exclusion is now the filter, not a refusal: the full
     # payload carries neither the PGF-02u frame nor the gene result.
     sent = json.dumps(prompt.build_messages(doc, "0" * 64))
@@ -8880,7 +8883,7 @@ def _r246_staged_detected():
                           drugs="capecitabine or fluorouracil"),
         "SLCO1B1": r246_text("PGF-02", "SLCO1B1", "one", "one", statement=r246_as1("one copy of the rs4149056 variant"),
                              reason=R246_REASON_SINGLE,
-                             drugs="atorvastatin, fluvastatin, lovastatin, pitavastatin and other medicines in the same guideline"),
+                             drugs="atorvastatin, fluvastatin, lovastatin, pitavastatin and other medicines linked to this gene"),
     }
     for gene, text in want.items():
         f = [x for x in doc["findings"] if x.get("gene") == gene][0]
@@ -11801,12 +11804,12 @@ def r260_phrase_names(phrase, display):
 def _r260_f01_drugs_phrase():
     """DP-16, DP-17, PGX-16 (F-01): `drugs_phrase` joins up to four registry names by ", " with " or " before the last
     ("A or B", "A, B or C", "A, B, C or D"), and more than four give the first four, ", " and the fixed registry clause
-    ("A, B, C, D and other medicines in the same guideline": the clause is the registry phrase and keeps its "and").
+    ("A, B, C, D and other medicines linked to this gene": the clause is the registry phrase and keeps its "and").
     The oracle reads the join rule and the clause from the contract text."""
     prompts = importlib.import_module("prompts")
     sep, last, clause = r260_contract_join()
     _require("the contract rule is ', ' and ' or ', the clause the fixed phrase: %r" % ((sep, last, clause),),
-             (sep, last, clause) == (", ", " or ", "and other medicines in the same guideline"))
+             (sep, last, clause) == (", ", " or ", "and other medicines linked to this gene"))
     keys = sorted(prompts.DRUGS)[:7]
     for n in range(1, 8):
         want = r260_drugs_oracle([prompts.DRUGS[k]["display_name"] for k in keys[:n]])
@@ -12996,7 +12999,7 @@ medicine names. It reads no gene table. It adds no findings field and no schema 
 is sent any part of it. Check: the schema files do not change; captured requests are equal with and without the index
 [v0.7.0 S3].""",
     89: r"""**RD-89 Which results list a medicine.** A gene result lists exactly the medicines that the sentence of its main claim
-prints by name, after the cap of PGX-16: at most four. The closing phrase "and other medicines in the same guideline"
+prints by name, after the cap of PGX-16: at most four. The closing phrase "and other medicines linked to this gene"
 lists none. The index copies the names as the claim prints them; it checks them against no gene table and binds no table
 (owner decision E2 of 2026-12-29).
 
@@ -13069,7 +13072,10 @@ for the index:
 When RD-89 lists no medicine the section is refused on every route. The rules of RD-83 for `s_detected_first`, `cx_` and
 `frequency_scope` are unchanged and independent, a part of that set included. A check that does not know the route cannot
 tell that an index was removed by hand from a stored report; this is an accepted limit (owner decision D5 of 2026-12-29).
-Check: each row with and without the section, and a stored v0.6.0 report with gene results, accepted [v0.7.0 S3].""",
+Check: each row with and without the section, and a stored v0.6.0 report with gene results, accepted unless it prints the
+earlier closing phrase of PGX-16. An unedited stored v0.6.0 report that prints "and other medicines in the same
+guideline" is refused; regenerate it from its original findings file with `narrate`, which needs no change to the
+findings (amended: v070-S3) [v0.7.0 S3].""",
     95: r"""**RD-95 What the index never says.** No dose, no direction of a dose change or of an effect, no allele, no phenotype
 term, no CPIC level or tier, no instruction to start, stop, switch or avoid, no statement that a medicine is safe,
 unaffected or applies to the reader or that the reader takes or needs it, no statement about ancestry, no combined result

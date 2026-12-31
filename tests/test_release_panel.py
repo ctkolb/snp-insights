@@ -9276,6 +9276,8 @@ def run(check):
         attempt(name, fn)
     for name, fn in V070S2_GATES:
         attempt(name, fn)
+    for name, fn in V070S3_GATES:
+        attempt(name, fn)
 
 
 # r224 item 2 (survey S-6): the T7 and T8 tables of PGX-22 and the typed-id grammars outside the T1 cell.
@@ -12703,7 +12705,7 @@ R256_RELEASE_CLAIMS = {
     "raw.v050.release-named.synthetic.txt": (
         'Lipoprotein(a) levels (LPA): one copy of the effect allele G was detected. A question to bring to a doctor: ask about a one-time lipoprotein(a) blood test. The ACC/AHA guideline on the management of dyslipidemia addresses this question. This report cannot say whether it applies to you.',
         'Alpha-one antitrypsin PiZ marker (SERPINA1): both copies match the reference at this position; the effect allele was not found in the genotype. This result does not show whether a more detailed test that checks this gene result by an independent method matters for you.',
-        'CYP2C19: three of three defining markers were measured. Detected: one copy of *2. The source term for this tested combination is "intermediate metabolizer". Mention this result to your doctor or pharmacist before starting citalopram, clopidogrel, escitalopram, lansoprazole and other medicines in the same guideline. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.',
+        'CYP2C19: three of three defining markers were measured. Detected: one copy of *2. The source term for this tested combination is "intermediate metabolizer". Mention this result to your doctor or pharmacist before starting citalopram, clopidogrel, escitalopram, lansoprazole and other medicines linked to this gene. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.',
         'CYP2C9: two of two defining markers yielded usable calls. Tested marker alleles were detected, but no named allele can be established from these calls. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.',
         'DPYD: two of two defining markers were measured. Detected: one copy of *13. No source phenotype term is given because this gene is reported marker by marker. Mention this result to your doctor or pharmacist before starting capecitabine or fluorouracil. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.',
         'NUDT15: the one defining marker was measured. Detected: one copy of *3. No source phenotype term is given because this gene is reported marker by marker. Mention this result to your doctor or pharmacist before starting azathioprine, mercaptopurine or thioguanine. This statement covers the tested markers only; other alleles and copy-number changes were not assessed.',
@@ -14772,6 +14774,191 @@ def _v070s2_record_text_gate():
                            ("For v0.7.0 ", "For v0.7.1 ", "v070-limitation-paragraphs: 0")):
         _require("the refusal case edits the record: " + old, old in text)
         _has(check_v070s2_record_text(text.replace(old, new)), code, old)
+    return True
+
+
+# =============================================================================
+# v0.7.0 S3 (panel and report). C1: the closing clause of the medicine sentence (decision D-F03).
+# =============================================================================
+V070S3_GATES = []
+
+
+def v070s3_gate(name):
+    def register(fn):
+        V070S3_GATES.append((name, fn))
+        return fn
+    return register
+
+
+V070S3_CARRIER_RSIDS = ("rs1801152", "rs80338737", "rs62653012")
+V070S3_NEW_CLAUSE = "and other medicines linked to this gene"
+V070S3_OLD_CLAUSE = "and other medicines in the same guideline"
+# Frozen on the tip before the clause changed: fixture -> sha256 of the report sections of the template report, the
+# release panel without the three v0.7.0 carriers.
+V070S3_CLAUSE_BASE = {
+    "raw.fast-track.cftr.synthetic.txt":
+        "55279412d8e70ad49ff5b984a8f6b8c41109e0bda53e7cc02cbce66a63447c7c",
+    "raw.fast-track.states.synthetic.txt":
+        "932beda7f2d8f44cfbabf4b89fdd6e06ce8517957c13485f5aea1af4eaaf01b5",
+    "raw.fast-track.synthetic.txt":
+        "59a4a25d01e3c799aa038e39e369808b23385048334d34999bb51f819096776b",
+    "raw.pgx-staged.synthetic.txt":
+        "9ecfd0ffa694e9ebf33285dabd90b5b5143db9ee7ef37dbae22dd6df8e27a16c",
+    "raw.pgx.synthetic.txt":
+        "62ea2032a4c0ed60eb253901dcfb4d2592285feb143e11eef3f9494a9444fd6f",
+    "raw.release.synthetic.states.txt":
+        "a7e2ce2d314f0273ff402f3e393ebbf3f2b05900a084d760eb2d4ae8bf680824",
+    "raw.release.synthetic.txt":
+        "cf2ea2f66d0109520f486e29e09547941947a51d746225b1839bbad52cadd768",
+    "raw.sample.txt":
+        "5234fca17dada3fb1a4c7d0737f352a7480817958ecebaa7b6852d51e02f1283",
+    "raw.sex.txt":
+        "c96d09ebc0f8db73cccb13afd18fa38fe71e4ef10a219d7e31447e16952d8018",
+    "raw.v050.frames-female.synthetic.txt":
+        "62ea2032a4c0ed60eb253901dcfb4d2592285feb143e11eef3f9494a9444fd6f",
+    "raw.v050.frames-male.synthetic.txt":
+        "62ea2032a4c0ed60eb253901dcfb4d2592285feb143e11eef3f9494a9444fd6f",
+    "raw.v050.frames.synthetic.txt":
+        "62ea2032a4c0ed60eb253901dcfb4d2592285feb143e11eef3f9494a9444fd6f",
+    "raw.v050.release-hom.synthetic.txt":
+        "cc3910ea9badfcfb7ebeafc25798dc2e13b6513e8b0b15f7b4a64fe62efd2a9a",
+    "raw.v050.release-missing.synthetic.txt":
+        "1f4b65318869a563bd0098fc43e23f264f46eb28711c3fa566aa89847d8cfe67",
+    "raw.v050.release-named.synthetic.txt":
+        "74306be4df63a80c6da329740e99feae3849e5054a698c2624bff3bc5b6ce394",
+}
+
+
+def v070s3_pre_merge_panel():
+    """The release panel without the three carriers that v0.7.0 S3 merges; before the merge it is the panel itself."""
+    panel = read_panel()
+    panel["variants"] = [v for v in panel["variants"] if v.get("rsid") not in V070S3_CARRIER_RSIDS]
+    return panel
+
+
+def v070s3_old_clause_digest(sections):
+    return r256_digest(json.loads(json.dumps(sections).replace(V070S3_NEW_CLAUSE, V070S3_OLD_CLAUSE)))
+
+
+@v070s3_gate("V070S3.clause_only")
+def _v070s3_clause_only():
+    """Section 8, C1: with the old clause put back for the new one, every report equals the one of before the change;
+    another changed claim is caught."""
+    panel = v070s3_pre_merge_panel()
+    _require("one base digest per release fixture", sorted(V070S3_CLAUSE_BASE) == sorted(R256_RELEASE_PINS))
+    sample = None
+    for fixture, want in sorted(V070S3_CLAUSE_BASE.items()):
+        _doc, ir, _md, errors, notice = r256_build(fixture, panel)
+        _require("%s validates: %r %r" % (fixture, errors, notice), errors == [] and notice == [])
+        _require("%s differs from its report of before in more than the clause" % fixture,
+                 v070s3_old_clause_digest(ir["sections"]) == want)
+        sample = sample or (fixture, ir["sections"])
+    fixture, sections = sample
+    altered = copy.deepcopy(sections)
+    altered[0]["claims"][0]["text"] += " "
+    _require("another altered claim is caught", v070s3_old_clause_digest(altered) != V070S3_CLAUSE_BASE[fixture])
+    return True
+
+
+V070S3_SENTENCE_HEAD = "Mention this result to your doctor or pharmacist before starting "
+# (four medicines, five or more), written literally
+V070S3_STAR17_FOUR = V070S3_SENTENCE_HEAD + "citalopram, escitalopram, sertraline or voriconazole."
+V070S3_STAR17_FIVE = (V070S3_SENTENCE_HEAD + "citalopram, clopidogrel, escitalopram, sertraline and other medicines "
+                      "linked to this gene.")
+V070S3_STAR2_EIGHT = (V070S3_SENTENCE_HEAD + "citalopram, clopidogrel, escitalopram, lansoprazole and other medicines "
+                      "linked to this gene.")
+V070S3_AMBIGUOUS_FOUR = ("citalopram", "clopidogrel", "escitalopram", "sertraline")
+V070S3_AMBIGUOUS_FIVE = V070S3_AMBIGUOUS_FOUR + ("voriconazole",)
+V070S3_U_FOUR = V070S3_SENTENCE_HEAD + "citalopram, clopidogrel, escitalopram or sertraline."
+V070S3_U_FIVE = V070S3_STAR17_FIVE
+
+
+@v070s3_gate("V070S3.overflow_sentences")
+def _v070s3_overflow_sentences():
+    """D-F03: the whole medicine sentence at four and at more than four medicines in PGF-01, PGF-02 and PGF-02u."""
+    from unittest import mock
+    r256_modules()
+    prompts = importlib.import_module("prompts")
+    doc = r256_build("raw.v050.release-named.synthetic.txt", v070s3_pre_merge_panel())[0]
+    base = [f for f in doc["findings"] if f.get("gene") == "CYP2C19"][0]
+
+    def edit(**pgx):
+        finding = copy.deepcopy(base)
+        finding["pgx"].update(pgx)
+        return finding
+
+    def sentence(finding):
+        text = prompts.pgx_gene_claim(finding)["text"]
+        _require("one medicine sentence: %r" % text, text.count(V070S3_SENTENCE_HEAD) == 1)
+        head = text[text.index(V070S3_SENTENCE_HEAD):]
+        return head[:head.index(".") + 1]
+
+    five = ("citalopram", "clopidogrel", "escitalopram", "sertraline", "voriconazole")
+    star17 = ("CYP2C19", "rs12248560", "*17")
+    for frame, term in (("PGF-01", "intermediate metabolizer"), ("PGF-02", None)):
+        for what, alleles, want in (("four", ["*17"], V070S3_STAR17_FOUR), ("eight", ["*2"], V070S3_STAR2_EIGHT)):
+            finding = edit(alleles_detected=alleles, phenotype_term=term)
+            _require("%s, %s: the frame" % (frame, what),
+                     ("The source term for this tested combination" in prompts.pgx_gene_claim(finding)["text"])
+                     == (frame == "PGF-01"))
+            _require("%s, %s: %r" % (frame, what, sentence(finding)), sentence(finding) == want)
+        with mock.patch.dict(prompts.PGX_ACTIONABLE, {star17: five}):
+            finding = edit(alleles_detected=["*17"], phenotype_term=term)
+            _require("%s, five: %r" % (frame, sentence(finding)), sentence(finding) == V070S3_STAR17_FIVE)
+    for what, drugs, want in (("four", V070S3_AMBIGUOUS_FOUR, V070S3_U_FOUR),
+                              ("five", V070S3_AMBIGUOUS_FIVE, V070S3_U_FIVE)):
+        text = prompts.pgf_02u_text(edit(alleles_detected=[], phasing="unphased_ambiguous",
+                                         ambiguous_drugs=list(drugs)))
+        _require("PGF-02u, %s: %r" % (what, text), text is not None and (" " + want + " This statement") in text)
+    return True
+
+
+V070S3_STORED_FINDINGS = "findings.v060.overflow.synthetic.json"
+V070S3_STORED_REPORT = "report.v060.overflow.synthetic.ir.json"
+V070S3_STORED_SHA256 = {
+    V070S3_STORED_FINDINGS: "84d2f08a113bb5dd990484d04ce550302bd77e5a2b6e6e5a0e16388486f5c244",
+    V070S3_STORED_REPORT: "542f6df96e51f7ccb07a2b1609581fa4a0b900dc2fabddc2a884944099337a1f",
+}
+
+
+@v070s3_gate("V070S3.stored_overflow_report")
+def _v070s3_stored_overflow_report():
+    """F05: an unedited stored v0.6.0 report that prints the earlier clause is refused, on the validator and its command;
+    a report regenerated from the same findings is accepted. The two files are the output of the v0.6.0 code for the
+    unedited fixtures/raw.v050.release-named.synthetic.txt on the release panel reduced to its CYP2C19 markers (the
+    reduction keeps the tracked tree within the bound of tests/test_tmp_hygiene.py), and are not edited."""
+    _annotate, run, validate_report, _caveats = r256_modules()
+    paths = {name: os.path.join(ROOT, "fixtures", name) for name in V070S3_STORED_SHA256}
+    before = {}
+    for name, path in paths.items():
+        with open(path, "rb") as fh:
+            before[name] = fh.read()
+        _require("%s is the unedited stored file" % name,
+                 hashlib.sha256(before[name]).hexdigest() == V070S3_STORED_SHA256[name])
+    findings_path = paths[V070S3_STORED_FINDINGS]
+    report = json.loads(before[V070S3_STORED_REPORT])
+    findings = json.loads(before[V070S3_STORED_FINDINGS])
+    _require("the stored report prints the earlier clause", V070S3_OLD_CLAUSE in json.dumps(report))
+    errors, _warnings = validate_report.check(findings_path, report)
+    _require("the stored report is refused, by the frame and the medicine sentence only: %r" % errors,
+             errors != [] and all("CYP2C19" in m or "s_pgx" in m for _code, m in errors)
+             and any(code == "R12" for code, _m in errors)
+             and any("medicine sentence" in m for _code, m in errors))
+    with contextlib.redirect_stdout(io.StringIO()):
+        status = validate_report.main(["validate_report.py", findings_path, paths[V070S3_STORED_REPORT]])
+    _require("the command refuses it: %r" % status, status == 1)
+    repaired = json.loads(json.dumps(report).replace(V070S3_OLD_CLAUSE, V070S3_NEW_CLAUSE))
+    errors, _warnings = validate_report.check(findings_path, repaired)
+    _require("nothing but the clause refuses it: %r" % errors, errors == [])
+    fresh = run.template_ir(findings, run.sha256_file(findings_path))
+    errors, _warnings = validate_report.check(findings_path, fresh)
+    _require("the regenerated report is accepted: %r" % errors, errors == [])
+    printed = json.dumps(fresh)
+    _require("the regenerated report prints the new clause only",
+             V070S3_NEW_CLAUSE in printed and V070S3_OLD_CLAUSE not in printed)
+    for name, path in paths.items():
+        with open(path, "rb") as fh:
+            _require("%s is unchanged by the checks" % name, fh.read() == before[name])
     return True
 
 
