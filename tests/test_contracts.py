@@ -2692,6 +2692,8 @@ def _replicate_all(trp, tables, aliases, pack, parser=None):
 @rc_gate("RC.rc4_five_row_changes_on_the_shipped_t4")
 def _rc_rc4_five_row_changes():
     trp, tables, aliases, pack = _t4_world()
+    # pin move v0.7.0 S2: the replication outcomes of the T4 rows of before the S2 curation
+    tables = dict(tables, T4=trp.v070s2_prior_tables(tables)["T4"])
     t4 = {r["row id"]: r for r in tables["T4"]}
     for rid, (rs, cell) in RC4_FIVE_ROWS.items():
         row = t4.get(rid)
@@ -3303,6 +3305,7 @@ def _s2_table_pins_per_rule():
     """RC-0.2, RC-4.6: every T4 row other than the five keeps its drop code and its claim; every status other than
     the two of RC-4.3 is unchanged; the nine entries and the two T1 claims are unchanged. Passes on the base."""
     trp, tables, aliases, pack = _t4_world()
+    tables = dict(tables, T4=trp.v070s2_prior_tables(tables)["T4"])  # pin move v0.7.0 S2: the pre-S2 T4 rows
     five = set(RC4_FIVE_ROWS)
     res = _replicate_all(trp, tables, aliases, pack)
     other = {rid: code for rs, (_, drops) in res.items() for rid, code in drops.items() if rid not in five}

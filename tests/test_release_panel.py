@@ -5208,6 +5208,7 @@ def _v030_rows(tables):
 
 
 def check_v030_s1_rows(tables):
+    tables = v070s2_prior_tables(tables)  # pin move v0.7.0 S2: the pre-S2 rows
     errors, rows = _v030_rows(tables)
     t5 = [r["rsID"] for r in tables["T5"]]
     for rs, (gene, chrom, label, allele, dec, code, spread, *_rest) in V030_S1_ROWS.items():
@@ -5241,6 +5242,7 @@ RC4_S3_PENDING = {}
 
 
 def check_v030_s1_replication(tables, aliases):
+    tables = v070s2_prior_tables(tables)  # pin move v0.7.0 S2: the pre-S2 rs1801133 T1 and T4
     errors, rows = _v030_rows(tables)
     if RC4_S3_PENDING:
         errors.append(f"RC4_S3_PENDING is deleted by S3 (RC-4.3): {sorted(RC4_S3_PENDING)}")
@@ -10670,7 +10672,7 @@ def check_staged_fast_track(text, staged, registries):
     errors = []
     entries = staged.get("variants") or []
     inputs = staged.get("build_inputs") or {}
-    tables = doc_tables(text)
+    tables = v070s2_prior_tables(doc_tables(text))  # pin move v0.7.0 S2: the pre-S2 cells
     t1 = {r["rsID"]: r for r in tables["T1"]}
     # T1: every pinned decision, cell for cell
     for rs, want in sorted(_s3b10_expected_t1().items()):
@@ -10810,7 +10812,7 @@ def _run_s3b10_curation(attempt):
     attempt("S3B10B.curation_records_match_the_staged_file", records_match_the_staged_file)
 
     def changed_rows_are_named_and_differ():
-        tables = doc_tables(read_doc())["T1"]
+        tables = v070s2_prior_t1(doc_tables(read_doc())["T1"])  # pin move v0.7.0 S2: the pre-S2 cells
         t1 = {r["rsID"]: r for r in tables}
         for rs, old in sorted(S3B10_CHANGED_ROWS.items()):
             r = t1[rs]
@@ -13628,6 +13630,355 @@ def _v070s2_shipped_bytes_unchanged():
     for rel, want in sorted(V070S2_UNTOUCHED.items()):
         got = _sha256_file(os.path.join(ROOT, *rel.split("/")))
         _require("%s: the S2 curation does not change it: %s" % (rel, got), got == want)
+    return True
+
+V070S2_SITES = {  # rsID: (accession, GRCh37 position, reference, alternates), from the captured dbSNP records
+    'rs1801133': ('NC_000001.10', 11856378, 'G', ('A', 'C', 'T')),
+    'rs12913832': ('NC_000015.9', 28365618, 'A', ('C', 'G')),
+    'rs1800407': ('NC_000015.9', 28230318, 'C', ('T',)),
+    'rs1805007': ('NC_000016.9', 89986117, 'C', ('A', 'G', 'T')),
+    'rs1805008': ('NC_000016.9', 89986144, 'C', ('A', 'T')),
+    'rs4988235': ('NC_000002.11', 136608646, 'G', ('A', 'C', 'T')),
+    'rs671': ('NC_000012.11', 112241766, 'G', ('A',)),
+    'rs1426654': ('NC_000015.9', 48426484, 'A', ('C', 'G', 'T')),
+    'rs16891982': ('NC_000005.9', 33951693, 'C', ('A', 'G')),
+    'rs1042602': ('NC_000011.9', 88911696, 'C', ('A',)),
+}
+# rsID: (label, effect allele, build/strand, decision, reason code)
+V070S2_ROSTER = {
+    'rs1801133': ('Plasma homocysteine levels', 'A', 'GRCh37/forward', 'excluded', 'evidence-not-in-pack'),
+    'rs12913832': ('Eye color', 'A', 'GRCh37/forward', 'excluded', 'evidence-not-in-pack'),
+    'rs1800407': ('Eye color', '-', '-', 'excluded', 'no-independent-confirmation'),
+    'rs1805007': ('Red hair', '-', '-', 'excluded', 'no-independent-confirmation'),
+    'rs1805008': ('Red hair', '-', '-', 'excluded', 'no-independent-confirmation'),
+    'rs4988235': ('Lactose intolerance', '-', '-', 'excluded', 'no-independent-confirmation'),
+    'rs671': ('Alcohol flush reaction', 'A', 'GRCh37/forward', 'excluded', 'single-study'),
+    'rs1426654': ('Skin pigmentation', '-', '-', 'excluded', 'no-independent-confirmation'),
+    'rs16891982': ('Skin pigmentation', '-', '-', 'excluded', 'palindromic'),
+    'rs1042602': ('Freckling', 'C', 'GRCh37/forward', 'excluded', 'no-independent-confirmation'),
+    'rs17822931': ('Earwax type', '-', '-', 'excluded', 'no-independent-confirmation'),
+    'rs1229984': ('Alcohol metabolism', '-', '-', 'excluded', 'no-independent-confirmation'),
+    'rs762551': ('Caffeine metabolism', '-', '-', 'excluded', 'no-independent-confirmation'),
+    'rs72921001': ('Cilantro taste perception', '-', '-', 'excluded', 'no-independent-confirmation'),
+    'rs601338': ('Total vitamin B12 levels', '-', 'GRCh37/forward', 'excluded', 'no-independent-confirmation'),
+    'rs6795970': ('ECG PR interval', 'A', 'GRCh37/forward', 'excluded', 'no-independent-confirmation'),
+    'rs174537': ('Arachidonic acid levels', 'T', 'GRCh37/forward', 'excluded', 'no-independent-confirmation'),
+    'rs3798220': ('Lipoprotein(a) levels', 'C', 'GRCh37/forward', 'excluded', 'single-study'),
+    'rs2282679': ('25-hydroxyvitamin D levels', 'T', 'GRCh37/forward', 'excluded', 'single-study'),
+}
+# The full captured set of each adjudicated marker (plan 2e): association row id: (rsID, study, PMID, letter,
+# orientation, direction, p-value, cohort id, counted)
+V070S2_T4 = {
+    'a15409': ('rs12913832', 'GCST000685', '20463881', '?', 'unverified', '-', '1e-300', 'unknown', 'no:trait-mismatch'),
+    'a15590': ('rs12913832', 'GCST000710', '20585627', 'A', 'verified', 'up', '1e-300', 'unknown', 'no:cohort-unknown'),
+    'a15595': ('rs12913832', 'GCST000710', '20585627', 'A', 'verified', '-', '3e-52', 'unknown', 'no:direction-missing'),
+    'a34051': ('rs12913832', 'GCST001929', '23548203', 'A', 'verified', 'up', '1e-177', 'unknown', 'no:cohort-unknown'),
+    'a34069': ('rs12913832', 'GCST001929', '23548203', 'G', 'unverified', 'down', '1e-158', 'unknown', 'no:allele-mismatch'),
+    'a37790206': ('rs12913832', 'GCST007457', '30664655', '?', 'unverified', '-', '6e-7', 'unknown', 'no:trait-mismatch'),
+    'a37790245': ('rs12913832', 'GCST007453', '30664655', '?', 'unverified', '-', '1e-200', 'unknown', 'no:allele-mismatch'),
+    'a37790315': ('rs12913832', 'GCST007455', '30664655', '?', 'unverified', '-', '1e-200', 'unknown', 'no:trait-mismatch'),
+    'a37790344': ('rs12913832', 'GCST007456', '30664655', '?', 'unverified', '-', '1e-92', 'unknown', 'no:trait-mismatch'),
+    'a37790198': ('rs1800407', 'GCST007457', '30664655', '?', 'unverified', '-', '1e-7', 'unknown', 'no:trait-mismatch'),
+    'a37790261': ('rs1800407', 'GCST007453', '30664655', '?', 'unverified', '-', '6e-17', 'unknown', 'no:allele-mismatch'),
+    'a37790335': ('rs1800407', 'GCST007455', '30664655', '?', 'unverified', '-', '1e-19', 'unknown', 'no:trait-mismatch'),
+    'a37790340': ('rs1800407', 'GCST007456', '30664655', '?', 'unverified', '-', '5e-6', 'unknown', 'no:trait-mismatch'),
+    'a11763': ('rs1805007', 'GCST000115', '17952075', 'T', 'unverified', '-', '2e-142', 'unknown', 'no:trait-mismatch'),
+    'a104178444': ('rs1805007', 'GCST90255681', '36672889', 'T', 'unverified', 'up', '4e-27', 'gcat', 'no:trait-mismatch'),
+    'a227838466': ('rs671', 'GCST90444449', '37875790', 'A', 'verified', 'up', '1e-507', 'ckb', 'yes'),
+    'a27275252': ('rs1426654', 'GCST005188', '29195075', '?', 'unverified', 'down', '1e-8', 'unknown', 'no:allele-mismatch'),
+    'a37790106': ('rs1426654', 'GCST007452', '30664655', '?', 'unverified', '-', '2e-130', 'unknown', 'no:allele-mismatch'),
+    'a47462287': ('rs1426654', 'GCST008519', '31315583', 'G', 'unverified', 'up', '6e-39', 'unknown', 'no:allele-mismatch'),
+    'a47687928': ('rs1426654', 'GCST008518', '31315583', '?', 'unverified', 'up', '3e-7', 'unknown', 'no:allele-mismatch'),
+    'a95937934': ('rs1426654', 'GCST90100219', '34570997', 'A', 'unverified', 'up', '5e-10', 'unknown', 'no:allele-mismatch'),
+    'a5948': ('rs16891982', 'GCST000114', '17999355', 'C', 'unverified', '-', '3e-11', 'unknown', 'no:allele-mismatch'),
+    'a21412795': ('rs16891982', 'GCST004219', '28300201', 'G', 'unverified', 'down', '1e-9', 'unknown', 'no:allele-mismatch'),
+    'a37790066': ('rs16891982', 'GCST007452', '30664655', '?', 'unverified', '-', '1e-117', 'unknown', 'no:allele-mismatch'),
+    'a41334254': ('rs16891982', 'GCST007488', '30166351', '?', 'unverified', 'up', '9e-92', 'unknown', 'no:trait-mismatch'),
+    'a41334320': ('rs16891982', 'GCST007488', '30166351', '?', 'unverified', 'up', '1e-122', 'unknown', 'no:trait-mismatch'),
+    'a41334340': ('rs16891982', 'GCST007488', '30166351', '?', 'unverified', 'up', '7e-128', 'unknown', 'no:trait-mismatch'),
+    'a41334372': ('rs16891982', 'GCST007488', '30166351', '?', 'unverified', 'down', '2e-130', 'unknown', 'no:trait-mismatch'),
+    'a41334382': ('rs16891982', 'GCST007488', '30166351', '?', 'unverified', 'down', '2e-36', 'unknown', 'no:trait-mismatch'),
+    'a41334397': ('rs16891982', 'GCST007488', '30166351', '?', 'unverified', 'down', '2e-48', 'unknown', 'no:trait-mismatch'),
+    'a41334417': ('rs16891982', 'GCST007488', '30166351', '?', 'unverified', 'up', '4e-55', 'unknown', 'no:trait-mismatch'),
+    'a41334442': ('rs16891982', 'GCST007488', '30166351', '?', 'unverified', 'up', '6e-55', 'unknown', 'no:trait-mismatch'),
+    'a47462263': ('rs16891982', 'GCST008519', '31315583', 'C', 'unverified', 'down', '2e-23', 'unknown', 'no:allele-mismatch'),
+    'a104180521': ('rs16891982', 'GCST90255689', '36672889', 'C', 'unverified', 'up', '1e-111', 'gcat', 'no:trait-mismatch'),
+    'a104180921': ('rs16891982', 'GCST90255690', '36672889', 'C', 'unverified', 'down', '1e-140', 'gcat', 'no:allele-mismatch'),
+    'a134454558': ('rs16891982', 'GCST90448682', '37963177', 'C', 'unverified', 'down', '7e-30', 'ukb', 'no:trait-mismatch'),
+    'a11754': ('rs1042602', 'GCST000119', '17952075', 'C', 'verified', '-', '2e-11', 'unknown', 'no:direction-missing'),
+    'a134087602': ('rs1801133', 'GCST90429184', '38626723', 'A', 'unverified', 'up', '2e-21', 'korea4k', 'no:orientation-unverified'),
+    'a129422187': ('rs1801133', 'GCST90319530', '37479695', 'A', 'unverified', 'up', '6e-69', 'stromics', 'no:orientation-unverified'),
+    'a34417': ('rs1801133', 'GCST002087', '23824729', 'A', 'unverified', 'up', '4e-104', 'unknown', 'no:orientation-unverified'),
+    'a14036': ('rs1801133', 'GCST000367', '20031578', 'A', 'unverified', 'up', '8e-35', 'wghs', 'no:orientation-unverified'),
+    'a93405495': ('rs1801133', 'GCST90090974', '34707639', 'T', 'unverified', 'up', '1e-120', 'unknown', 'no:allele-mismatch'),
+    'a49910257': ('rs1801133', 'GCST009171', '23696881', '?', 'unverified', '-', '2e-11', 'inchianti', 'no:allele-mismatch'),
+    'a35667363': ('rs1801133', 'GCST007578', '30339177', '?', 'unverified', 'up', '1e-19', 'unknown', 'no:allele-mismatch'),
+}
+V070S2_OR_ROWS = ('a15595', 'a11763', 'a5948', 'a11754')  # odds ratio, no captured field names the modeled event
+V070S2_NEW_T4 = (
+    'a15409', 'a15590', 'a15595', 'a34051', 'a34069', 'a37790206', 'a37790245', 'a37790315',
+    'a37790344', 'a37790198', 'a37790261', 'a37790335', 'a37790340', 'a11763', 'a104178444', 'a227838466',
+    'a27275252', 'a37790106', 'a47462287', 'a47687928', 'a95937934', 'a5948', 'a21412795', 'a37790066',
+    'a41334254', 'a41334320', 'a41334340', 'a41334372', 'a41334382', 'a41334397', 'a41334417', 'a41334442',
+    'a47462263', 'a104180521', 'a104180921', 'a134454558', 'a11754',
+)
+# Projections (plan section 3): a cell is put back to its pre-S2 value only when it holds exactly the S2 value, so
+# the gates that read the pre-S2 record still see every other change.
+V070S2_PRIOR_T1 = {
+    'rs1801133': {'label used in report': ('Plasma homocysteine levels', 'Plasma total homocysteine'), 'reason code': ('evidence-not-in-pack', 'ancestry-informative')},
+    'rs671': {'effect allele (fwd, GRCh37)': ('A', '-'), 'build/strand': ('GRCh37/forward', '-'), 'reason code': ('single-study', 'ancestry-informative')},
+    'rs4988235': {'reason code': ('no-independent-confirmation', 'ancestry-informative')},
+}
+V070S2_PRIOR_T4 = {
+    'a134087602': {'orientation': ('unverified', 'verified'), 'counted': ('no:orientation-unverified', 'yes')},
+    'a129422187': {'orientation': ('unverified', 'verified'), 'counted': ('no:orientation-unverified', 'yes')},
+    'a34417': {'orientation': ('unverified', 'verified'), 'counted': ('no:orientation-unverified', 'no:cohort-unknown')},
+    'a14036': {'orientation': ('unverified', 'verified'), 'counted': ('no:orientation-unverified', 'yes')},
+}
+
+
+def _v070s2_prior_row(row, cells):
+    return dict(row, **{col: prior for col, (now, prior) in cells.items() if row[col] == now})
+
+
+def v070s2_prior_t1(t1_rows):
+    """T1 as it stood before S2, for the gates of earlier stages."""
+    return [_v070s2_prior_row(r, V070S2_PRIOR_T1.get(r["rsID"], {})) for r in t1_rows]
+
+
+def v070s2_prior_tables(tables):
+    out = dict(tables, T1=v070s2_prior_t1(tables["T1"]))
+    out["T4"] = [_v070s2_prior_row(r, V070S2_PRIOR_T4.get(r["row id"], {}))
+                 for r in tables["T4"] if r["row id"] not in V070S2_NEW_T4]
+    return out
+
+
+def v070s2_added_line(line):
+    """True for a line that S2 added to docs/panel-curation.md: a T4 row of the reconciliation."""
+    cells = [c.strip() for c in line.split("|")]
+    return len(cells) == len(T4_HEADER) + 2 and cells[2] in V070S2_NEW_T4
+
+
+def v070s2_prior_lines(lines):
+    return [l for l in lines if not v070s2_added_line(l)]
+
+
+_V070S2_SITE_RE = re.compile(r"dbSNP (NC_[0-9]{6}\.[0-9]+) [0-9]+:([0-9]+) ([ACGT])>([ACGT](?:,[ACGT])*)(?![A-Za-z0-9,>])")
+_V070S2_COMPLEMENT = {"A": "T", "C": "G", "G": "C", "T": "A"}
+
+
+def v070s2_site(rationale):
+    """(accession, position, reference, alternates) of the one allele set written in a T1 rationale, else None."""
+    found = {(a, int(p), ref, tuple(alts.split(","))) for a, p, ref, alts in _V070S2_SITE_RE.findall(rationale)}
+    return found.pop() if len(found) == 1 else None
+
+
+def v070s2_orientation(letter, rationale):
+    """The per-row orientation rule (plan 2a), fail-closed: a row is verified only from its own letter. It takes no
+    frequency: there is no frequency route."""
+    site = v070s2_site(rationale)
+    if site is None or letter not in _V070S2_COMPLEMENT:
+        return "unverified"
+    alleles = {site[2], *site[3]}
+    return "verified" if letter in alleles and _V070S2_COMPLEMENT[letter] not in alleles else "unverified"
+
+
+def check_v070s2_orientation(tables):
+    errors, t1, seen = [], {r["rsID"]: r for r in tables["T1"]}, 0
+    for rs, site in V070S2_SITES.items():
+        if v070s2_site(t1[rs]["rationale"]) != site:
+            errors.append("orientation-site-differs: %s" % rs)
+    for r in tables["T4"]:
+        rs = r["rsID"]
+        if rs not in V070S2_SITES:
+            continue
+        seen += 1
+        want = v070s2_orientation(r["effect allele (fwd, GRCh37)"], t1[rs]["rationale"])
+        if r["orientation"] != want:
+            errors.append("orientation-differs: %s %s claims %s, rule %s" % (rs, r["row id"], r["orientation"], want))
+        if r["orientation source"] != "dbsnp:" + rs:
+            errors.append("orientation-source: %s %s" % (rs, r["row id"]))
+    return _result(errors, seen)
+
+
+def _v070s2_t4_cells(r):
+    return (r["rsID"], r["study accession"], r["PMID"], r["effect allele (fwd, GRCh37)"], r["orientation"],
+            r["direction"], r["p-value"], r["cohort id"], r["counted"])
+
+
+def check_v070s2_t4_complete(tables):
+    errors, got = [], {}
+    for r in tables["T4"]:
+        if r["rsID"] in V070S2_SITES:
+            if r["row id"] in got:
+                errors.append("t4-row-duplicate: %s" % r["row id"])
+            got[r["row id"]] = _v070s2_t4_cells(r)
+    errors += ["t4-row-missing: %s %s" % (V070S2_T4[i][0], i) for i in V070S2_T4 if i not in got]
+    errors += ["t4-row-unknown: %s" % i for i in got if i not in V070S2_T4]
+    errors += ["t4-row-differs: %s %r" % (i, got[i]) for i in V070S2_T4 if i in got and got[i] != V070S2_T4[i]]
+    return _result(errors, len(got))
+
+
+def _v070s2_computed(tables, rs):
+    """(status, reason code, drops) of the T4 rows of `rs` under its T1 effect allele and label, or None."""
+    base = next(r for r in tables["T1"] if r["rsID"] == rs)
+    t4 = [r for r in tables["T4"] if r["rsID"] == rs]
+    if not t4:
+        return None
+    status, _, drops = evaluate_replication(t4, base["effect allele (fwd, GRCh37)"], base["label used in report"],
+                                            _v070s2_aliases(), pack_ids_from_inventory(tables["T5"]))
+    return status, replication_exclusion_code(status, drops), drops
+
+
+def _v070s2_aliases():
+    import evidence
+    return evidence.load_aliases(ALIASES_PATH)
+
+
+def check_v070s2_direction_source(tables):
+    """C4 (F04): an odds ratio alone gives no trait direction."""
+    errors, t4 = [], {r["row id"]: r for r in tables["T4"]}
+    for rid in V070S2_OR_ROWS:
+        if rid not in t4 or t4[rid]["direction"] != "-":
+            errors.append("direction-from-odds-ratio: %s" % rid)
+    t1 = {r["rsID"]: r for r in tables["T1"]}
+    status, code, drops = _v070s2_computed(tables, "rs1042602")
+    if drops != {"a11754": "direction-missing"}:
+        errors.append("rs1042602-drop: %r" % drops)
+    if t1["rs1042602"]["reason code"] != code:
+        errors.append("rs1042602-code: T1 %s, computed %s" % (t1["rs1042602"]["reason code"], code))
+    return _result(errors, len(V070S2_OR_ROWS))
+
+
+def check_v070s2_rs671_cohort(tables):
+    """C6 (F06): the cohort of association 227838466 is the cohort field of its own study, or unknown."""
+    errors, t4 = [], {r["row id"]: r for r in tables["T4"]}
+    row = t4.get("a227838466")
+    if row is None:
+        return _result(["rs671-row-missing"], 0)
+    if (row["study accession"], row["cohort id"], row["cohort source"]) != ("GCST90444449", "ckb", "pmid:37875790"):
+        errors.append("rs671-cohort: %r" % ((row["study accession"], row["cohort id"], row["cohort source"]),))
+    index = t5_pack_index(tables["T5"])["rs671"]
+    if not {"gwas:GCST90444449", "pmid:37875790", "dbsnp:rs671"} <= index:
+        errors.append("rs671-inventory")
+    base = next(r for r in tables["T1"] if r["rsID"] == "rs671")
+    status, code, _ = _v070s2_computed(tables, "rs671")
+    if (status, base["reason code"]) != ("single-study", code):
+        errors.append("rs671-code: T1 %s, computed %s/%s" % (base["reason code"], status, code))
+    if "cohort field of study GCST90444449" not in base["rationale"]:
+        errors.append("rs671-rationale")
+    return _result(errors, 1)
+
+
+def check_v070s2_roster(tables):
+    errors, t1 = [], {r["rsID"]: r for r in tables["T1"]}
+    for rs, want in V070S2_ROSTER.items():
+        r = t1.get(rs)
+        got = r and tuple(r[c] for c in ("label used in report", "effect allele (fwd, GRCh37)", "build/strand",
+                                          "decision", "reason code"))
+        if got != want:
+            errors.append("roster-differs: %s %r" % (rs, got))
+    for rs in V070S2_SITES:
+        why = t1[rs]["rationale"]
+        for phrase in ("non-GWAS route: not judged, publication text not read", "owner decision O1"):
+            if phrase not in why:
+                errors.append("roster-rationale: %s lacks %r" % (rs, phrase))
+        computed = _v070s2_computed(tables, rs)
+        if computed is not None and t1[rs]["reason code"] != "palindromic" and t1[rs]["reason code"] != computed[1]:
+            errors.append("roster-code: %s T1 %s, computed %s" % (rs, t1[rs]["reason code"], computed[1]))
+    return _result(errors, len(V070S2_ROSTER))
+
+
+def _v070s2_tables():
+    return doc_tables(read_doc())
+
+
+def _v070s2_edit(tables, table, key, value, **cells):
+    """A copy of `tables` with `cells` set on the rows of `table` whose `key` cell is `value`; the edit must hit."""
+    out = copy.deepcopy(tables)
+    hits = [r for r in out[table] if r[key] == value]
+    _require("the refusal case hits a row: %s %s" % (table, value), hits)
+    for r in hits:
+        r.update(cells)
+    return out
+
+
+def _v070s2_without(tables, table, key, value):
+    out = dict(tables, **{table: [r for r in tables[table] if r[key] != value]})
+    _require("the refusal case removes a row: %s %s" % (table, value), len(out[table]) < len(tables[table]))
+    return out
+
+
+@v070s2_gate("V070S2.orientation")
+def _v070s2_orientation_gate():
+    tables = _v070s2_tables()
+    res = check_v070s2_orientation(tables)
+    _clean(res, "the orientation of every row of the ten markers")
+    _require("44 rows are checked: %d" % res.rows_checked, res.rows_checked == 44)
+    positive = next(r for r in tables["T4"] if r["row id"] == "a227838466")
+    _require("a row whose site lists no complement is verified", positive["orientation"] == "verified")
+    for rid, what in (("a134087602", "the site lists the complement"), ("a49910257", "the letter is ?")):
+        _has(check_v070s2_orientation(_v070s2_edit(tables, "T4", "row id", rid, orientation="verified")),
+             "orientation-differs", what)
+    _has(check_v070s2_orientation(_v070s2_edit(tables, "T4", "row id", "a227838466", **{"effect allele (fwd, GRCh37)": ""})),
+         "orientation-differs", "the letter is absent")
+    why = next(r for r in tables["T1"] if r["rsID"] == "rs671")["rationale"]
+    _require("the site of rs671 is written once", why.count("G>A)") == 1)
+    for bad, what in ((why.replace("G>A)", ")"), "the allele set is missing"),
+                      (why.replace("G>A)", "G>A,N)"), "the allele set does not parse")):
+        world = _v070s2_edit(tables, "T1", "rsID", "rs671", rationale=bad)
+        _has(check_v070s2_orientation(world), "orientation-differs: rs671 a227838466 claims verified", what)
+        _has(check_v070s2_orientation(world), "orientation-site-differs: rs671", what)
+    listed = next(r for r in tables["T1"] if r["rsID"] == "rs1801133")["rationale"]
+    for claim in ("", "; gnomAD complement frequency 0", "; risk allele 0.33 against 0.3396", "; frequency 0.50"):
+        _require("a listed complement stays unverified whatever a frequency says",
+                 v070s2_orientation("A", listed + claim) == "unverified")
+    return True
+
+
+@v070s2_gate("V070S2.t4_complete")
+def _v070s2_t4_complete_gate():
+    tables = _v070s2_tables()
+    res = check_v070s2_t4_complete(tables)
+    _clean(res, "the captured association set of each adjudicated marker")
+    _require("44 rows: %d" % res.rows_checked, res.rows_checked == 44)
+    for rid in ("a34069", "a34051"):  # an opposing row, an unknown-cohort row
+        _has(check_v070s2_t4_complete(_v070s2_without(tables, "T4", "row id", rid)), "t4-row-missing: rs12913832 " + rid, rid)
+    _has(check_v070s2_t4_complete(_v070s2_edit(tables, "T4", "row id", "a15590", counted="yes")), "t4-row-differs", "claim")
+    return True
+
+
+@v070s2_gate("V070S2.direction_source")
+def _v070s2_direction_source_gate():
+    tables = _v070s2_tables()
+    _clean(check_v070s2_direction_source(tables), "no trait direction from an odds ratio alone")
+    for rid in V070S2_OR_ROWS:
+        _has(check_v070s2_direction_source(_v070s2_edit(tables, "T4", "row id", rid, direction="up")),
+             "direction-from-odds-ratio: " + rid, rid)
+    _has(check_v070s2_direction_source(_v070s2_edit(tables, "T1", "rsID", "rs1042602",
+                                                    **{"reason code": "evidence-not-in-pack"})), "rs1042602-code", "code")
+    return True
+
+
+@v070s2_gate("V070S2.rs671_cohort")
+def _v070s2_rs671_cohort_gate():
+    tables = _v070s2_tables()
+    _clean(check_v070s2_rs671_cohort(tables), "the rs671 cohort")
+    unknown = _v070s2_edit(tables, "T4", "row id", "a227838466", **{"cohort id": "unknown"})
+    _has(check_v070s2_rs671_cohort(unknown), "rs671-cohort", "an unknown cohort")
+    _has(check_v070s2_rs671_cohort(unknown), "rs671-code: T1 single-study, computed no-counted-evidence/evidence-not-in-pack",
+         "an unknown cohort changes the code")
+    return True
+
+
+@v070s2_gate("V070S2.roster")
+def _v070s2_roster_gate():
+    tables = _v070s2_tables()
+    _clean(check_v070s2_roster(tables), "the roster of the S2 rows")
+    for rs, cell, value in (("rs671", "effect allele (fwd, GRCh37)", "T"), ("rs1801133", "label used in report",
+                            "Plasma total homocysteine"), ("rs1426654", "effect allele (fwd, GRCh37)", "A"),
+                            ("rs16891982", "reason code", "ancestry-informative"), ("rs2282679", "decision", "included")):
+        _has(check_v070s2_roster(_v070s2_edit(tables, "T1", "rsID", rs, **{cell: value})), "roster-differs: " + rs, rs)
     return True
 
 

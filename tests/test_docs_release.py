@@ -17,6 +17,7 @@ import contextlib
 import hashlib
 import io
 import json
+import importlib
 import os
 import re
 import shlex
@@ -2558,7 +2559,9 @@ def _s3b_curation_release_paragraph_matches_tables():
         _require("the v0.1.0 statement %r is missing" % phrase, hits)
         for s in hits:
             _require("%r is not scoped to v0.1.0: %r" % (phrase, s), "v0.1.0" in s)
-    rows = _t1_dicts()
+    # pin move v0.7.0 S2: the paragraph states each version's rows as that version recorded them; the v0.7.0 changes
+    # have their own paragraph
+    rows = importlib.import_module("test_release_panel").v070s2_prior_t1(_t1_dicts())
     # pin move r232 item C: the v0.5.0 PGx rows are stated by one growth sentence; the per-rsID sentences cover the
     # rows of v0.2.0 to v0.4.0
     v050 = [r for r in rows if r["rsID"] in V050_POOL]
@@ -6398,7 +6401,11 @@ def _v060s2_report_content_moved_citation():
     moved, first, last = found.group(1), int(found.group(2)), int(found.group(3))
     rows = [line for line in section.split("\n") if line.startswith("|") and moved in line]
     _require("one row of the table cites %s" % moved, len(rows) == 1)
-    cited = _read(CURATION).split("\n")[first - 1:last]
+    # pin move v0.7.0 S2: the numbers are those of the file after the criterion-8 amendment, as the page says, so the
+    # lines that S2 added are left out; the two cited lines are still in the current file, one after the other
+    current = _read(CURATION).split("\n")
+    cited = importlib.import_module("test_release_panel").v070s2_prior_lines(current)[first - 1:last]
+    _require("the cited lines are not in the current file", "\n".join(cited) in "\n".join(current))
     _require("%s does not hold what its row says" % moved,
              len(cited) == 2 and "rs180177314 has an exome frequency only" in cited[0]
              and "this is the frequency of G" in cited[1])
