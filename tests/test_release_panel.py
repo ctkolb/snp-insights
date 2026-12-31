@@ -14480,6 +14480,13 @@ def _v070s2_partition_gate():
             (others + [dict(first, condition="Hyperphenylalaninemia")], "row-field-differs: rs1801152",
              "a changed staged field")):
         _has(check_v070s2_partition(tables["T1"], targets, dict(staged, variants=variants)), code, what)
+    # the approved set is the literal of the approvals: a file and a table that agree with each other are not enough
+    swapped = _v070s2_edit(tables, "T1", "rsID", "rs1799970", decision="included")
+    _has(check_v070s2_partition(swapped["T1"], targets, dict(staged, variants=staged["variants"] + [
+        dict(first, rsid="rs1799970")])), "staged-not-approved: rs1799970", "an unapproved entry staged and included")
+    dropped = _v070s2_edit(tables, "T1", "rsID", "rs1801152", decision="excluded")
+    _has(check_v070s2_partition(dropped["T1"], targets, dict(staged, variants=others)),
+         "approved-not-staged: rs1801152", "an approved entry absent from both the file and the included rows")
     edited = _v070s2_edit(tables, "T1", "rsID", "rs113993960", **{"gene": "GENEA"})
     _has(check_v070s2_partition(edited["T1"], targets, staged), "row-field-differs: rs113993960",
          "a changed shipped field")
