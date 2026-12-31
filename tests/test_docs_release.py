@@ -6056,8 +6056,9 @@ def _v060s1_loop_spec_plan_decisions():
     for word in ("D11", "NQ-1", "DATASET", "60,000,000 bytes", "`%s`" % check):
         _require("the S1 record lacks %r" % word, word in LOOP_SPEC_V060S1_LINE)
     # pin move (E16): the S1 record keeps the name it was written with; the bound is pinned by the check of E16
+    # pin move v0.7.0 S3: the check of the owner decision of 2026-12-31 replaces the check of E16
     _require("the named check pins the bound",
-             "TMP11.peak_bound_moved_to_66_mb_by_owner_decision_e16"
+             "TMP11.peak_bound_moved_to_76_mb_by_owner_decision_2026_12_31"
              in _read(os.path.join(ROOT, "tests", "test_tmp_hygiene.py")))
     names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol "),
                                           ("Fa", "ble"), ("Ha", "iku"), ("GP", "T-"), ("Co", "dex"))]
@@ -6129,6 +6130,8 @@ LOOP_SPEC_V070S0_LINES = (
     '- **S3 text approval T1 (v0.7.0).** phenylalanine-buildup; sha256 5d82d968876e63fad872e2ce566c16102dcf7b55af77343f46b5a95063c62149; rs1801152; "Phenylketonuria"; approve; 2026-12-31.',
     '- **S3 text approval T2 (v0.7.0).** creatine-making; sha256 c062c5e1efa38d275a54fa7f0fb967f2dea94ba8172a74cc1346b573bc4b4317; rs80338737; "Arginine:glycine amidinotransferase deficiency"; approve; 2026-12-31.',
     '- **S3 text approval T3 (v0.7.0).** retina-degeneration; sha256 b9d81e651be63c39513bb93d558173486b6c67246f4db9b4765bd3ea233438a7; rs62653012; "RPE65-related recessive retinopathy"; approve; 2026-12-31.',
+    # pin move v0.7.0 S3: the temp-size bound record follows the S3 text approvals
+    '- **S3 temp-size bound (v0.7.0, 2026-12-31).** The owner answered "yes": `PEAK_LIVE_BYTES` in tests/test_tmp_hygiene.py moves from 66,000,000 to 76,000,000 bytes. Measured live peak of the guard suite\'s temp parent: base 65,410,032; C2 tip 66,198,598; head of the first S3 build 66,205,517.',
 )
 
 
