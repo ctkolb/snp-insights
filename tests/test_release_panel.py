@@ -15115,6 +15115,10 @@ def _v070s3_unheld_annotation():
     f = v070s3_finding(v070s3_document([legacy], {pah: "GT"}), pah)
     _require("a legacy finding keeps its link and takes no caution",
              "gnomAD" in sources(f) and V070S3_CONFIRM not in json.dumps(f))
+    mixed = dict(v070s3_other(4, af=None), rsid="rs9900004")
+    del mixed["result_type"]
+    f = v070s3_finding(v070s3_document([v070s3_carrier(pah), mixed], {pah: "GT", "rs9900004": "GA"}), "rs9900004")
+    _require("a legacy entry of a release panel keeps its link", "gnomAD" in sources(f))
     return True
 
 
@@ -15251,6 +15255,14 @@ def _v070s3_unheld_refusals():
     return True
 
 
+def v070s3_status(run, argv):
+    """The exit status of stage 3; an abort with a message is a failed gate, not the end of the test file."""
+    try:
+        return run.main(argv)
+    except SystemExit as exc:
+        return exc.code
+
+
 @v070s3_gate("V070S3.unheld_caution_command_refuses")
 def _v070s3_unheld_command():
     """Stage 3 refuses the finding before any model call and writes nothing."""
@@ -15270,7 +15282,7 @@ def _v070s3_unheld_command():
             err, out = io.StringIO(), io.StringIO()
             with mock.patch.object(run.llm, "chat", lambda *a, **k: calls.append(k)), \
                     contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
-                status = run.main([path, "-o", os.path.join(directory, "report.md")] + extra)
+                status = v070s3_status(run, [path, "-o", os.path.join(directory, "report.md")] + extra)
             _require("%r exits 1 with the finding named: %r %r" % (extra, status, err.getvalue()),
                      status == 1 and "cannot be written" in err.getvalue() and "array_confirm" in err.getvalue())
             _require("%r prints and writes nothing" % extra,
@@ -15301,7 +15313,8 @@ def v070s3_narrate(doc, replies, extra=()):
         out = io.StringIO()
         queue = [r(digest) if callable(r) else r for r in queue]
         with mock.patch.object(run.llm, "chat", chat), contextlib.redirect_stdout(out):
-            status = run.main([path, "--mode", "full", "-o", os.path.join(directory, "report.md")] + list(extra))
+            status = v070s3_status(run, [path, "--mode", "full", "-o", os.path.join(directory, "report.md")]
+                                   + list(extra))
         _require("the command succeeds: %r %s" % (status, out.getvalue()), status == 0)
         with open(path, "rb") as fh:
             _require("the findings file is unchanged", fh.read() == before)
