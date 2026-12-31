@@ -14564,5 +14564,47 @@ def _v070s2_carrier_rationale_gate():
     _has(check_v070s2_carrier_rationale(other, staged, listed), "assayability-differs: " + rs, "assayability")
     return True
 
+V070S2_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 9: "nine", 10: "ten", 13: "thirteen", 44: "44"}
+
+
+def check_v070s2_record_text(text):
+    """The v0.7.0 Limitations paragraph states the S2 outcomes of the roster, and the provenance block names the three
+    S1 packs that S2 read."""
+    errors = []
+    limits = [p for p in (section_body(text, "Limitations") or "").split("\n\n") if p.startswith("For v0.7.0 ")]
+    if len(limits) != 1:
+        return _result(["v070-limitation-paragraphs: %d" % len(limits)], 0)
+    para = " ".join(limits[0].split())
+    codes = [v[4] for v in V070S2_ROSTER.values() if v[3] == "excluded"]
+    phrases = ["%s as `%s`" % (V070S2_WORDS[codes.count(c)], c) for c in sorted(set(codes))]
+    phrases += ["%s (%s)" % (rs, a["gene"]) for rs, a in V070S2_APPROVED.items()]
+    phrases += ["None of the other %d rows is included" % len(codes), V070S2_STAGED_REL, "does not exclude carrier status",
+                "which is not a zero", "non-GWAS replication route was not judged"]
+    errors += ["limitation-lacks: %r" % p for p in phrases if p not in para]
+    if "DRAFT rsIDs" in para:
+        errors.append("limitation-names-the-draft-pool")
+    body = section_body(text, "Provenance block") or ""
+    for digest in ("85fcd0e7ed75e0603e6871198287936dc56eacccee5b1470dbf5e6e005a05176",
+                   "b34dfde933a31394eb8e0d3955126e2fe0465e3e465c50bdc5f75130a974d162",
+                   V070S2_POPULATION["manifest sha256"]):
+        if digest not in body:
+            errors.append("provenance-lacks: %s" % digest[:8])
+    return _result(errors, len(codes))
+
+
+@v070s2_gate("V070S2.record_text")
+def _v070s2_record_text_gate():
+    text = read_doc()
+    _clean(check_v070s2_record_text(text), "the v0.7.0 limitation paragraph and provenance")
+    for old, new, code in (("thirteen as `no-independent-confirmation`", "twelve as `no-independent-confirmation`",
+                            "limitation-lacks"),
+                           ("rs80338737 (GATM)", "rs80338737", "limitation-lacks"),
+                           ("b34dfde933a31394", "034dfde933a31394", "provenance-lacks: b34dfde9"),
+                           ("For v0.7.0 ", "For v0.7.1 ", "v070-limitation-paragraphs: 0")):
+        _require("the refusal case edits the record: " + old, old in text)
+        _has(check_v070s2_record_text(text.replace(old, new)), code, old)
+    return True
+
+
 if __name__ == "__main__":
     sys.exit(main())
