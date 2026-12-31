@@ -3337,6 +3337,7 @@ def _s2_t3_outcomes_pinned():
     """RC-3.6: the T3 outcomes of the seven shipped health rows and of the excluded inheritance-unresolved rows are
     unchanged. Passes on the base."""
     trp, tables, _, _ = _t4_world()
+    tables = dict(tables, T3=trp.v070s2_prior_tables(tables)["T3"])  # pin move v0.7.0 S2: the pre-S2 T3 rows
     t1, t3 = {r["rsID"]: r for r in tables["T1"]}, tables["T3"]
     rows = [[r["rsID"], r["model"], r["inheritance sources (typed ids)"], r["one-copy meaning"], r["two-copy meaning"]] for r in t3]
     _require("16 T3 rows, every cell as pinned", len(rows) == 16 and _s2_sha(rows) == S2_T3_ROWS_SHA256)

@@ -13665,6 +13665,31 @@ V070S2_ROSTER = {
     'rs174537': ('Arachidonic acid levels', 'T', 'GRCh37/forward', 'excluded', 'no-independent-confirmation'),
     'rs3798220': ('Lipoprotein(a) levels', 'C', 'GRCh37/forward', 'excluded', 'single-study'),
     'rs2282679': ('25-hydroxyvitamin D levels', 'T', 'GRCh37/forward', 'excluded', 'single-study'),
+    'rs776746': ('CYP3A5 pharmacogenomics', '-', '-', 'excluded', 'owner-declined'),
+    'rs1799945': ('Hereditary hemochromatosis iron studies', 'G', 'GRCh37/forward', 'excluded', 'no-guideline'),
+    'rs9923231': ('VKORC1 pharmacogenomics', '-', '-', 'excluded', 'drug-not-named'),
+    'rs4987049': ('Breast-ovarian cancer, familial, susceptibility to, 2', 'G', 'GRCh37/forward', 'excluded', 'owner-declined'),
+    'rs80358461': ('Breast-ovarian cancer, familial, susceptibility to, 2', 'T', 'GRCh37/forward', 'excluded', 'owner-declined'),
+    'rs80356891': ('Breast-ovarian cancer, familial, susceptibility to, 1', 'T', 'GRCh37/forward', 'excluded', 'owner-declined'),
+    'rs80356907': ('Breast-ovarian cancer, familial, susceptibility to, 1', 'A', 'GRCh37/forward', 'excluded', 'owner-declined'),
+    'rs63749991': ('Lynch syndrome', 'A', 'GRCh37/forward', 'excluded', 'owner-declined'),
+    'rs63750894': ('Lynch syndrome', 'G', 'GRCh37/forward', 'excluded', 'owner-declined'),
+    'rs63751012': ('Lynch syndrome', 'A', 'GRCh37/forward', 'excluded', 'owner-declined'),
+    'rs63751415': ('Lynch syndrome', 'G', 'GRCh37/forward', 'excluded', 'owner-declined'),
+    'rs1799970': ('Phenylketonuria', 'G', 'GRCh37/forward', 'excluded', 'owner-declined'),
+    'rs74602141': ('Glanzmann thrombasthenia', 'A', 'GRCh37/forward', 'excluded', 'inheritance-unresolved'),
+    'rs77229108': ('Glanzmann thrombasthenia', 'C', 'GRCh37/forward', 'excluded', 'inheritance-unresolved'),
+    'rs75354240': ('Glanzmann thrombasthenia', 'G', 'GRCh37/forward', 'excluded', 'inheritance-unresolved'),
+    'rs104893894': ('Immunodeficiency 104', 'T', 'GRCh37/forward', 'excluded', 'inheritance-unresolved'),
+    'rs28940289': ('Ethylmalonic encephalopathy', 'A', 'GRCh37/forward', 'excluded', 'inheritance-unresolved'),
+    'rs61748478': ('von Willebrand disease type 2N', 'C', 'GRCh37/forward', 'excluded', 'inheritance-unresolved'),
+    'rs61748485': ('von Willebrand disease type 2N', 'T', 'GRCh37/forward', 'excluded', 'inheritance-unresolved'),
+    'rs363811': ('Marfan syndrome', 'T', 'GRCh37/forward', 'excluded', 'inheritance-out-of-scope'),
+    'rs28730670': ('Immunodeficiency 14', 'A', 'GRCh37/forward', 'excluded', 'inheritance-out-of-scope'),
+    'rs60449251': ('Alexander disease', 'C', 'GRCh37/forward', 'excluded', 'inheritance-out-of-scope'),
+    'rs61622935': ('Alexander disease', 'A', 'GRCh37/forward', 'excluded', 'inheritance-out-of-scope'),
+    'rs28942080': ('Hypercholesterolemia, familial, 1', 'A', 'GRCh37/forward', 'excluded', 'inheritance-unresolved'),
+    'rs80356655': ('Maturity-onset diabetes of the young type 2', 'A', 'GRCh37/forward', 'excluded', 'inheritance-unresolved'),
 }
 # The full captured set of each adjudicated marker (plan 2e): association row id: (rsID, study, PMID, letter,
 # orientation, direction, p-value, cohort id, counted)
@@ -13728,6 +13753,28 @@ V070S2_PRIOR_T1 = {
     'rs1801133': {'label used in report': ('Plasma homocysteine levels', 'Plasma total homocysteine'), 'reason code': ('evidence-not-in-pack', 'ancestry-informative')},
     'rs671': {'effect allele (fwd, GRCh37)': ('A', '-'), 'build/strand': ('GRCh37/forward', '-'), 'reason code': ('single-study', 'ancestry-informative')},
     'rs4988235': {'reason code': ('no-independent-confirmation', 'ancestry-informative')},
+    'rs1799970': {'reason code': ('owner-declined', 'evidence-not-in-pack'), 'label used in report': ('Phenylketonuria', 'not provided')},
+    'rs74602141': {'reason code': ('inheritance-unresolved', 'evidence-not-in-pack')},
+    'rs77229108': {'reason code': ('inheritance-unresolved', 'evidence-not-in-pack')},
+    'rs75354240': {'reason code': ('inheritance-unresolved', 'evidence-not-in-pack')},
+    'rs104893894': {'reason code': ('inheritance-unresolved', 'evidence-not-in-pack')},
+    'rs28940289': {'reason code': ('inheritance-unresolved', 'evidence-not-in-pack')},
+    'rs61748478': {'reason code': ('inheritance-unresolved', 'evidence-not-in-pack')},
+    'rs61748485': {'reason code': ('inheritance-unresolved', 'evidence-not-in-pack'), 'label used in report': ('von Willebrand disease type 2N', 'not provided')},
+    'rs363811': {'reason code': ('inheritance-out-of-scope', 'evidence-not-in-pack'), 'label used in report': ('Marfan syndrome', 'not specified')},
+    'rs28730670': {'reason code': ('inheritance-out-of-scope', 'evidence-not-in-pack')},
+    'rs60449251': {'reason code': ('inheritance-out-of-scope', 'evidence-not-in-pack'), 'label used in report': ('Alexander disease', 'not provided')},
+    'rs61622935': {'reason code': ('inheritance-out-of-scope', 'evidence-not-in-pack')},
+    'rs28942080': {'reason code': ('inheritance-unresolved', 'evidence-not-in-pack')},
+    'rs80356655': {'reason code': ('inheritance-unresolved', 'evidence-not-in-pack')},
+    'rs4987049': {'reason code': ('owner-declined', 'evidence-not-in-pack')},
+    'rs80358461': {'reason code': ('owner-declined', 'evidence-not-in-pack')},
+    'rs80356891': {'reason code': ('owner-declined', 'evidence-not-in-pack')},
+    'rs80356907': {'reason code': ('owner-declined', 'evidence-not-in-pack')},
+    'rs63749991': {'reason code': ('owner-declined', 'evidence-not-in-pack')},
+    'rs63750894': {'reason code': ('owner-declined', 'evidence-not-in-pack')},
+    'rs63751012': {'reason code': ('owner-declined', 'evidence-not-in-pack')},
+    'rs63751415': {'reason code': ('owner-declined', 'evidence-not-in-pack')},
 }
 V070S2_PRIOR_T4 = {
     'a134087602': {'orientation': ('unverified', 'verified'), 'counted': ('no:orientation-unverified', 'yes')},
@@ -13748,15 +13795,20 @@ def v070s2_prior_t1(t1_rows):
 
 def v070s2_prior_tables(tables):
     out = dict(tables, T1=v070s2_prior_t1(tables["T1"]))
+    for name in ("T2", "T3"):
+        out[name] = [r for r in tables[name] if r["rsID"] not in V070S2_CARRIER_RSIDS]
     out["T4"] = [_v070s2_prior_row(r, V070S2_PRIOR_T4.get(r["row id"], {}))
                  for r in tables["T4"] if r["row id"] not in V070S2_NEW_T4]
     return out
 
 
 def v070s2_added_line(line):
-    """True for a line that S2 added to docs/panel-curation.md: a T4 row of the reconciliation."""
+    """True for a line that S2 added to docs/panel-curation.md: a T4 row of the reconciliation, or the T2 or T3 row
+    of an S2 carrier."""
     cells = [c.strip() for c in line.split("|")]
-    return len(cells) == len(T4_HEADER) + 2 and cells[2] in V070S2_NEW_T4
+    if len(cells) == len(T4_HEADER) + 2 and cells[2] in V070S2_NEW_T4:
+        return True
+    return len(cells) in (len(T2_HEADER) + 2, len(T3_HEADER) + 2) and cells[1] in V070S2_CARRIER_RSIDS
 
 
 def v070s2_prior_lines(lines):
@@ -13842,7 +13894,7 @@ def check_v070s2_direction_source(tables):
         if rid not in t4 or t4[rid]["direction"] != "-":
             errors.append("direction-from-odds-ratio: %s" % rid)
     t1 = {r["rsID"]: r for r in tables["T1"]}
-    status, code, drops = _v070s2_computed(tables, "rs1042602")
+    status, code, drops = _v070s2_computed(tables, "rs1042602") or (None, None, {})
     if drops != {"a11754": "direction-missing"}:
         errors.append("rs1042602-drop: %r" % drops)
     if t1["rs1042602"]["reason code"] != code:
@@ -13862,12 +13914,18 @@ def check_v070s2_rs671_cohort(tables):
     if not {"gwas:GCST90444449", "pmid:37875790", "dbsnp:rs671"} <= index:
         errors.append("rs671-inventory")
     base = next(r for r in tables["T1"] if r["rsID"] == "rs671")
-    status, code, _ = _v070s2_computed(tables, "rs671")
+    status, code, _ = _v070s2_computed(tables, "rs671") or (None, None, {})
     if (status, base["reason code"]) != ("single-study", code):
         errors.append("rs671-code: T1 %s, computed %s/%s" % (base["reason code"], status, code))
     if "cohort field of study GCST90444449" not in base["rationale"]:
         errors.append("rs671-rationale")
     return _result(errors, 1)
+
+
+# rows whose S2 reason is recorded in the rationale: rsID -> the phrase
+V070S2_REASONS = dict({rs: "owner decision O5" for rs in (
+    "rs4987049", "rs80358461", "rs80356891", "rs80356907", "rs63749991", "rs63750894", "rs63751012", "rs63751415")},
+    rs776746="owner decision O7", rs1799945="owner decision O8", rs9923231="no reference sequence accession was found")
 
 
 def check_v070s2_roster(tables):
@@ -13878,6 +13936,7 @@ def check_v070s2_roster(tables):
                                           "decision", "reason code"))
         if got != want:
             errors.append("roster-differs: %s %r" % (rs, got))
+    errors += ["roster-rationale: %s lacks %r" % (rs, p) for rs, p in V070S2_REASONS.items() if p not in t1[rs]["rationale"]]
     for rs in V070S2_SITES:
         why = t1[rs]["rationale"]
         for phrase in ("non-GWAS route: not judged, publication text not read", "owner decision O1"):
@@ -13979,6 +14038,118 @@ def _v070s2_roster_gate():
                             "Plasma total homocysteine"), ("rs1426654", "effect allele (fwd, GRCh37)", "A"),
                             ("rs16891982", "reason code", "ancestry-informative"), ("rs2282679", "decision", "included")):
         _has(check_v070s2_roster(_v070s2_edit(tables, "T1", "rsID", rs, **{cell: value})), "roster-differs: " + rs, rs)
+    return True
+
+
+# rsID: (label, considered cell, pair outcome, matched ids, matched review status, stars, T3 model, decision,
+# reason code, matched RCV): the label decisions and their branches (F03)
+V070S2_MATRIX = {
+    'rs1799970': ('Phenylketonuria', '102588=G/match/P/3', 'eligible', '102588', 'reviewed by expert panel', '3', 'AR', 'excluded', 'owner-declined', 'RCV000169029'),
+    'rs74602141': ('Glanzmann thrombasthenia', '996196=A/match/P/3', 'eligible', '996196', 'reviewed by expert panel', '3', 'UNRESOLVED', 'excluded', 'inheritance-unresolved', 'RCV001290490'),
+    'rs77229108': ('Glanzmann thrombasthenia', '996194=C/match/P/3', 'eligible', '996194', 'reviewed by expert panel', '3', 'UNRESOLVED', 'excluded', 'inheritance-unresolved', 'RCV001290488'),
+    'rs75354240': ('Glanzmann thrombasthenia', '996186=G/match/P/3', 'eligible', '996186', 'reviewed by expert panel', '3', 'UNRESOLVED', 'excluded', 'inheritance-unresolved', 'RCV001290480'),
+    'rs104893894': ('Immunodeficiency 104', '14843=T/match/P/3', 'eligible', '14843', 'reviewed by expert panel', '3', 'UNRESOLVED', 'excluded', 'inheritance-unresolved', 'RCV000015968'),
+    'rs28940289': ('Ethylmalonic encephalopathy', '2317=A/match/P/3;504500=C/other-allele/AP/0', 'eligible', '2317', 'reviewed by expert panel', '3', 'UNRESOLVED', 'excluded', 'inheritance-unresolved', 'RCV000002407'),
+    'rs61748478': ('von Willebrand disease type 2N', '312=C/match/P/3', 'eligible', '312', 'reviewed by expert panel', '3', 'UNRESOLVED', 'excluded', 'inheritance-unresolved', 'RCV000000340'),
+    'rs61748485': ('von Willebrand disease type 2N', '100231=T/match/P/3', 'eligible', '100231', 'reviewed by expert panel', '3', 'UNRESOLVED', 'excluded', 'inheritance-unresolved', 'RCV004812300'),
+    'rs363811': ('Marfan syndrome', '178034=T/match/P/3;2506018=A/other-allele/P/3', 'eligible', '178034', 'reviewed by expert panel', '3', 'AD', 'excluded', 'inheritance-out-of-scope', 'RCV000208039'),
+    'rs28730670': ('Immunodeficiency 14', '132806=A/match/P/3;541092=T/other-allele/B/2;578525=G/other-allele/P/3', 'eligible', '132806', 'reviewed by expert panel', '3', 'AD', 'excluded', 'inheritance-out-of-scope', 'RCV000119275'),
+    'rs60449251': ('Alexander disease', '66478=C/match/P/3', 'eligible', '66478', 'reviewed by expert panel', '3', 'AD', 'excluded', 'inheritance-out-of-scope', 'RCV000192119'),
+    'rs61622935': ('Alexander disease', '16172=A/match/P/3;16173=T/other-allele/P/0', 'eligible', '16172', 'reviewed by expert panel', '3', 'AD', 'excluded', 'inheritance-out-of-scope', 'RCV000017555'),
+    'rs28942080': ('Hypercholesterolemia, familial, 1', '3696=A/other-condition/P/3;251900=T/other-allele/P/3;993226=C/other-allele/P/3', 'excluded:no-allele-condition-match', '-', '-', '-', 'UNRESOLVED', 'excluded', 'inheritance-unresolved', None),
+    'rs80356655': ('Maturity-onset diabetes of the young type 2', '16134=A/match/P/2;3024420=C/other-allele/P/3;3024421=T/other-allele/P/3', 'eligible', '16134', 'criteria provided, multiple submitters, no conflicts', '2', 'UNRESOLVED', 'excluded', 'inheritance-unresolved', 'RCV000020167'),
+}
+V070S2_CARRIER_RSIDS = (
+    'rs1801152', 'rs80338737', 'rs62653012', 'rs1799970', 'rs74602141', 'rs77229108',
+    'rs75354240', 'rs104893894', 'rs28940289', 'rs61748478', 'rs61748485', 'rs363811',
+    'rs28730670', 'rs60449251', 'rs61622935', 'rs28942080', 'rs80356655',
+)
+V070S2_CLINGEN = {
+    'PAH': 'assertion_5a617cb4-94ec-4f34-b97e-10d9808a1581-2020-04-24T160000.000Z',
+    'GATM': 'assertion_d63bfeff-882d-400f-af17-277a702fd09b-2019-03-08T170000.000Z',
+    'RPE65': 'assertion_375ffa04-a8d9-427e-8948-f913bc8ff68d-2022-05-24T214158.160Z',
+    'ITGA2B': 'assertion_9fa894f5-f9e4-4b6d-bdde-eeb7ad9507e2-2019-09-04T040000.000Z',
+    'ITGB3': 'assertion_e16b727e-c4c6-4d1d-8e66-8acab2b605fa-2019-08-28T040000.000Z',
+    'IL7R': 'assertion_6bab0c36-592e-439c-bedf-4ec095fd47e8-2021-06-22T164843.040Z',
+    'FBN1': 'assertion_d3fc0bea-4d6e-449e-885c-b204e6a0b2bf-2025-12-19T170000.000Z',
+    'PIK3CD': 'assertion_c37954fd-7d7c-4ca9-9cd0-7681c1edf8d3-2022-04-19T150547.546Z',
+    'GFAP': 'assertion_1da6d658-360e-4097-95a9-0b6838638e31-2024-01-10T170000.000Z',
+    'LDLR': 'assertion_81788cfe-7520-4821-b80b-3ee0b2018909-2021-02-24T170000.000Z',
+    'GCK': 'assertion_8a4a40fe-471c-4e9a-a28b-7db3a21cffa6-2026-06-02T160000.000Z',
+}
+V070S2_T3 = {  # rsID: (model, one copy, two copies, sources)
+    'rs1799970': ('AR', 'one copy: carrier', 'two copies: phenylketonuria', 'genereviews:NBK1504;clingen:assertion_5a617cb4-94ec-4f34-b97e-10d9808a1581-2020-04-24T160000.000Z;states:genereviews:NBK1504=AR'),
+    'rs74602141': ('UNRESOLVED', '-', '-', 'clingen:assertion_9fa894f5-f9e4-4b6d-bdde-eeb7ad9507e2-2019-09-04T040000.000Z'),
+    'rs77229108': ('UNRESOLVED', '-', '-', 'clingen:assertion_9fa894f5-f9e4-4b6d-bdde-eeb7ad9507e2-2019-09-04T040000.000Z'),
+    'rs75354240': ('UNRESOLVED', '-', '-', 'clingen:assertion_e16b727e-c4c6-4d1d-8e66-8acab2b605fa-2019-08-28T040000.000Z'),
+    'rs104893894': ('UNRESOLVED', '-', '-', 'clingen:assertion_6bab0c36-592e-439c-bedf-4ec095fd47e8-2021-06-22T164843.040Z'),
+    'rs28940289': ('UNRESOLVED', '-', '-', '-'),
+    'rs61748478': ('UNRESOLVED', '-', '-', '-'),
+    'rs61748485': ('UNRESOLVED', '-', '-', '-'),
+    'rs363811': ('AD', '-', '-', 'clingen:assertion_d3fc0bea-4d6e-449e-885c-b204e6a0b2bf-2025-12-19T170000.000Z;states:clingen:assertion_d3fc0bea-4d6e-449e-885c-b204e6a0b2bf-2025-12-19T170000.000Z=AD'),
+    'rs28730670': ('AD', '-', '-', 'clingen:assertion_c37954fd-7d7c-4ca9-9cd0-7681c1edf8d3-2022-04-19T150547.546Z;states:clingen:assertion_c37954fd-7d7c-4ca9-9cd0-7681c1edf8d3-2022-04-19T150547.546Z=AD'),
+    'rs60449251': ('AD', '-', '-', 'clingen:assertion_1da6d658-360e-4097-95a9-0b6838638e31-2024-01-10T170000.000Z;states:clingen:assertion_1da6d658-360e-4097-95a9-0b6838638e31-2024-01-10T170000.000Z=AD'),
+    'rs61622935': ('AD', '-', '-', 'clingen:assertion_1da6d658-360e-4097-95a9-0b6838638e31-2024-01-10T170000.000Z;states:clingen:assertion_1da6d658-360e-4097-95a9-0b6838638e31-2024-01-10T170000.000Z=AD'),
+    'rs28942080': ('UNRESOLVED', '-', '-', 'clingen:assertion_81788cfe-7520-4821-b80b-3ee0b2018909-2021-02-24T170000.000Z'),
+    'rs80356655': ('UNRESOLVED', '-', '-', 'clingen:assertion_8a4a40fe-471c-4e9a-a28b-7db3a21cffa6-2026-06-02T160000.000Z'),
+}
+
+
+def check_v070s2_health_tables(tables):
+    """The T1, T2, T3 and T5 records of each S2 carrier row equal its matrix entry, and the pair outcome is computed."""
+    errors = []
+    t1 = {r["rsID"]: r for r in tables["T1"]}
+    t5 = {r["rsID"]: split_ids(r["pack file index id"]) for r in tables["T5"]}
+    for rs, (label, cell, outcome, matched, status, stars, model, decision, code, rcv) in V070S2_MATRIX.items():
+        base = t1[rs]
+        if (base["label used in report"], base["decision"], base["reason code"]) != (label, decision, code):
+            errors.append("t1-differs: %s %r" % (rs, (base["label used in report"], base["decision"], base["reason code"])))
+        t2 = [r for r in tables["T2"] if r["rsID"] == rs]
+        if len(t2) != 1:
+            errors.append("t2-count: %s %d" % (rs, len(t2)))
+        else:
+            got = tuple(t2[0][c] for c in ("pair condition", "considered records", "pair outcome", "matched record ids",
+                                           "matched review status", "stars"))
+            if got != (label, cell, outcome, matched, status, stars):
+                errors.append("t2-differs: %s %r" % (rs, got))
+            errors += ["t2-computed: %s" % e for e in check_pair_row(t2[0], base["result type"],
+                                                                       base["effect allele (fwd, GRCh37)"])]
+        t3 = [r for r in tables["T3"] if r["rsID"] == rs]
+        got = [tuple(r[c] for c in ("model", "one-copy meaning", "two-copy meaning", "inheritance sources (typed ids)"))
+               for r in t3]
+        if got != [V070S2_T3[rs]] or V070S2_T3[rs][0] != model:
+            errors.append("t3-differs: %s %r" % (rs, got))
+        want_code = {"UNRESOLVED": ("inheritance-unresolved",), "AD": ("inheritance-out-of-scope",),
+                     "AR": ("-", "owner-declined")}[model]
+        if base["reason code"] not in want_code:
+            errors.append("code-differs-from-model: %s %s %s" % (rs, model, base["reason code"]))
+        cited = [i for i in split_ids(base["sources (typed ids)"]) if i.startswith("clinvar:rcv:")]
+        want = ["clinvar:rcv:" + rcv] if rcv else []
+        if cited != want or not set(want) <= set(t5.get(rs, ())):
+            errors.append("record-differs: %s cites %r, matched %r" % (rs, cited, want))
+    added = sum(1 for r in tables["T3"] if r["rsID"] in V070S2_CARRIER_RSIDS)
+    if added != len(V070S2_MATRIX):
+        errors.append("t3-addition-count: %d, the matrix gives %d" % (added, len(V070S2_MATRIX)))
+    return _result(errors, len(V070S2_MATRIX))
+
+
+@v070s2_gate("V070S2.health_tables")
+def _v070s2_health_tables_gate():
+    tables = _v070s2_tables()
+    _clean(check_v070s2_health_tables(tables), "the carrier records against the label matrix")
+    cases = (("T1", "rs61748485", {"label used in report": "not provided"}, "t1-differs: rs61748485"),
+             ("T1", "rs74602141", {"reason code": "evidence-not-in-pack"}, "t1-differs: rs74602141"),
+             ("T2", "rs28942080", {"pair outcome": "eligible"}, "t2-differs: rs28942080"),
+             ("T2", "rs80356655", {"stars": "3"}, "t2-differs: rs80356655"),
+             ("T3", "rs363811", {"model": "AR"}, "t3-differs: rs363811"),
+             ("T3", "rs28730670", {"model": "UNRESOLVED"}, "t3-differs: rs28730670"))
+    for table, rs, cells, code in cases:
+        _has(check_v070s2_health_tables(_v070s2_edit(tables, table, "rsID", rs, **cells)), code, rs)
+    _has(check_v070s2_health_tables(_v070s2_without(tables, "T3", "rsID", "rs61622935")), "t3-addition-count", "a T3 row")
+    src = next(r for r in tables["T1"] if r["rsID"] == "rs80356655")["sources (typed ids)"]
+    shared = _v070s2_edit(tables, "T1", "rsID", "rs80356655",
+                          **{"sources (typed ids)": src.replace("RCV000020167", "RCV006978316")})
+    _has(check_v070s2_health_tables(shared), "record-differs: rs80356655", "the shared record as the matched one")
     return True
 
 
