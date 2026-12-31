@@ -14962,5 +14962,400 @@ def _v070s3_stored_overflow_report():
     return True
 
 
+# =============================================================================
+# v0.7.0 S3 C2: the caution of a detected copy that holds no frequency (D-F02, D-Q4, F02, F03, F06). Synthetic panels
+# only: the three approved identities beside invented entries, and invented raw files.
+# =============================================================================
+V070S3_CONFIRM = "Array calls can be inaccurate; this result should be confirmed by a clinical-grade test."
+V070S3_RARE = "Rare array calls can be inaccurate; a rare result should be confirmed by a clinical-grade test."
+V070S3_LIMITS = ("Array-based genotyping covers a small fraction of the genome (~0.02%), is chip-dependent, and is not "
+                 "diagnostic grade.")
+# rsid: (gene, label, chromosome, position, reference, effect allele, declared alternates)
+V070S3_CARRIERS = {
+    "rs1801152": ("PAH", "Phenylketonuria", "12", 103234251, "G", "T", ["A", "C", "T"]),
+    "rs80338737": ("GATM", "Arginine:glycine amidinotransferase deficiency", "15", 45661562, "C", "T", ["A", "T"]),
+    "rs62653012": ("RPE65", "RPE65-related recessive retinopathy", "1", 68903895, "T", "C", ["C"]),
+}
+
+
+def v070s3_entry(rsid, gene, label, chromosome, position, reference, effect, alternates, result_type="carrier_status",
+                 af=None, significance="Pathogenic"):
+    return {"rsid": rsid, "gene": gene, "condition": label, "category": "carrier", "result_type": result_type,
+            "effect_allele": effect, "assayability": "snp", "strand": "forward", "chromosome": chromosome,
+            "position": position, "reference_allele": reference, "alternate_alleles": list(alternates),
+            "alternate_allele": effect, "gnomad_af": af,
+            "clinvar": {"significance": significance, "review_stars": 3,
+                        "review_status_text": "reviewed by expert panel", "source_version": "invented"},
+            "snpedia": None, "association": "established"}
+
+
+def v070s3_carrier(rsid, **kw):
+    return v070s3_entry(rsid, *V070S3_CARRIERS[rsid], **kw)
+
+
+def v070s3_other(number, result_type="carrier_status", af=0.001, significance="Pathogenic"):
+    """An invented entry that is none of the three approved identities."""
+    return v070s3_entry("rs990000%d" % number, "TESTC%d" % number, "Invented condition %d" % number, "2",
+                        1000 + number, "G", "A", ["A"], result_type=result_type, af=af, significance=significance)
+
+
+def v070s3_document(entries, genotypes):
+    """The findings document of invented genotypes ({rsid: two letters}) on a synthetic panel."""
+    annotate, _run, _validate_report, _caveats = r256_modules()
+    place = {e["rsid"]: (e["chromosome"], e["position"]) for e in entries}
+    lines = ["#Invented synthetic raw data for a test; not a real person.",
+             "#Data was collected using AncestryDNA array version: TESTARRAY-1",
+             "#using human reference build 37.1 coordinates.", "rsid\tchromosome\tposition\tallele1\tallele2"]
+    lines += ["%s\t%s\t%d\t%s\t%s" % ((rsid,) + place[rsid] + tuple(pair)) for rsid, pair in genotypes.items()]
+    panel = {"genome_build": "GRCh37", "strand": "forward", "sources": [], "merges": {},
+             "variants": copy.deepcopy(entries), "pgx_genes": {}}
+    with tempfile.TemporaryDirectory(prefix="v070s3-raw-") as directory:
+        path = os.path.join(directory, "raw.txt")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
+        doc = annotate.build_findings(path, panel, annotate.load_aliases(ALIASES_PATH))
+    _require("the raw folder is removed", not os.path.exists(directory))
+    doc["provenance"]["generated_at"] = R256_FIXED_AT
+    return doc
+
+
+def v070s3_finding(doc, rsid):
+    return [f for f in doc["findings"] if f["rsid"] == rsid][0]
+
+
+def v070s3_check(doc, report, route):
+    """(errors of stage 3's check, bytes unchanged) of one report against the findings file of `doc`."""
+    _annotate, run, _validate_report, _caveats = r256_modules()
+    with tempfile.TemporaryDirectory(prefix="v070s3-check-") as directory:
+        path = os.path.join(directory, "findings.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, indent=2)
+        report = dict(copy.deepcopy(report), findings_hash=run.sha256_file(path))
+        with open(path, "rb") as fh:
+            before = fh.read()
+        errors, _warnings = run.check_report(path, report, doc, route=route)
+        with open(path, "rb") as fh:
+            _require("the check leaves the findings file as it was", fh.read() == before)
+    _require("the check folder is removed", not os.path.exists(directory))
+    return errors
+
+
+def v070s3_template(doc):
+    _annotate, run, _validate_report, _caveats = r256_modules()
+    return run.template_ir(doc, "0" * 64)
+
+
+def v070s3_as_route(report, route):
+    """The template report in the shape of one route: a model label for an accepted skeleton, no label and no reserved
+    content for an accepted full reply; a fallback and a stored report keep the template label."""
+    out = copy.deepcopy(report)
+    if route == "skeleton":
+        out["generated_by"] = "model"
+    if route == "full":
+        del out["generated_by"]
+        out["sections"] = [s for s in out["sections"] if s["section_id"] != "s_detected_first"]
+        for section in out["sections"]:  # the shipped prompt entry has an explanation, so the template holds a cx_ claim
+            section["claims"] = [c for c in section["claims"] if not c["claim_id"].startswith("cx_")]
+    return out
+
+
+V070S3_ROUTES = ("template", "skeleton", "full", None)
+
+
+def v070s3_lists(report):
+    return {s["section_id"]: s["caveat_ids"] for s in report["sections"]}
+
+
+def v070s3_set_list(report, section_id, add=(), drop=()):
+    out = copy.deepcopy(report)
+    section = [s for s in out["sections"] if s["section_id"] == section_id][0]
+    section["caveat_ids"] = [c for c in section["caveat_ids"] if c not in drop] + list(add)
+    return out
+
+
+@v070s3_gate("V070S3.unheld_caution_annotation")
+def _v070s3_unheld_annotation():
+    """D-F02, D-Q4: a detected copy of an approved carrier with no held frequency carries the caution and never the rare
+    one; no release finding without a frequency gets a gnomAD link; every other entry is as before."""
+    sources = lambda f: [r["source"] for r in f["references"]]  # noqa: E731
+    for rsid, record in V070S3_CARRIERS.items():
+        reference, effect = record[4], record[5]
+        for what, pair in (("het", reference + effect), ("hom_alt", effect + effect)):
+            f = v070s3_finding(v070s3_document([v070s3_carrier(rsid)], {rsid: pair}), rsid)
+            _require("%s %s is detected: %r" % (rsid, what, (f["state"], f["call"])),
+                     f["state"] == "detected" and f["call"]["zygosity"] == what)
+            _require("%s %s: the caveats: %r" % (rsid, what, f["caveats"]),
+                     f["caveats"] == [V070S3_LIMITS, V070S3_CONFIRM])
+            _require("%s %s: the warning" % (rsid, what),
+                     f["confidence"]["array_reliability"] == {"rarity_class": "unknown", "ppv_note": V070S3_CONFIRM})
+            _require("%s %s: no gnomAD link: %r" % (rsid, what, sources(f)), "gnomAD" not in sources(f))
+        for what, genotypes in (("covered_reference", {rsid: reference + reference}), ("covered_nocall", {rsid: "00"}),
+                                ("not_covered", {})):
+            f = v070s3_finding(v070s3_document([v070s3_carrier(rsid)], genotypes), rsid)
+            _require("%s: the state %r" % (rsid, f["state"]), f["state"] == what)
+            _require("%s %s: no caution" % (rsid, what), V070S3_CONFIRM not in json.dumps(f)
+                     and f["confidence"]["array_reliability"]["ppv_note"] is None)
+            _require("%s %s: no gnomAD link" % (rsid, what), "gnomAD" not in sources(f))
+    pah = "rs1801152"
+    held = v070s3_finding(v070s3_document([v070s3_carrier(pah, af=0.001)], {pah: "GT"}), pah)
+    _require("a held rare frequency keeps the rare caution only: %r" % held["caveats"],
+             held["caveats"] == [V070S3_LIMITS, V070S3_RARE]
+             and held["confidence"]["array_reliability"]["ppv_note"] == V070S3_RARE and "gnomAD" in sources(held))
+    for what, entry in (("another carrier", v070s3_other(3, af=None)),
+                        ("a benign record", v070s3_carrier(pah, significance="Benign")),
+                        ("another result type", v070s3_carrier(pah, result_type="risk_association")),
+                        ("another position", dict(v070s3_carrier(pah), position=103234252)),
+                        ("another effect allele", dict(v070s3_carrier(pah), effect_allele="C", alternate_allele="C"))):
+        effect = entry["effect_allele"]
+        f = v070s3_finding(v070s3_document([entry], {entry["rsid"]: "G" + effect}), entry["rsid"])
+        _require("%s is detected" % what, f["state"] == "detected")
+        _require("%s takes no caution: %r" % (what, f["caveats"]), V070S3_CONFIRM not in json.dumps(f))
+    legacy = v070s3_carrier(pah)
+    del legacy["result_type"]
+    f = v070s3_finding(v070s3_document([legacy], {pah: "GT"}), pah)
+    _require("a legacy finding keeps its link and takes no caution",
+             "gnomAD" in sources(f) and V070S3_CONFIRM not in json.dumps(f))
+    return True
+
+
+def v070s3_two_sections():
+    """An unheld carrier in the carrier section, a rare result in the associations section."""
+    return v070s3_document([v070s3_carrier("rs1801152"), v070s3_carrier("rs80338737"), v070s3_carrier("rs62653012"),
+                            v070s3_other(1, result_type="risk_association")],
+                           {"rs1801152": "GT", "rs80338737": "TT", "rs62653012": "TC", "rs9900001": "GA"})
+
+
+@v070s3_gate("V070S3.unheld_caution_sections")
+def _v070s3_unheld_sections():
+    """The literal caveat list of every section, in the report, the Markdown and the HTML, on every route's shape."""
+    _annotate, run, validate_report, _caveats = r256_modules()
+    render_html = importlib.import_module("render_html")
+    doc = v070s3_two_sections()
+    report = v070s3_template(doc)
+    want = {"s_detected_first": ["array_confirm", "array_limits", "rare_ppv"],
+            "s_summary": ["array_confirm", "array_limits", "rare_ppv"],
+            "s_carrier_status": ["array_confirm", "array_limits"],
+            "s_associations": ["array_limits", "rare_ppv"]}
+    _require("the lists of two sections: %r" % v070s3_lists(report), v070s3_lists(report) == want)
+    for route in V070S3_ROUTES:
+        errors = v070s3_check(doc, v070s3_as_route(report, route), route)
+        _require("route %s accepts the report: %r" % (route, errors), errors == [])
+    md = run.render(doc, report)
+    _require("the Markdown prints the caution", V070S3_CONFIRM in md)
+    page = render_html.write(render_html.blocks(doc, report))
+    _require("the HTML self-check passes and prints the caution: %r" % render_html.check(page, doc, report, md),
+             render_html.check(page, doc, report, md) == [] and "should be confirmed by a clinical-grade test" in page)
+    mixed = v070s3_document([v070s3_carrier("rs1801152"), v070s3_other(2)], {"rs1801152": "GT", "rs9900002": "GA"})
+    report = v070s3_template(mixed)
+    _require("a mixed section holds both: %r" % v070s3_lists(report),
+             v070s3_lists(report)["s_carrier_status"] == ["array_confirm", "array_limits", "rare_ppv"])
+    errors = v070s3_check(mixed, report, "template")
+    _require("the mixed report is valid: %r" % errors, errors == [])
+    alone = v070s3_document([v070s3_carrier("rs1801152")], {"rs1801152": "GT"})
+    report = v070s3_template(alone)
+    _require("no rare result: the rare caution stands nowhere",
+             all(c == ["array_confirm", "array_limits"] for c in v070s3_lists(report).values()))
+    errors = v070s3_check(alone, report, "template")
+    _require("that report is valid: %r" % errors, errors == [])
+    reference = v070s3_document([v070s3_carrier("rs1801152")], {"rs1801152": "GG"})
+    _require("no detected copy: no caution anywhere", "array_confirm" not in json.dumps(v070s3_template(reference)))
+    contradicted = copy.deepcopy(alone)
+    contradicted["contradictions"] = [{"contradiction_id": "c_0", "description": "Invented.",
+                                       "finding_ids": [alone["findings"][0]["finding_id"]]}]
+    report = v070s3_template(contradicted)
+    _require("a contradiction section about it carries the caution",
+             v070s3_lists(report)["s_c_0"] == ["array_confirm", "array_limits"])
+    errors = v070s3_check(contradicted, report, "template")
+    _require("and is accepted: %r" % errors, errors == [])
+    return True
+
+
+@v070s3_gate("V070S3.unheld_caution_refusals")
+def _v070s3_unheld_refusals():
+    """Each layer, each route: a missing or conflicting warning on the finding, a missing or uncalled-for caveat on a
+    section, and a rare caution that no cited rare result supports."""
+    _annotate, run, _validate_report, _caveats = r256_modules()
+    doc = v070s3_two_sections()
+    report = v070s3_template(doc)
+    pah = v070s3_finding(doc, "rs1801152")["finding_id"]
+
+    def tampered(change):
+        out = copy.deepcopy(doc)
+        change(v070s3_finding(out, "rs1801152"))
+        return out
+
+    def no_caveat(f):
+        f["caveats"] = [c for c in f["caveats"] if c != V070S3_CONFIRM]
+
+    def no_note(f):
+        f["confidence"]["array_reliability"]["ppv_note"] = None
+
+    def neither(f):
+        no_caveat(f)
+        no_note(f)
+
+    def rare_class(f):
+        f["confidence"]["array_reliability"]["rarity_class"] = "rare"
+
+    def common_class(f):
+        f["confidence"]["array_reliability"]["rarity_class"] = "common"
+
+    def rare_text(f):
+        f["caveats"].append(V070S3_RARE)
+
+    bare = v070s3_set_list(v070s3_set_list(report, "s_carrier_status", drop=("array_confirm",)),
+                           "s_summary", drop=("array_confirm",))
+    for change in (no_caveat, no_note, neither, rare_class, common_class, rare_text):
+        bad = tampered(change)
+        for route in V070S3_ROUTES:
+            errors = v070s3_check(bad, v070s3_as_route(report, route), route)
+            _require("%s on route %s is refused by R2: %r" % (change.__name__, route, errors),
+                     any(code == "R2" and pah in message and "array_confirm" in message for code, message in errors))
+        try:
+            v070s3_template(bad)
+            refused = None
+        except run.ReportRefused as exc:
+            refused = str(exc)
+        _require("%s: the template refuses the finding before any report: %r" % (change.__name__, refused),
+                 refused is not None and pah in refused and "array_confirm" in refused)
+    for route in V070S3_ROUTES:
+        errors = v070s3_check(tampered(neither), v070s3_as_route(bare, route), route)
+        _require("finding and section caution removed together, route %s: %r" % (route, errors),
+                 any(code == "R2" and pah in message for code, message in errors))
+    # an uncited finding is judged too
+    quiet = tampered(neither)
+    empty = copy.deepcopy(report)
+    empty["sections"] = [s for s in empty["sections"] if s["section_id"] == "s_associations"]
+    errors = v070s3_check(quiet, empty, None)
+    _require("an uncited finding is refused: %r" % errors,
+             any(code == "R2" and pah in message and "array_confirm" in message for code, message in errors))
+
+    def has(errors, code, section, caveat):
+        return any(c == code and section in m and caveat in m for c, m in errors)
+    for route in V070S3_ROUTES:
+        shaped = v070s3_as_route(report, route)
+        sections = [s["section_id"] for s in shaped["sections"] if "array_confirm" in s["caveat_ids"]]
+        _require("the sections that need the caution on route %s: %r" % (route, sections),
+                 set(sections) >= {"s_summary", "s_carrier_status"}
+                 and ("s_detected_first" in sections) == (route != "full"))
+        for sid in sections:
+            errors = v070s3_check(doc, v070s3_set_list(shaped, sid, drop=("array_confirm",)), route)
+            _require("%s without the caution, route %s: %r" % (sid, route, errors),
+                     has(errors, "R2", sid, "array_confirm"))
+        errors = v070s3_check(doc, v070s3_set_list(shaped, "s_associations", add=("array_confirm",)), route)
+        _require("a caution no cited finding needs, route %s: %r" % (route, errors),
+                 has(errors, "R6", "s_associations", "array_confirm"))
+        errors = v070s3_check(doc, v070s3_set_list(shaped, "s_carrier_status", add=("rare_ppv",)), route)
+        _require("a rare caution with no cited rare result, route %s: %r" % (route, errors),
+                 has(errors, "R6", "s_carrier_status", "rare_ppv"))
+    return True
+
+
+@v070s3_gate("V070S3.unheld_caution_command_refuses")
+def _v070s3_unheld_command():
+    """Stage 3 refuses the finding before any model call and writes nothing."""
+    from unittest import mock
+    _annotate, run, _validate_report, _caveats = r256_modules()
+    doc = v070s3_two_sections()
+    v070s3_finding(doc, "rs1801152")["confidence"]["array_reliability"]["ppv_note"] = None
+    calls = []
+    with tempfile.TemporaryDirectory(prefix="v070s3-main-") as directory:
+        path = os.path.join(directory, "findings.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, indent=2)
+        with open(path, "rb") as fh:
+            before = fh.read()
+        for extra in (["--template-only"], ["--mode", "full"], ["--mode", "skeleton"],
+                      ["--mode", "full", "--print-payload"]):
+            err, out = io.StringIO(), io.StringIO()
+            with mock.patch.object(run.llm, "chat", lambda *a, **k: calls.append(k)), \
+                    contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
+                status = run.main([path, "-o", os.path.join(directory, "report.md")] + extra)
+            _require("%r exits 1 with the finding named: %r %r" % (extra, status, err.getvalue()),
+                     status == 1 and "cannot be written" in err.getvalue() and "array_confirm" in err.getvalue())
+            _require("%r prints and writes nothing" % extra,
+                     out.getvalue() == "" and os.listdir(directory) == ["findings.json"])
+        with open(path, "rb") as fh:
+            _require("the findings file is unchanged", fh.read() == before)
+    _require("the folder is removed", not os.path.exists(directory))
+    _require("no model was called: %d" % len(calls), calls == [])
+    return True
+
+
+def v070s3_narrate(doc, replies, extra=()):
+    """(requests, written report, run record, printed) of one full-mode command with scripted model replies."""
+    from unittest import mock
+    _annotate, run, _validate_report, _caveats = r256_modules()
+    requests, queue = [], list(replies)
+
+    def chat(messages=None, **_kw):
+        requests.append(json.dumps(messages))
+        return queue.pop(0) if len(queue) > 1 else queue[0]
+    with tempfile.TemporaryDirectory(prefix="v070s3-full-") as directory:
+        path = os.path.join(directory, "findings.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, indent=2)
+        with open(path, "rb") as fh:
+            before = fh.read()
+        digest = run.sha256_file(path)
+        out = io.StringIO()
+        queue = [r(digest) if callable(r) else r for r in queue]
+        with mock.patch.object(run.llm, "chat", chat), contextlib.redirect_stdout(out):
+            status = run.main([path, "--mode", "full", "-o", os.path.join(directory, "report.md")] + list(extra))
+        _require("the command succeeds: %r %s" % (status, out.getvalue()), status == 0)
+        with open(path, "rb") as fh:
+            _require("the findings file is unchanged", fh.read() == before)
+        written = record = None
+        if "--print-payload" not in extra:
+            with open(os.path.join(directory, "report.ir.json"), encoding="utf-8") as fh:
+                written = json.load(fh)
+            with open(os.path.join(directory, "report.run.json"), encoding="utf-8") as fh:
+                record = json.load(fh)
+    _require("the folder is removed", not os.path.exists(directory))
+    return requests, written, record, out.getvalue()
+
+
+@v070s3_gate("V070S3.unheld_caution_full_route")
+def _v070s3_unheld_full_route():
+    """F06 and section 3: no request and no printed payload holds the caution or its id; code places the id after the
+    reply, with or without a result of a new type, and a reply that cannot be read falls back."""
+    prompt_entry = [v for v in read_panel()["variants"] if v.get("result_type") == "discussion_prompt"][0]
+    plain = v070s3_two_sections()
+    with_prompt = v070s3_document([v070s3_carrier("rs1801152"), v070s3_other(1, result_type="risk_association"),
+                                   prompt_entry], {"rs1801152": "GT", "rs9900001": "GA"})
+    # the prompt marker is not in the invented file, so the Summary of that case also says not covered
+    for what, doc, absent in (("no new-type finding", plain, []), ("a new-type finding", with_prompt, ["not_covered"])):
+        _require("%s: the document warns of the carrier" % what, V070S3_CONFIRM in json.dumps(doc))
+
+        def wrong_reply(digest, doc=doc):
+            reply = v070s3_as_route(v070s3_template(doc), "full")
+            reply["findings_hash"] = digest
+            reply = v070s3_set_list(reply, "s_summary", drop=("array_confirm",))
+            reply = v070s3_set_list(reply, "s_carrier_status", drop=("array_confirm",), add=("rare_ppv",))
+            reply = v070s3_set_list(reply, "s_associations", add=("array_confirm",))
+            return json.dumps(reply)
+        requests, written, record, _out = v070s3_narrate(doc, ["{}", wrong_reply])
+        _require("%s: a first and a repair request" % what, len(requests) == 2)
+        for request in requests:
+            _require("%s: the request holds neither the caution nor its id" % what,
+                     V070S3_CONFIRM not in request and "array_confirm" not in request)
+            _require("%s: the other warning stays" % what, "Array-based genotyping covers" in request)
+        _require("%s: the reply is accepted: %r" % (what, record["attempt_violations"]),
+                 record["used_fallback"] is False and record["attempts_used"] == 2)
+        lists = v070s3_lists(written)
+        _require("%s: code placed the caveats: %r" % (what, lists),
+                 lists["s_summary"] == ["array_limits"] + absent + ["rare_ppv", "array_confirm"]
+                 and lists["s_carrier_status"] == ["array_limits", "array_confirm"]
+                 and lists["s_associations"] == ["array_limits", "rare_ppv"])
+        printed = v070s3_narrate(doc, ["{}"], extra=("--print-payload",))[3]
+        _require("%s: the printed payload holds neither" % what,
+                 "rs1801152" in printed and V070S3_CONFIRM not in printed and "array_confirm" not in printed)
+        requests, written, record, _out = v070s3_narrate(doc, ["not a report"])
+        _require("%s: an unreadable reply falls back to the template" % what,
+                 record["used_fallback"] is True and written["generated_by"] == "template"
+                 and "array_confirm" in v070s3_lists(written)["s_carrier_status"])
+    return True
+
+
 if __name__ == "__main__":
     sys.exit(main())

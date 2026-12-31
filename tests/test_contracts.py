@@ -6782,7 +6782,9 @@ def _s2r7f_b2_full_payload_of_existing_documents_as_at_base():
     caveats = importlib.import_module("caveats")
     # pin move v0.6.0 S3 (RD-30): the additions were exactly NEW_TYPE_CAVEAT_IDS; the content caveat joins them
     _require("the content caveat ids", caveats.CONTENT_CAVEAT_IDS == ("frequency_scope",))
-    added = set(caveats.NEW_TYPE_CAVEAT_IDS) | set(caveats.CONTENT_CAVEAT_IDS)
+    # pin move v0.7.0 S3 (D-F02): the caution that code places joins them; it is never offered to a model
+    _require("the code-placed caveat ids", caveats.PLACED_CAVEAT_IDS == ("array_confirm",))
+    added = set(caveats.NEW_TYPE_CAVEAT_IDS) | set(caveats.CONTENT_CAVEAT_IDS) | set(caveats.PLACED_CAVEAT_IDS)
     _require("the new-type and content ids are exactly the registry's additions since base 5a50d12",
              set(caveats.CAVEAT_REGISTRY) - added == set(S2R7F_BASE_CAVEAT_IDS)
              and added <= set(caveats.CAVEAT_REGISTRY))
