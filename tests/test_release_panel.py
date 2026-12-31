@@ -3094,8 +3094,10 @@ def _run_real(attempt):
         ("R1B.targets_bijection_with_included_rows",
          # pin move r233 item 2 (ruling D1): the included prompt rows are in bijection with the staged fast-track entries
          # pin move r241 item 1 (owner answer C1): so are the rows of every rsID staged in that file (a staged carrier)
-         lambda x, t, g: real_bijection_errors(t["T1"], g)),
-        ("R1B.doc_row_matches_targets_fields", lambda x, t, g: check_row_matches_entries(t["T1"], _entries(g))),
+         # pin move v0.7.0 S2: the staged carriers leave T1 here, after their partition is proved
+         lambda x, t, g: real_bijection_errors(v070s2_shipped_t1(t["T1"]), g)),
+        ("R1B.doc_row_matches_targets_fields",
+         lambda x, t, g: check_row_matches_entries(v070s2_shipped_t1(t["T1"]), _entries(g))),
         ("R1B.reserves_not_in_targets", lambda x, t, g: check_reserves_not_in_targets(t["T1"], _entries(g))),
         ("R1B.genome_build_grch37", lambda x, t, g: check_build(g if isinstance(g, dict) else {}, t["T1"],
                                                                  resolutions=strand_resolution_rows(x))),
@@ -3519,7 +3521,8 @@ NON_AUTOSOMAL_POOL = ("rs1050828", "rs6152")
 GOAL_BOUND = 7
 # r255 item 3 (owner decision D-1, 2026-12-08, "accept all"): the carrier group has its own bound of 8; GOAL_BOUND stays the
 # trait bound. A deliberate gate change on the record (docs/loop-spec.md), made with the merge of the eighth carrier (CFTR).
-CARRIER_BOUND = 8
+# pin move v0.7.0 S2 (owner decision D5): the bound of 8 is raised by exactly the three approved carriers (A3, A4, A5).
+CARRIER_BOUND = 11
 RESERVE_BOUND = 3
 # Moved by ticket S3-B (A-4): only the two intro sentences about data rows changed;
 # the 1B-A value was 5d975e62ab8e4888594651735196b3d06208d2e57671289f902b621abdb4e1df.
@@ -4220,7 +4223,7 @@ def _run_r58(attempt):
     def evidence_file_matches_curation():
         text = read_doc()
         tables = doc_tables(text)
-        t1 = {r["rsID"]: r for r in tables["T1"]}
+        t1 = {r["rsID"]: r for r in v070s2_shipped_t1(tables["T1"])}  # pin move v0.7.0 S2: the shipped rows
         t2 = {r["rsID"]: r for r in tables["T2"]}
         t5 = {r["rsID"]: r for r in tables["T5"]}
         path = os.path.join(DATA, "targets.release-evidence.json")
@@ -12093,7 +12096,10 @@ def _run_r241_cftr(attempt):
         # pin move r255 item 4 (was cftr_is_exempt_from_the_shipped_row_gates_and_nothing_else_is): after the merge CFTR is
         # a shipped entry, so the count and the shipped-row gates apply to it
         t1 = doc_tables(read_doc())["T1"]
-        _clean(check_1bb_included_count_within_goal(t1), "the eight carrier rows within the carrier bound of 8")
+        _clean(check_1bb_included_count_within_goal(t1), "the eleven carrier rows within the carrier bound of 11")
+        t1 = v070s2_shipped_t1(t1)  # pin move v0.7.0 S2: the three staged carriers are not shipped rows
+        with v070s2_carrier_bound(V070S2_PRIOR_CARRIER_BOUND):
+            _clean(check_1bb_included_count_within_goal(t1), "the eight carrier rows within the carrier bound of 8")
         shipped = [r for r in shipped_t1_rows(t1) if r["decision"] == "included"]
         _require("ten shipped included health and trait rows, CFTR among them: %d" % len(shipped), len(shipped) == 10
                  and "rs113993960" in {r["rsID"] for r in shipped})
@@ -12277,14 +12283,20 @@ def _run_r255_char(attempt):
 # =============================================================================
 def _run_r255_bound(attempt):
     def carrier_bound_is_eight_and_trait_bound_stays_seven():
-        _require("CARRIER_BOUND is the carrier bound of 8 (D-1)", globals().get("CARRIER_BOUND") == 8)
+        # pin move v0.7.0 S2 (D5): the bound is the 8 of D-1 plus the three approvals; the 8/9 cases run at 8
+        _require("CARRIER_BOUND is the bound of 8 (D-1) plus the three v0.7.0 approvals", globals().get("CARRIER_BOUND") == 11
+                 and V070S2_PRIOR_CARRIER_BOUND == 8 and len(V070S2_APPROVED) == 3)
+        _clean(check_1bb_included_count_within_goal(_r241_carriers(1, 11)), "eleven included carriers")
+        _has(check_1bb_included_count_within_goal(_r241_carriers(1, 12)), "carrier has 12 included rows, bound is 11",
+             "twelve included carriers")
         _require("GOAL_BOUND stays 7 for traits", GOAL_BOUND == 7)
 
         def traits(n):
             return [_t1(rsid="rs95%05d" % i, dec="included") for i in range(n)]
-        _clean(check_1bb_included_count_within_goal(_r241_carriers(1, 8)), "eight included carriers")
-        _has(check_1bb_included_count_within_goal(_r241_carriers(1, 9)), "carrier has 9 included rows, bound is 8",
-             "nine included carriers")
+        with v070s2_carrier_bound(V070S2_PRIOR_CARRIER_BOUND):
+            _clean(check_1bb_included_count_within_goal(_r241_carriers(1, 8)), "eight included carriers")
+            _has(check_1bb_included_count_within_goal(_r241_carriers(1, 9)), "carrier has 9 included rows, bound is 8",
+                 "nine included carriers")
         _clean(check_1bb_included_count_within_goal(traits(7)), "seven included traits")
         _has(check_1bb_included_count_within_goal(traits(8)), "trait has 8 included rows, bound is 7", "eight traits")
         _clean(check_1bb_included_count_within_goal(_r241_carriers(1, 8) + traits(7)),
@@ -12411,14 +12423,16 @@ def _run_r255_retired(attempt):
 
     def a_merged_entry_is_counted_and_compared():
         text, t, targets = _real_world()
-        rows = t["T1"]
+        _clean(real_included_count_errors(t["T1"]), "the eleven real carrier rows, the staged ones counted")
+        rows = v070s2_shipped_t1(t["T1"])  # pin move v0.7.0 S2: the three staged carriers are not shipped rows
         carriers = [r for r in _live(rows, "included") if r["category"] == "carrier"]
-        _require("the real T1 holds eight included carrier rows, CFTR among them: %r" % [r["rsID"] for r in carriers],
+        _require("the real T1 holds eight included shipped carrier rows, CFTR among them: %r" % [r["rsID"] for r in carriers],
                  len(carriers) == 8 and "rs113993960" in {r["rsID"] for r in carriers})
-        _clean(real_included_count_errors(rows), "the eight real carrier rows")
         ninth = _t1(rsid="rs9400009", cat="carrier", rt="carrier_status", dec="included")
-        _has(real_included_count_errors(rows + [ninth]), "carrier has 9 included rows, bound is 8",
-             "the ninth carrier row (CFTR is counted)")
+        with v070s2_carrier_bound(V070S2_PRIOR_CARRIER_BOUND):
+            _clean(real_included_count_errors(rows), "the eight real carrier rows")
+            _has(real_included_count_errors(rows + [ninth]), "carrier has 9 included rows, bound is 8",
+                 "the ninth carrier row (CFTR is counted)")
         _clean(real_bijection_errors(rows, targets), "the real rows against the real targets")
         _has(real_bijection_errors(rows + [ninth], targets), "row-without-entry: rs9400009", "a carrier row without an entry")
         for rs in ("rs113993960", "rs10455872", "rs4244285"):
@@ -13048,6 +13062,8 @@ def _r256_no_advice_rendered_scan():
 # They pass on the base and must pass unmodified after the change.
 # =============================================================================
 R266C_UNCHANGED_DATA = {
+    # pin move v0.7.0 S2: the staged carrier file is a new data file; no shipped file changed
+    'data/targets.release-v070.json': '5966ebf29ef2488146adbc66dc7718e1ae46608247f8c15b2b50d4d4ac118e91',
     'data/condition_aliases.json': 'bc233a8d5642530ae829cfbfb1833f0136186340ad51df81c70a6964726d04ce',
     'data/panel.sample.json': '4dfa749fb7df944e661981207a429ade39e8b1337c0cc5fcca5784e0021519cc',
     'data/targets.carrier.json': 'e9e7453a440ce51609b350b62a2f321c12374286355178edd3a52b47698c4f10',
@@ -13646,6 +13662,9 @@ V070S2_SITES = {  # rsID: (accession, GRCh37 position, reference, alternates), f
 }
 # rsID: (label, effect allele, build/strand, decision, reason code)
 V070S2_ROSTER = {
+    'rs1801152': ('Phenylketonuria', 'T', 'GRCh37/forward', 'included', '-'),
+    'rs80338737': ('Arginine:glycine amidinotransferase deficiency', 'T', 'GRCh37/forward', 'included', '-'),
+    'rs62653012': ('RPE65-related recessive retinopathy', 'C', 'GRCh37/forward', 'included', '-'),
     'rs1801133': ('Plasma homocysteine levels', 'A', 'GRCh37/forward', 'excluded', 'evidence-not-in-pack'),
     'rs12913832': ('Eye color', 'A', 'GRCh37/forward', 'excluded', 'evidence-not-in-pack'),
     'rs1800407': ('Eye color', '-', '-', 'excluded', 'no-independent-confirmation'),
@@ -13750,6 +13769,9 @@ V070S2_NEW_T4 = (
 # Projections (plan section 3): a cell is put back to its pre-S2 value only when it holds exactly the S2 value, so
 # the gates that read the pre-S2 record still see every other change.
 V070S2_PRIOR_T1 = {
+    'rs1801152': {'decision': ('included', 'excluded'), 'reason code': ('-', 'evidence-not-in-pack')},
+    'rs80338737': {'decision': ('included', 'excluded'), 'reason code': ('-', 'evidence-not-in-pack')},
+    'rs62653012': {'decision': ('included', 'excluded'), 'reason code': ('-', 'evidence-not-in-pack'), 'label used in report': ('RPE65-related recessive retinopathy', 'not provided')},
     'rs1801133': {'label used in report': ('Plasma homocysteine levels', 'Plasma total homocysteine'), 'reason code': ('evidence-not-in-pack', 'ancestry-informative')},
     'rs671': {'effect allele (fwd, GRCh37)': ('A', '-'), 'build/strand': ('GRCh37/forward', '-'), 'reason code': ('single-study', 'ancestry-informative')},
     'rs4988235': {'reason code': ('no-independent-confirmation', 'ancestry-informative')},
@@ -14044,6 +14066,9 @@ def _v070s2_roster_gate():
 # rsID: (label, considered cell, pair outcome, matched ids, matched review status, stars, T3 model, decision,
 # reason code, matched RCV): the label decisions and their branches (F03)
 V070S2_MATRIX = {
+    'rs1801152': ('Phenylketonuria', '102577=A/other-allele/B/3;1810390=T/match/P/3', 'eligible', '1810390', 'reviewed by expert panel', '3', 'AR', 'included', '-', 'RCV002509877'),
+    'rs80338737': ('Arginine:glycine amidinotransferase deficiency', '7302=T/match/P/3;3251330=A/other-allele/U/1', 'eligible', '7302', 'reviewed by expert panel', '3', 'AR', 'included', '-', 'RCV000007725'),
+    'rs62653012': ('RPE65-related recessive retinopathy', '98826=C/match/P/3', 'eligible', '98826', 'reviewed by expert panel', '3', 'AR', 'included', '-', 'RCV003764785'),
     'rs1799970': ('Phenylketonuria', '102588=G/match/P/3', 'eligible', '102588', 'reviewed by expert panel', '3', 'AR', 'excluded', 'owner-declined', 'RCV000169029'),
     'rs74602141': ('Glanzmann thrombasthenia', '996196=A/match/P/3', 'eligible', '996196', 'reviewed by expert panel', '3', 'UNRESOLVED', 'excluded', 'inheritance-unresolved', 'RCV001290490'),
     'rs77229108': ('Glanzmann thrombasthenia', '996194=C/match/P/3', 'eligible', '996194', 'reviewed by expert panel', '3', 'UNRESOLVED', 'excluded', 'inheritance-unresolved', 'RCV001290488'),
@@ -14078,6 +14103,9 @@ V070S2_CLINGEN = {
     'GCK': 'assertion_8a4a40fe-471c-4e9a-a28b-7db3a21cffa6-2026-06-02T160000.000Z',
 }
 V070S2_T3 = {  # rsID: (model, one copy, two copies, sources)
+    'rs1801152': ('AR', 'one copy: carrier', 'two copies: phenylketonuria', 'genereviews:NBK1504;clingen:assertion_5a617cb4-94ec-4f34-b97e-10d9808a1581-2020-04-24T160000.000Z;states:genereviews:NBK1504=AR'),
+    'rs80338737': ('AR', 'one copy: carrier', 'two copies: arginine:glycine amidinotransferase deficiency', 'genereviews:NBK3794;clingen:assertion_d63bfeff-882d-400f-af17-277a702fd09b-2019-03-08T170000.000Z;states:genereviews:NBK3794=AR'),
+    'rs62653012': ('AR', 'one copy: carrier', 'two copies: RPE65-related recessive retinopathy', 'genereviews:NBK549574;clingen:assertion_375ffa04-a8d9-427e-8948-f913bc8ff68d-2022-05-24T214158.160Z;states:genereviews:NBK549574=AR'),
     'rs1799970': ('AR', 'one copy: carrier', 'two copies: phenylketonuria', 'genereviews:NBK1504;clingen:assertion_5a617cb4-94ec-4f34-b97e-10d9808a1581-2020-04-24T160000.000Z;states:genereviews:NBK1504=AR'),
     'rs74602141': ('UNRESOLVED', '-', '-', 'clingen:assertion_9fa894f5-f9e4-4b6d-bdde-eeb7ad9507e2-2019-09-04T040000.000Z'),
     'rs77229108': ('UNRESOLVED', '-', '-', 'clingen:assertion_9fa894f5-f9e4-4b6d-bdde-eeb7ad9507e2-2019-09-04T040000.000Z'),
@@ -14152,6 +14180,389 @@ def _v070s2_health_tables_gate():
     _has(check_v070s2_health_tables(shared), "record-differs: rs80356655", "the shared record as the matched one")
     return True
 
+
+# ---- the three approved carriers (owner approvals A3, A4, A5 of 2026-12-31) and their partition (owner decision D3) ----
+V070S2_STAGED_REL = "data/targets.release-v070.json"
+V070S2_PRIOR_CARRIER_BOUND = 8  # owner decision D-1 of v0.5.0; D5 adds exactly the number of approved carriers
+V070S2_CARRIER_BOUND_MAX = 11
+V070S2_EXPERT = "reviewed by expert panel"
+V070S2_APPROVED = {  # from the approval record; never derived from the staged file
+    "rs1801152": {"entry": "A3", "gene": "PAH", "condition": "Phenylketonuria", "effect": "T", "ref": "G",
+                  "chromosome": "12", "position": 103234251, "record": "clinvar:rcv:RCV002509877",
+                  "accession": "NC_000012.11", "alts": ("A", "C", "T"), "chapter": "C-PAH",
+                  "genereviews": "genereviews:NBK1504"},
+    "rs80338737": {"entry": "A4", "gene": "GATM", "condition": "Arginine:glycine amidinotransferase deficiency",
+                   "effect": "T", "ref": "C", "chromosome": "15", "position": 45661562,
+                   "record": "clinvar:rcv:RCV000007725", "accession": "NC_000015.9", "alts": ("A", "T"),
+                   "chapter": "C-GATM", "genereviews": "genereviews:NBK3794"},
+    "rs62653012": {"entry": "A5", "gene": "RPE65", "condition": "RPE65-related recessive retinopathy", "effect": "C",
+                   "ref": "T", "chromosome": "1", "position": 68903895, "record": "clinvar:rcv:RCV003764785",
+                   "accession": "NC_000001.10", "alts": ("C",), "chapter": "C-RPE65",
+                   "genereviews": "genereviews:NBK549574"},
+}
+V070S2_APPROVED_RSIDS = tuple(V070S2_APPROVED)
+_V070S2_APPROVAL_RE = re.compile(
+    r'^- \*\*S2 approval (A[0-9]+) \(v0\.7\.0\)\.\*\* (rs[0-9]+); ([A-Z0-9]+); "([^"]+)"; (\w+) / (\w+); ([ACGT]); '
+    r'GRCh37 ([0-9]+):([0-9]+) ([ACGT])>([ACGT]); (clinvar:rcv:RCV[0-9]{9}) \(P, ([0-4])\*\); (approve|decline)\.$')
+_V070S2_CHAPTER_RE = re.compile(
+    r'^- \*\*S2 chapter (C-[A-Z0-9]+) \(v0\.7\.0\)\.\*\* Entry (rs[0-9]+); (genereviews:NBK[0-9]+); capture sha256 '
+    r'[0-9a-f]+; model (\w+); one copy: carrier; (two copies: [^;]+); answers 1 (yes|no), 2 (yes|no), 3 (yes|no); ')
+
+
+def _v070s2_no_repeated_keys(pairs):
+    keys = [k for k, _v in pairs]
+    _require("the staged file repeats no JSON key: %r" % sorted({k for k in keys if keys.count(k) > 1}),
+             len(keys) == len(set(keys)))
+    return dict(pairs)
+
+
+def _v070s2_staged():
+    """The staged carrier file; an empty staged object when there is none, which every check refuses."""
+    path = os.path.join(ROOT, *V070S2_STAGED_REL.split("/"))
+    if not os.path.exists(path):
+        return {"variants": [], "evidence": [], "build_inputs": {}}
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh, object_pairs_hook=_v070s2_no_repeated_keys)
+
+
+def check_v070s2_partition(t1_rows, targets, staged):
+    """The shipped and the staged entries are disjoint, duplicate-free and together exactly the included rows, field
+    for field; the staged ones are exactly the approved set."""
+    staged_ids = [v.get("rsid") for v in staged["variants"]]
+    shipped_ids = [v.get("rsid") for v in _entries(targets)]
+    included = [r["rsID"] for r in _live(t1_rows, "included")]
+    errors = ["staged-duplicate: %s" % rs for rs in sorted(set(staged_ids)) if staged_ids.count(rs) > 1]
+    errors += ["staged-not-approved: %s" % rs for rs in sorted(set(staged_ids) - set(V070S2_APPROVED_RSIDS))]
+    errors += ["approved-not-staged: %s" % rs for rs in V070S2_APPROVED_RSIDS if rs not in staged_ids]
+    errors += ["staged-overlaps-shipped: %s" % rs for rs in sorted(set(staged_ids) & set(shipped_ids))]
+    errors += ["staged-row-not-included: %s" % rs for rs in sorted(set(staged_ids) - set(included))]
+    errors += ["included-row-in-neither-file: %s" % rs
+               for rs in sorted(set(included) - set(staged_ids) - set(shipped_ids))]
+    errors += ["shipped-entry-without-included-row: %s" % rs for rs in sorted(set(shipped_ids) - set(included))]
+    errors += check_row_matches_entries(t1_rows, _entries(targets) + staged["variants"])
+    return _result(errors, len(included))
+
+
+def v070s2_shipped_t1(t1_rows):
+    """`t1_rows` without the staged carriers, for the gates that compare T1 with the shipped files. The partition of the
+    real record and files is proved first. S3 retires this projection with the merge."""
+    _clean(check_v070s2_partition(doc_tables(read_doc())["T1"], read_targets(), _v070s2_staged()),
+           "the partition of the included rows, before any projection")
+    return [r for r in t1_rows if r["rsID"] not in V070S2_APPROVED_RSIDS]
+
+
+@contextlib.contextmanager
+def v070s2_carrier_bound(bound):
+    """CARRIER_BOUND as `bound` inside the block: the historical boundary cases of the earlier bound."""
+    saved = globals()["CARRIER_BOUND"]
+    globals()["CARRIER_BOUND"] = bound
+    try:
+        yield
+    finally:
+        globals()["CARRIER_BOUND"] = saved
+
+
+def check_v070s2_approvals(loop_text, tables, staged):
+    """One approval line per proposed entry, equal to the record, the tables and the staged entry; staged exactly when
+    the line says approve and every chapter answer is yes."""
+    errors, lines, chapters = [], {}, {}
+    for line in loop_text.split("\n"):
+        if line.startswith("- **S2 approval "):
+            m = _V070S2_APPROVAL_RE.match(line)
+            if m is None:
+                errors.append("approval-line-malformed: %r" % line[:60])
+            else:
+                lines.setdefault(m.group(2), []).append(m.groups())
+        elif line.startswith("- **S2 chapter C-"):
+            m = _V070S2_CHAPTER_RE.match(line)
+            if m is None:
+                errors.append("chapter-line-malformed: %r" % line[:60])
+            else:
+                chapters.setdefault(m.group(2), []).append(m.groups())
+    errors += ["approval-unknown: %s" % rs for rs in sorted(set(lines) - set(V070S2_APPROVED))]
+    errors += ["chapter-unknown: %s" % rs for rs in sorted(set(chapters) - set(V070S2_APPROVED))]
+    t1 = {r["rsID"]: r for r in tables["T1"]}
+    variants = {v.get("rsid"): v for v in staged["variants"]}
+    wanted = []
+    for rs, a in V070S2_APPROVED.items():
+        found, chapter = lines.get(rs, []), chapters.get(rs, [])
+        if len(found) != 1 or len(chapter) != 1:
+            errors.append("approval-count: %s %d approval, %d chapter" % (rs, len(found), len(chapter)))
+            continue
+        (entry, _rs, gene, condition, result_type, category, effect, chrom, position, ref, alt, record, stars,
+         answer), = found
+        (chapter_id, _rs2, review, model, two, *answers), = chapter
+        got = (entry, gene, condition, result_type, category, effect, chrom, int(position), ref, alt, record, stars)
+        want = (a["entry"], a["gene"], a["condition"], "carrier_status", "carrier", a["effect"], a["chromosome"],
+                a["position"], a["ref"], a["effect"], a["record"], "3")
+        if got != want:
+            errors.append("approval-differs: %s %r" % (rs, got))
+        if (chapter_id, review) != (a["chapter"], a["genereviews"]):
+            errors.append("chapter-differs: %s %s %s" % (rs, chapter_id, review))
+        row = t1[rs]
+        got = (row["gene"], row["label used in report"], row["result type"], row["category"],
+               row["effect allele (fwd, GRCh37)"], row["chrom (GRCh37)"], v070s2_site(row["rationale"]))
+        if got != (gene, condition, result_type, category, effect, chrom,
+                   (a["accession"], int(position), ref, a["alts"])):
+            errors.append("approval-t1-differs: %s %r" % (rs, got))
+        t2 = [(r["pair allele (fwd GRCh37)"], r["pair condition"], r["matched significance"], r["stars"])
+              for r in tables["T2"] if r["rsID"] == rs]
+        if t2 != [(effect, condition, "P", stars)]:
+            errors.append("approval-t2-differs: %s %r" % (rs, t2))
+        t3 = [(r["model"], r["two-copy meaning"], review in split_ids(r["inheritance sources (typed ids)"]))
+              for r in tables["T3"] if r["rsID"] == rs]
+        if t3 != [(model, two, True)] or model != "AR":
+            errors.append("approval-t3-differs: %s %r" % (rs, t3))
+        v = variants.get(rs)
+        if v is not None and (v.get("gene"), v.get("condition"), v.get("effect_allele")) != (gene, condition, effect):
+            errors.append("approval-staged-differs: %s" % rs)
+        if answer == "approve" and answers == ["yes", "yes", "yes"]:
+            wanted.append(rs)
+    errors += ["staged-without-approval: %s" % rs for rs in sorted(set(variants) - set(wanted))]
+    errors += ["approved-not-staged: %s" % rs for rs in wanted if rs not in variants]
+    return _result(errors, len(V070S2_APPROVED))
+
+
+def check_v070s2_bounds(t1_rows):
+    """Every included row, the staged ones counted: the carrier bound is the earlier bound plus the approvals, and no
+    gene has a second included carrier marker (owner decisions D5 and D6)."""
+    errors = []
+    if CARRIER_BOUND != V070S2_PRIOR_CARRIER_BOUND + len(V070S2_APPROVED) or CARRIER_BOUND > V070S2_CARRIER_BOUND_MAX:
+        errors.append("bound-differs: %d" % CARRIER_BOUND)
+    errors += check_1bb_included_count_within_goal(t1_rows)
+    genes = [r["gene"] for r in _live(t1_rows, "included") if r["category"] == "carrier"]
+    errors += ["second-carrier-marker: %s" % g for g in sorted(set(genes)) if genes.count(g) > 1]
+    return _result(errors, len(genes))
+
+
+def check_v070s2_staged_join(tables, staged):
+    """C1: variants, evidence and build inputs joined by the approved set, exactly one of each, against the approval
+    and T1, T2 and T5."""
+    errors = []
+    if tuple(staged) != ("note", "variants", "evidence", "build_inputs", "provenance"):
+        errors.append("staged-keys: %r" % (tuple(staged),))
+    ids = {"variants": [v.get("rsid") for v in staged["variants"]],
+           "evidence": [e.get("rsid") for e in staged["evidence"]], "build_inputs": list(staged["build_inputs"])}
+    for part, got in ids.items():
+        errors += ["join-%s: %s has %d" % (part, rs, got.count(rs)) for rs in V070S2_APPROVED_RSIDS if got.count(rs) != 1]
+        errors += ["join-%s: %s is not approved" % (part, rs) for rs in sorted(set(got) - set(V070S2_APPROVED_RSIDS))]
+    if errors:
+        return _result(errors, 0)
+    t1 = {r["rsID"]: r for r in tables["T1"]}
+    t5 = {r["rsID"]: split_ids(r["pack file index id"]) for r in tables["T5"]}
+    for rs, a in V070S2_APPROVED.items():
+        variant = next(v for v in staged["variants"] if v["rsid"] == rs)
+        ev = next(e for e in staged["evidence"] if e["rsid"] == rs)
+        b, row = staged["build_inputs"][rs], t1[rs]
+        t2 = [r for r in tables["T2"] if r["rsID"] == rs]
+        want = {"rsid": rs, "gene": a["gene"], "condition": a["condition"], "category": "carrier",
+                "result_type": "carrier_status", "effect_allele": a["effect"], "assayability": "snp",
+                "strand": "forward"}
+        if variant != want:
+            errors.append("variant-differs: %s" % rs)
+        got = (b.get("accession"), b.get("chromosome"), b.get("position"), b.get("reference_allele"),
+               tuple(b.get("alternate_alleles") or ()))
+        if got != (a["accession"], a["chromosome"], a["position"], a["ref"], a["alts"]) or a["effect"] not in got[4]:
+            errors.append("build-input-differs: %s %r" % (rs, got))
+        if v070s2_site(row["rationale"]) != (got[0], got[2], got[3], got[4]) or row["chrom (GRCh37)"] != got[1]:
+            errors.append("build-input-t1-differs: %s" % rs)
+        if len(t2) != 1 or a["record"] not in split_ids(row["sources (typed ids)"]) or a["record"] not in t5.get(rs, ()):
+            errors.append("evidence-record-unattributed: %s" % rs)
+            continue
+        got = (ev.get("condition"), ev.get("clinvar_record"), known_significance_group(ev.get("significance")),
+               ev.get("review_status"), ev.get("review_stars"))
+        if got != (a["condition"], a["record"], "P", V070S2_EXPERT, 3):
+            errors.append("evidence-differs: %s %r" % (rs, got))
+        if got[:1] != (row["label used in report"],) or got[0] != t2[0]["pair condition"] or (
+                got[2], got[3], str(got[4])) != (t2[0]["matched significance"], t2[0]["matched review status"],
+                                                 t2[0]["stars"]):
+            errors.append("evidence-record-differs: %s %r" % (rs, got))
+        note = "; multi-allelic site (dbSNP alternates %s): criteria 1 and 4 are read for the reference/effect pair (D8)" % (
+            ", ".join(a["alts"]))
+        if row["limitations"].endswith(note) != (len(a["alts"]) > 1) or (len(a["alts"]) == 1 and "(D8)" in row["limitations"]):
+            errors.append("multi-allelic-note: %s" % rs)
+    return _result(errors, len(V070S2_APPROVED))
+
+
+def v070s2_rd86_list():
+    """The closed list of ancestry-informative rsIDs of RD-86."""
+    with open(os.path.join(ROOT, "docs", "report-content.md"), encoding="utf-8") as fh:
+        text = " ".join(fh.read().split())
+    lists = re.findall(r"The closed list is: ((?:rs[0-9]+(?:, )?)+)\.", text)
+    _require("RD-86 has one closed list", len(lists) == 1)
+    return tuple(lists[0].split(", "))
+
+
+def check_v070s2_carrier_rationale(tables, staged, listed):
+    """C2: the criteria 4, 7 and 8 record of each approved carrier. A lookup miss is no frequency figure; a candidate
+    in the ancestry list or recorded as ancestry-informative is not included."""
+    errors, t1 = [], {r["rsID"]: r for r in tables["T1"]}
+    for rs, a in V070S2_APPROVED.items():
+        row, why = t1[rs], t1[rs]["rationale"]
+        phrases = ("criterion 4: the %s/%s reference and effect pair is non-palindromic" % (a["ref"], a["effect"]),
+                   "criterion 7: carrier status only", "two copies are never worded as affected",
+                   "criterion 8: the gnomAD v2.1.1 lookup of the variant answers Variant not found",
+                   "which is no frequency figure and not a zero",
+                   "no captured structured record shows the variant to be ancestry-informative",
+                   "it is not in the list of RD-86 and it is not flagged", "assayability stays unknown-provisional")
+        errors += ["rationale-lacks: %s %r" % (rs, p) for p in phrases if p not in why]
+        if {a["ref"], a["effect"]} in ({"A", "T"}, {"C", "G"}):
+            errors.append("palindromic: %s" % rs)
+        if rs in listed and row["decision"] == "included":
+            errors.append("ancestry-listed-but-included: %s" % rs)
+        if row["assayability_status"] != "unknown-provisional":
+            errors.append("assayability-differs: %s" % rs)
+        b = staged["build_inputs"].get(rs, {})
+        for key in ("gnomad_af", "gnomad_frequency", "gnomad_variant"):
+            if key not in b or b[key] is not None:
+                errors.append("frequency-from-a-miss: %s %s %r" % (rs, key, b.get(key)))
+    return _result(errors, len(V070S2_APPROVED))
+
+
+@v070s2_gate("V070S2.approvals")
+def _v070s2_approvals_gate():
+    text, tables, staged = _v070s2_loop_spec(), _v070s2_tables(), _v070s2_staged()
+    _clean(check_v070s2_approvals(text, tables, staged), "the approvals against the record and the staged file")
+    line = next(l for l in text.split("\n") if l.startswith("- **S2 approval A3 "))
+    chapter = next(l for l in text.split("\n") if l.startswith("- **S2 chapter C-PAH "))
+    cases = ((text.replace(line + "\n", ""), "approval-count: rs1801152", "a missing line"),
+             (text.replace(line, line + "\n" + line), "approval-count: rs1801152", "a duplicate line"),
+             (text.replace(line, line + "\n" + line.replace("rs1801152", "rs1800562")), "approval-unknown: rs1800562",
+              "a stale line"),
+             (text.replace(line, line.replace("; T; GRCh37", "; A; GRCh37")), "approval-differs: rs1801152",
+              "a wrong effect allele"),
+             (text.replace(line, line.replace("12:103234251", "12:103234252")), "approval-differs: rs1801152",
+              "a wrong placement"),
+             (text.replace(line, line.replace("RCV002509877", "RCV002509878")), "approval-differs: rs1801152",
+              "a wrong record"),
+             (text.replace(line, line.replace("; approve.", "; decline.")), "staged-without-approval: rs1801152",
+              "a declined entry that stays staged"),
+             (text.replace(chapter, chapter.replace("2 yes", "2 no")), "staged-without-approval: rs1801152",
+              "a chapter answer no with the entry kept"))
+    for edited, code, what in cases:
+        _require("the refusal case edits the record: %s" % what, edited != text)
+        _has(check_v070s2_approvals(edited, tables, staged), code, what)
+    without = dict(staged, variants=[v for v in staged["variants"] if v["rsid"] != "rs1801152"])
+    _has(check_v070s2_approvals(text, tables, without), "approved-not-staged: rs1801152", "an approved entry not staged")
+    for table, cells, code in (("T1", {"effect allele (fwd, GRCh37)": "A"}, "approval-t1-differs: rs80338737"),
+                               ("T2", {"stars": "2"}, "approval-t2-differs: rs80338737"),
+                               ("T3", {"model": "AD"}, "approval-t3-differs: rs80338737")):
+        _has(check_v070s2_approvals(text, _v070s2_edit(tables, table, "rsID", "rs80338737", **cells), staged), code,
+             table)
+    return True
+
+
+@v070s2_gate("V070S2.partition")
+def _v070s2_partition_gate():
+    tables, targets, staged = _v070s2_tables(), read_targets(), _v070s2_staged()
+    _clean(check_v070s2_partition(tables["T1"], targets, staged), "the partition of the included rows")
+    first = staged["variants"][0]
+    others = staged["variants"][1:]
+    shipped_cftr = next(v for v in _entries(targets) if v["rsid"] == "rs113993960")
+    for variants, code, what in (
+            (staged["variants"] + [first], "staged-duplicate: rs1801152", "a duplicate staged id"),
+            (staged["variants"] + [shipped_cftr], "staged-overlaps-shipped: rs113993960", "a shipped id staged"),
+            (others, "included-row-in-neither-file: rs1801152", "a staged entry removed"),
+            (staged["variants"] + [dict(first, rsid="rs1799970")], "staged-row-not-included: rs1799970",
+             "a staged entry with no included row"),
+            (others + [dict(first, condition="Hyperphenylalaninemia")], "row-field-differs: rs1801152",
+             "a changed staged field")):
+        _has(check_v070s2_partition(tables["T1"], targets, dict(staged, variants=variants)), code, what)
+    edited = _v070s2_edit(tables, "T1", "rsID", "rs113993960", **{"gene": "GENEA"})
+    _has(check_v070s2_partition(edited["T1"], targets, staged), "row-field-differs: rs113993960",
+         "a changed shipped field")
+    got = [r["rsID"] for r in v070s2_shipped_t1(tables["T1"])]
+    _require("the projection removes the three staged rows and nothing else", got == [
+        r["rsID"] for r in tables["T1"] if r["rsID"] not in ("rs1801152", "rs80338737", "rs62653012")])
+    return True
+
+
+@v070s2_gate("V070S2.bounds")
+def _v070s2_bounds_gate():
+    rows = _v070s2_tables()["T1"]
+    _clean(check_v070s2_bounds(rows), "the included rows with the staged ones")
+    _require("eleven carriers are included, eight shipped and three staged", CARRIER_BOUND == 11 and len(
+        [r for r in _live(rows, "included") if r["category"] == "carrier"]) == 11)
+    for bound in (10, 12):
+        with v070s2_carrier_bound(bound):
+            _has(check_v070s2_bounds(rows), "bound-differs: %d" % bound, "a bound of %d" % bound)
+    _require("the bound is restored", CARRIER_BOUND == 11)
+    _has(check_v070s2_bounds(rows + [_t1(rsid="rs9400012", cat="carrier", rt="carrier_status", dec="included")]),
+         "carrier has 12 included rows, bound is 11", "a twelfth carrier")
+    second = [dict(r, decision="included") if r["rsID"] == "rs1799970" else r for r in rows]
+    _has(check_v070s2_bounds(second), "second-carrier-marker: PAH", "a second PAH marker")
+    return True
+
+
+@v070s2_gate("V070S2.staged_join")
+def _v070s2_staged_join_gate():
+    tables, staged = _v070s2_tables(), _v070s2_staged()
+    _clean(check_v070s2_staged_join(tables, staged), "the staged file joined to the approvals and the tables")
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    build_panel = importlib.import_module("build_panel")
+    with open(os.path.join(DATA, "targets.release-evidence.json"), encoding="utf-8") as fh:
+        shipped_evidence = json.load(fh)
+    targets, evidence_file = build_panel.merge_staged_fast_track(read_targets(), shipped_evidence, staged)
+    t = {name: {r["rsID"]: r for r in tables[name]} for name in ("T1", "T2", "T5")}
+    _clean(check_evidence_file(evidence_file, targets, t["T1"], t["T2"], t["T5"]), "the merged evidence file")
+    rs = "rs80338737"
+
+    def edit(part, **kw):
+        out = copy.deepcopy(staged)
+        item = out[part][rs] if part == "build_inputs" else next(x for x in out[part] if x["rsid"] == rs)
+        item.update(kw)
+        return out
+    for edited, code in (
+            (edit("build_inputs", position=45661563), "build-input-differs: rs80338737"),
+            (edit("build_inputs", accession="NC_000015.10"), "build-input-differs: rs80338737"),
+            (edit("build_inputs", chromosome="5"), "build-input-differs: rs80338737"),
+            (edit("build_inputs", reference_allele="G"), "build-input-differs: rs80338737"),
+            (edit("build_inputs", alternate_alleles=["A"]), "build-input-differs: rs80338737"),
+            (edit("evidence", review_status="practice guideline"), "evidence-differs: rs80338737"),
+            (edit("evidence", review_stars=4), "evidence-differs: rs80338737"),
+            (edit("evidence", significance="Uncertain significance"), "evidence-differs: rs80338737"),
+            (edit("evidence", clinvar_record="clinvar:rcv:RCV000000001"), "evidence-differs: rs80338737"),
+            (edit("evidence", condition="Phenylketonuria"), "evidence-differs: rs80338737"),
+            (edit("variants", strand="reverse"), "variant-differs: rs80338737"),
+            (dict(staged, evidence=staged["evidence"] + [staged["evidence"][0]]), "join-evidence: rs1801152 has 2"),
+            (dict(staged, build_inputs={k: v for k, v in staged["build_inputs"].items() if k != rs}),
+             "join-build_inputs: rs80338737 has 0"),
+            (dict(staged, variants=staged["variants"][1:]), "join-variants: rs1801152 has 0")):
+        _has(check_v070s2_staged_join(tables, edited), code, code)
+    stars = _v070s2_edit(tables, "T2", "rsID", rs, stars="2")
+    _has(check_v070s2_staged_join(stars, staged), "evidence-record-differs: " + rs, "T2 stars that differ")
+    src = next(r for r in tables["T5"] if r["rsID"] == rs)["pack file index id"]
+    unindexed = _v070s2_edit(tables, "T5", "rsID", rs,
+                             **{"pack file index id": src.replace("clinvar:rcv:RCV000007725", "clinvar:rcv:RCV000000001")})
+    _has(check_v070s2_staged_join(unindexed, staged), "evidence-record-unattributed: " + rs, "a record not in T5")
+    try:
+        _v070s2_no_repeated_keys([("rs1", 1), ("rs1", 2)])
+    except AssertionError:
+        return True
+    raise AssertionError("a repeated JSON key was accepted")
+
+
+@v070s2_gate("V070S2.carrier_rationale")
+def _v070s2_carrier_rationale_gate():
+    tables, staged, listed = _v070s2_tables(), _v070s2_staged(), v070s2_rd86_list()
+    _clean(check_v070s2_carrier_rationale(tables, staged, listed), "the criteria record of the three carriers")
+    rs = "rs62653012"
+    why = next(r for r in tables["T1"] if r["rsID"] == rs)["rationale"]
+    for phrase, what in (("criterion 4: the T/C", "criterion 4"), ("criterion 7: carrier status only", "criterion 7"),
+                         ("which is no frequency figure and not a zero", "criterion 8"),
+                         ("no captured structured record shows the variant to be ancestry-informative", "ancestry")):
+        _require("the refusal case edits the rationale: " + what, why.count(phrase) == 1)
+        edited = _v070s2_edit(tables, "T1", "rsID", rs, rationale=why.replace(phrase, ""))
+        _has(check_v070s2_carrier_rationale(edited, staged, listed), "rationale-lacks: " + rs, what)
+    zero = copy.deepcopy(staged)
+    zero["build_inputs"][rs]["gnomad_af"] = 0.0
+    _has(check_v070s2_carrier_rationale(tables, zero, listed), "frequency-from-a-miss: %s gnomad_af" % rs,
+         "a zero for a lookup miss")
+    _has(check_v070s2_carrier_rationale(tables, staged, listed + (rs,)), "ancestry-listed-but-included: " + rs,
+         "an ancestry-listed candidate")
+    other = _v070s2_edit(tables, "T1", "rsID", rs, assayability_status="assayed")
+    _has(check_v070s2_carrier_rationale(other, staged, listed), "assayability-differs: " + rs, "assayability")
+    return True
 
 if __name__ == "__main__":
     sys.exit(main())

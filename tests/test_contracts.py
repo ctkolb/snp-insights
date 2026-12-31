@@ -2716,7 +2716,8 @@ def _rc_rc4_five_row_changes():
     # pin move r233 item 2: the two included discussion prompts are staged as well
     # pin move r255 item 4 (owner answer C1 was temporary): the exemption is retired with the merge, so CFTR counts: ten
     # health and trait entries are included in the shipped T1 (the nine curated entries and CFTR). Was: nine.
-    included = [r for r in trp.shipped_t1_rows(tables["T1"]) if r["decision"] == "included"]
+    # pin move v0.7.0 S2: the three staged carriers are not shipped rows
+    included = [r for r in trp.shipped_t1_rows(trp.v070s2_shipped_t1(tables["T1"])) if r["decision"] == "included"]
     _require("ten entries are included in the shipped T1: %d" % len(included), len(included) == 10)
     # pin move (S2 BUILD #4): the base is the frozen float parser of v0.4.0; production is now the exact parser
     base = _replicate_all(trp, tables, aliases, pack, parser=legacy_parse_p)
@@ -3321,7 +3322,9 @@ def _s2_table_pins_per_rule():
     # pin move r255 item 4: the ten included health and trait entries, CFTR now among them (was: the nine)
     _require("the ten included entries are the nine curated entries and CFTR",
              # the exemption of r241 item 1 (owner answer C1) is retired with the merge
-             tuple(sorted(r["rsID"] for r in trp.shipped_t1_rows(tables["T1"]) if r["decision"] == "included"))
+             # pin move v0.7.0 S2: the three staged carriers are not shipped rows
+             tuple(sorted(r["rsID"] for r in trp.shipped_t1_rows(trp.v070s2_shipped_t1(tables["T1"]))
+                          if r["decision"] == "included"))
              == S2_T1_INCLUDED)
     # pin move r233 item 2: S3 decided the two Lp(a) rows (the LPA prompt route; rs3798220 single-study)
     _require("rs10455872 is the included LPA prompt row in T1 (S3 decided)", t1["rs10455872"]["decision"] == "included"
@@ -3342,7 +3345,8 @@ def _s2_t3_outcomes_pinned():
     rows = [[r["rsID"], r["model"], r["inheritance sources (typed ids)"], r["one-copy meaning"], r["two-copy meaning"]] for r in t3]
     _require("16 T3 rows, every cell as pinned", len(rows) == 16 and _s2_sha(rows) == S2_T3_ROWS_SHA256)
     # pin move r255 item 4: no row is exempt after the merge; the eight health rows (CFTR included) keep their model
-    shipped = {r["rsID"] for r in trp.shipped_t1_rows(tables["T1"])}
+    # pin move v0.7.0 S2: the three staged carriers are not shipped rows
+    shipped = {r["rsID"] for r in trp.shipped_t1_rows(trp.v070s2_shipped_t1(tables["T1"]))}
     health = {r["rsID"]: r["model"] for r in t3 if t1[r["rsID"]]["decision"] == "included" and r["rsID"] in shipped}
     _require("the eight shipped health rows keep their model: %r" % health, health == S2_T3_HEALTH_ROWS)
     unresolved = tuple(r["rsID"] for r in t3 if r["model"] == "UNRESOLVED")

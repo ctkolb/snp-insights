@@ -2428,7 +2428,10 @@ def _s3b_multi_allelic_rows_have_note():
     multi = {v["rsid"]: v["alternate_alleles"] for v in _release_panel_variants()
              if len(v.get("alternate_alleles") or []) > 1}
     _require("no multi-allelic entry in the release panel", multi)
-    included = {rs: lim for rs, lim, dec in _t1_rows() if dec == "included"}
+    # pin move v0.7.0 S2: the staged carriers are in no release panel; V070S2.staged_join gates their notes
+    trp = importlib.import_module("test_release_panel")
+    shipped = {r["rsID"] for r in trp.v070s2_shipped_t1(trp.doc_tables(trp.read_doc())["T1"])}
+    included = {rs: lim for rs, lim, dec in _t1_rows() if dec == "included" and rs in shipped}
     for rsid, alts in sorted(multi.items()):
         _require("%s has no included T1 row" % rsid, rsid in included)
         note = MULTI_ALLELIC_NOTE.format(alts=", ".join(alts))
