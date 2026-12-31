@@ -13855,13 +13855,17 @@ def v070s2_prior_lines(lines):
     return out
 
 
-_V070S2_SITE_RE = re.compile(r"dbSNP (NC_[0-9]{6}\.[0-9]+) [0-9]+:([0-9]+) ([ACGT])>([ACGT](?:,[ACGT])*)(?![A-Za-z0-9,>])")
+_V070S2_SITE_RE = re.compile(r"dbSNP (NC_[0-9]{6}\.[0-9]+) ([0-9]+):([0-9]+) ([ACGT])>([ACGT](?:,[ACGT])*)(?![A-Za-z0-9,>])")
 _V070S2_COMPLEMENT = {"A": "T", "C": "G", "G": "C", "T": "A"}
 
 
 def v070s2_site(rationale):
-    """(accession, position, reference, alternates) of the one allele set written in a T1 rationale, else None."""
-    found = {(a, int(p), ref, tuple(alts.split(","))) for a, p, ref, alts in _V070S2_SITE_RE.findall(rationale)}
+    """(accession, position, reference, alternates) of the one allele set written in a T1 rationale, else None. A
+    chromosome that the accession does not name (NC_000012 is chromosome 12) gives None."""
+    placements = _V070S2_SITE_RE.findall(rationale)
+    if any(chromosome != str(int(a[3:9])) for a, chromosome, _, _, _ in placements):
+        return None
+    found = {(a, int(p), ref, tuple(alts.split(","))) for a, _, p, ref, alts in placements}
     return found.pop() if len(found) == 1 else None
 
 
@@ -13914,6 +13918,11 @@ def check_v070s2_t4_complete(tables):
     errors += ["t4-row-missing: %s %s" % (V070S2_T4[i][0], i) for i in V070S2_T4 if i not in got]
     errors += ["t4-row-unknown: %s" % i for i in got if i not in V070S2_T4]
     errors += ["t4-row-differs: %s %r" % (i, got[i]) for i in V070S2_T4 if i in got and got[i] != V070S2_T4[i]]
+    for r in tables["T4"]:
+        if r["rsID"] in V070S2_SITES and r["counted"] == "yes":
+            fields = tuple(r[c] for c in ("trait (reported)", "sample ancestry", "sample size"))
+            if V070S2_COUNTED_FIELDS.get(r["row id"]) != fields:
+                errors.append("t4-counted-fields-differ: %s %r" % (r["row id"], fields))
     return _result(errors, len(got))
 
 
