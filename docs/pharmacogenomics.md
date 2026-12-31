@@ -367,8 +367,8 @@ the registry drugs (DP-18) whose `cpic:` pair meets the bar for that gene and wh
 T7 row is `actionable` for a confirmed allele (PGX-8) (amended: r190-F01). For PGF-02u, PGX-20 applies the same CPIC
 bar and requires an actionable allele in each consistent diplotype (amended: r228-G). At most four drugs per gene claim (owner
 decision Q-13), ordered by CPIC level then alphabetically; if more qualify the claim
-ends with the fixed clause "and other medicines in the same guideline" (registry
-phrase). Enforcement: NEW-CHECK (S2: ordering and cap on invented rows) (amended: r186-scope), CODE.
+ends with the fixed clause "and other medicines linked to this gene" (registry
+phrase). (amended: v070-S3) Enforcement: NEW-CHECK (S2: ordering and cap on invented rows) (amended: r186-scope), CODE.
 
 **PGX-17 Sources and licenses (all to be confirmed at capture; flag each).**
 

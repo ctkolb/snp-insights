@@ -455,7 +455,9 @@ CH5_DOCUMENTS = {
     # the value before it was 917ab96356ed5a2a166717922850becf9a39d976a9312f4e4cb7ff0e5107e616
     # pin move v0.7.0 S0: the S0 amendments of PGX-1, -2, -3, -5, -13 and -21; the value before it was
     # 0a64a0582115a11ca22ec0b243b6abe47469d6894267f41dd30db0bd051c8340
-    "docs/pharmacogenomics.md": "e878646fee33dbd4c7a6418da5b24d8a8c270022141c876948d48a7ae94bb571",
+    # pin move v0.7.0 S3 (D-F03): the closing clause of PGX-16; the value before it was
+    # e878646fee33dbd4c7a6418da5b24d8a8c270022141c876948d48a7ae94bb571
+    "docs/pharmacogenomics.md": "6a236b45448bee060e043040675ac815c29da51bb7f883a6a31dd570fecf7bc9",
 }
 CH6_BASE_SCHEMA = "e9ec14452b94d8230a0f20bd75758d6b55acb30f9619d7d6f5f78fa031baecf5"
 

@@ -936,7 +936,7 @@ is sent any part of it. Check: the schema files do not change; captured requests
 [v0.7.0 S3].
 
 **RD-89 Which results list a medicine.** A gene result lists exactly the medicines that the sentence of its main claim
-prints by name, after the cap of PGX-16: at most four. The closing phrase "and other medicines in the same guideline"
+prints by name, after the cap of PGX-16: at most four. The closing phrase "and other medicines linked to this gene"
 lists none. The index copies the names as the claim prints them; it checks them against no gene table and binds no table
 (owner decision E2 of 2026-12-29).
 
@@ -1014,7 +1014,10 @@ for the index:
 When RD-89 lists no medicine the section is refused on every route. The rules of RD-83 for `s_detected_first`, `cx_` and
 `frequency_scope` are unchanged and independent, a part of that set included. A check that does not know the route cannot
 tell that an index was removed by hand from a stored report; this is an accepted limit (owner decision D5 of 2026-12-29).
-Check: each row with and without the section, and a stored v0.6.0 report with gene results, accepted [v0.7.0 S3].
+Check: each row with and without the section, and a stored v0.6.0 report with gene results, accepted unless it prints the
+earlier closing phrase of PGX-16. An unedited stored v0.6.0 report that prints "and other medicines in the same
+guideline" is refused; regenerate it from its original findings file with `narrate`, which needs no change to the
+findings (amended: v070-S3) [v0.7.0 S3].
 
 **RD-95 What the index never says.** No dose, no direction of a dose change or of an effect, no allele, no phenotype
 term, no CPIC level or tier, no instruction to start, stop, switch or avoid, no statement that a medicine is safe,

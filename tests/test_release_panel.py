@@ -8232,7 +8232,7 @@ S2_ACTUAL_PINS = {
         ('bebb32e7edc8efbe257311697cf2ae7924f6a4fee898c266c1e80fa3e8e949a3',
          # was '8ea7cdf673897a7a449ed15d31ac8df97cdb7e11c4fec15078acabea825956b5'
          # was (S3a) '043691740120ebed8e2fe6ebc7782e18edc1b8c35e51326d16c876440d67f074'
-         '9653f28c78001fc3ec6d5c293832bbfad5691544ace22c8d387fcaf60c5e9ced'),
+         '72662e05c1d7b3c86e6da5a12e046c8db10dc0e361827df0fabe10d47caef66e'),
     'raw.pgx.synthetic.txt':
         ('aead17549cb61809250bcab28c1d83fe2a9716c229b88b351479c70fceef6ff7',
          # was '0163583294e67f25d872355f048968526999f675d6186424ae2cd36a96a7ebdd'
@@ -8287,7 +8287,7 @@ S2_ACTUAL_PINS = {
         ('6744808af03c28124a49b8aaa3be83b46dccf92065544229264365244371235e',
          # was 'd175ac8ff446b6d5cca5c883494e149b2327c71679d77f9c1aef3fe287d94246'
          # was (S3a) '94f7eb0a5aaadd67b0544f954e6eb0382d20ae10080410d8e4b3e3e4f50f86b5'
-         '3e1836184ef4b521fe0c22a5e6fccc2313c1632b69e00f2d9f9e626328f8e81b'),
+         '345fe4673bd6f2cb744270ef7e54ac90004f9c686d61b4ca465be60dafe853c4'),
 }
 # v0.6.0 S5 (RD-81, RD-85, correction F3): the findings as written and the Markdown as printed with the version stamp of
 # this release. The pins above stand, compared with the stamp of v0.5.1 put back.
@@ -8303,7 +8303,7 @@ S2_ACTUAL_PINS_060 = {
          'df3a812b98b06a85a55d3d70990fcaa1e29494389d07cf30dccd5c62105366f1'),
     'raw.pgx-staged.synthetic.txt':
         ('c07b2e3948882bba0cb2ce64c727b36e79908be91afe3113952eb8184718dbcd',
-         '36d652095030761305449af6cae4aa93a43d0724786415924a8b5a99010b0c2d'),
+         '04466561ae2d160119184f9ed3d8ec101d8c20370780080cd22599696cc415ce'),
     'raw.pgx.synthetic.txt':
         ('aecba6861f8817d3c0e4ff67fa3d53530fb94c9d45d327f255ecf4a99ade48f1',
          'b6872c324dfda6a65813bdbfa0a1892251640ac5fcce9bb9e49ad6e34997ae6c'),
@@ -8336,7 +8336,7 @@ S2_ACTUAL_PINS_060 = {
          'bb4e8c4e803d42cd2949ecb0a4dad00009e24f17ac7567a5bee9cfd1cb1b3e5f'),
     'raw.v050.release-named.synthetic.txt':
         ('2ef3767677e4708d0847371d82f892893f2f4c141643bd48c86aee279ccf9c5a',
-         '1df7afc577c8ad55887a883876d1a3e278a423d2852aa3e41a6e24aafcc3b54e'),
+         'dd952fe302ff26b1fce6649608d61896d1b4e68e798c895147ba6acb22d24743'),
 }
 S2_RECORD_GROUPS = ("afr", "amr", "asj", "eas", "fin", "nfe", "sas")
 S2_RECORD_HEADER = ["rsID", "variant id", "gnomad_af dataset", "dataset", "found", "filters", "ac", "an", "af"] \
@@ -12665,7 +12665,7 @@ R256_RELEASE_PINS = {
     "raw.fast-track.synthetic.txt": ("634c0832f3d51ea3ecea78fc4977153c117f99bae6b84d80e86eb082eb634c91",
                                     "cac1ca1f27a633ad96effd299628fb00689c4b90c6ff30a1482eb6a9d7005f4b"),
     "raw.pgx-staged.synthetic.txt": ("5c10d6e64aa2b722ebe9566108d0c400cc6d9c9fe6eb90045fbdd1ce9483ab1c",
-                                    "36acbf23b4b540452a22bc753776fe1261d12bc3aae0dc1097669e85c5f6a267"),
+                                    "dea18b5e661ccfa1c10b6fa5f47c7caefae60e9fb49367815f82512bd30d43b2"),
     "raw.pgx.synthetic.txt": ("53f3460c41b86538f9d57d9c364930765171732cafa0f615b726537cbad2be83",
                              "a5b9f7f2188f7bb2347f0c22437c0484fd80e212b308196dee857083da5fe758"),
     "raw.release.synthetic.states.txt": ("ff8bd452de27995ca7cf979a26129c96077a8e7cd5ab8080093cef352b8a62c4",
@@ -12687,7 +12687,7 @@ R256_RELEASE_PINS = {
     "raw.v050.release-missing.synthetic.txt": ("dbf03d97c3d44194384a4dfb42ca64d0c113eb64e121aa6cf0e9961705505238",
                                               "fa8a7cfb4151fede408bc57bd0c7644fe229046d47ae140f7583ae9050626f20"),
     "raw.v050.release-named.synthetic.txt": ("3cef5c6496cee4317a524a4f16f6f91c28278b0e4739f8711193d02b8e17d4c1",
-                                            "8baf9e521e4ab874d5f5326cab32d81903462eec176f1686335ede2c855a54ea"),
+                                            "ae5c315b5f82d8557060444b84f1d196823c3afc4e940a4ea25fdc590b5f02ee"),
 }
 # The three v0.5.0 release fixtures: the exact new-type claims (the states section 1.5 of the sheet lists as missing).
 R256_RELEASE_CLAIMS = {
@@ -13099,8 +13099,8 @@ R266C_FIXTURES = {
       'd65e20c64f6d543576d5c901c51dc166ea640b3f701c4748b30a39f0e24daffe',
       'f5fd7895e315817ab990d1b359e47ef36c937781885af915137608cfdc42de32'),
     'raw.pgx-staged.synthetic.txt': ('82a5a9832029cb7560699dff8155bd9f81c42b62b4fb030b62fde2d14f9d8255',
-      'efea2113daabe346f2cf04491dfcb0b3d7a6191e8fb3a9dde49404cf778e12d7',
-      'c2ed67f46aea275c13e8bb7a3042d2ce177d82fbf2ea2d9e7d5aa8506b6f09db'),
+      '7ba39ba92d72edb80635d4b50e132766f94d65faabdcdc5c2b6b3d502d6b0819',
+      '1386190ae3e6eb04c67ce35d9f5a67fcc1a07e5493b33d78b96802169578bce2'),
     'raw.pgx.synthetic.txt': ('3f9d218272c1043c79c5f5546ae2742f617feef92d8b2e854ff7700df4ef093c',
       'c71f0332b0ea0fa2572af1d3831d0f9d52d8f479b302b349bee931595a7b6b79',
       'd81cb7f386ae266f0f140ad535074d3d2d34a97013387238af66b2588e175054'),
@@ -13132,8 +13132,8 @@ R266C_FIXTURES = {
       '5966e3d3f6e36d0a8be9af2c88e5d7fa35bc9e843fd439247d3ae48cd4280ba4',
       '8a32c921160f0d72caa7a6dab9f7049872322fb51b756dd89e565006c38e4822'),
     'raw.v050.release-named.synthetic.txt': ('6886c66e701b9928e83306565c8d070b4e52704d13bc863e78d73c248ddf2fad',
-      'a6be896327fd540876ee1573c535bbaee589d5a63a53e3e729f88a8c37db2815',
-      'e42d0f04a8626337ff3944a5fa4f2c2465657cf32200b5cd1fabefbe103a0abe'),
+      'fcc353891fe8986f05fff6eaf18f1b33c8df56664b9f53f29d6dbec95b3bec7c',
+      'b27f206594e8753821ea6706179223869d3ff1eb83dab87cafcb41fe6a2152bb'),
 }
 
 
@@ -13256,8 +13256,8 @@ R292C_FIXTURES = {
       'cc51fdc98c42e298d6ef4680bbd53fe506096a209762a78d4973e429c9ac7fd5',
       'f5fd7895e315817ab990d1b359e47ef36c937781885af915137608cfdc42de32'),
     'raw.pgx-staged.synthetic.txt': ('c6999af60db57679d70603e033f434ee2ecf1064f330f1992f815f16355ed8cb',
-      '4923e289ca0c05e052315a10bab3ad2eec663fc3b98f37b2624d0fd53e76b031',
-      'c2ed67f46aea275c13e8bb7a3042d2ce177d82fbf2ea2d9e7d5aa8506b6f09db'),
+      '475a8229cc86e7f0fd13c531cf0bfae4f9675d7f08a55da22e203c3b700900d4',
+      '1386190ae3e6eb04c67ce35d9f5a67fcc1a07e5493b33d78b96802169578bce2'),
     'raw.pgx.synthetic.txt': ('87fd0c25ca423631aed2684fb0ebec07cb3ca78de818dd57877e19a29e6e8113',
       'eee562a258b5b614d7afb8133f3308911ecdfdd7756796749d7a3f6f41fe306f',
       'd81cb7f386ae266f0f140ad535074d3d2d34a97013387238af66b2588e175054'),
@@ -13289,8 +13289,8 @@ R292C_FIXTURES = {
       '36053de1b24407ca99337c235c254664b8c9757821aca87319c9877c0829367e',
       '216b86004cc979d9d13089c3cb698444e83d099f397cdad6863248ae3d7257cb'),
     'raw.v050.release-named.synthetic.txt': ('4db9b1070c044dd2d92692c5a83e49a738b02a51cbf059d9c5dc70636aa31da7',
-      'ccb45aa8412fbd5a1ea7ad8d9406d82ae592bd53e07122d237bdf89f51c7b817',
-      'e42d0f04a8626337ff3944a5fa4f2c2465657cf32200b5cd1fabefbe103a0abe'),
+      'bbde56050d375e223db6a3d81aa0ae240934a8aca49c216e43bac82c847a2f76',
+      'b27f206594e8753821ea6706179223869d3ff1eb83dab87cafcb41fe6a2152bb'),
 }
 
 
@@ -13379,9 +13379,9 @@ V060RV_OUTPUTS = {
     },
     'raw.pgx-staged.synthetic.txt': {
         'findings.json': '095a7207d35527f4b38a3ae31c49b21c0dc2703d74c011a5ef3d92123ba73551',
-        'report.html': '4d1c79956725ec1cbb6eaf318c84f3c65f2925da4ec50f84fc8eea36a0fe5631',
-        'report.ir.json': '7060b61eb6b4c4dcd307d0cf6bc2d2b11a3c208fadad25c877dc6ae2720d281e',
-        'report.md': '8a77bb5fc2e00087e378a843afd01204909867e896212a5aa9fbe09f923c5c06',
+        'report.html': '3d56fae9675483cdb34475b2562d9a43a3b5105c9e1503784293a6a74ddc171b',
+        'report.ir.json': '5f0d5328fdbdf3bde416fcd12c2fef57bcec31db97d5b35cdb8ec9f6058d1dac',
+        'report.md': '04f67f7869fcb99277e853bb35f1ee91d6b3affaae035fb42963bf9e7a1c1961',
         'report.run.json': '84770fd89005f384680338494acb8a35395838775cca7730e0fb1373c0fa6a02',
     },
     'raw.pgx.synthetic.txt': {
@@ -13456,9 +13456,9 @@ V060RV_OUTPUTS = {
     },
     'raw.v050.release-named.synthetic.txt': {
         'findings.json': '7c771ca7d3df2963c2ec9691af76a9ba32c985f72f7d55bc5e61b43a860ca499',
-        'report.html': '7bfa2c32e4e3e6954819427433297569f175eba658039d803e5d5b145ecfc172',
-        'report.ir.json': 'a3265aa523db1702992257780e64f444790c28f5e4d5f250395b9561cabb2e5b',
-        'report.md': '1fb8928599e80d20ba8a21082ffebd8fd4365972c41aeffe690931a3fc6886b3',
+        'report.html': 'b0aa248689ddb3b5da3296cc1c43db090b4ff84255ec35c1a9a742017dd007b0',
+        'report.ir.json': 'b57604ad2d5c079018fc910d3bd72f0862bb49e0d2d5e4d28769746fc7ab928c',
+        'report.md': 'a1e8a9f1444e667ca8f5fb2feba097939d7daccb46c6670ebfeef914cd4b167b',
         'report.run.json': '36722b74bb5ad502e37f775ec64ae3da1009ec2b160d02309a6e8e222b1d2dec',
     },
 }
