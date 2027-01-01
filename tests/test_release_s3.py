@@ -733,6 +733,155 @@ def _scope_records():
     return True
 
 
+# =============================================================================
+# C6: the medicine names of a gene claim and the builder of the medicine index (RD-87 to RD-92), not yet in a report.
+# =============================================================================
+def claim_cases():
+    """(name, gene finding) of the shapes a main claim of a gene result can take."""
+    def finding(genotypes, genes, gene):
+        return [f for f in gene_document(genotypes, genes=genes)["findings"] if f["gene"] == gene][0]
+
+    base = gene_document()["findings"]
+    by_gene = {f["gene"]: f for f in base}
+    cyp = by_gene["CYP2C19"]
+
+    def edited(**pgx):
+        out = copy.deepcopy(cyp)
+        out["pgx"].update(pgx)
+        return out
+
+    ambiguous = dict(alleles_detected=[], phasing="unphased_ambiguous")
+    return (("PGF-01", cyp), ("PGF-02", by_gene["TPMT"]), ("PGF-02 one marker", by_gene["ABCG2"]),
+            ("PGF-02m", edited(**ambiguous)),
+            ("PGF-02u", edited(ambiguous_drugs=["clopidogrel", "sertraline"], **ambiguous)),
+            ("PGF-02u five", edited(ambiguous_drugs=["citalopram", "clopidogrel", "escitalopram", "sertraline",
+                                                     "voriconazole"], **ambiguous)),
+            ("PGF-02u empty", edited(ambiguous_drugs=[], **ambiguous)),
+            ("covered_reference", finding({"rs116855232": "CC"}, ("NUDT15",), "NUDT15")),
+            ("covered_nocall", finding({"rs116855232": "00"}, ("NUDT15",), "NUDT15")),
+            ("not_covered", finding({}, ("NUDT15",), "NUDT15")))
+
+
+# Frozen on the tip before the medicine names had their own function: the main claim of each case.
+PRE_INDEX_CLAIMS = "b2e660c751964befb0b6fc0906ec74504884a78624bc975e6ba474d7dfbd4bc6"
+
+
+def claims_digest():
+    return digest(json.dumps([[name, stage3.readable_claim(copy.deepcopy(f))] for name, f in claim_cases()],
+                             sort_keys=True))
+
+
+@gate("V070S3.gene_claims_unchanged")
+def _gene_claims():
+    _require("the gene claims are those of before: %s" % claims_digest(), claims_digest() == PRE_INDEX_CLAIMS)
+    return True
+
+
+# The medicines each case prints, written out.
+PRINTED = {
+    "PGF-01": ["citalopram", "clopidogrel", "escitalopram", "lansoprazole"],
+    "PGF-02": ["azathioprine", "mercaptopurine", "thioguanine"],
+    "PGF-02 one marker": ["rosuvastatin"],
+    "PGF-02m": [],
+    "PGF-02u": ["clopidogrel", "sertraline"],
+    "PGF-02u five": ["citalopram", "clopidogrel", "escitalopram", "sertraline"],
+    "PGF-02u empty": [],
+    "covered_reference": [],
+    "covered_nocall": [],
+    "not_covered": [],
+}
+
+
+@gate("V070S3.printed_medicines")
+def _printed_medicines():
+    import prompts
+    seen = {}
+    for name, finding in claim_cases():
+        got = prompts.printed_drugs(finding)
+        _require("%s: %r" % (name, got), got == PRINTED[name])
+        text = stage3.readable_claim(copy.deepcopy(finding))["text"]
+        for drug in got:
+            _require("%s: the claim prints %s" % (name, drug), drug in text)
+        seen[name] = text
+    _require("every case", sorted(seen) == sorted(PRINTED))
+    _require("the fifth medicine is printed by no claim", "voriconazole" not in seen["PGF-02u five"])
+    other = rp.v070s3_document([rp.v070s3_other(1)], {CARRIER: "GA"})["findings"][0]
+    _require("no other result lists a medicine", prompts.printed_drugs(other) == [])
+    renamed = gene_document()
+    fid = as_vkorc1(renamed)
+    _require("a confirmed allele with no actionable medicine lists none",
+             prompts.printed_drugs([f for f in renamed["findings"] if f["finding_id"] == fid][0]) == [])
+    return True
+
+
+INDEX_SCOPE_SENTENCE = ("This index only lists medicine names printed in the gene results under Pharmacogenomics. It "
+                        "says nothing about whether to use any medicine, and nothing about a medicine that is not "
+                        "listed here.")
+ONE_GENE = "%s: named in the result for %s. Details: Pharmacogenomics."
+TWO_GENES = "%s: named in the results for NUDT15 and TPMT, which are read separately. Details: Pharmacogenomics."
+# The index of `gene_document`, line by line: (medicine, genes).
+INDEX_LINES = (
+    ("azathioprine", ("NUDT15", "TPMT")), ("citalopram", ("CYP2C19",)), ("clopidogrel", ("CYP2C19",)),
+    ("escitalopram", ("CYP2C19",)), ("lansoprazole", ("CYP2C19",)), ("mercaptopurine", ("NUDT15", "TPMT")),
+    ("rosuvastatin", ("ABCG2",)), ("thioguanine", ("NUDT15", "TPMT")),
+)
+GENE_PATHS = ("state", "result_type", "gene", "pgx.class", "pgx.phasing", "pgx.alleles_detected")
+
+
+def expected_index(findings, lines=INDEX_LINES, caveats=("array_limits",)):
+    by_gene = {f["gene"]: f["finding_id"] for f in findings}
+    claims, order = [], []
+    for drug, genes in lines:
+        text = TWO_GENES % drug if len(genes) == 2 else ONE_GENE % (drug, genes[0])
+        claims.append({"claim_id": "mi_" + drug, "text": text,
+                       "citations": [{"finding_id": by_gene[g], "field_path": p} for g in genes for p in GENE_PATHS]})
+        order += [by_gene[g] for g in genes if by_gene[g] not in order]
+    claims.append({"claim_id": "mi_scope", "text": INDEX_SCOPE_SENTENCE,
+                   "citations": [{"finding_id": fid, "field_path": "state"} for fid in order]})
+    return {"section_id": "s_medicine_index", "title": "Medicines named by gene results", "claims": claims,
+            "caveat_ids": list(caveats)}
+
+
+@gate("V070S3.index_builder")
+def _index_builder():
+    import prompts
+    findings = gene_document()["findings"]
+    got = prompts.medicine_index_section(findings)
+    _require("the index: %r" % got, got == expected_index(findings))
+    _require("the order of the findings changes nothing",
+             prompts.medicine_index_section(list(reversed(findings))) == got)
+    # RD-91: by display name, then id
+    renamed = dict(prompts.DRUGS["thioguanine"], display_name="Aardvarkine")
+    with mock.patch.dict(prompts.DRUGS, {"thioguanine": renamed}):
+        first = prompts.medicine_index_section(findings)["claims"][0]
+    _require("the display name orders the lines: %r" % first["text"],
+             first["claim_id"] == "mi_thioguanine" and first["text"].startswith("Aardvarkine: named"))
+    none = [f for name, f in claim_cases() if not PRINTED[name]]
+    for finding in none:
+        _require("no medicine, no section", prompts.medicine_index_section([finding]) is None)
+    _require("no finding, no section", prompts.medicine_index_section([]) is None)
+    # an ambiguous result cites its medicine list too
+    case = dict(claim_cases())["PGF-02u"]
+    section = prompts.medicine_index_section([case])
+    _require("the ambiguous lines cite pgx.ambiguous_drugs",
+             [c["claim_id"] for c in section["claims"]] == ["mi_clopidogrel", "mi_sertraline", "mi_scope"]
+             and all([c["field_path"] for c in claim["citations"]] == list(GENE_PATHS) + ["pgx.ambiguous_drugs"]
+                     for claim in section["claims"][:2]))
+    # RD-87: the caveats are array_limits and what R2 requires for a cited finding
+    for field, value, extra in (("rarity", "rare", "rare_ppv"), ("rarity", "ultra_rare", "rare_ppv"),
+                                ("strand", "ambiguous", "strand_ambiguous"), ("strand", "resolved", None)):
+        changed = copy.deepcopy(findings)
+        target = changed[0]
+        if field == "rarity":
+            target["confidence"]["array_reliability"]["rarity_class"] = value
+        else:
+            target["call"]["strand"] = value
+        want = sorted(["array_limits"] + ([extra] if extra else []))
+        got = prompts.medicine_index_section(changed)["caveat_ids"]
+        _require("%s %s: %r" % (field, value, got), got == want)
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
