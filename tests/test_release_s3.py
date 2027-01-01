@@ -881,6 +881,365 @@ def _index_builder():
         _require("%s %s: %r" % (field, value, got), got == want)
     return True
 
+# =============================================================================
+# C7: the medicine index in the report (RD-87 to RD-97): insertion, the routes of RD-94, rule R13 and the renderers.
+# =============================================================================
+INDEX_ID = "s_medicine_index"
+# Frozen on the tip before the index was inserted: the template report of `placed_document`.
+PRE_INDEX_OUTPUTS = ("4248373bd19ddd334b37f4b9044d10e02f9e79ccc69d0d412d66bc4c1e5990a0",
+                     "0c4b11169fd99b82a8afc068d1c3c77a285f329abbf08295ab0685e08119010b",
+                     "5dd5f062781033867675e8989e2862adc864c5e697863c48001f478aab78509d")
+
+
+def without_index(report):
+    changed = copy.deepcopy(report)
+    changed["sections"] = [s for s in changed["sections"] if s["section_id"] != INDEX_ID]
+    return changed
+
+
+@gate("V070S3.index_is_the_only_layout_difference")
+def _layout_baseline():
+    """RD-96 comparison 1 for the layout: without the index section, the structure and what is rendered from it are those
+    of before the index."""
+    doc = placed_document()
+    got = outputs(doc, without_index(rp.v070s3_template(doc)))
+    _require("the outputs without the index: %r" % (got,), got == PRE_INDEX_OUTPUTS)
+    return True
+
+
+def index_messages(errors):
+    return [(code, message) for code, message in errors if INDEX_ID in message or "mi_" in message]
+
+
+def shaped(report, route):
+    """The report in the shape of a route; unlike the full shape of `rp`, the index stays in."""
+    return rp.v070s3_as_route(report, route)
+
+
+def gene_report():
+    doc = gene_document()
+    return doc, rp.v070s3_template(doc)
+
+
+@gate("V070S3.index_in_code_owned_reports")
+def _index_in_reports():
+    doc, report = gene_report()
+    ids = [s["section_id"] for s in report["sections"]]
+    _require("the index stands directly after s_pgx: %r" % ids, ids == ["s_detected_first", "s_summary", "s_pgx",
+                                                                       INDEX_ID])
+    _require("the section is the written one", section_of(report, INDEX_ID) == expected_index(doc["findings"]))
+    skeleton, _fallback = stage3.build_skeleton(doc, "0" * 64)
+    _require("the skeleton holds it whole", section_of(skeleton, INDEX_ID) == expected_index(doc["findings"]))
+    placed = placed_document()
+    ids = [s["section_id"] for s in rp.v070s3_template(placed)["sections"]]
+    _require("a Traits section follows the index: %r" % ids, ids[-3:] == ["s_pgx", INDEX_ID, "s_traits"])
+    for route in ("template", "skeleton", None):
+        got = rp.v070s3_check(doc, shaped(report, route), route)
+        _require("route %s: %r" % (route, got), got == [])
+    covered = gene_document({"rs116855232": "CC"}, genes=("NUDT15",))
+    _require("no medicine, no section",
+             INDEX_ID not in [s["section_id"] for s in rp.v070s3_template(covered)["sections"]])
+    return True
+
+
+def route_table_errors(doc, report, route):
+    return index_messages(rp.v070s3_check(doc, report, route))
+
+
+@gate("V070S3.index_route_table")
+def _route_table():
+    doc, report = gene_report()
+    absent = without_index(report)
+    for route in ("template", "skeleton"):
+        got = route_table_errors(doc, shaped(absent, route), route)
+        _require("%s requires it: %r" % (route, got), len(got) == 1 and got[0][0] == "R13")
+    full = shaped(report, "full")
+    got = route_table_errors(doc, full, "full")
+    _require("an accepted full reply refuses it: %r" % got, [c for c, _ in got if c == "R13"])
+    _require("and needs none", route_table_errors(doc, without_index(full), "full") == [])
+    # a route that is not known: absent or exact for a labelled report, refused without a label
+    for label in ("template", "model"):
+        for candidate in (report, absent):
+            got = route_table_errors(doc, dict(candidate, generated_by=label), None)
+            _require("unknown %s: %r" % (label, got), got == [])
+    unlabeled = copy.deepcopy(report)
+    del unlabeled["generated_by"]
+    got = route_table_errors(doc, unlabeled, None)
+    _require("unknown without a label refuses it: %r" % got, [c for c, _ in got if c == "R13"])
+    # none listed: refused on every route
+    covered = gene_document({"rs116855232": "CC"}, genes=("NUDT15",))
+    plain = rp.v070s3_template(covered)
+    extra = copy.deepcopy(plain)
+    extra["sections"].append(copy.deepcopy(section_of(report, INDEX_ID)))
+    for route in rp.V070S3_ROUTES:
+        got = route_table_errors(covered, shaped(extra, route), route)
+        _require("none listed, route %s: refused: %r" % (route, got), [c for c, _ in got if c == "R13"])
+    # a legacy document never has it
+    legacy = rp.v070s3_document([trait()], {RECORDED: "GA"})
+    for finding in legacy["findings"]:
+        del finding["result_type"]
+    old = rp.v070s3_template(legacy)
+    old["sections"].append(copy.deepcopy(section_of(report, INDEX_ID)))
+    got = route_table_errors(legacy, old, None)
+    _require("a legacy report refuses it: %r" % got, [c for c, _ in got if c == "R13"])
+    return True
+
+
+def stored_report():
+    """A pre-1.4 release document (no content field) and its stored report: the index and no part of the RD-83 set."""
+    doc = gene_document()
+    for finding in doc["findings"]:
+        for field in content.CONTENT_FIELDS:
+            finding.pop(field, None)
+    doc["schema_version"] = "1.3.0"
+    report = rp.v070s3_template(doc)
+    report["sections"] = [s for s in report["sections"] if s["section_id"] != "s_detected_first"]
+    for section in report["sections"]:
+        section["claims"] = [c for c in section["claims"] if not c["claim_id"].startswith("cx_")]
+    return doc, report
+
+
+@gate("V070S3.index_source")
+def _index_source():
+    """RD-93 check 3: each finding a line cites has its main claim once in s_pgx, under its own id, and no second copy
+    anywhere, on every route; the route that is not known included."""
+    doc, report = stored_report()
+    got = rp.v070s3_check(doc, report, None)
+    _require("the stored report with an exact index is accepted: %r" % got, got == [])
+    got = rp.v070s3_check(doc, without_index(report), None)
+    _require("and without an index: %r" % got, got == [])
+    cyp = [f for f in doc["findings"] if f["gene"] == "CYP2C19"][0]
+    main_id = "cl_" + cyp["finding_id"][2:]
+    claims = section_of(report, "s_pgx")["claims"]
+    main = [c for c in claims if c["claim_id"] == main_id][0]
+
+    def edited(change):
+        out = copy.deepcopy(report)
+        change(section_of(out, "s_pgx"), [c for c in section_of(out, "s_pgx")["claims"] if c["claim_id"] == main_id][0],
+               out)
+        return out
+
+    cases = (
+        ("a main claim removed", edited(lambda s, c, r: s["claims"].remove(c))),
+        ("moved to another section", edited(lambda s, c, r: (s["claims"].remove(c),
+                                                             section_of(r, "s_summary")["claims"].append(c)))),
+        ("doubled", edited(lambda s, c, r: s["claims"].append(copy.deepcopy(c)))),
+        ("changed", edited(lambda s, c, r: c.update(text=c["text"].replace("*2", "*3")))),
+        ("under another id", edited(lambda s, c, r: c.update(claim_id="cl_000000000000"))),
+        ("copied under another id", edited(lambda s, c, r: s["claims"].append(dict(copy.deepcopy(main),
+                                                                                  claim_id="x_copy")))),
+        ("its id on a second claim", edited(lambda s, c, r: section_of(r, "s_summary")["claims"].append(
+            dict(copy.deepcopy(section_of(r, "s_summary")["claims"][0]), claim_id=main_id)))),
+        ("a citation missing", edited(lambda s, c, r: c["citations"].pop())),
+        ("s_pgx twice", edited(lambda s, c, r: r["sections"].insert(1, dict(copy.deepcopy(s), claims=[])))),
+    )
+    for name, candidate in cases:
+        _require("%s: the index itself still matches the findings" % name,
+                 section_of(candidate, INDEX_ID) == expected_index(doc["findings"]))
+        for route, label in ((None, "template"), (None, "model")):
+            got = index_messages(rp.v070s3_check(doc, dict(candidate, generated_by=label), route))
+            _require("%s: R13 refuses the index: %r" % (name, got), [c for c, _ in got if c == "R13"])
+    return True
+
+
+@gate("V070S3.index_whole_section")
+def _index_whole():
+    doc, report = gene_report()
+    home = section_of(report, INDEX_ID)
+
+    def edited(change):
+        out = copy.deepcopy(report)
+        change(section_of(out, INDEX_ID), out)
+        return out
+
+    def citations(change):
+        return edited(lambda s, r: change(s["claims"][0]["citations"]))
+
+    cases = [("a line missing", edited(lambda s, r: s["claims"].pop(0))),
+             ("the scope claim missing", edited(lambda s, r: s["claims"].pop())),
+             ("a line doubled", edited(lambda s, r: s["claims"].insert(1, copy.deepcopy(s["claims"][0])))),
+             ("lines out of order", edited(lambda s, r: s["claims"].insert(0, s["claims"].pop(1)))),
+             ("a line changed", edited(lambda s, r: s["claims"][1].update(text=s["claims"][1]["text"] + " Also."))),
+             ("the title changed", edited(lambda s, r: s.update(title="Medicines"))),
+             ("a key added", edited(lambda s, r: s.update(contradiction_ids=[]))),
+             ("a citation removed", citations(lambda c: c.pop())),
+             ("a citation added", citations(lambda c: c.append(copy.deepcopy(c[0])))),
+             ("citations swapped", citations(lambda c: c.insert(0, c.pop(1)))),
+             ("a caveat added", edited(lambda s, r: s["caveat_ids"].append("prompt_scope"))),
+             ("a caveat removed", edited(lambda s, r: s["caveat_ids"].remove("array_limits"))),
+             ("not directly after s_pgx", edited(lambda s, r: r["sections"].insert(1, r["sections"].pop()))),
+             ("twice", edited(lambda s, r: r["sections"].append(copy.deepcopy(home))))]
+    cases += [("%s in the index" % cid, edited(lambda s, r, cid=cid: s["caveat_ids"].append(cid)))
+              for cid in ("pgx_limits", "pgx_population", "g6pd_scope", "dpyd_coverage", "tpmt_coverage",
+                          "vkorc1_scope", "ancestry_frequency", "frequency_scope", "rare_ppv")]
+    for name, candidate in cases:
+        for route in ("template", None):
+            got = rp.v070s3_check(doc, candidate, route)
+            _require("%s, route %s: R13 names the index: %r" % (name, route, got),
+                     [c for c, m in index_messages(got) if c == "R13"])
+    stray = copy.deepcopy(report)
+    section_of(stray, "s_pgx")["claims"].append(copy.deepcopy(home["claims"][0]))
+    got = rp.v070s3_check(doc, stray, "template")
+    _require("an index claim outside the index is refused: %r" % got,
+             [c for c, m in got if c == "R13" and "s_pgx/mi_" in m])
+    return True
+
+
+@gate("V070S3.index_wording_and_homes")
+def _index_wording():
+    """RD-93: the scans of R12 run on every index claim and caveat, whether or not R13 accepts the section; an index
+    claim is nobody's own section and does not call for the RD-83 set."""
+    doc, report = gene_report()
+    bad = copy.deepcopy(report)
+    section_of(bad, INDEX_ID)["claims"][0]["text"] += " It is safe."
+    codes = {code for code, message in rp.v070s3_check(doc, bad, "template") if "mi_" in message or INDEX_ID in message}
+    _require("a forbidden word is refused by R12 and by R13: %r" % codes, {"R12", "R13"} <= codes)
+    stored_doc, stored = stored_report()
+    first_gene = stored_doc["findings"][0]["finding_id"]
+    only_index = copy.deepcopy(stored)
+    section_of(only_index, "s_pgx")["claims"] = [c for c in section_of(only_index, "s_pgx")["claims"]
+                                                 if c["citations"][0]["finding_id"] != first_gene]
+    section_of(only_index, "s_summary")["claims"] = []
+    got = rp.v070s3_check(stored_doc, only_index, None)
+    _require("a finding cited by the index only has no own section: %r" % got,
+             [m for c, m in got if c == "R7" and first_gene in m])
+    got = rp.v070s3_check(stored_doc, stored, None)
+    _require("the index calls for no detected list and no cx_ claim: %r" % got, got == [])
+    return True
+
+
+@gate("V070S3.index_is_code_owned")
+def _index_code_owned():
+    """RD-88, RD-93: no model writes, reads or is sent any part of the index."""
+    import prompts
+    doc = gene_document(extra=[(rp.v070s3_other(1), "GA")])
+    for word in ("mi_scope", "mi_rosuvastatin", "s_medicine_index"):
+        for reply in (json.dumps({word: "x"}), '{"sections": "%s"}' % word, "```json\n{\"a\": \"%s\"}\n```" % word):
+            _require("a reply with %s is reserved" % word, stage3.reserved_reply(reply))
+    _require("an ordinary word is not", not stage3.reserved_reply('{"a": "semi_dominant medicine"}'))
+
+    def requests():
+        skeleton, _fallback = stage3.build_skeleton(doc, "0" * 64)
+        import prompt
+        return (stage3.skeleton_prompt(doc, skeleton, "0" * 64), prompt.build_messages(doc, "0" * 64))
+
+    with_index = requests()
+    with mock.patch.object(stage3, "medicine_index_section", lambda _findings: None):
+        without = requests()
+        _require("the patched report holds none",
+                 INDEX_ID not in [s["section_id"] for s in stage3.build_skeleton(doc, "0" * 64)[0]["sections"]])
+    _require("the captured requests are equal with and without the index", with_index == without)
+    _require("no request names it", "mi_" not in json.dumps(with_index) and "Medicines named" not in
+             json.dumps(with_index))
+    skeleton, fallback = stage3.build_skeleton(doc, "0" * 64)
+    _require("no index claim is blanked or has a fallback",
+             section_of(skeleton, INDEX_ID) == prompts.medicine_index_section(doc["findings"])
+             and not [k for k in fallback if k.startswith("mi_")])
+    return True
+
+
+def narrate_command(doc, extra, replies=()):
+    """(status, requests, written report or None, run record) of a narrate run with an invented model."""
+    requests = []
+    with folder("v070s3b-index-") as directory:
+        path = os.path.join(directory, "findings.json")
+        write_json(path, doc)
+
+        def chat(messages=None, **_kwargs):
+            requests.append(copy.deepcopy(messages))
+            reply = replies[min(len(requests), len(replies)) - 1]
+            return reply(path) if callable(reply) else reply
+
+        with mock.patch.object(stage3.llm, "chat", chat):
+            status, _out, err = quiet(stage3.main, [path, "-o", os.path.join(directory, "report.md")] + list(extra))
+        written = record = None
+        if os.path.exists(os.path.join(directory, "report.ir.json")):
+            with open(os.path.join(directory, "report.ir.json"), encoding="utf-8") as fh:
+                written = json.load(fh)
+            with open(os.path.join(directory, "report.run.json"), encoding="utf-8") as fh:
+                record = json.load(fh)
+    _require("the run ends with 0: %r %r" % (status, err), status == 0)
+    return status, requests, written, record
+
+
+@gate("V070S3.index_narrate_routes")
+def _index_narrate():
+    doc = gene_document(extra=[(rp.v070s3_other(1), "GA")])
+    want = expected_index(doc["findings"])
+    carrier = "cl_" + rp.v070s3_finding(doc, CARRIER)["finding_id"][2:]
+    sentence = json.dumps({carrier: "One copy of the effect allele was detected for this invented condition."})
+    _s, requests, written, record = narrate_command(doc, ["--mode", "skeleton"], [sentence])
+    _require("an accepted skeleton holds the index",
+             written["generated_by"] == "model" and not record["used_fallback"]
+             and section_of(written, INDEX_ID) == want)
+    _s, _r, written, record = narrate_command(doc, ["--mode", "skeleton"], ['{"mi_scope": "x"}'])
+    _require("a fallback skeleton holds it", record["used_fallback"] and section_of(written, INDEX_ID) == want)
+    _s, requests, written, record = narrate_command(doc, ["--mode", "full"], ['{"sections": [{"section_id": '
+                                                                              '"s_medicine_index"}]}'])
+    _require("a full fallback holds it", record["used_fallback"] and len(requests) == 1
+             and section_of(written, INDEX_ID) == want)
+    reply = rp.v070s3_as_route(rp.v070s3_template(doc), "full")
+    reply["sections"] = [s for s in reply["sections"] if s["section_id"] not in (INDEX_ID, "s_pgx")]
+    for section in reply["sections"]:
+        section["claims"] = [c for c in section["claims"] if c["claim_id"] == carrier]
+        section["caveat_ids"] = ["array_limits", "rare_ppv"]
+    del reply["findings_hash"]
+    accepted = lambda path: json.dumps(dict(reply, findings_hash=stage3.sha256_file(path)))  # noqa: E731
+    _s, requests, written, record = narrate_command(doc, ["--mode", "full"], [accepted])
+    _require("an accepted full report has none", not record["used_fallback"]
+             and INDEX_ID not in [s["section_id"] for s in written["sections"]])
+    only_genes = gene_document()
+    _s, requests, written, _record = narrate_command(only_genes, ["--mode", "full"], ["unused"])
+    _require("nothing to narrate: the template report with the index",
+             requests == [] and section_of(written, INDEX_ID) == expected_index(only_genes["findings"]))
+    return True
+
+
+INDEX_MARKDOWN = (
+    "## Medicines named by gene results\n\n"
+    "- azathioprine: named in the results for NUDT15 and TPMT, which are read separately. Details: Pharmacogenomics. "
+    "[ref 1]\n"
+    "- citalopram: named in the result for CYP2C19. Details: Pharmacogenomics. [ref 2]\n"
+    "- clopidogrel: named in the result for CYP2C19. Details: Pharmacogenomics. [ref 3]\n")
+
+
+@gate("V070S3.index_rendered")
+def _index_rendered():
+    doc = placed_document()
+    report = rp.v070s3_template(doc)
+    markdown = stage3.render(doc, report)
+    _require("the first lines as written", INDEX_MARKDOWN in markdown)
+    part = markdown.split("## Medicines named by gene results")[1].split("\n## ")[0]
+    _require("caveat, references and no Read more",
+             "**Caveats**\n- Array-based genotyping covers" in part and "**References**" in part
+             and "**Read more**" not in part)
+    page = render_html.write(render_html.blocks(doc, report))
+    _require("the page passes its self-check", render_html.check(page, doc, report, markdown) == [])
+    ids = [s["section_id"] for s in report["sections"]]
+    at = ids.index(INDEX_ID) + 1
+    head = '<section id="sec-%d" class="report-section">' % at
+    start = page.index(head)
+    end = page.index("</section>", start) + len("</section>\n")
+    block = page[start:end]
+    _require("the index block has its rows, its references and no Read more",
+             block.count('id="ref-%d-' % at) == len(section_of(report, INDEX_ID)["claims"])
+             and "Read more" not in block)
+    for number in range(1, len(section_of(report, INDEX_ID)["claims"]) + 1):
+        _require("claim %d links to its own row" % number,
+                 block.count('href="#ref-%d-%d"' % (at, number)) == 1)
+    rest = page[:start] + page[end:]
+    for later in range(at + 1, len(ids) + 1):
+        rest = rest.replace('id="sec-%d"' % later, 'id="sec-%d"' % (later - 1))
+        rest = rest.replace("ref-%d-" % later, "ref-%d-" % (later - 1))
+    plain = without_index(report)
+    _require("apart from the index the page differs only by the section numbers after it",
+             len(ids) > at and rest == render_html.write(render_html.blocks(doc, plain)))
+    link = 'href="#ref-%d-1"' % (at + 1)
+    _require("the fixture has a cited section after the index", page.count(link) == 1)
+    altered = page.replace(link, 'href="#ref-%d-1"' % at)
+    _require("one altered link destination is refused", render_html.check(altered, doc, report, markdown) != [])
+    return True
+
 
 def run(check):
     def attempt(name, fn):
