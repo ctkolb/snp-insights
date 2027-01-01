@@ -1383,6 +1383,226 @@ def _legacy_placement():
     return True
 
 
+# =============================================================================
+# S3 code review, fix round 1: the defects of r466 to r468 and the reader's guide.
+# =============================================================================
+def holders(report, caveat_id):
+    return [section["section_id"] for section in report["sections"] if caveat_id in section["caveat_ids"]]
+
+
+def citing_rare(doc, report):
+    """The sections that cite a detected rare or ultra_rare result, read here from the finding fields."""
+    rare = {f["finding_id"] for f in doc["findings"] if f["state"] == "detected"
+            and f["confidence"]["array_reliability"]["rarity_class"] in ("rare", "ultra_rare")}
+    return [section["section_id"] for section in report["sections"]
+            if rare & {c["finding_id"] for claim in section["claims"] for c in claim["citations"]}]
+
+
+def misplaced_rare_is_refused(what, doc, report, route):
+    """rare_ppv put into each section that cites no detected rare result gives one R6 that names the section."""
+    shaped = shaped_for(report, route)
+    _require("%s route %s: the report is valid" % (what, route), rp.v070s3_check(doc, shaped, route) == [])
+    supported = citing_rare(doc, shaped)
+    for section in shaped["sections"]:
+        sid = section["section_id"]
+        if sid in supported:
+            continue
+        got = r6(rp.v070s3_check(doc, rp.v070s3_set_list(shaped, sid, add=("rare_ppv",)), route), "rare_ppv")
+        _require("%s route %s, %s: one R6 refusal: %r" % (what, route, sid, got), len(got) == 1 and sid in got[0])
+    return supported
+
+
+def shaped_for(report, route):
+    """`shaped` of the index checks for a report with an index, else the plain shape of the route."""
+    if any(section["section_id"] == INDEX_ID for section in report["sections"]):
+        return shaped(report, route)
+    return rp.v070s3_as_route(report, route)
+
+
+@gate("V070S3.rare_caution_needs_a_cited_detected_rare_result")
+def _rare_needs_support():
+    """Owner decision of 2027-01-01: every section of every report, stored ones included."""
+    mixed = placed_document()
+    common = rp.v070s3_document([rp.v070s3_other(1, af=0.3), trait()], {CARRIER: "GA", RECORDED: "GA"})
+    absent = rp.v070s3_document([rp.v070s3_other(1), trait()], {CARRIER: "GG", RECORDED: "GA"})
+    for what, doc in (("mixed", mixed), ("common only", common), ("rare not detected", absent)):
+        report = rp.v070s3_template(doc)
+        for route in (None,) if what == "mixed" else ("template", "skeleton", "full", None):
+            supported = misplaced_rare_is_refused(what, doc, report, "template" if route is None else route)
+        stored = [s["section_id"] for s in report["sections"] if s["section_id"] not in citing_rare(doc, report)]
+        for sid in stored:
+            got = r6(rp.v070s3_check(doc, rp.v070s3_set_list(report, sid, add=("rare_ppv",)), None), "rare_ppv")
+            _require("%s stored, %s: one R6 refusal: %r" % (what, sid, got), len(got) == 1 and sid in got[0])
+        _require("%s: the template holds it exactly where a detected rare result is cited: %r %r"
+                 % (what, holders(report, "rare_ppv"), supported),
+                 holders(report, "rare_ppv") == citing_rare(doc, report))
+        _require("%s: where the rule requires it, removing it is refused" % what, all(
+            [code for code, message in rp.v070s3_check(doc, rp.v070s3_set_list(report, sid, drop=("rare_ppv",)),
+                                                       "template") if "rare_ppv" in message]
+            for sid in holders(report, "rare_ppv")))
+        _require("%s: the sample has both kinds of section or no rare one" % what,
+                 bool(holders(report, "rare_ppv")) == (what == "mixed"))
+    return True
+
+
+@gate("V070S3.rare_caution_in_a_legacy_report")
+def _rare_legacy():
+    for af, supported in ((0.3, False), (0.001, True)):
+        doc = legacy_document([rp.v070s3_other(1, af=af)], {CARRIER: "GA"})
+        report = rp.v070s3_template(doc)
+        sid = report["sections"][0]["section_id"]
+        _require("af %s: the template" % af, holders(report, "rare_ppv") == ([sid] if supported else []))
+        added = report if supported else rp.v070s3_set_list(report, sid, add=("rare_ppv",))
+        got = r6(rp.v070s3_check(doc, added, None), "rare_ppv")
+        _require("af %s: stored: %r" % (af, got), len(got) == (0 if supported else 1))
+        reply = rp.v070s3_as_route(added, "full")
+        del reply["findings_hash"]
+        _status, requests, written = full_command(doc, [reply])
+        _require("af %s: accepted at once" % af, len(requests) == 1 and "generated_by" not in written)
+        _require("af %s: the full route keeps it only beside the result: %r" % (af, written["sections"]),
+                 holders(written, "rare_ppv") == ([sid] if supported else []))
+        _require("and the other ids stay", "array_limits" in written["sections"][0]["caveat_ids"])
+    return True
+
+
+@gate("V070S3.rare_caution_full_mode")
+def _rare_full():
+    doc = rp.v070s3_document([rp.v070s3_other(1), trait(), trait(rsid=UNLISTED, position=5)],
+                             {CARRIER: "GA", RECORDED: "GA", UNLISTED: "GA"})
+    reply = full_reply(doc)
+    for sid in ("s_part0", "s_part1"):
+        section_of(reply, sid)["caveat_ids"] += ["rare_ppv", "rare_ppv"]
+    _status, requests, written = full_command(doc, [reply])
+    _require("accepted at once", len(requests) == 1 and "generated_by" not in written)
+    _require("it leaves the sections with no rare result: %r" % holders(written, "rare_ppv"),
+             holders(written, "rare_ppv") == ["s_summary", "s_first"])
+    return True
+
+
+@gate("V070S3.rare_caution_text_on_an_undetected_result")
+def _rare_text_without_support():
+    """A gene result edited to hold the rare text, with no detected rare allele: the template does not take it from
+    the text, so it stays valid."""
+    doc = gene_document({"rs2231142": "GG"}, genes=("ABCG2",))
+    finding = doc["findings"][0]
+    _require("not detected", finding["state"] == "covered_reference")
+    import caveats
+    finding["caveats"].append(caveats.CAVEAT_REGISTRY["rare_ppv"])
+    report = rp.v070s3_template(doc)
+    _require("no section holds it: %r" % holders(report, "rare_ppv"), holders(report, "rare_ppv") == [])
+    got = rp.v070s3_check(doc, report, "template")
+    _require("and the template is valid: %r" % got, got == [])
+    return True
+
+
+@gate("V070S3.array_confirm_once_in_a_section")
+def _confirm_once():
+    doc = rp.v070s3_document([rp.v070s3_carrier(PAH)], {PAH: "GT"})
+    report = rp.v070s3_template(doc)
+    home = holders(report, "array_confirm")
+    _require("sections hold it: %r" % home, "s_carrier_status" in home)
+    for route in rp.V070S3_ROUTES:
+        shaped_report = rp.v070s3_as_route(report, route)
+        _require("route %s: once is accepted" % route, rp.v070s3_check(doc, shaped_report, route) == [])
+        for sid in holders(shaped_report, "array_confirm"):
+            for times in (2, 3):
+                candidate = rp.v070s3_set_list(shaped_report, sid, add=("array_confirm",) * (times - 1))
+                got = rp.v070s3_check(doc, candidate, route)
+                found = r6(got, "array_confirm")  # the list of detected results is also refused by R13
+                _require("route %s, %s, %d times: one R6 refusal: %r" % (route, sid, times, got),
+                         len(found) == 1 and sid in found[0])
+    return True
+
+
+@gate("V070S3.trait_build_refusal_prints_no_rejected_allele")
+def _no_rejected_allele():
+    """An effect allele outside the reference and alternate pair also draws the strand warning, which prints it."""
+    for change, item, build in (({}, "effect_allele", "GRCh37"), ({"position": 11856379}, "position", "GRCh37"),
+                                ({"rsid": "rs4988235"}, "record", "GRCh37"), ({}, "genome_build", "GRCh38")):
+        entry = trait(effect="C", **change)
+        entry.update(alternate_allele="A", alternate_alleles=["A"])
+        targets = {"panel_version": "0.0.1", "genome_build": build, "variants": [entry]}
+        with folder("v070s3b-echo-") as inputs, folder("v070s3b-echo-out-") as out:
+            path = os.path.join(inputs, "targets.json")
+            write_json(path, targets)
+            with mock.patch.object(build_panel.report_content, "load_list",
+                                   lambda path=None: copy.deepcopy(EMPTY_LIST)):
+                status, printed, err = quiet(build_panel.main, ["--targets", path, "-o",
+                                                                os.path.join(out, "panel.json")])
+            left = snapshot(out)
+        _require("%s: refused with the failed item: %r %r" % (item, status, err),
+                 status == 1 and REFUSAL % ("trait " + entry["rsid"], item) in err)
+        everything = printed + err
+        _require("%s: no allele is printed: %r" % (item, everything),
+                 "'C'" not in everything and "warning" not in everything and everything.count("\n") == 1)
+        _require("%s: nothing is written" % item, left == {})
+    unlisted = trait(rsid="rs9900001", effect="C")
+    unlisted.update(alternate_allele="A", alternate_alleles=["A"])
+    status, err, before, after = build_command([unlisted])
+    _require("an unlisted trait still draws the warning: %r %r" % (status, err),
+             status == 0 and "possible strand mismatch" in err)
+    return True
+
+
+def repair_shapes():
+    """(name, the caveat_ids of every section of a malformed reply, or None for no list at all)."""
+    import caveats
+    placed = ("array_confirm", "ancestry_frequency", "vkorc1_scope")
+    texts = [caveats.CAVEAT_REGISTRY[cid] for cid in placed]
+    return (("no list", None), ("a string", "array_limits"), ("an empty object", {}),
+            ("an object with array_limits", {"array_limits": True}),
+            ("an object with the three ids", dict.fromkeys(("array_limits",) + placed, True)),
+            ("an object with the three texts", dict.fromkeys(["array_limits"] + texts, True)))
+
+
+@gate("V070S3.repair_names_no_placed_caveat")
+def _repair_names_no_placed_id():
+    """RD-86, RD-97, D-F02: whatever shape a reply's caveat list has, what code writes to the model names no id that
+    code places and holds no text of one."""
+    import caveats
+    placed = ("array_confirm", "ancestry_frequency", "vkorc1_scope")
+    forbidden = list(placed) + [caveats.CAVEAT_REGISTRY[cid] for cid in placed]
+    doc = rp.v070s3_document([rp.v070s3_carrier(PAH), trait()], {PAH: "GT", RECORDED: "GA"})
+    good = rp.v070s3_as_route(rp.v070s3_template(doc), "full")
+    del good["findings_hash"]
+    for section in good["sections"]:
+        section["caveat_ids"] = [c for c in section["caveat_ids"] if c not in placed]
+    for name, shape in repair_shapes():
+        bad = copy.deepcopy(good)
+        for section in bad["sections"]:
+            if shape is None:
+                del section["caveat_ids"]
+            else:
+                section["caveat_ids"] = copy.deepcopy(shape)
+        _status, requests, written = full_command(doc, [bad, good])
+        _require("%s: two requests and an accepted reply" % name, len(requests) == 2 and "generated_by" not in written)
+        _require("%s: the request is the first one, the reply and one repair" % name,
+                 requests[1][:-2] == requests[0] and requests[1][-2]["role"] == "assistant")
+        repair = requests[1][-1]["content"]
+        _require("%s: the repair states a violation: %r" % (name, repair), "\n- [" in repair and "caveat" in repair)
+        _require("%s: the repair names no placed id or text: %r" % (name, repair),
+                 not [part for part in forbidden if part in repair])
+        _require("%s: the accepted report is placed" % name,
+                 "array_confirm" in section_of(written, "s_carrier_status")["caveat_ids"]
+                 and "ancestry_frequency" in section_of(written, "s_traits")["caveat_ids"])
+    return True
+
+
+@gate("V070S3.guide_names_the_gene_section_and_the_index")
+def _guide_parts():
+    text = read_text("docs/getting-started.md").split("## Reading the report")[1].split("`report.html`")[0]
+    parts = [line for line in text.split("\n") if line.startswith("- **")]
+    names = [line.split("**")[1] for line in parts]
+    wanted = ["Pharmacogenomics", "Medicines named by gene results"]
+    at = [i for i, name in enumerate(names) if name.rstrip(":") in wanted]
+    _require("both are listed, in report order: %r" % names,
+             [names[i].rstrip(":") for i in at] == wanted and at == [at[0], at[0] + 1])
+    before = [i for i, name in enumerate(names) if name.startswith("Health-related")]
+    after = [i for i, name in enumerate(names) if name.startswith("Evidence and sources")]
+    _require("after the health sections and before the evidence section", before[-1] < at[0] and at[-1] < after[0])
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
