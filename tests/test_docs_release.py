@@ -27,6 +27,7 @@ import sys
 import tempfile
 import tomllib
 import unicodedata
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 for _d in ("", "scripts"):
@@ -2862,6 +2863,54 @@ def _v030s3g_no_release_claim_in_release_docs():
     again = _flat(_read(README)) + " " + _flat(V070RV_CANDIDATE_SPANS["README.md"][0][1])
     _require("a second copy of an approved candidate sentence is not detected",
              any(re.search(p, _strip_shipped(again), re.I) for p in RELEASE_CLAIM_PATTERNS))
+    return True
+
+
+def _v030s3g_spans_stay_in_their_document():
+    """Review finding r476 F04: both older denylist gates skip an approved span only in its own document. Each approved
+    text that the denylist would refuse is copied into each other document that the gate reads, and the gate must
+    refuse it there."""
+    module = sys.modules[__name__]
+    read = _read
+    approved = [(name, span) for name, spans in V070RV_CANDIDATE_SPANS.items() for _where, span in spans]
+    approved += [("README.md", README_STATUS), ("AGENTS.md", AGENTS_STATE_PARAGRAPH)]
+    approved = [(name, _flat(span)) for name, span in approved
+                if any(re.search(p, _flat(span), re.I) for p in RELEASE_CLAIM_PATTERNS)]
+    _require("every document with a candidate span gives a control",
+             {name for name, _ in approved} == set(V070RV_CANDIDATE_SPANS))
+    # gate: {document it reads: the heading after which the copy goes, or None for the end of the document}
+    gates = (
+        (_v030s3g_no_release_claim_in_release_docs,
+         {README: None, GETTING_STARTED: None, CHECKPOINT: None, AGENTS: None}),
+        (_v030s3_release_wording,
+         {README: "## Status\n", AGENTS: AGENTS_STATE_HEADING + "\n", CHECKPOINT: "## Current release facts\n"}),
+    )
+    accepted = []
+    for fn, targets in gates:
+        fn()  # the documents as they are pass, so a refusal below is the copy's
+        for name, span in approved:
+            for target, heading in targets.items():
+                if os.path.relpath(target, ROOT) == name:
+                    continue
+
+                def injected(path, target=target, heading=heading, span=span):
+                    text = read(path)
+                    if path != target:
+                        return text
+                    if heading is None:
+                        return text + "\n\n" + span + "\n"
+                    assert text.count("\n" + heading) == 1, heading
+                    return text.replace("\n" + heading, "\n" + heading + "\n" + span + "\n")
+
+                with mock.patch.object(module, "_read", injected):
+                    try:
+                        fn()
+                        accepted.append((fn.__name__, name, os.path.relpath(target, ROOT), span[:40]))
+                    except _Gate as exc:
+                        _require("%s refuses the copy for another reason: %s" % (fn.__name__, exc),
+                                 "claims a release" in str(exc))
+    _require("%d copies of an approved span are accepted in another document, first: %r" % (
+        len(accepted), accepted[:3]), not accepted)
     return True
 
 
@@ -5752,9 +5801,15 @@ V070RV_CLAIMS = (  # each pattern above refuses at least one of these
     "The owner has made v0.7.0 public.",
     "v0.7.0 has been made public.",
     "The branch carries the tag v0.7.0.",
+    "The release of v0.7.0 is complete.",
+    "The v0.7.0 release has been completed.",
+    "The publication of version 0.7.0 is now done.",
+    "The v0.7.0 tagging was finished.",
 )
 V070RV_ACCEPTED_SENTENCES = (
     "v0.6.0 has shipped.",
+    "The release of v0.7.0 is not complete.",
+    "The release of v0.7.0 is pending.",
     "v0.7.0 is not released.",
     "We have not yet published v0.7.0.",
 )
@@ -6319,7 +6374,8 @@ LOOP_SPEC_V070S0_LINES = (
     '- **S3 decision on the rare caution in legacy-format reports (v0.7.0, 2027-01-01).** The owner decided that the rule for the rare caution (rare_ppv) also applies to legacy-format reports: in a report of any document, a section holds it only if that section itself cites a detected rare or ultra_rare result. It is built.',
     '- **Deferred items (v0.7.0, 2027-01-01).** The owner accepted two limits, AL-100 and AL-101. That scripts/loop_mutations.py copies too few documents is left as it is.',
     '- **S4 owner decisions (v0.7.0, 2027-01-01).** Of the stamped data files only data/targets.release.json, data/targets.release-evidence.json and data/targets.release-panel.json take panel_version 0.7.0; data/panel.sample.json, data/targets.carrier.json, data/targets.sample.json and data/targets.traits.json stay at 0.1.0, and their bytes are pinned. The current documents call v0.7.0 a release candidate until the owner tags it. AL-101 names four counted caveat ids and covers only an otherwise-valid list. DESIGN.md gains decision D36 for the medicine index. A refused run leaving the empty output directory it created stays unchanged. Stage S4 is one build ticket. Two gate changes are owner-approved: `V030S3.release_wording` and `V030S3G.no_release_claim_in_release_docs` are kept and skip only the approved release-candidate spans, and the second pin of the report-content status paragraph, `V070S0.report_content_v070_section`, moves with that paragraph.',
-    "- **S4 release verification (v0.7.0).** The package version, `__version__`, `PIPELINE_VERSION` and the three release `panel_version` lines move to 0.7.0 together, in S4 and nowhere earlier; the two version strings of scripts/loop_mutations.py follow, and the tool is not run. The findings schema version does not change. The panel is the offline rebuild and differs from the panel of the merge in the `panel_version` line only. A content comparison puts the stamp 0.6.0 back and keeps its digest; each moved hash keeps a check against its old value; no pin of RD-85 is edited. The real `run` command is checked on invented raw files for the call states of the three carriers, both caution wordings, the trait refusal, the two scope caveats and the medicine index. No change to scripts/guard.py, hooks/, .github/, docs/security.md, a schema file or how a call is made. Push, pull request, merge, tag and publication are the owner's, after the private checkpoint.",
+    "- **S4 release verification (v0.7.0).** The package version, `__version__`, `PIPELINE_VERSION` and the three release `panel_version` lines move to 0.7.0 together, in S4 and nowhere earlier; the two version strings of scripts/loop_mutations.py follow, and the tool is not run. The findings schema version does not change. The panel is the offline rebuild and differs from the panel of the merge in the `panel_version` line only. A content comparison puts the stamp 0.6.0 back and keeps its digest; each moved hash keeps a check against its old value; no pin of RD-85 is edited. The real `run` command is checked on invented raw files for the call states of the three carriers, both caution wordings, the trait refusal, the ancestry scope caveat and the medicine index. No gene table of the release panel gives a VKORC1 result, so the VKORC1 scope caveat is checked not by `run` but by `narrate` on synthetic findings, with the HTML rendered separately. No change to scripts/guard.py, hooks/, .github/, docs/security.md, a schema file or how a call is made. Push, pull request, merge, tag and publication are the owner's, after the private checkpoint.",
+    "- **S4 fix gate changes (v0.7.0, 2027-01-01).** The owner approved adding two gate changes to the S4 fix: `V070RV.stamps_are_the_only_difference` refuses a run whose files state the stamp 0.6.0, and `V070RV.guide_medicine_index_sentence` pins the sentence of docs/getting-started.md on the medicine index of an accepted full-mode report, and its place.",
 )
 
 
@@ -7495,6 +7551,7 @@ R239_GATES = [
     # pin move v0.7.0 S4: replaces POST060.current_status_is_shipped
     ("V070RV.current_status_is_a_release_candidate", _v070rv_current_status_wording),
     ("V070RV.curation_release_record", _v070rv_curation_record),
+    ("V030S3G.approved_spans_stay_in_their_document", _v030s3g_spans_stay_in_their_document),
     ("V070RV.guide_medicine_index_sentence", _v070rv_guide_index_sentence),
     ("V060RV.release_sentences_read_as_approved", _v060rv_release_sentences),
     ("POST060.roadmap_shipped_section", _post060_roadmap_shipped_section),  # was V060RV.roadmap_release_candidate_section

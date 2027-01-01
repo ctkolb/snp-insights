@@ -19,6 +19,7 @@ import html
 import importlib
 import json
 import os
+import re
 import sys
 from unittest import mock
 
@@ -404,6 +405,16 @@ def narrate(doc, extra, reply):
     return report, markdown
 
 
+@gate("V070S4.model_label_is_invented")
+def _model_label_is_invented():
+    """Review finding r476 F05: this file does not copy the runtime's default model name; the stubbed routes name an
+    invented one."""
+    default = re.search(r'add_argument\("--model", default="([^"]+)"', s3.read_text("stage3/run.py")).group(1)
+    _require("this file does not copy the default model name",
+             default not in s3.read_text("tests/test_release_s4.py"))
+    return True
+
+
 # =============================================================================
 # M4: the medicine index on every route of `run`.
 # =============================================================================
@@ -693,6 +704,14 @@ def _stamps_only():
     got = {name: five_file_digest(frozen_run(raw)) for name, raw in cases.items()}
     _require("the five files of each run: %r" % {k: v for k, v in got.items() if FIVE_FILE_DIGESTS.get(k) != v},
              got == FIVE_FILE_DIGESTS)
+    with mock.patch.object(s3.annotate, "PIPELINE_VERSION", "0.6.0"):
+        stale = frozen_run(cases["raw.pgx-staged.synthetic.txt"])
+    try:
+        five_file_digest(stale)
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError("the frozen comparison accepted the previous stamp")
     left = frozen_run(cases["raw.pgx-staged.synthetic.txt"])
     _require("the index is in the frozen report", b"Medicines named by gene results" in left["report.md"])
     for name, old, new in (("report.md", b"mercaptopurine: named", b"mercaptopurine: listed"),
