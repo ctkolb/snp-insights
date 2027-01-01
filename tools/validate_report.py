@@ -51,7 +51,8 @@ import unicodedata
 import content
 from caveats import CAVEAT_REGISTRY, GENE_CAVEATS, NOTICE_RESULT_TYPES, REPORT_NOTICES, STATE_CAVEAT
 from prompts import (DETECTED_SECTION_ID, DRUGS, PGX_DRUG_SENTENCE, PHENOTYPE_TERMS, RESULT_TYPE_SECTIONS, STATE_ORDER,
-                     confirmed_drugs, drugs_phrase, expected_reserved, new_type_claim, pgf_02u_text, require_pgx)
+                     confirmed_drugs, drugs_phrase, expected_reserved, new_type_claim, pgf_02u_text, require_pgx,
+                     INDEX_CLAIM_PREFIX, INDEX_SECTION_ID, medicine_index_section)
 
 STRONG_WORDS = ["definitive", "definitively", "confirmed", "proven", "guaranteed", "causes", "known to cause"]
 PRESCRIPTIVE = [
@@ -349,7 +350,7 @@ def section_only_violations(report, findings_by_id, template=True):
         if sid in ("s_summary", DETECTED_SECTION_ID):
             continue
         for claim in section.get("claims", []):
-            if is_reserved_claim(claim):  # RD-49: a reserved claim is no second home
+            if is_reserved_claim(claim) or is_index_claim(claim):  # RD-49, RD-93: no second home
                 continue
             for c in claim.get("citations", []):
                 where.setdefault(c.get("finding_id"), set()).add(sid)
@@ -548,6 +549,12 @@ def is_reserved_claim(claim):
     return isinstance(cid, str) and cid.startswith(RESERVED_PREFIXES)
 
 
+def is_index_claim(claim):
+    """RD-93: a claim of the medicine index, judged with that section and not as a claim of a finding."""
+    cid = claim.get("claim_id")
+    return isinstance(cid, str) and cid.startswith(INDEX_CLAIM_PREFIX)
+
+
 def _listed(value):
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 
@@ -715,6 +722,8 @@ def reserved_errors(findings, report, approved=None, route=None):
         main_ids = {"cl_" + f["finding_id"][2:] for f in findings["findings"]}
         for section, listed in claims:
             sid = section.get("section_id", "?")
+            if sid == INDEX_SECTION_ID:
+                continue  # RD-94: judged by index_errors, as a whole
             if sid in other:
                 for claim in listed:  # RD-49: a main claim has no second home
                     cid = claim.get("claim_id")
@@ -740,6 +749,77 @@ def reserved_errors(findings, report, approved=None, route=None):
             err(f"section {section.get('section_id', '?')}: frequency_scope stands once with an accepted frequency "
                 f"claim and not otherwise")
     return Reserved(errors, accepted_section, accepted)
+
+
+def _main_claim_once(finding, sections, inferred_sex):
+    """RD-93, check 3: the main claim of a finding that the index cites stands once, in the one `s_pgx`, under its own id
+    and with its closed frame, and nothing else in the report carries that id or that text."""
+    try:
+        text, paths = closed_frame(finding, inferred_sex)
+    except ValueError:
+        return False
+    cid = "cl_" + finding["finding_id"][2:]
+    every = [(s.get("section_id"), c) for s in sections for c in _listed(s.get("claims"))]
+    named = [(sid, c) for sid, c in every if c.get("claim_id") == cid]
+    if len(named) != 1 or sum(1 for _sid, c in every if c.get("text") == text) != 1:
+        return False
+    sid, claim = named[0]
+    cited = _listed(claim.get("citations"))
+    return (sid == NEW_TYPE_SECTIONS["pgx_gene"] and claim.get("text") == text
+            and {c.get("finding_id") for c in cited} == {finding["finding_id"]}
+            and set(paths) <= {c.get("field_path") for c in cited})
+
+
+def index_errors(findings, report, route=None, inferred_sex=None):
+    """Rule 13 for the medicine index (RD-87, RD-90 to RD-94): whether the route has it, the main claim each line rests
+    on, and the section as a whole object. Returns the errors and the accepted section or None."""
+    errors = []
+
+    def err(message):
+        errors.append(("R13", message))
+
+    if not isinstance(report, dict):
+        return errors, None
+    sections = _listed(report.get("sections"))
+    found = [i for i, s in enumerate(sections) if s.get("section_id") == INDEX_SECTION_ID]
+    for section in sections:
+        sid = section.get("section_id", "?")
+        for claim in _listed(section.get("claims")):
+            if sid != INDEX_SECTION_ID and is_index_claim(claim):
+                err(f"{sid}/{claim.get('claim_id')}: index claim outside section {INDEX_SECTION_ID}")
+    try:
+        expected = medicine_index_section(findings["findings"])
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        err(f"section {INDEX_SECTION_ID}: the expected section cannot be built: {type(exc).__name__}")
+        return errors, None
+    # RD-94: an accepted full reply has no index, and an unlabeled report of an unknown route is read as one
+    refused = route == "full" or (route is None and report.get("generated_by") not in ("template", "model"))
+    if expected is None or refused:
+        if found:
+            err(f"section {INDEX_SECTION_ID}: present where none is called for")
+        return errors, None
+    if not found:
+        if route is not None:
+            err(f"section {INDEX_SECTION_ID}: missing")
+        return errors, None
+    if len([s for s in sections if s.get("section_id") == NEW_TYPE_SECTIONS["pgx_gene"]]) != 1:
+        err(f"section {INDEX_SECTION_ID}: the gene section it follows is expected once")
+    by_id = {f["finding_id"]: f for f in findings["findings"]}
+    for citation in expected["claims"][-1]["citations"]:  # the scope claim cites each finding a line cites, once
+        if not _main_claim_once(by_id[citation["finding_id"]], sections, inferred_sex):
+            err(f"section {INDEX_SECTION_ID}: main claim cl_{citation['finding_id'][2:]} does not stand once, as its "
+                f"frame, in s_pgx")
+    if len(found) > 1:
+        err(f"section {INDEX_SECTION_ID}: present more than once")
+    for index in found:
+        section = sections[index]
+        problems = ["keys"] if set(section) != set(expected) else []
+        problems += [key for key in ("title", "claims", "caveat_ids") if section.get(key) != expected[key]]
+        if index == 0 or sections[index - 1].get("section_id") != NEW_TYPE_SECTIONS["pgx_gene"]:
+            problems.append("place")
+        for problem in problems:
+            err(f"section {INDEX_SECTION_ID}: {problem} differs from the expected section")
+    return errors, None if errors else sections[found[0]]
 
 
 def check(findings_path, report, findings=None, approved=None, route=None):
@@ -808,6 +888,9 @@ def check(findings_path, report, findings=None, approved=None, route=None):
     # RD-2 to RD-5, RD-40, RD-75, RD-83; what it accepts is what the amended rules below leave out (RD-77)
     reserved = reserved_errors(findings, report, approved, route)
     errors += reserved.errors
+    # RD-87 to RD-94: the medicine index; only an accepted one may cite a gene result
+    index_problems, index_section = index_errors(findings, report, route, inferred_sex)
+    errors += index_problems
 
     want = sha256_file(findings_path)
     if report.get("findings_hash") != want:
@@ -858,16 +941,18 @@ def check(findings_path, report, findings=None, approved=None, route=None):
                           f"section")
         reported_contradictions |= set(section.get("contradiction_ids", []))
         section_type = SECTION_RESULT_TYPES.get(sid)
-        if section_type is not None:
+        # RD-93: the index is read with the scans of the gene results, and is no finding section
+        scan_type = "pgx_gene" if sid == INDEX_SECTION_ID else section_type
+        if scan_type is not None:
             # DP-21 R12 (S4): every caveat of a new-type section is scanned, exempt only by whole-text equality with a
             # text registered for this result type; identifiers are those of the findings the section cites.
             section_cited = [findings_by_id[c.get("finding_id")] for claim in section.get("claims", [])
                              for c in claim.get("citations", []) if c.get("finding_id") in findings_by_id]
             for cvid in sorted(caveat_ids):
                 if cvid in CAVEAT_REGISTRY:
-                    for hit in r12_hits(CAVEAT_REGISTRY[cvid], section_type, "caveat",
+                    for hit in r12_hits(CAVEAT_REGISTRY[cvid], scan_type, "caveat",
                                         r12_cited_identifiers(section_cited)):
-                        err("R12", f"section {sid}: caveat {cvid!r} is not registered for {section_type} and reads {hit}")
+                        err("R12", f"section {sid}: caveat {cvid!r} is not registered for {scan_type} and reads {hit}")
 
         for claim in section.get("claims", []):
             cid = claim.get("claim_id", "?")
@@ -885,7 +970,7 @@ def check(findings_path, report, findings=None, approved=None, route=None):
                 elif fid in findings_by_id:
                     root = findings_by_id[fid]
                     referenced.add(fid)
-                    if sid != DETECTED_SECTION_ID and not is_reserved_claim(claim):
+                    if sid != DETECTED_SECTION_ID and not is_reserved_claim(claim) and not is_index_claim(claim):
                         homes.add(fid)
                 else:
                     err("R7", f"{sid}/{cid}: citation references unknown finding_id {fid!r}")
@@ -940,16 +1025,18 @@ def check(findings_path, report, findings=None, approved=None, route=None):
                                                                   citations)
                 if problem:
                     err("R12", f"{sid}/{cid}: {problem}")
-            elif (sid != "s_summary" and section is not reserved.section
+            elif (sid != "s_summary" and section is not reserved.section and section is not index_section
                     and any(f.get("result_type") in R12_RESULT_TYPES for f in cited_objs)):
                 # DP-7, DP-16: a new-type finding is stated only by its closed frame in its own section; the Summary's
                 # counting claims are the one other place that cites it.
                 err("R12", f"{sid}/{cid}: {R12_FRAME_MESSAGE}: a claim outside s_discussion_prompts and s_pgx cites a "
                            f"finding of a new result type")
-            if section_type is not None:
-                # DP-21 R12 (S4): steps 0 to 4 and 3a on every claim of a new-type section, in every report.
-                for hit in r12_hits(text, section_type, "claim", r12_cited_identifiers(cited_objs)):
-                    err("R12", f"{sid}/{cid}: forbidden wording for {section_type}: {hit}")
+            if scan_type is not None:
+                # DP-21 R12 (S4): steps 0 to 4 and 3a on every claim of a new-type section, in every report. RD-93: an
+                # index claim has the same scan and no exemption, which its own kind gives it.
+                for hit in r12_hits(text, scan_type, "claim" if section_type else "index",
+                                    r12_cited_identifiers(cited_objs)):
+                    err("R12", f"{sid}/{cid}: forbidden wording for {scan_type}: {hit}")
             # each cited finding once, however many fields of it the claim cites (r252-F1)
             pgx_cited = list({f["finding_id"]: f for f in cited_objs if f.get("result_type") == "pgx_gene"}.values())
             if sid == "s_pgx" and not any(pgf_02u_exact(text, f) for f in pgx_cited):

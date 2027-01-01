@@ -53,7 +53,7 @@ from prompts import (  # noqa: E402,F401
     discussion_prompt_claim, PGX_SCOPE, PGX_MARKER_ONLY, PGX_MARKER_ONLY_ONE, AS_HEMIZYGOUS, AS_UNCOUNTED,
     PGX_REASONS, PGX_FIELDS, _pgx_alleles, _pgx_term_printed, _pgx_allele_statement, _pgx_reason, pgx_gene_claim,
     pgx_missing_claim, new_type_claim, required_caveats, RESULT_TYPE_SECTIONS, STATE_ORDER, LEGACY_DETECTED_TITLE,
-    DETECTED_SECTION_ID, cx_claims, detected_first_section, resolved_list)
+    DETECTED_SECTION_ID, cx_claims, detected_first_section, resolved_list, INDEX_SECTION_ID, medicine_index_section)
 
 SECTION_ORDER = [
     ("detected", LEGACY_DETECTED_TITLE),
@@ -134,7 +134,7 @@ NOT_MEASURED_STATES = ("not_covered", "not_assayable")
 NOCALL_STATES = ("covered_nocall", "covered_uninterpretable")
 # Sections whose claims are never model-narrated (the skeleton keeps their text).
 # PGX-23, DP-25 (r217-F6): the two new-type sections are code-owned and never sent to a model.
-NON_STATE_SECTIONS = ("s_summary", "s_discussion_prompts", "s_pgx")
+NON_STATE_SECTIONS = ("s_summary", "s_discussion_prompts", "s_pgx", INDEX_SECTION_ID)  # RD-88: never sent
 
 
 def reference_claim_violations(findings, ir):
@@ -378,6 +378,10 @@ def _release_sections(findings, approved):
         if due:
             section["caveat_ids"] = sorted(set(caveat_ids) | set(due))
         sections.append(section)
+        if result_type == "pgx_gene":
+            index = medicine_index_section(fs)  # RD-87: directly after s_pgx
+            if index:
+                sections.append(index)
     sections += _legacy_sections([f for f in fs if "result_type" not in f])
     sections += _contradiction_sections(findings)
     # RD-40: built last, so that a finding a frame refuses is refused with that frame's own message
@@ -500,7 +504,7 @@ def _unfenced(text):
 
 
 # RD-79: what only code writes. A model reply that holds any of it is discarded whole.
-RESERVED_WORD = re.compile(r"(?<![A-Za-z0-9_])(?:cx_|dl_)|s_detected_first|frequency_scope")
+RESERVED_WORD = re.compile(r"(?<![A-Za-z0-9_])(?:cx_|dl_|mi_)|s_detected_first|s_medicine_index|frequency_scope")
 # The first path component as validate_report.split_path reads it: the name, with or without indexes
 RESERVED_PATH = re.compile(r'"field_path"\s*:\s*"(?:direction|frequency|explanation)(?:\[\d+\])*(?=[".]|\Z)')
 UNICODE_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")

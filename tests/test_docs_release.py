@@ -6139,6 +6139,8 @@ LOOP_SPEC_V070S0_LINES = (
     '- **S3 AGENTS.md counts (v0.7.0, 2026-12-31).** The owner answered "yes": AGENTS.md states the 27-entry counts, with the sentence "Three of the carrier entries were added for v0.7.0, which is not released." The two literals of tests/test_docs_release.py that hold the AGENTS.md text move with it.',
     # pin move v0.7.0 S3: the record of the second build's test file follows the AGENTS.md counts record
     "- **S3 second-build test file (v0.7.0, 2026-12-31).** tests/test_release_panel.py is near the guard's large-file limit, so the checks of the second S3 build are in a new file, tests/test_release_s3.py, which tests/test_pipeline.py runs and which runs alone. The guard limit does not change (owner decision).",
+    # pin move v0.7.0 S3: the record of the medicine index
+    '- **S3 medicine index (v0.7.0, 2026-12-31).** Code inserts the index of RD-87 directly after the gene section, and rule R13 judges it as a whole, with the main claim that each line rests on. RD-96 comparison 1: with the section removed, the layout fixture gives the structure, Markdown and HTML of before the insertion, and the older pinned comparisons remove it in the same way. No expected digest moved.',
 )
 
 
