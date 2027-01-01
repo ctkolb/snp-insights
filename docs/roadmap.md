@@ -130,7 +130,7 @@ After v0.6.0 the direction is panel composition; the v0.7.0 section describes it
 
 ## v0.7.0 — Panel composition
 
-**Status: planned.** The S0 contract is written; no panel change has been approved for a build.
+**Status: release candidate until the owner tags it.** The panel version and the package version are 0.7.0. Three carrier entries were added, for twenty-seven entries in all, and the report has the medicine index. No trait row and no VKORC1 row was added; docs/panel-curation.md records why. No public array manifest is held, so array presence stays unverified.
 
 Approved direction. Add more of the common, well-supported findings that a reader expects, on the result kinds the report already has. First, amend and independently review the contracts that the owner decisions below change; no curation comes before that approval.
 
