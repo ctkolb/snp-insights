@@ -1013,6 +1013,7 @@ def _index_source():
     main_id = "cl_" + cyp["finding_id"][2:]
     claims = section_of(report, "s_pgx")["claims"]
     main = [c for c in claims if c["claim_id"] == main_id][0]
+    first_other = [f for f in doc["findings"] if f["finding_id"] != cyp["finding_id"]][0]["finding_id"]
 
     def edited(change):
         out = copy.deepcopy(report)
@@ -1033,6 +1034,11 @@ def _index_source():
             dict(copy.deepcopy(section_of(r, "s_summary")["claims"][0]), claim_id=main_id)))),
         ("a citation missing", edited(lambda s, c, r: c["citations"].pop())),
         ("s_pgx twice", edited(lambda s, c, r: r["sections"].insert(1, dict(copy.deepcopy(s), claims=[])))),
+        ("changed, its frame copied elsewhere", edited(lambda s, c, r: (
+            section_of(r, "s_summary")["claims"].append(dict(copy.deepcopy(c), claim_id="x_copy")),
+            c.update(text=c["text"] + " More.")))),
+        ("another finding cited", edited(lambda s, c, r: c["citations"].append(
+            {"finding_id": first_other, "field_path": "state"}))),
     )
     for name, candidate in cases:
         _require("%s: the index itself still matches the findings" % name,
@@ -1102,8 +1108,16 @@ def _index_wording():
                                                  if c["citations"][0]["finding_id"] != first_gene]
     section_of(only_index, "s_summary")["claims"] = []
     got = rp.v070s3_check(stored_doc, only_index, None)
-    _require("a finding cited by the index only has no own section: %r" % got,
-             [m for c, m in got if c == "R7" and first_gene in m])
+    said = [m for c, m in got if c == "R7" and first_gene in m]
+    for part in ("is neither cited nor listed", "is cited only by the Summary"):
+        _require("a finding cited by the index only has no own section (%s): %r" % (part, got),
+                 [m for m in said if part in m])
+    term = copy.deepcopy(report)
+    line = section_of(term, INDEX_ID)["claims"][0]
+    line["text"] += ' The source term for this tested combination is "poor metabolizer".'
+    got = [m for c, m in rp.v070s3_check(doc, term, "template") if c == "R12" and line["claim_id"] in m
+           and "forbidden wording" in m]
+    _require("the phenotype sentence of a gene claim is not exempt in a line", got)
     got = rp.v070s3_check(stored_doc, stored, None)
     _require("the index calls for no detected list and no cx_ claim: %r" % got, got == [])
     return True
@@ -1161,6 +1175,32 @@ def narrate_command(doc, extra, replies=()):
                 record = json.load(fh)
     _require("the run ends with 0: %r %r" % (status, err), status == 0)
     return status, requests, written, record
+
+
+@gate("V070S3.index_of_other_findings")
+def _index_edited():
+    """The caveat list follows what a line cites; a findings file whose names cannot be built is refused, never a
+    crash."""
+    import prompts
+    doc, report = gene_report()
+    edited = copy.deepcopy(doc)
+    cyp = [f for f in edited["findings"] if f["gene"] == "CYP2C19"][0]
+    cyp["call"]["strand"] = "ambiguous"
+    cyp["confidence"]["array_reliability"]["rarity_class"] = "rare"
+    got = prompts.medicine_index_section(edited["findings"])["caveat_ids"]
+    _require("the caveats of a strand-ambiguous rare result: %r" % got,
+             got == ["array_limits", "rare_ppv", "strand_ambiguous"])
+
+    def refused(names, part):
+        changed = copy.deepcopy(doc)
+        pgx = [f for f in changed["findings"] if f["gene"] == "CYP2C19"][0]["pgx"]
+        pgx.update(alleles_detected=[], phasing="unphased_ambiguous", ambiguous_drugs=names)
+        messages = [m for c, m in rp.v070s3_check(changed, report, "template") if c == "R13" and INDEX_ID in m]
+        _require("%r: refused with %r: %r" % (names, part, messages), [m for m in messages if part in m])
+
+    refused(["not-a-medicine"], "the expected section cannot be built")
+    refused(["citalopram", "clopidogrel", "escitalopram", "sertraline", "not-a-medicine"], "does not stand once")
+    return True
 
 
 @gate("V070S3.index_narrate_routes")
