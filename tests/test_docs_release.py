@@ -2797,22 +2797,24 @@ RELEASE_CLAIM_PATTERNS = (
 )
 
 
-def _strip_shipped(flat_text):
-    """Remove the two owner-approved v0.4.0 shipped-status paragraphs (they state, truthfully, that v0.4.0 is
-    released) before the v0.3.0-era denylist scan; each is pinned whole by its own exact check
+def _strip_shipped(flat_text, name):
+    """Remove from the text of the document `name` its owner-approved status texts before the v0.3.0-era denylist
+    scan: the shipped-status paragraph of README.md or AGENTS.md, and the candidate spans of that document alone. The
+    two paragraphs (they state, truthfully, what is released); each is pinned whole by its own exact check
     (R4B.readme_status_exact, R4B.agents_md_current_state, V050P.shipped_status_texts_exact), and the denylist
     still applies to every other sentence."""
-    for paragraph in (README_STATUS, AGENTS_STATE_PARAGRAPH):
+    own = [paragraph for owner, paragraph in (("README.md", README_STATUS), ("AGENTS.md", AGENTS_STATE_PARAGRAPH))
+           if owner == name]
+    for paragraph in own:
         flat_text = flat_text.replace(_flat(paragraph), " ")
     # pin move r268: the three approved release-candidate sentences were stripped here too
     # pin move post-v0.5.1 and post-v0.6.0: no release-candidate sentence remains in a current document, so nothing more is
     # stripped and the denylist (which holds "Release candidate") applies to every other sentence
     # pin move v0.7.0 S4 (owner decision Q3 of 2027-01-01): the approved candidate spans of V070RV are skipped, each once;
     # those that stand inside the two paragraphs above went with them
-    for spans in V070RV_CANDIDATE_SPANS.values():
-        for _where, span in spans:
-            if not any(_flat(span) in _flat(paragraph) for paragraph in (README_STATUS, AGENTS_STATE_PARAGRAPH)):
-                flat_text = flat_text.replace(_flat(span), " ", 1)
+    for _where, span in V070RV_CANDIDATE_SPANS.get(name, ()):
+        if not any(_flat(span) in _flat(paragraph) for paragraph in own):
+            flat_text = flat_text.replace(_flat(span), " ", 1)
     return flat_text
 
 
@@ -2838,11 +2840,12 @@ def _v030s3_release_wording():
              "The v0.2.0 panel has" not in getting and "v0.2.0 release set" not in getting)
     _require("the old v0.2.0 panel statement is gone from the README",
              "v0.2.0 ships a small public panel" not in readme)
-    for label, text in (("README Status", status), ("AGENTS current state", state),
-                        ("owner checkpoint release facts", facts)):
+    for label, name, text in (("README Status", "README.md", status),
+                              ("AGENTS current state", "AGENTS.md", state),
+                              ("owner checkpoint release facts", "docs/owner-checkpoint.md", facts)):
         for pattern in RELEASE_CLAIM_PATTERNS:
             _require("%s claims a release, tag or publication (%s)" % (label, pattern),
-                     re.search(pattern, _strip_shipped(text), re.I) is None)
+                     re.search(pattern, _strip_shipped(text, name), re.I) is None)
         _require("%s does not leave release steps to the owner" % label,
                  "owner" in text.lower())
     return True
@@ -2852,7 +2855,7 @@ def _v030s3g_no_release_claim_in_release_docs():
     """Sol mutant r151-12: no release, tag or publication claim anywhere in the release
     docs, not only in their Status sections."""
     for path in (README, GETTING_STARTED, CHECKPOINT, AGENTS):
-        text = _strip_shipped(_flat(_read(path)))
+        text = _strip_shipped(_flat(_read(path)), os.path.relpath(path, ROOT))
         for pattern in RELEASE_CLAIM_PATTERNS:
             hit = re.search(pattern, text, re.I)
             _require("%s claims a release, tag or publication: %r" % (
@@ -2862,7 +2865,7 @@ def _v030s3g_no_release_claim_in_release_docs():
              any(re.search(p, bad, re.I) for p in RELEASE_CLAIM_PATTERNS))
     again = _flat(_read(README)) + " " + _flat(V070RV_CANDIDATE_SPANS["README.md"][0][1])
     _require("a second copy of an approved candidate sentence is not detected",
-             any(re.search(p, _strip_shipped(again), re.I) for p in RELEASE_CLAIM_PATTERNS))
+             any(re.search(p, _strip_shipped(again, "README.md"), re.I) for p in RELEASE_CLAIM_PATTERNS))
     return True
 
 
@@ -5789,6 +5792,9 @@ V070RV_CLAIM_PATTERNS = (
     V070RV_SUBJECT + " " + V070RV_AUX + r"made public\b",
     V070RV_ASSERTED + r"\b(?:%s) this (?:release|version)\b" % V070RV_VERBS,
     V070RV_ASSERTED + r"\btag(?:ged)? v0\.7\.0\b",
+    r"(?:\b(?:release|publication|tagging) of " + V070RV_VERSION + "|" + V070RV_VERSION
+    + r" (?:release|publication|tagging)) " + V070RV_ADVERBS + r"(?:is|was|has been) " + V070RV_ADVERBS
+    + r"(?:complete|completed|done|finished)\b",
 )
 V070RV_CLAIMS = (  # each pattern above refuses at least one of these
     "v0.7.0 is released.",

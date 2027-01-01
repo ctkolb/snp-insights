@@ -85,7 +85,7 @@ v0.5.1 shipped (tagged v0.5.1). It is a patch release that changes only the
 sex-inference rule (issue 23) and small follow-ups, with no new result kind and no
 new panel entry. v0.5.0 shipped earlier (tagged v0.5.0). It added two
 discussion-prompt entries and twelve pharmacogenomics entries (seven genes) to the
-nine entries of v0.3.0 and v0.4.0, whose markers and calls are unchanged: the shipped
+nine entries of v0.3.0 and v0.4.0, whose markers and calls are unchanged: the candidate
 panel is a curated twenty-seven-entry panel (eleven health entries, two trait entries).
 Three of the carrier entries were added in v0.7.0.
 v0.4.0 added the disease-association contract (docs/disease-associations.md) and its

@@ -436,19 +436,20 @@ def gene_fixtures():
 
 
 FALLBACK_REPLY = '{"mi_scope": "x"}'
+MODEL = "invented-model"  # the replies are stubbed, so the name only has to reach report.run.json
 # route: (the flags of `run`, the model's reply, requests, used_fallback, generated_by)
 ROUTES = {
     "template": (["--template-only"], None, 0, True, "template"),
-    "skeleton accepted": (["--mode", "skeleton"], accepted_carrier_sentence, 1, False, "model"),
-    "skeleton fallback": (["--mode", "skeleton"], FALLBACK_REPLY, 1, True, "template"),
-    "full fallback": (["--mode", "full"], FALLBACK_REPLY, 1, True, "template"),
-    "full accepted": (["--mode", "full"], accepted_full_reply, 1, False, None),
+    "skeleton accepted": (["--mode", "skeleton", "--model", MODEL], accepted_carrier_sentence, 1, False, "model"),
+    "skeleton fallback": (["--mode", "skeleton", "--model", MODEL], FALLBACK_REPLY, 1, True, "template"),
+    "full fallback": (["--mode", "full", "--model", MODEL], FALLBACK_REPLY, 1, True, "template"),
+    "full accepted": (["--mode", "full", "--model", MODEL], accepted_full_reply, 1, False, None),
 }
 # Nothing is left to narrate when every finding is a gene result: no request, and the template report.
 GENE_ONLY_ROUTES = {
     "template": (["--template-only"], None, 0, True, "template"),
-    "skeleton": (["--mode", "skeleton"], "unused", 0, True, "template"),
-    "full": (["--mode", "full"], "unused", 0, True, "template"),
+    "skeleton": (["--mode", "skeleton", "--model", MODEL], "unused", 0, True, "template"),
+    "full": (["--mode", "full", "--model", MODEL], "unused", 0, True, "template"),
 }
 STAGED_LINES = tuple("%s: named in the result for %s. Details: Pharmacogenomics." % pair for pair in (
     ("atorvastatin", "SLCO1B1"), ("azathioprine", "TPMT"), ("capecitabine", "DPYD"), ("fluorouracil", "DPYD"),
@@ -464,7 +465,7 @@ def gene_lines():
 def run_route(raw, panel, route, what):
     flags, reply, requests, fallback, generated_by = route
     run = written(raw, panel, flags, [reply])
-    model = None if "--template-only" in flags else "qwen2.5:14b"
+    model = None if "--template-only" in flags else MODEL
     mode = flags[1] if flags[0] == "--mode" else "skeleton"
     got = (len(run.requests), run.record["used_fallback"], run.report.get("generated_by"), run.record["mode"],
            run.record["model"])
@@ -623,6 +624,7 @@ def five_file_digest(left):
     findings = json.loads(left["findings.json"])
     _require("findings.json reads and writes back to the same bytes", left["findings.json"] == dumped(findings))
     stamp = findings["provenance"]["pipeline_version"]
+    _require("the emitted pipeline stamp is current", stamp == CURRENT)
     restored = restore(findings)
     findings_hash = json.loads(left["report.ir.json"])["findings_hash"]
     _require("the report binds the findings file", findings_hash == hashlib.sha256(left["findings.json"]).hexdigest())

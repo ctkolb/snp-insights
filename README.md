@@ -30,7 +30,7 @@ v0.7.0 needs Ollama or a language model.
   personal file, no network, about two minutes. Go to
   [Quickstart A](#a-try-it-on-synthetic-data); the long version is
   [docs/getting-started.md](docs/getting-started.md).
-- **Path B: run your own AncestryDNA file with the shipped release panel.**
+- **Path B: run your own AncestryDNA file with the candidate release panel.**
   Needs your raw file and a private directory outside the repository. Private, no
   network, template report. Go to [Quickstart B](#b-run-your-own-file) and
   [docs/getting-started.md](docs/getting-started.md).
