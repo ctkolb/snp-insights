@@ -6428,25 +6428,25 @@ def _v060s2_reference_data_release_rebuild():
 
 
 def _v060s2_report_content_moved_citation():
-    """E11, R346-2: the sentence on line numbers that opens section 1 of docs/report-content.md names the one citation
-    of its table that is not a line of that commit, and the cited lines of the current file hold what the row says. The
-    line numbers are read from the sentence, so a later move changes the page and not this gate."""
+    """E11, R346-2, pin move v0.7.0 S3: section 1 of docs/report-content.md cites the curation record by the name of its
+    section and of its two bullets, not by line number. Each bullet stands exactly once in that section of the current
+    file and holds what the row of the table says."""
     section = _section(_read(REPORT_CONTENT_DOC), "1. Current behavior")
-    found = re.match(r"Line numbers are those of commit `aa50d773b472d5180de381cd47e37d35474df153`, except "
-                     r"(docs/panel-curation\.md:([0-9]+)-([0-9]+)), which are those of the file after the v0\.7\.0 "
-                     r"criterion-8 amendment\.", _flat(section))  # pin move v0.7.0 S0
-    _require("section 1 does not open with the exception for the moved citation", found is not None)
-    moved, first, last = found.group(1), int(found.group(2)), int(found.group(3))
-    rows = [line for line in section.split("\n") if line.startswith("|") and moved in line]
-    _require("one row of the table cites %s" % moved, len(rows) == 1)
-    # pin move v0.7.0 S2: the numbers are those of the file after the criterion-8 amendment, as the page says, so the
-    # lines that S2 added are left out; the two cited lines are still in the current file, one after the other
-    current = _read(CURATION).split("\n")
-    cited = importlib.import_module("test_release_panel").v070s2_prior_lines(current)[first - 1:last]
-    _require("the cited lines are not in the current file", "\n".join(cited) in "\n".join(current))
-    _require("%s does not hold what its row says" % moved,
-             len(cited) == 2 and "rs180177314 has an exome frequency only" in cited[0]
-             and "this is the frequency of G" in cited[1])
+    _require("section 1 opens with the commit of its line numbers and no exception",
+             "Line numbers are those of commit `aa50d773b472d5180de381cd47e37d35474df153`. " in _flat(section) + " "
+             and "except docs/panel-curation.md" not in section)
+    _require("section 1 cites no line of the curation record for the two bullets",
+             re.search(r"docs/panel-curation\.md:14[5-9][0-9]", section) is None)
+    names = ("Sources for the five v0.2.0 entries", "Sources for rs10741657")
+    cited = 'docs/panel-curation.md, "Release panel build", the bullets "%s" and "%s"' % names
+    rows = [line for line in section.split("\n") if line.startswith("|") and cited in line]
+    _require("one row of the table cites the two bullets by name", len(rows) == 1)
+    build = _section(_read(CURATION), "Release panel build").split("\n")
+    for name, fact in zip(names, ("rs180177314 has an exome frequency only", "this is the frequency of G")):
+        found = [line for line in _read(CURATION).split("\n") if line.startswith("- %s" % name)]
+        _require("the bullet %r stands once, in its section" % name, len(found) == 1 and found[0] in build)
+        _require("the bullet %r holds what the row says" % name, fact in found[0] and fact in rows[0].replace(
+            "rs10741657 holds the frequency of G", "this is the frequency of G"))
     return True
 
 

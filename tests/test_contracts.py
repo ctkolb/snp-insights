@@ -6783,7 +6783,9 @@ def _s2r7f_b2_full_payload_of_existing_documents_as_at_base():
     # pin move v0.6.0 S3 (RD-30): the additions were exactly NEW_TYPE_CAVEAT_IDS; the content caveat joins them
     _require("the content caveat ids", caveats.CONTENT_CAVEAT_IDS == ("frequency_scope",))
     # pin move v0.7.0 S3 (D-F02): the caution that code places joins them; it is never offered to a model
-    _require("the code-placed caveat ids", caveats.PLACED_CAVEAT_IDS == ("array_confirm",))
+    # pin move v0.7.0 S3 (RD-86, RD-97): the two scope caveats join the ids that code places
+    _require("the code-placed caveat ids",
+             caveats.PLACED_CAVEAT_IDS == ("array_confirm", "ancestry_frequency", "vkorc1_scope"))
     added = set(caveats.NEW_TYPE_CAVEAT_IDS) | set(caveats.CONTENT_CAVEAT_IDS) | set(caveats.PLACED_CAVEAT_IDS)
     _require("the new-type and content ids are exactly the registry's additions since base 5a50d12",
              set(caveats.CAVEAT_REGISTRY) - added == set(S2R7F_BASE_CAVEAT_IDS)
@@ -13120,15 +13122,7 @@ VKORC1 has one defining marker in this report. Other genes and other factors can
 
 It names no medicine and stays true in every state. A section `s_pgx` that cites a VKORC1 gene result carries it once, in
 every state of that result; no other section carries it, the index, the Summary and `s_detected_first` included. It is a
-caveat about one gene in the sense of PGX-21, offered to no model. It states no dose and combines no result. Check: each
-state; absence from the index and from a report with no VKORC1 result; the literal text [v0.7.0 S3].
-
-| priority of the v0.7.0 run sheet | clauses |
-|---|---|
-| 1: a result that is wrong for the reader, or a medicine named without its route | RD-89, RD-92 |
-| 2: wording that reads as advice or infers ancestry | RD-86, RD-90, RD-95, RD-97 |
-| 3: a number or claim with no cited field, or a weaker validator | RD-92 to RD-94 |
-| 5: an unintended change to a shipped finding or sentence | RD-96 |""",
+caveat about one gene in the sense of PGX-21, offered to no model. It states no dose and combines no result. Check: each state; absence from the index and from a report with no VKORC1 result; absence from the\nSummary and from `s_detected_first` where those cite VKORC1, a caveat put there refused by R6; a missing and a\ndoubled one in `s_pgx` refused by R6; the literal text [v0.7.0 S3].""",
 }
 V070S0_STATE_ROWS = (
     '| finding | listed medicines |',
@@ -13290,8 +13284,13 @@ def _v070s0_sections_1_to_11_problems(data):
     problems = []
     if not kept.endswith(b"|\n") or b"\n## " in data[at + 1:]:
         problems.append("separator or last section")
-    for new, old, count in ((b"docs/panel-curation.md:1471-1472", b"docs/panel-curation.md:1461-1462", 2),
-                            (b"after the v0.7.0 criterion-8 amendment.", b"after v0.6.0 S2b.", 1)):
+    # pin move v0.7.0 S3: the curation bullets are cited by name, so the exception for moved line numbers is gone
+    for new, old, count in (
+            (b'''docs/panel-curation.md, "Release panel build", the bullets "Sources for the five v0.2.0 entries" '''
+             b'''and "Sources for rs10741657"''', b"docs/panel-curation.md:1461-1462", 1),
+            (b"`aa50d773b472d5180de381cd47e37d35474df153`.",
+             b"`aa50d773b472d5180de381cd47e37d35474df153`, except docs/panel-curation.md:1461-1462,\n"
+             b"which are those of the file after v0.6.0 S2b.", 1)):
         if kept.count(new) != count:
             problems.append("%r occurs %d times" % (new, kept.count(new)))
         kept = kept.replace(new, old)

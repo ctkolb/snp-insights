@@ -13,6 +13,7 @@ decision of 2026-12-31). Its synthetic builders are reused. Every gate is isolat
 import ast
 import contextlib
 import copy
+import hashlib
 import io
 import json
 import os
@@ -31,6 +32,7 @@ rp.r256_modules()  # puts stage2, stage3 and tools on the path
 import annotate  # noqa: E402
 import build_panel  # noqa: E402
 import content  # noqa: E402
+import render_html  # noqa: E402
 import run as stage3  # noqa: E402
 
 _require = rp._require
@@ -359,6 +361,376 @@ def _preflight():
                      and err.rstrip().endswith(item) and "11856" not in err)
             _require("%s %r: nothing is written" % (item, extra), before == after)
     _require("no model call was made", calls == [])
+    return True
+
+
+# =============================================================================
+# The synthetic document of the placement and index checks: a carrier, a listed and an unlisted trait, and gene results
+# of the shipped release panel with invented genotypes. The result of one gene is renamed to VKORC1, which no shipped
+# entry holds.
+# =============================================================================
+GENE_GENOTYPES = {"rs4244285": "GA", "rs4986893": "GG", "rs12248560": "CC", "rs1800460": "CT", "rs1142345": "TT",
+                  "rs116855232": "CT", "rs2231142": "GT"}
+GENES = ("CYP2C19", "TPMT", "NUDT15", "ABCG2")
+CARRIER = "rs9900001"
+UNLISTED = "rs9900002"
+
+
+def gene_panel(genes=GENES):
+    shipped = json.loads(read_text("data/targets.release-panel.json"))
+    entries = [v for v in shipped["variants"] if v.get("result_type") == "pgx_gene" and v["gene"] in genes]
+    return entries, {gene: shipped["pgx_genes"][gene] for gene in genes}
+
+
+def gene_document(genotypes=GENE_GENOTYPES, genes=GENES, extra=(), change=None):
+    """The findings of synthetic entries `extra` ((entry, genotype) pairs) and of the named shipped genes."""
+    entries, tables = gene_panel(genes)
+    if change:
+        change(entries)
+    wanted = {e["rsid"]: genotypes[e["rsid"]] for e in entries if genotypes.get(e["rsid"])}
+    entries = [e for e, _pair in extra] + entries
+    wanted.update({e["rsid"]: pair for e, pair in extra})
+    place = {e["rsid"]: (e["chromosome"], e["position"]) for e in entries}
+    lines = ["#Invented synthetic raw data for a test; not a real person.",
+             "#Data was collected using AncestryDNA array version: TESTARRAY-1",
+             "#using human reference build 37.1 coordinates.", "rsid\tchromosome\tposition\tallele1\tallele2"]
+    lines += ["%s\t%s\t%d\t%s\t%s" % ((rsid,) + place[rsid] + tuple(pair)) for rsid, pair in wanted.items()]
+    panel = {"genome_build": "GRCh37", "strand": "forward", "sources": [], "merges": {},
+             "variants": copy.deepcopy(entries), "pgx_genes": copy.deepcopy(tables)}
+    with folder("v070s3b-genes-") as directory:
+        path = os.path.join(directory, "raw.txt")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
+        doc = annotate.build_findings(path, panel, annotate.load_aliases(rp.ALIASES_PATH))
+    doc["provenance"]["generated_at"] = rp.R256_FIXED_AT
+    return doc
+
+
+def as_vkorc1(doc, gene="ABCG2"):
+    """Rename the result of one gene: the checks of RD-97 need a VKORC1 gene result and no shipped entry gives one."""
+    finding = [f for f in doc["findings"] if f.get("gene") == gene and f.get("result_type") == "pgx_gene"]
+    _require("one %s gene result" % gene, len(finding) == 1)
+    finding = finding[0]
+    finding["gene"] = finding["pgx"]["gene"] = "VKORC1"
+    finding.pop("explanation", None)
+    if not any(field in f for f in doc["findings"] for field in content.CONTENT_FIELDS):
+        doc["schema_version"] = "1.3.0"  # RD-72: no content field is left
+    return finding["finding_id"]
+
+
+def placed_document():
+    extra = [(rp.v070s3_other(1), "GA"), (trait(), "GA"), (trait(rsid=UNLISTED, position=5), "GA")]
+    doc = gene_document(extra=extra)
+    as_vkorc1(doc)
+    return doc
+
+
+def digest(value):
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def outputs(doc, report):
+    """Digests of the report structure, the Markdown report and the HTML file."""
+    markdown = stage3.render(doc, report)
+    page = render_html.write(render_html.blocks(doc, report))
+    return (digest(json.dumps(report["sections"], sort_keys=True)), digest(markdown), digest(page))
+
+
+SCOPE_IDS = ("ancestry_frequency", "vkorc1_scope")
+
+
+def without_ids(report, ids):
+    changed = copy.deepcopy(report)
+    for section in changed["sections"]:
+        section["caveat_ids"] = [c for c in section["caveat_ids"] if c not in ids]
+    return changed
+
+
+# Frozen on the tip before the two caveats existed: the template report of `placed_document`.
+PRE_SCOPE_CAVEATS = ("498cecb42f0526bc139d67dbd9d3a654a9c7f9d487d226b48db84ac19bf7e406",
+                     "18c2498fcad6150b49ee53be936f2af623e9c77c34a2b32a1cee395d5d0e9604",
+                     "d0499f4a0baf1650db5cd6e49ec3cf36f304b9374ebfc34619596e23a3460687")
+
+
+@gate("V070S3.scope_caveats_are_the_only_difference")
+def _scope_baseline():
+    """RD-96 comparison 1 for the caveat lines: with the two ids removed, the structure and what is rendered from it are
+    those of before the caveats. A removal that also takes another id is caught."""
+    doc = placed_document()
+    report = rp.v070s3_template(doc)
+    got = outputs(doc, without_ids(report, SCOPE_IDS))
+    _require("the outputs without the two ids: %r" % (got,), got == PRE_SCOPE_CAVEATS)
+    _require("a removal that also drops another id is caught",
+             outputs(doc, without_ids(report, SCOPE_IDS + ("rare_ppv",))) != PRE_SCOPE_CAVEATS)
+    return True
+
+
+# =============================================================================
+# C5: the ancestry caveat of RD-86 and the VKORC1 scope caveat of RD-97.
+# =============================================================================
+ANCESTRY_TEXT = ("For at least one trait in this section, how common the effect allele is differs between populations. "
+                 "This report does not infer your ancestry.")
+VKORC1_TEXT = ("VKORC1 has one defining marker in this report. Other genes and other factors can also matter for the "
+               "response to medicines, and this report does not combine them with the VKORC1 result.")
+PLACED_LISTS = {"s_detected_first": ["array_limits", "rare_ppv"], "s_summary": ["array_limits", "rare_ppv"],
+                "s_carrier_status": ["array_limits", "rare_ppv"],
+                "s_pgx": ["array_limits", "pgx_limits", "pgx_population", "prompt_scope", "tpmt_coverage",
+                          "vkorc1_scope"],
+                "s_traits": ["ancestry_frequency", "array_limits"]}
+
+
+def sorted_lists(report):
+    return {s["section_id"]: sorted(s["caveat_ids"]) for s in report["sections"]}
+
+
+def r6(errors, caveat_id):
+    return [message for code, message in errors if code == "R6" and caveat_id in message]
+
+
+def section_of(report, section_id):
+    found = [s for s in report["sections"] if s["section_id"] == section_id]
+    _require("one section %s" % section_id, len(found) == 1)
+    return found[0]
+
+
+@gate("V070S3.scope_caveat_texts")
+def _scope_texts():
+    import caveats
+    import prompt
+    for cid, text in (("ancestry_frequency", ANCESTRY_TEXT), ("vkorc1_scope", VKORC1_TEXT)):
+        _require("%s holds its fixed text" % cid, caveats.CAVEAT_REGISTRY.get(cid) == text)
+        _require("%s is placed by code" % cid, cid in caveats.PLACED_CAVEAT_IDS)
+        _require("%s stands in the contract" % cid, "```text\n%s\n```" % text in read_text("docs/report-content.md"))
+    doc = placed_document()
+    rp.v070s3_finding(doc, CARRIER)["caveats"].extend([ANCESTRY_TEXT, VKORC1_TEXT])
+    request = json.dumps(prompt.build_messages(doc, "0" * 64))
+    for part in ("ancestry_frequency", "vkorc1_scope", ANCESTRY_TEXT, VKORC1_TEXT):
+        _require("the model request holds no %r" % part[:30], part not in request)
+    _require("an unrelated caveat stays in the request", "array_limits" in request)
+    return True
+
+
+@gate("V070S3.scope_caveats_code_owned")
+def _scope_code_owned():
+    """The literal caveat list of every section of the template and skeleton reports, and what is printed."""
+    doc = placed_document()
+    report = rp.v070s3_template(doc)
+    skeleton, _fallback = stage3.build_skeleton(doc, "0" * 64)
+    for name, candidate in (("template", report), ("skeleton", skeleton)):
+        _require("%s: the lists %r" % (name, sorted_lists(candidate)), sorted_lists(candidate) == PLACED_LISTS)
+    for route in rp.V070S3_ROUTES:
+        if route == "full":
+            continue
+        got = rp.v070s3_check(doc, rp.v070s3_as_route(report, route), route)
+        _require("route %s: %r" % (route, got), got == [])
+    markdown = stage3.render(doc, report)
+    page = render_html.write(render_html.blocks(doc, report))
+    for text in (ANCESTRY_TEXT, VKORC1_TEXT):
+        _require("the Markdown prints %r once" % text[:30], markdown.count(text) == 1)
+        _require("the page prints %r once" % text[:30], page.count(text) == 1)
+    shipped = json.dumps(rp.v070s3_template(rp.v070s3_document([trait(rsid=UNLISTED, position=5)], {UNLISTED: "GA"})))
+    _require("no listed trait and no VKORC1 result: neither id", not [i for i in SCOPE_IDS if i in shipped])
+    return True
+
+
+@gate("V070S3.scope_caveats_refusals")
+def _scope_refusals():
+    """A missing, a doubled and a misplaced caveat are R6 refusals, on every route's shape."""
+    doc = placed_document()
+    report = rp.v070s3_template(doc)
+    for route in rp.V070S3_ROUTES:
+        shaped = rp.v070s3_as_route(report, route)
+        if route == "full":
+            # a full report has no generated_by: every section except the Summary that cites the listed trait carries it
+            _require("the full shape holds both", sorted_lists(shaped)["s_traits"] == PLACED_LISTS["s_traits"])
+        for cid, home in (("ancestry_frequency", "s_traits"), ("vkorc1_scope", "s_pgx")):
+            cases = [("missing", rp.v070s3_set_list(shaped, home, drop=(cid,))),
+                     ("doubled", rp.v070s3_set_list(shaped, home, add=(cid,)))]
+            others = [s["section_id"] for s in shaped["sections"] if s["section_id"] != home]
+            cases += [("in %s" % sid, rp.v070s3_set_list(shaped, sid, add=(cid,))) for sid in others]
+            for name, candidate in cases:
+                got = r6(rp.v070s3_check(doc, candidate, route), cid)
+                _require("route %s, %s %s: one R6 refusal: %r" % (route, cid, name, got), len(got) == 1)
+    _require("the Summary and the detected list cite VKORC1",
+             all(any(f["gene"] == "VKORC1" for f in content.section_findings(section_of(report, sid), doc))
+                 for sid in ("s_summary", "s_detected_first")))
+    legacy = rp.v070s3_document([trait()], {RECORDED: "GA"})
+    for finding in legacy["findings"]:
+        del finding["result_type"]
+    old = rp.v070s3_template(legacy)
+    first = old["sections"][0]["section_id"]
+    for cid in SCOPE_IDS:
+        got = r6(rp.v070s3_check(legacy, rp.v070s3_set_list(old, first, add=(cid,)), None), cid)
+        _require("a legacy report refuses %s: %r" % (cid, got), len(got) == 1)
+    return True
+
+
+@gate("V070S3.vkorc1_caveat_in_every_state")
+def _vkorc1_states():
+    seen = set()
+    cases = (("detected", "GT"), ("covered_reference", "GG"), ("covered_nocall", "00"),
+             ("covered_uninterpretable", "AA"), ("not_covered", None), ("not_assayable", "GG"))
+    for state, pair in cases:
+        def change(entries, state=state):
+            if state == "not_assayable":
+                entries[0]["assayability"] = "not_assayable"
+        doc = gene_document({"rs2231142": pair}, genes=("ABCG2",), change=change)
+        fid = as_vkorc1(doc)
+        finding = [f for f in doc["findings"] if f["finding_id"] == fid][0]
+        _require("the state %s: %r" % (state, finding["state"]), finding["state"] == state)
+        seen.add(state)
+        report = rp.v070s3_template(doc)
+        _require("%s: s_pgx carries it once" % state,
+                 section_of(report, "s_pgx")["caveat_ids"].count("vkorc1_scope") == 1)
+        _require("%s: no other section does" % state,
+                 [s["section_id"] for s in report["sections"] if "vkorc1_scope" in s["caveat_ids"]] == ["s_pgx"])
+        _require("%s: the report is valid" % state, rp.v070s3_check(doc, report, "template") == [])
+        missing = rp.v070s3_set_list(report, "s_pgx", drop=("vkorc1_scope",))
+        _require("%s: missing is refused" % state, len(r6(rp.v070s3_check(doc, missing, "template"), "vkorc1_scope")) == 1)
+    _require("every state", len(seen) == 6)
+    doc = gene_document({"rs2231142": "GT"}, genes=("ABCG2",))
+    report = rp.v070s3_template(doc)
+    _require("a gene result that is not VKORC1 has none", "vkorc1_scope" not in json.dumps(report))
+    added = rp.v070s3_set_list(report, "s_pgx", add=("vkorc1_scope",))
+    _require("and one put there is refused", len(r6(rp.v070s3_check(doc, added, "template"), "vkorc1_scope")) == 1)
+    return True
+
+
+@gate("V070S3.ancestry_caveat_states_and_citations")
+def _ancestry_states():
+    for pair, state in (("GA", "detected"), ("GG", "covered_reference"), ("00", "covered_nocall")):
+        doc = rp.v070s3_document([trait()], {RECORDED: pair})
+        _require("the state %s" % state, doc["findings"][0]["state"] == state)
+        report = rp.v070s3_template(doc)
+        _require("%s: s_traits carries it once" % state,
+                 section_of(report, "s_traits")["caveat_ids"].count("ancestry_frequency") == 1)
+        _require("%s: nothing else does" % state,
+                 [s["section_id"] for s in report["sections"] if "ancestry_frequency" in s["caveat_ids"]]
+                 == ["s_traits"])
+    for rsid in LISTED:
+        finding = {"rsid": rsid, "result_type": "trait", "finding_id": "f_000000000001"}
+        section = {"section_id": "s_traits", "claims": [{"citations": [{"finding_id": finding["finding_id"]}]}]}
+        _require("%s calls for the caveat" % rsid,
+                 content.section_scope_caveats(section, {"findings": [finding]}, full=False) == ["ancestry_frequency"])
+    return True
+
+
+def full_reply(doc):
+    """A full-mode reply for a document with no new-type finding: the code-owned sentences under other section ids, the
+    traits split over two sections, and no caveat of RD-86."""
+    report = rp.v070s3_as_route(rp.v070s3_template(doc), "full")
+    carrier, traits = section_of(report, "s_carrier_status"), section_of(report, "s_traits")
+    _require("two trait claims", len(traits["claims"]) == 2)
+    sections = [section_of(report, "s_summary"), dict(carrier, section_id="s_first", title="First")]
+    for number, claim in enumerate(traits["claims"]):
+        sections.append(dict(traits, section_id="s_part%d" % number, title="Part %d" % number, claims=[claim]))
+    for section in sections:
+        section["caveat_ids"] = [c for c in section["caveat_ids"] if c not in SCOPE_IDS]
+    report["sections"] = sections
+    del report["findings_hash"]
+    return report
+
+
+def full_command(doc, replies):
+    """(status, the requests, the written report or None) of a full-mode run whose model gives the replies in turn."""
+    requests = []
+    with folder("v070s3b-full-") as directory:
+        path = os.path.join(directory, "findings.json")
+        write_json(path, doc)
+        digest_of_file = stage3.sha256_file(path)
+
+        def chat(messages=None, **_kwargs):
+            requests.append(copy.deepcopy(messages))
+            reply = replies[min(len(requests), len(replies)) - 1]
+            return json.dumps(dict(reply, findings_hash=digest_of_file))
+
+        with mock.patch.object(stage3.llm, "chat", chat):
+            status, _out, err = quiet(stage3.main, [path, "--mode", "full", "-o", os.path.join(directory, "report.md")])
+        written = None
+        if os.path.exists(os.path.join(directory, "report.ir.json")):
+            with open(os.path.join(directory, "report.ir.json"), encoding="utf-8") as fh:
+                written = json.load(fh)
+    _require("the run ends with 0: %r %r" % (status, err), status == 0)
+    return status, requests, written
+
+
+@gate("V070S3.ancestry_caveat_full_mode")
+def _ancestry_full():
+    doc = rp.v070s3_document([rp.v070s3_other(1), trait(), trait(rsid=UNLISTED, position=5)],
+                             {CARRIER: "GA", RECORDED: "GA", UNLISTED: "GA"})
+    listed = rp.v070s3_finding(doc, RECORDED)["finding_id"]
+    reply = full_reply(doc)
+    # what a model writes of the two ids is removed, wherever it puts them
+    for section in reply["sections"]:
+        section["caveat_ids"] = section["caveat_ids"] + ["ancestry_frequency", "vkorc1_scope", "ancestry_frequency"]
+    _status, requests, written = full_command(doc, [reply])
+    _require("one request", len(requests) == 1 and written is not None and "generated_by" not in written)
+    cites = {s["section_id"]: any(c["finding_id"] == listed for claim in s["claims"] for c in claim["citations"])
+             for s in written["sections"]}
+    home = [sid for sid, cited in cites.items() if cited and sid != "s_summary"]
+    _require("one renamed section cites the listed trait: %r" % home, home == ["s_part0"])
+    got = {s["section_id"]: [c for c in s["caveat_ids"] if c in SCOPE_IDS] for s in written["sections"]}
+    _require("the caveat stands once there and nowhere else: %r" % got,
+             got == {sid: (["ancestry_frequency"] if sid in home else []) for sid in got})
+    # an omitted trait calls for none
+    omitted = copy.deepcopy(reply)
+    omitted["sections"] = [s for s in omitted["sections"] if s["section_id"] != "s_part0"]
+    omitted["sections"][0]["claims"] = [c for c in omitted["sections"][0]["claims"]]
+    omitted["omitted_findings"] = [{"finding_id": listed, "reason": "not narrated"}]
+    _status, requests, written = full_command(doc, [omitted])
+    _require("the omitted reply is accepted at once", len(requests) == 1 and "generated_by" not in written)
+    _require("no section carries it", "ancestry_frequency" not in json.dumps(written))
+    # with an unrelated error: the repair request echoes the reply as it came and adds nothing of the two
+    broken = copy.deepcopy(reply)
+    broken["sections"][1]["claims"][0]["text"] = "You will certainly get this condition."
+    broken["sections"][1]["caveat_ids"].append(ANCESTRY_TEXT)
+    _status, requests, written = full_command(doc, [broken, reply])
+    _require("two requests and an accepted reply", len(requests) == 2 and "generated_by" not in written)
+    first = json.dumps(requests[0])
+    for part in ("ancestry_frequency", "vkorc1_scope", "how common the effect allele", "one defining marker"):
+        _require("the first request holds no %r" % part, part not in first)
+    echo, repair = requests[1][-2], requests[1][-1]
+    _require("the repair echoes the reply", echo["role"] == "assistant" and "ancestry_frequency" in echo["content"]
+             and "certainly" in echo["content"])
+    _require("the violations of code name neither id and neither text",
+             repair["role"] == "user" and not [p for p in ("ancestry_frequency", "vkorc1_scope", "how common the effect")
+                                               if p in repair["content"]])
+    _require("the repair adds no other request part", requests[1][:-2] == requests[0])
+    _require("the final report is placed",
+             [c for c in section_of(written, "s_part0")["caveat_ids"] if c in SCOPE_IDS] == ["ancestry_frequency"])
+    return True
+
+
+@gate("V070S3.vkorc1_caveat_full_mode")
+def _vkorc1_full():
+    """The code-restored gene section of an accepted full reply carries it; a model section never does."""
+    doc = gene_document({"rs2231142": "GT"}, genes=("ABCG2",), extra=[(rp.v070s3_other(1), "GA")])
+    as_vkorc1(doc)
+    report = rp.v070s3_as_route(rp.v070s3_template(doc), "full")
+    reply = copy.deepcopy(report)
+    reply["sections"] = [s for s in reply["sections"] if s["section_id"] != "s_pgx"]
+    for section in reply["sections"]:
+        section["claims"] = [c for c in section["claims"] if c["citations"][0]["finding_id"]
+                             == rp.v070s3_finding(doc, CARRIER)["finding_id"]]
+        section["caveat_ids"] = ["array_limits", "rare_ppv", "vkorc1_scope"]
+    del reply["findings_hash"]
+    _status, requests, written = full_command(doc, [reply])
+    _require("accepted at once: %r" % len(requests), len(requests) == 1 and "generated_by" not in written)
+    _require("only the restored gene section carries it",
+             {s["section_id"]: s["caveat_ids"].count("vkorc1_scope") for s in written["sections"]}
+             == {s["section_id"]: (1 if s["section_id"] == "s_pgx" else 0) for s in written["sections"]}
+             and "s_pgx" in [s["section_id"] for s in written["sections"]])
+    return True
+
+
+@gate("V070S3.scope_caveat_records")
+def _scope_records():
+    """The RD-97 check line, and the citation of the curation bullets by name (RD section 1)."""
+    text = " ".join(read_text("docs/report-content.md").split())
+    _require("the RD-97 check line",
+             "Check: each state; absence from the index and from a report with no VKORC1 result; absence from the "
+             "Summary and from `s_detected_first` where those cite VKORC1, a caveat put there refused by R6; a missing "
+             "and a doubled one in `s_pgx` refused by R6; the literal text [v0.7.0 S3]." in text)
     return True
 
 
