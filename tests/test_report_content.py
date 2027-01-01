@@ -325,8 +325,23 @@ STAMP_OF_060 = "0.6.0"
 STAMP_BEFORE_060 = "0.5.1"
 
 
+# v0.7.0 S4: the same for the move to 0.7.0, a distinct and exact step before that one.
+STAMP_OF_070 = "0.7.0"
+
+
+def restore_stamp_060(doc):
+    """A copy with the pipeline version of v0.6.0 when the document states that of v0.7.0; the document otherwise."""
+    if doc["provenance"].get("pipeline_version") != STAMP_OF_070:
+        return doc
+    out = copy.deepcopy(doc)
+    out["provenance"]["pipeline_version"] = STAMP_OF_060
+    return out
+
+
 def restore_stamp(doc):
-    """A copy with the pipeline version of v0.5.1 when the document states that of v0.6.0; the document otherwise."""
+    """A copy with the pipeline version of v0.5.1 when the document states that of v0.6.0 or, through that of v0.6.0,
+    of v0.7.0; the document otherwise."""
+    doc = restore_stamp_060(doc)
     if doc["provenance"].get("pipeline_version") != STAMP_OF_060:
         return doc
     out = copy.deepcopy(doc)

@@ -13,7 +13,10 @@ builders of the S3 suites are reused. Every gate is isolated, as there.
 """
 import ast
 import copy
+import datetime
+import hashlib
 import html
+import importlib
 import json
 import os
 import sys
@@ -194,10 +197,14 @@ def carrier_sentence(rsid, kind):
                                                                         label=label))
 
 
+def state_raw(name):
+    pairs = [(rsid, pair) for rsid, (pair, _kind) in zip(CARRIERS, STATE_FILES[name]) if pair is not None]
+    return raw_of(shipped_rows(pairs) or [OTHER_ROW])
+
+
 def state_cells():
     for name, cells in STATE_FILES.items():
-        pairs = [(rsid, pair) for rsid, (pair, _kind) in zip(CARRIERS, cells) if pair is not None]
-        run = written(raw_of(shipped_rows(pairs) or [OTHER_ROW]))
+        run = written(state_raw(name))
         for rsid, (_pair, kind) in zip(CARRIERS, cells):
             state, zygosity = rp.V070S3_STATES[kind][:2]
             finding = rp.v070s3_finding(run.findings, rsid)
@@ -241,11 +248,15 @@ CAUTION_CASES = {
 }
 
 
+def caution_raw(name):
+    one_copy, rare = CAUTION_CASES[name][:2]
+    pairs = list(zip(CARRIERS, ("GT", "CT", "TC") if one_copy else ("GG", "CC", "TT")))
+    return raw_of(shipped_rows(pairs + ([(rsid, "GA") for rsid in RARE_ROWS] if rare else [])))
+
+
 def caution_cases():
-    for name, (one_copy, rare, lists) in CAUTION_CASES.items():
-        pairs = list(zip(CARRIERS, ("GT", "CT", "TC") if one_copy else ("GG", "CC", "TT")))
-        pairs += [(rsid, "GA") for rsid in RARE_ROWS] if rare else []
-        run = written(raw_of(shipped_rows(pairs)))
+    for name, (_one_copy, rare, lists) in CAUTION_CASES.items():
+        run = written(caution_raw(name))
         if rare:
             got = [(f["state"], f["confidence"]["array_reliability"]["rarity_class"])
                    for f in (rp.v070s3_finding(run.findings, rsid) for rsid in RARE_ROWS)]
@@ -510,6 +521,240 @@ def _readme_names_both():
     pipeline = s3.read_text("tests/test_pipeline.py")
     for module in ("test_release_s3", "test_release_s4"):
         _require("the pipeline calls %s" % module, pipeline.count("\n    %s.run(check)\n" % module) == 1)
+    return True
+
+
+# =============================================================================
+# V070RV: the move of the version to 0.7.0 (S4-I2, S4-I3).
+# =============================================================================
+# The stamped data files of the release panel move; these four keep their version and their bytes.
+UNSTAMPED_SHA256 = {
+    "data/panel.sample.json": "4dfa749fb7df944e661981207a429ade39e8b1337c0cc5fcca5784e0021519cc",
+    "data/targets.carrier.json": "e9e7453a440ce51609b350b62a2f321c12374286355178edd3a52b47698c4f10",
+    "data/targets.sample.json": "0f1ae6151508f8bafeb3c64986d5f59c4cd0704f4ee6a859d795fe97047a93ad",
+    "data/targets.traits.json": "aabf84bfc412144214fc8f4f09eac8983a4ebaec0095c9cd2c9b16f6735fa6ce",
+}
+
+
+def require_unstamped_files():
+    for rel, want in UNSTAMPED_SHA256.items():
+        with open(os.path.join(ROOT, *rel.split("/")), "rb") as fh:
+            data = fh.read()
+        _require("%s keeps its bytes" % rel, hashlib.sha256(data).hexdigest() == want)
+        _require("%s states 0.1.0" % rel, json.loads(data)["panel_version"] == "0.1.0")
+
+
+@gate("V070RV.unstamped_files_unchanged")
+def _unstamped_files():
+    require_unstamped_files()
+    return True
+
+
+class FixedClock(datetime.datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return cls(2026, 1, 1, tzinfo=tz)
+
+
+def dumped(document):
+    return (json.dumps(document, indent=2) + "\n").encode("utf-8")
+
+
+def five_file_digest(left):
+    """One digest of the five files of a run, with the pipeline version of v0.6.0 put back in its slots and the hash of
+    the findings file, which follows the version, set aside. Every other byte is as written."""
+    restore = importlib.import_module("test_report_content").restore_stamp_060
+    findings = json.loads(left["findings.json"])
+    _require("findings.json reads and writes back to the same bytes", left["findings.json"] == dumped(findings))
+    stamp = findings["provenance"]["pipeline_version"]
+    restored = restore(findings)
+    findings_hash = json.loads(left["report.ir.json"])["findings_hash"]
+    _require("the report binds the findings file", findings_hash == hashlib.sha256(left["findings.json"]).hexdigest())
+    slot = "Pipeline: %s, generated "
+    slots = {name: (slot % stamp, slot % restored["provenance"]["pipeline_version"])
+             for name in ("report.md", "report.html")}
+    slots.update({name: (findings_hash, "0" * 64) for name in ("report.ir.json", "report.run.json")})
+    files = {"findings.json": dumped(restored)}
+    for name, (old, new) in slots.items():
+        _require("%s holds its slot once" % name, left[name].count(old.encode()) == 1)
+        files[name] = left[name].replace(old.encode(), new.encode())
+    _require("all five", tuple(sorted(files)) == OUTPUTS)
+    return hashlib.sha256(b"".join(name.encode() + b"\0" + files[name] + b"\0" for name in OUTPUTS)).hexdigest()
+
+
+def digest_cases():
+    """{name: raw file} of the runs whose five files are frozen, the medicine index included."""
+    cases = {name: name for name in ("raw.pgx-staged.synthetic.txt", "raw.v050.release-named.synthetic.txt")}
+    cases.update({"states, %s" % name: state_raw(name) for name in STATE_FILES})
+    cases.update({"cautions, %s" % name: caution_raw(name) for name in CAUTION_CASES})
+    return cases
+
+
+def frozen_run(raw):
+    with mock.patch.object(s3.annotate, "datetime", FixedClock), mock.patch.object(stage3, "datetime", FixedClock):
+        status, err, _requests, left = run_command(raw, None, ["--template-only"])
+    _require("the run ends with 0: %r %r" % (status, err[-600:]), status == 0)
+    return left
+
+
+# Frozen on the stamp 0.6.0, before the version moved.
+FIVE_FILE_DIGESTS = {
+    "raw.pgx-staged.synthetic.txt":
+        "4f46b18299455aa03fcbd7a7d3fe51bf0a027097ca83ff2652ac6e92c2ee25e3",
+    "raw.v050.release-named.synthetic.txt":
+        "142f1d6dcc184ccce4c931d0e697286c5f728e48c147e55d91c2ff688a63ff8f",
+    "states, reference":
+        "8d92812470152f19cb55f4cb2df84706fedfe8834fbced7ede5d6b89852d0ccc",
+    "states, no-effect":
+        "23b9a55abc9bd560204b0a8c22a3419d0d7ab6084c56970775f0d1c4c4a806f5",
+    "states, one copy":
+        "4b75d38330ac4b5a8415188023d37d103e64e20386b2580596e8cc852007a498",
+    "states, two copies":
+        "0b651fe21f5e8c86a529f9f08d024d296e3782d49d02c35803aca017bd5482d6",
+    "states, no call":
+        "cee72207c68eba3521abe75fea761c460348dd897ee3ca912880ace79190f295",
+    "states, absent":
+        "70fdea7b6c8be59cade148bd96bdd3f3981d24f78c4749cfc41117522d888e63",
+    "states, uninterpretable":
+        "c2ebb128c8cbaa27315bf2f7cc139961b520c6652f5d0778330e5063608944ba",
+    "cautions, both":
+        "f0501a6bb506b02e2440e2f4dc0ddd860df18473d23a554671d54f5c7dabdf29",
+    "cautions, confirm only":
+        "4b75d38330ac4b5a8415188023d37d103e64e20386b2580596e8cc852007a498",
+    "cautions, rare only":
+        "f777f7259377f4e0145740a0586ffca631b49b25788e5d9a7a77bb1783086076",
+    "cautions, neither":
+        "8d92812470152f19cb55f4cb2df84706fedfe8834fbced7ede5d6b89852d0ccc",
+}
+
+
+@gate("V070RV.stamps_are_the_only_difference")
+def _stamps_only():
+    """S4-I3: apart from the version stamp no output byte differs from the tip before the move."""
+    content = importlib.import_module("test_report_content")
+    doc = {"provenance": {"pipeline_version": "0.7.0", "manifest_row_count": 3}, "findings": []}
+    for stamp, want in (("0.7.0", "0.6.0"), ("0.6.0", "0.6.0"), ("0.5.1", "0.5.1"), ("0.0.0", "0.0.0"),
+                        ("9.9.9", "9.9.9")):
+        doc["provenance"]["pipeline_version"] = stamp
+        before = copy.deepcopy(doc)
+        got = content.restore_stamp_060(doc)
+        _require("%s: the stamp and nothing else: %r" % (stamp, got["provenance"]),
+                 got == dict(before, provenance=dict(before["provenance"], pipeline_version=want)) and doc == before)
+    doc["provenance"]["pipeline_version"] = "0.7.0"
+    _require("both steps in turn",
+             content.restore_stamp(doc)["provenance"] == {"pipeline_version": "0.5.1", "manifest_row_count": 3})
+
+    cases = digest_cases()
+    got = {name: five_file_digest(frozen_run(raw)) for name, raw in cases.items()}
+    _require("the five files of each run: %r" % {k: v for k, v in got.items() if FIVE_FILE_DIGESTS.get(k) != v},
+             got == FIVE_FILE_DIGESTS)
+    left = frozen_run(cases["raw.pgx-staged.synthetic.txt"])
+    _require("the index is in the frozen report", b"Medicines named by gene results" in left["report.md"])
+    for name, old, new in (("report.md", b"mercaptopurine: named", b"mercaptopurine: listed"),
+                           ("report.html", b"Pharmacogenomics.", b"Pharmacogenomics!"),
+                           ("report.run.json", b'"attempts_used": 0', b'"attempts_used": 1')):
+        changed = dict(left, **{name: left[name].replace(old, new, 1)})
+        _require("a second changed byte in %s is refused" % name,
+                 changed[name] != left[name] and five_file_digest(changed) != got["raw.pgx-staged.synthetic.txt"])
+    return True
+
+
+# =============================================================================
+# V070RV: the two accepted limits of the release (AL-100, AL-101) as the code behaves.
+# =============================================================================
+def with_findings_file(doc, fn):
+    """fn(path of a findings file of `doc`, its folder)."""
+    with s3.folder("v070s4-limit-") as directory:
+        path = os.path.join(directory, "findings.json")
+        with open(path, "wb") as fh:
+            fh.write(dumped(doc))
+        return fn(path, directory)
+
+
+def raises_type_error(fn):
+    try:
+        fn()
+    except TypeError:
+        return True
+    return False
+
+
+def null_summary_list(report):
+    changed = copy.deepcopy(report)
+    s3.section_of(changed, "s_summary")["caveat_ids"] = None
+    return changed
+
+
+@gate("V070RV.limit_al100_null_caveat_list")
+def _al100():
+    """AL-100: a section whose caveat list is null raises TypeError at section validation, in a stored report and in a
+    full-mode reply that is not discarded; `narrate` then writes no report file."""
+    import validate_report
+    run = written("raw.release.synthetic.txt")
+
+    def stored(path, _directory):
+        _require("the stored report is valid", validate_report.check(path, run.report, findings=run.findings)[0] == [])
+        return raises_type_error(lambda: validate_report.check(path, null_summary_list(run.report),
+                                                               findings=run.findings))
+
+    _require("a stored report raises", with_findings_file(run.findings, stored))
+
+    reply = rp.v070s3_as_route(rp.v070s3_template(run.findings), "full")
+    reply["sections"] = [s for s in reply["sections"] if s["section_id"] != s3.INDEX_ID]
+    for section in reply["sections"]:
+        section["caveat_ids"] = [c for c in section["caveat_ids"] if c != "frequency_scope"]
+
+    def narrated(path, directory):
+        answer = json.dumps(dict(null_summary_list(reply), findings_hash=stage3.sha256_file(path)))
+        _require("the reply is not discarded", not stage3.reserved_reply(answer))
+        with mock.patch.object(stage3.llm, "chat", lambda messages=None, **_kwargs: answer):
+            raised = raises_type_error(lambda: s3.quiet(stage3.main, [
+                path, "--mode", "full", "-o", os.path.join(directory, "report.md")]))
+        _require("no report file is written: %r" % os.listdir(directory), os.listdir(directory) == ["findings.json"])
+        return raised
+
+    _require("a full-mode reply raises", with_findings_file(run.findings, narrated))
+    return True
+
+
+# a caveat whose repetition the checks refuse
+ONCE_ONLY = ("array_confirm", "ancestry_frequency", "vkorc1_scope", "frequency_scope")
+
+
+def repeated_caveats(doc, report):
+    """Each id of each section, once more. Returns the (id, accepted) pairs that were seen."""
+    from caveats import CAVEAT_REGISTRY
+    markdown = stage3.render(doc, report)
+    seen = set()
+    for section in report["sections"]:
+        sid = section["section_id"]
+        for caveat_id in section["caveat_ids"]:
+            if caveat_id not in ONCE_ONLY + ("array_limits", "rare_ppv"):
+                continue
+            changed = rp.v070s3_set_list(report, sid, add=(caveat_id,))
+            errors = rp.v070s3_check(doc, changed, "template")
+            whole = sid in ("s_detected_first", s3.INDEX_ID)
+            accepted = caveat_id not in ONCE_ONLY and not whole
+            _require("%s in %s: accepted %s: %r" % (caveat_id, sid, accepted, errors), (errors == []) == accepted)
+            if accepted:
+                text = CAVEAT_REGISTRY[caveat_id]
+                _require("%s in %s: printed once more" % (caveat_id, sid),
+                         stage3.render(doc, changed).count(text) == markdown.count(text) + 1)
+            seen.add((caveat_id, "whole" if whole else "section"))
+    return seen
+
+
+@gate("V070RV.limit_al101_repeated_caveats")
+def _al101():
+    """AL-101: a repeated array_limits, or a repeated rare_ppv that the section supports, passes and prints once per
+    occurrence; the four ids of ONCE_ONLY are refused, and so is any repeat in the two lists compared as a whole."""
+    run = written(caution_raw("both"))
+    seen = repeated_caveats(run.findings, run.report)
+    doc = s3.placed_document()
+    seen |= repeated_caveats(doc, rp.v070s3_template(doc))
+    want = {(c, "section") for c in ONCE_ONLY + ("array_limits", "rare_ppv")}
+    want |= {("array_limits", "whole"), ("rare_ppv", "whole"), ("array_confirm", "whole")}
+    _require("every case was seen: missing %r" % sorted(want - seen), want <= seen)
     return True
 
 
