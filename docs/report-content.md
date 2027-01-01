@@ -888,6 +888,14 @@ A listed trait finding is a trait finding in any state whose rsID, GRCh37 placem
 owner-approved population-evidence record for one of the following rsIDs. The closed list is: rs4988235, rs671,
 rs12913832, rs1800407, rs1805007, rs1805008, rs1426654, rs16891982, rs1042602, rs1801133.
 
+**Refusal (amended: v070-S3).** Refuse a listed release-format trait that has no approved record or differs in GRCh37
+chromosome, position or forward effect allele. At annotation, the existing build check first refuses an unsupported panel
+build or a conflicting stated input build. At panel build, validation and Stage 3 preflight, refuse a listed trait when
+its panel or findings provenance is not explicitly GRCh37. A trait-record diagnostic names the finding and failed item
+without echoing its value. Legacy entries without result_type are unaffected. The output directory remains unchanged on
+refusal. The approved records are held in code, and validation refuses under rule R13 whether or not a claim cites the
+trait.
+
 - In a code-owned report the section `s_traits` carries the caveat once exactly when one of its own claims cites a listed
   trait finding. The Summary, `s_detected_first` and any other citation outside `s_traits` never call for it, and no other
   section carries it.
@@ -908,7 +916,8 @@ the caveat, holds it twice or holds it against this rule, and either new caveat 
 
 In an accepted full-mode or skeleton report, model-written trait prose can imply ancestry. Code adds the caveat, and
 this run adds no semantic inference check; this is an accepted limit (owner decision D4 of 2026-12-29). Check: each
-listed rsID, the right rsID with a wrong allele, a listed rsID with no approved record, a state other than `detected`,
+listed rsID, supported and unsupported build cases at each entry point, the matched trait, each individual record
+mismatch and missing record, cited and uncited at validation, a state other than `detected`,
 a listed trait cited only outside `s_traits`, a wrong and a doubled placement; an accepted skeleton reply; an accepted
 full-mode reply with renamed and split sections and with an omitted trait; a full-mode reply for a document with no
 new-type finding; a full-mode reply that holds either id or either text together with an unrelated error, with the

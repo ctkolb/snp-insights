@@ -687,6 +687,11 @@ def build_findings(raw_path, panel, aliases=None, approved=None):
     raw = parse_ancestry(raw_path)
     panel_build, input_build, build_basis = check_builds(panel, raw)
     check_panel_content(panel, merges, approved)
+    for v in panel["variants"]:
+        # RD-86: a listed trait without its approved population record is refused before any finding is made
+        problem = report_content.population_record_problem(v, panel_build)
+        if problem:
+            raise PanelRefused(report_content.population_record_message("trait %s" % v["rsid"], problem))
     raw["by_canon"] = {}
     for r in raw["rows"].values():
         raw["by_canon"].setdefault(merges.get(r["rsid"], r["rsid"]), r)

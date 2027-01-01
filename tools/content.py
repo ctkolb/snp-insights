@@ -947,3 +947,41 @@ def section_cautions(section, findings):
     rare = any(f.get("state") == "detected" and _reliability(f).get("rarity_class") in ("rare", "ultra_rare")
                for f in cited)
     return any(needs_array_confirm(f) for f in cited), not rare and any(unheld_carrier(f) for f in cited)
+
+
+# --- RD-86 (v0.7.0 S3, D-F06, NQ4): the listed traits and the approved population-evidence records ---------------------
+# The closed list of RD-86 of docs/report-content.md.
+ANCESTRY_TRAIT_RSIDS = ("rs4988235", "rs671", "rs12913832", "rs1800407", "rs1805007", "rs1805008", "rs1426654",
+                        "rs16891982", "rs1042602", "rs1801133")
+# The owner-approved records; the figures of each stand in docs/loop-spec.md.
+POPULATION_RECORDS = {
+    # rsID: (GRCh37 chromosome, position, reference allele, forward effect allele)
+    "rs1801133": ("1", 11856378, "G", "A"),
+}
+
+
+def listed_trait(item):
+    """True for a release-format trait (a panel entry or a finding, in any state) whose rsID is in the closed list."""
+    return item.get("result_type") == "trait" and item.get("rsid") in ANCESTRY_TRAIT_RSIDS
+
+
+def population_record_problem(item, build):
+    """The failed item of a listed trait (`genome_build`, `record`, `chromosome`, `position` or `effect_allele`), or None.
+    `build` is the build the panel or the findings document states. Anything that is no listed trait has no problem."""
+    if not listed_trait(item):
+        return None
+    if build != "GRCh37":
+        return "genome_build"
+    record = POPULATION_RECORDS.get(item["rsid"])
+    if record is None:
+        return "record"
+    chromosome, position, _reference, effect = record
+    for name, approved in (("chromosome", chromosome), ("position", position), ("effect_allele", effect)):
+        if item.get(name) != approved:
+            return name
+    return None
+
+
+def population_record_message(name, problem):
+    """The diagnostic of a refusal: what is refused and the failed item, never a value."""
+    return "%s: no matching approved population-evidence record for this listed trait; failed item: %s" % (name, problem)

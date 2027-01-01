@@ -6137,6 +6137,8 @@ LOOP_SPEC_V070S0_LINES = (
     '- **S3 panel merge (v0.7.0, 2026-12-31).** rs1801152, rs80338737 and rs62653012 are merged into the three release data files with the approved texts T1 to T3; the panel holds 27 entries and `panel_version` stays 0.6.0. Before the merge the entries, evidence and built panel equalled those of the v0.6.0 tag. The passages of T1 to T3 were read a second time by snp-v070-S3-R-SPEC-r462, whose recomputed passage hashes table T10 of docs/panel-curation.md records; the earlier record of snp-v070-S3-R-SPEC-r459 stays as history. The three texts are unchanged. The successor frequency capture (manifest sha256 6f9bea7a8de509a2a447728a770e12131f2e2285d52dce812d8a19b324a5adc1) was checked file by file against its manifest, and its eight stored records equal both the earlier answers and the new ones.',
     # pin move v0.7.0 S3: the AGENTS.md counts record follows the panel merge record
     '- **S3 AGENTS.md counts (v0.7.0, 2026-12-31).** The owner answered "yes": AGENTS.md states the 27-entry counts, with the sentence "Three of the carrier entries were added for v0.7.0, which is not released." The two literals of tests/test_docs_release.py that hold the AGENTS.md text move with it.',
+    # pin move v0.7.0 S3: the record of the second build's test file follows the AGENTS.md counts record
+    "- **S3 second-build test file (v0.7.0, 2026-12-31).** tests/test_release_panel.py is near the guard's large-file limit, so the checks of the second S3 build are in a new file, tests/test_release_s3.py, which tests/test_pipeline.py runs and which runs alone. The guard limit does not change (owner decision).",
 )
 
 

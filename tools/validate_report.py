@@ -772,6 +772,13 @@ def check(findings_path, report, findings=None, approved=None, route=None):
     findings_by_id = {f["finding_id"]: f for f in findings["findings"]}
     for message in _content_errors(findings, approved):
         err("R13", message)
+    provenance = findings.get("provenance")
+    build = provenance.get("genome_build") if isinstance(provenance, dict) else None
+    for f in findings["findings"]:
+        # RD-86: judged on the finding, cited or not
+        problem = content.population_record_problem(f, build)
+        if problem:
+            err("R13", content.population_record_message("finding %s" % f.get("finding_id"), problem))
     inferred_sex = (findings.get("provenance") or {}).get("inferred_sex")
     malformed = False
     for f in findings["findings"]:

@@ -399,11 +399,17 @@ def template_ir(findings, findings_hash, approved=None):
     byte-for-byte.
     """
     fs = findings["findings"]
+    provenance = findings.get("provenance")
+    build = provenance.get("genome_build") if isinstance(provenance, dict) else None
     for f in fs:
         # D-F02: a result with no held frequency and without its warning is refused, on every route, before any call
         problem = content.unheld_caution_problem(f)
         if problem:
             raise ReportRefused(problem)
+        # RD-86: so is a listed trait without its approved population record
+        problem = content.population_record_problem(f, build)
+        if problem:
+            raise ReportRefused(content.population_record_message("finding %s" % f.get("finding_id"), problem))
     if any("result_type" in f for f in fs):
         sections = _release_sections(findings, approved)
     else:
