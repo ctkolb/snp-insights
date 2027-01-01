@@ -5929,7 +5929,8 @@ def _v070rv_guide_index_problems(text):
     paragraphs = [_flat(p) for p in re.split(r"\n\s*\n", _section(text, "Reading the report"))]
     if paragraphs.count(V070RV_GUIDE_INDEX_SENTENCE) != 1 or _flat(text).count(V070RV_GUIDE_INDEX_SENTENCE) != 1:
         return ["the medicine-index sentence is not one paragraph of Reading the report, once"]
-    before = paragraphs[paragraphs.index(V070RV_GUIDE_INDEX_SENTENCE) - 1]
+    position = paragraphs.index(V070RV_GUIDE_INDEX_SENTENCE)
+    before = paragraphs[position - 1] if position else ""  # index -1 would read the last paragraph
     if not (before.startswith("- **Provenance:**") and before.endswith(V070RV_GUIDE_LAST_PART)):
         return ["the medicine-index sentence does not stand directly after the list of report parts"]
     return []
