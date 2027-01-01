@@ -378,6 +378,8 @@ It is also called by `tests/test_pipeline.py`.
 `tests/test_pipeline.py` too.
 `tests/test_report_html.py` checks the HTML report; it is called by
 `tests/test_pipeline.py` too.
+`tests/test_release_s3.py` and `tests/test_release_s4.py` check the v0.7.0 report
+additions and the release verification; `tests/test_pipeline.py` calls both.
 
 - `tests/test_tmp_hygiene.py`: temporary-directory hygiene (owned run root, leak audit, interruption, list-only sweep); also called by `tests/test_pipeline.py`.
 
