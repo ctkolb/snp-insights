@@ -36,6 +36,7 @@ import test_contracts  # noqa: E402
 import test_interpretation  # noqa: E402
 import test_release_panel  # noqa: E402
 import test_release_s3  # noqa: E402
+import test_release_s4  # noqa: E402
 import test_report_content  # noqa: E402
 import test_report_readability  # noqa: E402
 import test_report_html  # noqa: E402
@@ -393,6 +394,9 @@ def main():
     test_release_s3.run(check)
     # v0.7.0 S3: the second build's suite must run here so CI covers it
     check("V070S3B.suite_runs_in_the_pipeline", "V070S3B.module_has_no_network_imports" in PASSED)
+    test_release_s4.run(check)
+    # v0.7.0 S4: the release verification must run here so CI covers it
+    check("V070S4.suite_runs_in_the_pipeline", "V070S4.module_has_no_network_imports" in PASSED)
     test_report_readability.run(check)
     test_report_content.run(check)
     # v0.6.0 S1 (RD-70 to RD-85): the report-content suite must run here so CI covers it; a pipeline check fails if
