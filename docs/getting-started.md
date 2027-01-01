@@ -175,6 +175,10 @@ The template report has these parts, in order:
 - **Health-related: carrier status** and **Health-related: associations:** one
   main claim per marker, which can be followed by indented details: what the
   condition is and, for a detected allele, how common the allele is.
+- **Pharmacogenomics:** one result per gene, with the medicine questions that the
+  result raises.
+- **Medicines named by gene results:** an index of the medicine names printed in
+  the gene results. It is not advice about any medicine.
 - **Evidence and sources:** what each evidence tier means.
 - **Limitations:** what this report cannot tell you.
 
