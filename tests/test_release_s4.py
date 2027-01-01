@@ -496,6 +496,23 @@ def _index_routes():
     return True
 
 
+README_TESTING_SENTENCE = ("`tests/test_release_s3.py` and `tests/test_release_s4.py` check the v0.7.0 report additions "
+                           "and the release verification; `tests/test_pipeline.py` calls both.")
+
+
+@gate("V070S4.readme_names_both_files")
+def _readme_names_both():
+    text = " ".join(s3.read_text("README.md").split())
+    _require("the sentence stands once", text.count(README_TESTING_SENTENCE) == 1)
+    after = text.split("`tests/test_report_html.py` checks the HTML report;")[1]
+    _require("after the sentence on tests/test_report_html.py",
+             after.startswith(" it is called by `tests/test_pipeline.py` too. " + README_TESTING_SENTENCE))
+    pipeline = s3.read_text("tests/test_pipeline.py")
+    for module in ("test_release_s3", "test_release_s4"):
+        _require("the pipeline calls %s" % module, pipeline.count("\n    %s.run(check)\n" % module) == 1)
+    return True
+
+
 def main():
     import runtmp
     runtmp.activate(tool="test_release_s4")
