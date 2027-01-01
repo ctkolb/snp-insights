@@ -14,6 +14,7 @@ import ast
 import contextlib
 import copy
 import hashlib
+import importlib
 import io
 import json
 import os
@@ -425,6 +426,13 @@ def placed_document():
     return doc
 
 
+def stamp_of_060(doc):
+    """v0.7.0 S4: the document states this release; the frozen outputs hold the stamp 0.6.0, put back before the report
+    is built."""
+    _require("the document states 0.7.0", doc["provenance"]["pipeline_version"] == "0.7.0")
+    return importlib.import_module("test_report_content").restore_stamp_060(doc)
+
+
 def digest(value):
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
@@ -456,7 +464,7 @@ PRE_SCOPE_CAVEATS = ("498cecb42f0526bc139d67dbd9d3a654a9c7f9d487d226b48db84ac19b
 def _scope_baseline():
     """RD-96 comparison 1 for the caveat lines: with the two ids removed, the structure and what is rendered from it are
     those of before the caveats. A removal that also takes another id is caught."""
-    doc = placed_document()
+    doc = stamp_of_060(placed_document())
     report = without_index(rp.v070s3_template(doc))  # RD-96: the index is removed with them
     got = outputs(doc, without_ids(report, SCOPE_IDS))
     _require("the outputs without the two ids: %r" % (got,), got == PRE_SCOPE_CAVEATS)
@@ -904,7 +912,7 @@ def without_index(report):
 def _layout_baseline():
     """RD-96 comparison 1 for the layout: without the index section, the structure and what is rendered from it are those
     of before the index."""
-    doc = placed_document()
+    doc = stamp_of_060(placed_document())
     got = outputs(doc, without_index(rp.v070s3_template(doc)))
     _require("the outputs without the index: %r" % (got,), got == PRE_INDEX_OUTPUTS)
     return True

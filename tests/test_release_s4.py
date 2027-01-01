@@ -550,6 +550,44 @@ def _unstamped_files():
     return True
 
 
+CURRENT = "0.7.0"
+RELEASE_DATA_FILES = ("data/targets.release.json", "data/targets.release-evidence.json",
+                      "data/targets.release-panel.json")
+# The file pins of tests/test_release_panel.py moved with the version. Each old value is kept and is the file with its
+# one panel_version line put back.
+SHIPPED_BEFORE_070 = {
+    "data/targets.release.json": "fbc4ba39b2573181c77b6d85fa21df0b4a07904a8ea86ab1f6f00fd6a4094339",
+    "data/targets.release-evidence.json": "6ad44bd53c9cc14a2aa5ef38663133b24e5600a134fd220a4d9f4f41f234aec6",
+    "data/targets.release-panel.json": "48c7871ba23aa6411e088437a0773115aaf69b63e188edb317365f56211b5da1",
+}
+
+
+@gate("V070RV.version_literals")
+def _version_literals():
+    """S4-I2: every current-version literal is 0.7.0; the four 0.1.0 files are unchanged; each moved file pin is the file
+    with its panel_version line put back."""
+    def text(rel):
+        return s3.read_text(rel)
+
+    for rel, literal in (("pyproject.toml", 'version = "%s"'), ("snp_insights/__init__.py", '__version__ = "%s"'),
+                         ("stage2/annotate.py", 'PIPELINE_VERSION = "%s"')):
+        _require("%s states %s" % (rel, CURRENT), text(rel).split("\n").count(literal % CURRENT) == 1)
+    for literal in ("P, 'version = \"%s\"'", "I_, '__version__ = \"%s\"'"):
+        _require("the mutation list names %s" % literal, text("scripts/loop_mutations.py").count(literal % CURRENT) == 1)
+    line = '\n  "panel_version": "%s",\n'
+    for rel in RELEASE_DATA_FILES:
+        with open(os.path.join(ROOT, *rel.split("/")), "rb") as fh:
+            data = fh.read()
+        now, before = (line % CURRENT).encode(), (line % "0.6.0").encode()
+        _require("%s states %s in one line" % (rel, CURRENT), data.count(now) == 1)
+        _require("%s: the pin of the moved file" % rel,
+                 hashlib.sha256(data).hexdigest() == rp.S3B10_SHIPPED_SHA256[rel] != SHIPPED_BEFORE_070[rel])
+        _require("%s: with the line put back, the old pin" % rel,
+                 hashlib.sha256(data.replace(now, before)).hexdigest() == SHIPPED_BEFORE_070[rel])
+    require_unstamped_files()
+    return True
+
+
 class FixedClock(datetime.datetime):
     @classmethod
     def now(cls, tz=None):

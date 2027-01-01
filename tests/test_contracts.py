@@ -3854,6 +3854,12 @@ def _s2c5_sex_panel():
                                        v("rsMT1", "MT", 4000000, "C", "T")]}
 
 
+def _stamp_of_060(doc):
+    """v0.7.0 S4: the document states this release; the pin holds the stamp 0.6.0, put back before it is read."""
+    _require("the document states 0.7.0", doc["provenance"]["pipeline_version"] == "0.7.0")
+    return importlib.import_module("test_report_content").restore_stamp_060(doc)
+
+
 def s2c5_raw_sex_artifacts():
     annotate = importlib.import_module("annotate")
     stage3 = importlib.import_module("run")
@@ -3863,6 +3869,8 @@ def s2c5_raw_sex_artifacts():
     for name, panel in (("sex_panel", _s2c5_sex_panel()), ("release_panel", release)):
         doc = annotate.build_findings(os.path.join(ROOT, "fixtures", "raw.sex.txt"), panel, {})
         doc["provenance"]["generated_at"] = CHAR9_FIXED_AT
+        if name == "sex_panel":  # compared directly; the release panel goes through the projection below
+            doc = _stamp_of_060(doc)
         ir = stage3.template_ir(doc, "0" * 64)
         md = None
         if name == "release_panel":
@@ -6797,7 +6805,7 @@ def _s2r7f_b2_full_payload_of_existing_documents_as_at_base():
         real = s2r7_annotator_doc("targets.release-panel.json", raw)
         _require("%s: the version as written %r" % (raw, real["schema_version"]),
                  real["schema_version"] == _s2_versions()[0])
-        doc = _s2r7f_at_base_places(real)
+        doc = _s2r7f_at_base_places(_stamp_of_060(real))
         # A last source row that differs in any one field must stay (R346-3).
         for field in trp.S2_ADDED_SOURCE_ROWS[-1]:
             other = json.loads(json.dumps(real))
@@ -6827,7 +6835,7 @@ def _s2r7f_b2_full_payload_of_existing_documents_as_at_base():
         _require("%s/%s: no new-type caveat id is offered" % (raw, mode),
                  not any(k in allowed for k in ("prompt_scope", "pgx_limits", "pgx_population", "g6pd_scope")))
         # the control without content: the panel without the additions gives the pinned payload with nothing set
-        plain = s2r7_annotator_doc("targets.release-panel.json", raw, panel=bare)
+        plain = _stamp_of_060(s2r7_annotator_doc("targets.release-panel.json", raw, panel=bare))
         _require("%s: the document without content is 1.2.0" % raw, plain["schema_version"] == "1.2.0")
         got = hashlib.sha256(json.dumps(prompt.build_messages(plain, "0" * 64, **kw), sort_keys=True).encode()).hexdigest()
         _require("%s/%s: without content the payload differs: %s" % (raw, mode, got), got == S2R7F_R259_PAYLOADS[(raw, mode)])
