@@ -74,7 +74,7 @@ nothing about you. A piece of the report:
 ...
 ## Summary
 ...
-- nineteen findings were examined: eight were measured, eleven were not measured, and zero returned no call or an uninterpretable result. [ref 6]
+- twenty-two findings were examined: eight were measured, fourteen were not measured, and zero returned no call or an uninterpretable result. [ref 6]
 ```
 
 `python -m snp_insights <command>` works when the repository is the current
@@ -99,12 +99,13 @@ glossary and troubleshooting are in [docs/getting-started.md](docs/getting-start
 
 ## Release panel and your own file
 
-The release panel (panel version 0.6.0) is a small public panel of eight
+The release panel (panel version 0.6.0) is a small public panel of eleven
 health-related entries and two trait entries, with two discussion-prompt entries
 and twelve pharmacogenomics entries (seven genes) merged for v0.5.0 (tagged
 v0.5.0) and unchanged in v0.5.1; v0.6.0 keeps the same markers and call rules and
 adds content fields (direction, frequency, explanation) to entries. It is built
-reproducibly from public references. The curation record is
+reproducibly from public references. Three of the carrier entries were added for
+v0.7.0, which is not released. The curation record is
 [docs/panel-curation.md](docs/panel-curation.md), the curated evidence file is
 `data/targets.release-evidence.json`, and the built panel is
 `data/targets.release-panel.json`.
@@ -326,10 +327,11 @@ downloads and the SNPedia path.
 - The array covers about 0.02% of the genome.
 - Array presence of each marker is not verified: no public array manifest is
   available, so a marker may not be on your array version.
-- The release panel has eight health entries and two trait entries. It also holds
+- The release panel has eleven health entries and two trait entries. It also holds
   two discussion-prompt entries and twelve pharmacogenomics entries (seven genes),
   merged for v0.5.0 and unchanged in v0.5.1 (tag v0.5.1). v0.6.0 (tag v0.6.0)
-  keeps the same markers and call rules and adds content fields to entries.
+  keeps the same markers and call rules and adds content fields to entries. Three
+  carrier entries were added for v0.7.0, which is not released.
 - The panel is small and public: it is a reproducible starting point, not a
   screening panel.
 - Only template-only narration is verified in this release; the skeleton and full
@@ -425,7 +427,7 @@ pharmacogenomics entries (seven genes) to the nine entries of v0.4.0, which adde
 the disease-association contract (docs/disease-associations.md) and its checkers;
 no disease association met the contract, so the report template renders no disease
 section. The pipeline runs end to end on synthetic fixtures: parse, annotate, a
-curated twenty-four-entry release panel, and a deterministic template report. Each
+curated twenty-seven-entry release panel, and a deterministic template report. Each
 release's real-file run is the owner's local checkpoint
 (docs/owner-checkpoint.md). Model narration (skeleton and full modes) and the
 online path exist but are not part of the verified scope. Known gaps and accepted

@@ -223,7 +223,7 @@ README_STATUS = (  # pin move v0.6.0 S5 (owner decision G4), post-v0.6.0 (shippe
     "(docs/disease-associations.md) and its checkers; no disease association met "
     "the contract, so the report template renders no disease section. The "
     "pipeline runs end to end on synthetic fixtures: "
-    "parse, annotate, a curated twenty-four-entry release panel, and a "
+    "parse, annotate, a curated twenty-seven-entry release panel, and a "  # pin move v0.7.0 S3: the merge
     "deterministic template report. Each release's real-file run is the owner's "
     "local checkpoint (docs/owner-checkpoint.md). Model narration (skeleton and "
     "full modes) and the online path exist but are not part of the verified "
@@ -239,8 +239,8 @@ LIMITATION_KEYS = (
     ("about 0.02% of the genome", CHECKPOINT, "about 0.02% of the genome"),
     ("array presence of each marker is not verified", CURATION,
      "array presence not verified"),
-    ("eight health entries and two trait entries", CHECKPOINT,
-     "eight health entries"),
+    ("eleven health entries and two trait entries", CHECKPOINT,  # pin move v0.7.0 S3: the merge
+     "eleven health entries"),
     ("the panel is small and public", None, None),
     ("only template-only narration is verified", LIMITS,
      "Only template-only narration is verified"),
@@ -348,7 +348,7 @@ def _readme_release_panel_workflow():
     _require("release section follows Quickstart", rel[0] > quick)
     _require("requirements phrase", REQUIREMENTS_PHRASE in flat)
     sec = _flat(_release_section())
-    for phrase in ("eight health-related entries", "two trait entries",
+    for phrase in ("eleven health-related entries", "two trait entries",  # pin move v0.7.0 S3: the merge
                    "built reproducibly from public references",
                    "docs/panel-curation.md",
                    "data/targets.release-evidence.json",
@@ -2440,9 +2440,9 @@ def _s3b_multi_allelic_rows_have_note():
     multi = {v["rsid"]: v["alternate_alleles"] for v in _release_panel_variants()
              if len(v.get("alternate_alleles") or []) > 1}
     _require("no multi-allelic entry in the release panel", multi)
-    # pin move v0.7.0 S2: the staged carriers are in no release panel; V070S2.staged_join gates their notes
+    # pin move v0.7.0 S3: the three staged carriers are shipped rows, held to the note rule like every other
     trp = importlib.import_module("test_release_panel")
-    shipped = {r["rsID"] for r in trp.v070s2_shipped_t1(trp.doc_tables(trp.read_doc())["T1"])}
+    shipped = {r["rsID"] for r in trp.doc_tables(trp.read_doc())["T1"]}
     included = {rs: lim for rs, lim, dec in _t1_rows() if dec == "included" and rs in shipped}
     for rsid, alts in sorted(multi.items()):
         _require("%s has no included T1 row" % rsid, rsid in included)
@@ -5561,7 +5561,7 @@ POST051_README_LIMITATION = "merged for v0.5.0 and unchanged in v0.5.1 (tag v0.5
 POST051_APPROVED_SENTENCES = (  # pin move v0.6.0 S5: the v0.6.0 wording follows the v0.5.1 history
     POST051_README_LIMITATION,
     "merged for v0.5.0 and unchanged in v0.5.1 (tag v0.5.1);",
-    "24 entries in all; v0.5.1 shipped (tag v0.5.1),",
+    "27 entries in all; v0.5.1 shipped (tag v0.5.1),",  # pin move v0.7.0 S3: the merge
 )
 POST051_SHIPPED = re.compile(
     r"\b(?:Version |v)0\.5\.1 shipped \(tag(?:ged)? v0\.5\.1\)"
@@ -6132,6 +6132,8 @@ LOOP_SPEC_V070S0_LINES = (
     '- **S3 text approval T3 (v0.7.0).** retina-degeneration; sha256 b9d81e651be63c39513bb93d558173486b6c67246f4db9b4765bd3ea233438a7; rs62653012; "RPE65-related recessive retinopathy"; approve; 2026-12-31.',
     # pin move v0.7.0 S3: the temp-size bound record follows the S3 text approvals
     '- **S3 temp-size bound (v0.7.0, 2026-12-31).** The owner answered "yes": `PEAK_LIVE_BYTES` in tests/test_tmp_hygiene.py moves from 66,000,000 to 76,000,000 bytes. Measured live peak of the guard suite\'s temp parent: base 65,410,032; C2 tip 66,198,598; head of the first S3 build 66,205,517.',
+    # pin move v0.7.0 S3: the record of the merge follows the temp-size bound record
+    '- **S3 panel merge (v0.7.0, 2026-12-31).** rs1801152, rs80338737 and rs62653012 are merged into the three release data files with the approved texts T1 to T3; the panel holds 27 entries and `panel_version` stays 0.6.0. Before the merge the entries, evidence and built panel equalled those of the v0.6.0 tag. The passages of T1 to T3 were read a second time by snp-v070-S3-R-SPEC-r462, whose recomputed passage hashes table T10 of docs/panel-curation.md records; the earlier record of snp-v070-S3-R-SPEC-r459 stays as history. The three texts are unchanged. The successor frequency capture (manifest sha256 6f9bea7a8de509a2a447728a770e12131f2e2285d52dce812d8a19b324a5adc1) was checked file by file against its manifest, and its eight stored records equal both the earlier answers and the new ones.',
 )
 
 

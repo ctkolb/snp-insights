@@ -1,0 +1,9 @@
+#Invented synthetic raw data for the v0.7.0 carrier entries; not a real person.
+#Data was collected using AncestryDNA array version: TESTARRAY-1
+#Data is formatted using AncestryDNA converter version: TESTCONVERTER-1
+#Genetic data is provided below as five TAB delimited columns.
+#using human reference build 37.1 coordinates.
+rsid	chromosome	position	allele1	allele2
+rs1801152	12	103234251	G	T
+rs80338737	15	45661562	C	C
+rs62653012	1	68903895	C	C

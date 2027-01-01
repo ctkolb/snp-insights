@@ -115,6 +115,18 @@ TEXTS = {
         "text": "<label> is a condition that affects several organ systems, among them the airways, the pancreas, "
                 "the intestine and the sweat glands.",
         "applies_to": [{"rsid": "rs113993960", "label": "Cystic fibrosis"}]},
+    "phenylalanine-buildup": {
+        "kind": "condition",
+        "text": "<label> is an inherited condition in which the amino acid phenylalanine builds up in the blood.",
+        "applies_to": [{"rsid": "rs1801152", "label": "Phenylketonuria"}]},
+    "creatine-making": {
+        "kind": "condition",
+        "text": "<label> is an inherited condition that disturbs how the body makes creatine.",
+        "applies_to": [{"rsid": "rs80338737", "label": "Arginine:glycine amidinotransferase deficiency"}]},
+    "retina-degeneration": {
+        "kind": "condition",
+        "text": "<label> is an inherited condition in which the retina of the eye degenerates over time.",
+        "applies_to": [{"rsid": "rs62653012", "label": "RPE65-related recessive retinopathy"}]},
     "gene-enzyme-medicines": {
         "kind": "gene",
         "text": "<gene> is a gene for an enzyme that helps the body process some medicines.",

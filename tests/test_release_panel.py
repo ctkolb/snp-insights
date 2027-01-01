@@ -3096,10 +3096,10 @@ def _run_real(attempt):
         ("R1B.targets_bijection_with_included_rows",
          # pin move r233 item 2 (ruling D1): the included prompt rows are in bijection with the staged fast-track entries
          # pin move r241 item 1 (owner answer C1): so are the rows of every rsID staged in that file (a staged carrier)
-         # pin move v0.7.0 S2: the staged carriers leave T1 here, after their partition is proved
-         lambda x, t, g: real_bijection_errors(v070s2_shipped_t1(t["T1"]), g)),
+         # pin move v0.7.0 S3: the staged carriers are shipped rows
+         lambda x, t, g: real_bijection_errors(t["T1"], g)),
         ("R1B.doc_row_matches_targets_fields",
-         lambda x, t, g: check_row_matches_entries(v070s2_shipped_t1(t["T1"]), _entries(g))),
+         lambda x, t, g: check_row_matches_entries(t["T1"], _entries(g))),
         ("R1B.reserves_not_in_targets", lambda x, t, g: check_reserves_not_in_targets(t["T1"], _entries(g))),
         ("R1B.genome_build_grch37", lambda x, t, g: check_build(g if isinstance(g, dict) else {}, t["T1"],
                                                                  resolutions=strand_resolution_rows(x))),
@@ -4225,7 +4225,7 @@ def _run_r58(attempt):
     def evidence_file_matches_curation():
         text = read_doc()
         tables = doc_tables(text)
-        t1 = {r["rsID"]: r for r in v070s2_shipped_t1(tables["T1"])}  # pin move v0.7.0 S2: the shipped rows
+        t1 = {r["rsID"]: r for r in tables["T1"]}
         t2 = {r["rsID"]: r for r in tables["T2"]}
         t5 = {r["rsID"]: r for r in tables["T5"]}
         path = os.path.join(DATA, "targets.release-evidence.json")
@@ -4958,7 +4958,8 @@ def _run_r65(attempt):
 # pin move v0.6.0 S2a (RD-80 item 4): the panel holds the approved content fields and their source row (was 746f8d3c2f32be70febd8207acc2356d01f2f5298cbab30946e50fdfedd345ab)
 # pin move v0.6.0 S2b (E6, E10): the approved explanations of the entries and gene tables (was 1ed7523423bd9c4181b0276a7c4e83996e455e79ae9bd575487db4a785027cac)
 # pin move v0.6.0 S5 (release verification): the version stamp 0.6.0 (was c729f6377388c9053763df1928be9668c24cade0d197aba1ece3dd7b421fc10b)
-REVIEWED_PANEL_SHA256 = "600aa108e73d190dafc2e3e4deaec67b538eb9eb75eea5fd7d0fd7a989aaaae9"
+# pin move v0.7.0 S3: the three merged carriers (was 600aa108e73d190dafc2e3e4deaec67b538eb9eb75eea5fd7d0fd7a989aaaae9)
+REVIEWED_PANEL_SHA256 = "48c7871ba23aa6411e088437a0773115aaf69b63e188edb317365f56211b5da1"
 N1_DBSNP_ORACLE = {
     "rs1800562": {"chromosome": "6", "position": 26093141,
                   "reference_allele": "G", "alternate_alleles": ["A", "T"]},
@@ -5018,7 +5019,8 @@ R67_PANEL_CURATED = {
 }
 R67_PANEL_SOURCES = {
     # pin move r266 item 4: the labels state the merged panel (nine curated captures, then the frozen pack of 2026-12-07 with fifteen entries)
-    "dbSNP": {"release": "variation-api-2026-11-11 (3 entries), 2026-11-14 (5 entries), 2026-11-23 (1 entry) and 2026-12-07 (15 entries)", "retrieved_at": "2026-11-23T19:22:03Z"},
+    # pin move v0.7.0 S3: the three placements of 2026-12-30
+    "dbSNP": {"release": "variation-api-2026-11-11 (3 entries), 2026-11-14 (5 entries), 2026-11-23 (1 entry), 2026-12-07 (15 entries) and 2026-12-30 (3 entries)", "retrieved_at": "2026-11-23T19:22:03Z"},
     "ClinVar": {"release": "variant_summary-2026-11-14", "retrieved_at": "2026-11-23T19:22:03Z"},
     "gnomAD": {"release": "graphql-2026-11-11 (3 entries), 2026-11-14 (5 entries), 2026-11-23 (1 entry) and 2026-12-07 (15 entries)", "retrieved_at": "2026-11-23T19:22:03Z"},
     "GWAS Catalog": {"release": "opentargets-2026-11-11 (3 entries); opentargets-2026-11-14 (4 carriers); gwas-catalog-rest-2026-11-14 (rs11591147); gwas-catalog-rest-2026-11-23 (rs10741657)", "retrieved_at": "2026-11-23T19:22:03Z"},
@@ -8217,131 +8219,139 @@ S2_T11_OWNER = "E5, 2026-12-24"
 # findings digest stands, and the earlier Markdown digest is kept in the comment beside the new one
 # pin move v0.6.0 S3b (RD-51, RD-52): the Markdown as printed has a reference list per section; both earlier digests
 # stay in comments
+# pin move v0.7.0 S3: the three merged carriers and the invented carrier fixture (comparison 2 pins every other difference)
 S2_ACTUAL_PINS = {
     'raw.fast-track.cftr.synthetic.txt':
-        ('9ac0fb1bf765d38bf0123139ac3161a54f35d8ed75a9842a128bed178e56a809',
+        ('4a7d40989779ce5ac980d0ed8995f209978b4ce30e17b11fa027e22db332308f',
          # was '8935a5bc7abe358693bf49885a9cb9459cafa5e4184d29a998fb96fca32109cc'
          # was (S3a) 'ea6062eae1ce2ca738705058b8853897a2c84bcd5ccf7e2fce90762a31ebdd6d'
-         '503a1cb4fa3047f32e85f6441f72898944e2e80248b65e2c978d9b08c3625eb4'),
+         'f92f36f0a153550be75eb308e9c4eb9914ef5e49fc852186ed1ba11fd5754780'),
     'raw.fast-track.states.synthetic.txt':
-        ('f1a2f3ef51239ed18775f1fdb334e94a2fbd69b228e03bf427d81c21393a4a32',
+        ('a374ebd37122096d622b542fbf2f0698f28e49b33905cc6efffb12dbfa2256e2',
          # was 'eb90630f5c8ec43aad25ff662f4655f7830269adece28641ed95ea835587d767'
          # was (S3a) 'edbd514cada55e1c8fccbb1a0a4357a472b55dfeb6948789be675d2508df1ecb'
-         'f8f4268d0f410f55e2a54d891f7760751b6921fc195694d92c9029c08efb1dd2'),
+         '85d2f55e3c5b8754fc5d487c0e0076d8ace6f1413e8cd58c123507aad2ba3bd4'),
     'raw.fast-track.synthetic.txt':
-        ('9595690f7dcf5e4f3fe7d9b0b5ad2df136630a422d4ffbc8ef39fac177d6ec91',
+        ('59cc751c2d715be868bfaaf68ff65e9cd743b70b2c91dfa9d2b102e2081865af',
          # was 'ea06a87348ba583daf15cafe9926e26962800d6a4929454322deda1f526d97d9'
          # was (S3a) 'db39e172e16534e43bf774a0d919616c4d4d9c70d1f0b9eacfe78dacba3ca070'
-         'c02d4ec0c59320cb76f4a38e4e6d659386ec70b948cf429ddb42c5f9d67ae91a'),
+         '242db0acd065ed96fecba854d2783306db9197fa08c57fc476e89c8d85cb822c'),
     'raw.pgx-staged.synthetic.txt':
-        ('bebb32e7edc8efbe257311697cf2ae7924f6a4fee898c266c1e80fa3e8e949a3',
+        ('34da880c4c0e13ee2e3708147187384171e66e5b77884a4adb477c27e32b17d0',
          # was '8ea7cdf673897a7a449ed15d31ac8df97cdb7e11c4fec15078acabea825956b5'
          # was (S3a) '043691740120ebed8e2fe6ebc7782e18edc1b8c35e51326d16c876440d67f074'
-         '72662e05c1d7b3c86e6da5a12e046c8db10dc0e361827df0fabe10d47caef66e'),
+         'b26f04506b486de9cfde67873c5710573d0dcb9c7cf78959c6a6322ab4da8d69'),
     'raw.pgx.synthetic.txt':
-        ('aead17549cb61809250bcab28c1d83fe2a9716c229b88b351479c70fceef6ff7',
+        ('e327b1ddda057443f362219f0814e6afe8af03ec8218091a0604e67d6ffa9143',
          # was '0163583294e67f25d872355f048968526999f675d6186424ae2cd36a96a7ebdd'
          # was (S3a) '9ee4143ea84e698f17833af0ce161bd8d8f68545e3d6f44cdb760264e668b0d7'
-         '51c4980db462935dc21ebc2e3090ec5bc374250b9db65f090f8706a8cd161ea2'),
+         '417fb41006bf19a00aad98a3a1c7a6ae5a72081e9607e47b2d80ff48f4d17e95'),
     'raw.release.synthetic.states.txt':
-        ('10df8138ca5e6cd0373c76d02acc2759b05257624a948946d02e24c82bc5aea4',
+        ('01d042b04008e2949fbb00fc8e577104b3bb141fe0d840680eb930f91e2ae3ca',
          # was 'de88bf0b2ddbb5b8c30ddd25fed66c48f8368504267a36f6f88820f909f9ecd8'
          # was (S3a) '0a56f3a235f466b3bdef51a0e4daa68124ee4adc0b80aa4be991ef868d2266c4'
-         '8dad9ace8d25130bd7e9ac7205856e2345add6b8c12d7b7891aa02b145e55328'),
+         '86145bad46296b5b3909517529c8ada97aaf764c4f5e2bb3d1002d250f6a60e9'),
     'raw.release.synthetic.txt':
-        ('4512f8188241f9bfe53c110911196ab877f05510b43a030ec75bb1b59bbeed71',
+        ('dc016c40c240b5c26fc4f3377e1602f6361cce3d967a035b44609514865e4494',
          # was '398515a2e34f314bb1dbef971b3120fbfe5ff4f6a3ebd4a47cbedeeef8ac1686'
          # was (S3a) 'c6e9a5cc95cf8dbd5073a8351870bfe41ff90400585fd00cfd6332c1c12c3b0d'
-         'a4571b2fb0c6bb18cb54853bfeefc1fb04e6cee768157c88aef12b34a5c2a07f'),
+         '40b44bd5945c42907dc2577db9933927e8a5ab283373e2359ad1da3773fdb25e'),
     'raw.sample.txt':
-        ('c109508f2f49119b452022550b45a2455f6b98b15f279f8bf7f7c8acbea8f482',
+        ('5b42922779076839a7aa02144e5d26fcde8f014b2771e4fc249779a951a94e7f',
          # was '039bf1c9d939b279e922cf6856ca422f1a9ed3af64ace65e994bd68a22f28f86'
          # was (S3a) 'e0e848ef7785e5a433a0708f7624eb3b675bf4ca0542db49bf94c698fe4c9dc4'
-         '30d1a76720cd6a1132cac757e8feef04d4717df66ca3ea132bdc9afb2d2c6406'),
+         'a59bee35bcf3fddf24b7bdbc52fc146ed81592147101c41fccc1a4b526eeb32b'),
     'raw.sex.txt':
-        ('9821cf5fccf64362dbaa1d8422a48d6cf4a6eadeb38174ac17b4108c4d1cebe2',
+        ('82e32c0617c3d9e099d30fd0a6d7c097d252103cde8d2ff01a754a506b4ccc1e',
          # was 'ac4f388fa41898794bf8508c4518d4fa6a0a14e58b67777cb92831590cf73dcf'
          # was (S3a) 'eea153a097a66b92e8887ffc72d43b7f53fb32c36bc5b32f9a59eee11993659a'
-         '0560503c3938ae1fbaf8565a3830d0d78ccdf37d946c7f22a42695097f800366'),
+         'a8253f0bd5c30d97102aaba50f6617521852081203811652d262af3154964689'),
     'raw.v050.frames-female.synthetic.txt':
-        ('3a2269f7df320cfd5d46f3fef375a916b65a63bea4f04ea85a75417b85cfdf49',
+        ('2f0a79e3e5a72e7955c7514156a8faa2797e77f51863e20e955bb8021bd9ddd9',
          # was '20e08b8f8873768aeb8eb67c9dc6c54726211771a1142b209efce6b503e5daf1'
          # was (S3a) '59301da449ab446cc5be4024ac21831a28af3877bb0d4a1fb97b863215c19615'
-         'ba3e248b6458e16ae4405f76e3d8d946fdf87f9ed5320a9f2756fca3959fba36'),
+         'e0fa825142c840f9dd21299f945055e65a795ce68865e0942dc9fa88acade437'),
     'raw.v050.frames-male.synthetic.txt':
-        ('29043d905e25ac0aa08d7a994338eb34e64d9bb61452af90deafd984d6d24c64',
+        ('559338f6b7911e8d239a364b45c31de4aafe230b6b4e6e68d4025bbb446c193a',
          # was '19791a303955c8044acc6fef91cf1090ef05753275516ddab08749cc53fbc9f3'
          # was (S3a) 'f76987b6103b92b559952aff32d0a6518bccca9f7d886855d5c111d7cfa457c5'
-         '142cd4ea76023f708e7dccefafee9968798aea805886dff577fff0c70f09df69'),
+         '4bce6117bf837334a13c6c3829f9c86ed35ed4dac8aa45d9e7c5a4efb00e4811'),
     'raw.v050.frames.synthetic.txt':
-        ('f4f564c355e31aeb0f7b09ab180e5afcb5de6d7f126318389be71a97c6955a2f',
+        ('bf983c54a873bc718e69d230ea37c68c3b0a2fbc5dd4ecd57765887e6a308d5f',
          # was '30da1a1bed4ebd5133cf2825a613614dc85e9ff230ac77dd243985725e20fe02'
          # was (S3a) '98b421ed977e7c168f97701f1bbf2049c418c6040020cc30fedfcbd6f52d7696'
-         '7933a8b6781795368edb73d482273d8d00d3ac488ae2b84380e4496c93830fab'),
+         '6bdb4fcb0f81f285586550d89a1747c399439ca87ebd82d4e2cb3d939c50e657'),
     'raw.v050.release-hom.synthetic.txt':
-        ('6ce947410236393abe90c6e64173f72a245cbf17f1bd2cb6f4c7c220331b2934',
+        ('0129ed13474f31e99ad2ef75342275d5be75f5135f50aa46be2000e3afa0ed43',
          # was '7328d13c06c9650dd64579608c5d79731449d933f4cb064990149d8607500d28'
          # was (S3a) 'f95d4e2746848373779218eed50c2d55e997c15b1befdb75d43eb13129e58f91'
-         'c054eba9c64f4ce6e1c012ba0e6bf94b7468cac9091fcb70007c8e610ea0fb20'),
+         'd2cba33d7b6433cbd855cc97de42ccc6739948d93826d95fde79de07ddc3d3f6'),
     'raw.v050.release-missing.synthetic.txt':
-        ('b70222c9df8d129c75e2eb7c19d638463147b5d7ee8fc93e5550303b2be4ffeb',
+        ('49fa5af83aa42f65de6d651817ba544fbfc19d0057b34a179eae93394c18ddf7',
          # was '2b86dd8584a0a30c7f4351695518b9f989b88592561ada0f4cc32684e8f6d7b0'
          # was (S3a) 'e973f261c070d13d6cb4394efe84d32a4fa500af24c632b634de3261b1647eab'
-         'b7bf5b763150e73498a7c56f4f597bfc61ed59d66cd05a3ff8ee86fc5f63b0fd'),
+         'ad43320c212a9088e0100582533e4b24e04fde6edf78325a3d4d40497a302754'),
     'raw.v050.release-named.synthetic.txt':
-        ('6744808af03c28124a49b8aaa3be83b46dccf92065544229264365244371235e',
+        ('ec604823457179a362afed60a939049ad40d718b185b1013ce1c8a67797a3204',
          # was 'd175ac8ff446b6d5cca5c883494e149b2327c71679d77f9c1aef3fe287d94246'
          # was (S3a) '94f7eb0a5aaadd67b0544f954e6eb0382d20ae10080410d8e4b3e3e4f50f86b5'
-         '345fe4673bd6f2cb744270ef7e54ac90004f9c686d61b4ca465be60dafe853c4'),
+         '273ce6672897eee323d57103e6e6126b93402b3dcd857cb487895e0930fab0a7'),
+    "raw.v070.carrier.synthetic.txt":
+        ("1ef8ca3253cea36855eb3390d9a2e85e4d7340dbe3c3f7ab3949339245917a26",
+        "b48efdd960be4727992e4104eeee1023f0ea140039d5b41998c3ce71c1d298f4"),
 }
 # v0.6.0 S5 (RD-81, RD-85, correction F3): the findings as written and the Markdown as printed with the version stamp of
 # this release. The pins above stand, compared with the stamp of v0.5.1 put back.
+# pin move v0.7.0 S3: the three merged carriers and the invented carrier fixture (comparison 2 pins every other difference)
 S2_ACTUAL_PINS_060 = {
     'raw.fast-track.cftr.synthetic.txt':
-        ('451ac6a5b6370f0b2ebb57d415a7418dd7b018eae1cb5367008dbeabcee857bc',
-         '087292d69b7c8a6a9179ec60071b117050e7630e238f09ba74d42f4b22d69b3b'),
+        ('739f6e963006e93451602789273bf03da15d02e7d06ac0efed84a014f852c8e4',
+         'b16f186da25be0dea38d1e29bd09eca7fcf5031d68fd4c9d60fcf9f8646b7d42'),
     'raw.fast-track.states.synthetic.txt':
-        ('61e46ac6fa328d730f39b432a4c7686ac4ea23871444c53177f7ca5dd3ef30ab',
-         'fca73452cfc7708fed48b19ee03bc68bbfcd0e18faf31f71fdafcb582cb014ef'),
+        ('f04bda0f4a43361b77665173328faf4bf1ad474dbf511aa8e579ee9d58248f72',
+         '77cfed2bc0d0c6ceda0b4270def7ece063a5fb2395dd40c7960cca24c295dfa1'),
     'raw.fast-track.synthetic.txt':
-        ('d2074cd8910ad87d459de89224e6efd8c9645f35e5e0777cf0620b97f812bfda',
-         'df3a812b98b06a85a55d3d70990fcaa1e29494389d07cf30dccd5c62105366f1'),
+        ('3de7b9bd0597a0ec5fe92d669a9a529e45d974bdbcb187e184622cb3ac4cc1a6',
+         '59cfb7cb130bc42dd9f0e91ba9da553b670baadee19f532b74469f451b23c8f7'),
     'raw.pgx-staged.synthetic.txt':
-        ('c07b2e3948882bba0cb2ce64c727b36e79908be91afe3113952eb8184718dbcd',
-         '04466561ae2d160119184f9ed3d8ec101d8c20370780080cd22599696cc415ce'),
+        ('acca62de4ee4fc85f988b1535f97cbe33c7f7247bc74d7012fa965de527a970d',
+         'b0d6bf0827a6d34504221d3d401cd431f5d0307c40b76dca8dba7c3a03e0c770'),
     'raw.pgx.synthetic.txt':
-        ('aecba6861f8817d3c0e4ff67fa3d53530fb94c9d45d327f255ecf4a99ade48f1',
-         'b6872c324dfda6a65813bdbfa0a1892251640ac5fcce9bb9e49ad6e34997ae6c'),
+        ('7ed70d98afdcfd0720945f9f3bf8657b57e3c222e2c3fab8d57ee5fb885d7fa3',
+         'dcfab9f15f9bf06c1c5c23a86114fd46ed88668b15a2bea4b5335b78f260912e'),
     'raw.release.synthetic.states.txt':
-        ('383df9c69629ad751aca620f982f94778b0e94902a24924f5192a186733dab80',
-         'f591b8a2b4c56b7b2977195ae9de10390ade53f75e7c73a506197dff0add00a1'),
+        ('a2c1453de4928ebafae13d07927266ba89389d0d6eae45fabf6d62194bdd3a33',
+         '970d10c997486aa31f0df1aa8671a0f534cead6d44d2ba4d8de38f9f34967f6f'),
     'raw.release.synthetic.txt':
-        ('e8f2873bd6fc3909ce33a6e3bf50778466fcc2f7f714c3a6831f4581c3f39c23',
-         '4ca0b6495c3941aec0bb2bc2850c76a9f1de0897885f6fd4cdae9c2fa2a5920a'),
+        ('9708a9438bfb8b1163dbd0f10128ab6c1505562267dc6d93db9f309a11f65c63',
+         'f77fcf48f472958cd8afb44adc644952cd2a974c18fbb377163616daa6180ddb'),
     'raw.sample.txt':
-        ('b0002e2969e3375c67c0f69031719a13688af9a5f6ba70bf6357c89d3b079490',
-         'c8ad0a8b984ac18e99d5e44577cf7832d90c20b82f0ef69b7352b72dc99aa180'),
+        ('9b7806c115e3a7321fb4e54bea64698c30cdb8a65b109816fa52b4fe2de544d3',
+         '91861653497836a3c247dc62f78350aab3bfb4faa4d059896c0a8cb9370164cf'),
     'raw.sex.txt':
-        ('de891a71c2edc0c4f41b6885150ee56cc215432488276036d2996bff1befba33',
-         '05d55992efcaf5c15cdba3d3502d61068c02649d4bda0129940f2d20cec0893b'),
+        ('cc96fc9c0383f6bb4b59a8825e490e1c381594b6bdfb3d2c00ead47cfd242303',
+         '5f19783481dbccb226324b84928dd8293c452085b4e44655639085bf6d0789b0'),
     'raw.v050.frames-female.synthetic.txt':
-        ('9bcca9c869cd399edae9aa5486a94ce6505e0250993421e0938dfb94ba9f983f',
-         '081e2eb772a15d054709e9d94e0cfe4a22eb26efe1d24916c0a77f0aaed6d41a'),
+        ('5fe794d307ee1f7cb8553ad32e9ab9d91aefe3acd5b6c264c5e2c1846ca2bc45',
+         '63cde07404d5ef40a9e922479c4477e6d1a0aea7015b05e8dd3051aeb473bb87'),
     'raw.v050.frames-male.synthetic.txt':
-        ('4c9f90464328d16b2717e5d11cac3b5f81430eec721f21cb8189dc80891253c8',
-         '1a7115f6ec28cd3af4161eb4308bd3fb3a2270fa8cf6e91c6b918bc167899fc6'),
+        ('db92ea3eb5ff3321dff17a1a5db5b188558201bbd0d944cc85e007a59d47960a',
+         'ba2deadd1de9108087aea226041fc9d4ae02e943fbdffd8cf08d7cf3f5640c53'),
     'raw.v050.frames.synthetic.txt':
-        ('34719a270c266780e74a3be2ab92fb65e2c1fd19abdb79a2e54382ea6f9c783d',
-         'ce5d03f9c2195c9df886cbf5769ee9c5638a6d65d915ee119bfc4e21ec756883'),
+        ('70a3af96ff8d9d1c0a7459a026936992dbdc91eb817098df75dc2f2a9b247217',
+         '844906604f6601b5aeb696acd177f28f332df842e64a5883131b004e0755cda0'),
     'raw.v050.release-hom.synthetic.txt':
-        ('1e536385e0e92d125e224ad48f527b4b37f01116aa82db46c6097c0de4c2eb38',
-         'cbdbd14d12df41f59d9890690aa886a032be7be6b42e791b81eca8e373829bbc'),
+        ('69b3a5b3d9cc1148bc3de74262bed660b969ec7d5dabed11055d4bcd39b3fed2',
+         'd5f1bcbac1cef95c2666eb49c509e1a520c63f225f650c2b448afbd2db992355'),
     'raw.v050.release-missing.synthetic.txt':
-        ('714cbd92d95a7d10767b6986ac4ab1cd9d64b6118117fd1963f5dd411f5cdfe7',
-         'bb4e8c4e803d42cd2949ecb0a4dad00009e24f17ac7567a5bee9cfd1cb1b3e5f'),
+        ('94c226a2666c7255f461779aeec0d74afd488236565c5b692de0d26c6f8ecf85',
+         'de3e911d72412e3fde60d7c9d14bb5103fe2571fa5121e48762331e4591f4ef8'),
     'raw.v050.release-named.synthetic.txt':
-        ('2ef3767677e4708d0847371d82f892893f2f4c141643bd48c86aee279ccf9c5a',
-         'dd952fe302ff26b1fce6649608d61896d1b4e68e798c895147ba6acb22d24743'),
+        ('be6d57b8b85694ca2325d6ce76fee83c25917f3905d9c2d0ec6cbe573d5935a7',
+         '2aa9e90aa5fcd18969c99e7424baa619c0234efaccc4517058ee2413f7cd3d25'),
+    "raw.v070.carrier.synthetic.txt":
+        ("cfa7a670fd8058c25669cc73c3997da676fb31a353c27ec2909a44cb2a117f6f",
+        "dd1994e10d4402528c6d3aaea944da99d3d97e79574b424ee0881d680599e74d"),
 }
 S2_RECORD_GROUPS = ("afr", "amr", "asj", "eas", "fin", "nfe", "sas")
 S2_RECORD_HEADER = ["rsID", "variant id", "gnomad_af dataset", "dataset", "found", "filters", "ac", "an", "af"] \
@@ -8567,8 +8577,9 @@ def _run_v060s2(attempt):
              if isinstance(value, list)]) is None)
         _require("the source rows end with the approved one: %d" % len(panel["sources"]),
                  len(panel["sources"]) == 6 and panel["sources"][5:] == S2_ADDED_SOURCE_ROWS)
+        # pin move v0.7.0 S3: the statement is on the panel without the three later entries (V070S3.merged_rebuild pins them)
         _require("everything else is the panel before the list",
-                 _v030_digest(s2_without_additions(panel)) == S3B10_FT_DIGEST)
+                 _v030_digest(s2_without_additions(v070s3_pre_merge_panel())) == S3B10_FT_DIGEST)
         _require("the list is the approved inventory in panel order",
                  tuple(e["key"]["rsid"] for e in approved["entries"]) == S2_ENTRY_ORDER
                  and sorted(approved["genes"]) == sorted(s2_gene_owners())
@@ -8589,7 +8600,7 @@ def _run_v060s2(attempt):
         aliases = annotate.load_aliases(ALIASES_PATH)
         fixtures = sorted(n for n in os.listdir(os.path.join(ROOT, "fixtures"))
                           if n.startswith("raw.") and n.endswith(".txt"))
-        _require("the shipped raw fixtures: %d" % len(fixtures), len(fixtures) == 15)
+        _require("the shipped raw fixtures: %d" % len(fixtures), len(fixtures) == 16)  # pin move v0.7.0 S3: was 15
         for fixture in fixtures:
             doc = annotate.build_findings(os.path.join(ROOT, "fixtures", fixture), panel, aliases)
             got = {}
@@ -10359,17 +10370,19 @@ S3B10_FT_COUNTS = {"entries": 3, "evidence": 1}
 # pin move v0.6.0 S5 (release verification): the version stamp 0.6.0 (was 80b80d9a9fa1aa72230c4ba50eb10827691e489fe2b7af4550c55280ec40161f)
 S3B10_FT_DIGEST = "5385a4885d05f485d17c6b720d87aff32d131403ae98e17f305e924fea295980"
 # pin move r292 item 2: the three files moved with their panel_version line only (were f111193852f37397f25420bebd4656ea50e3dcdc052d9de69da0b961f265b734, cdf4d15056399b0014fb778b1699ae8e94d180a0596cb6889b6b4350bbc463e3 and 6c9f7332dfc7c8c91d13c9dc764e6ef25f1daf7ac676178dd6f23b147ba8f3ab)
+# pin move v0.7.0 S3: the merge of the three approved carriers (were 8900f95c70ff9c2ea8cf8c970fa2a5bb172f20724b53c626aab2a9391a0d10c0,
+# 600aa108e73d190dafc2e3e4deaec67b538eb9eb75eea5fd7d0fd7a989aaaae9 and 64369bf42ec5b36fe2c306521c5ccbad415c6923ac952bdd5c54410e38098d61)
 S3B10_SHIPPED_SHA256 = {
     # pin move r255 item 2: the three files after the merge and the rebuild (were 25ea15ff..., 40231a7b... and f9ef7d59...)
     # pin move v0.6.0 S5 (release verification): the version stamp 0.6.0 (was 2dbaf05329993abd3d476f157b1cc7c0f985de011d47df3326305f6147131543)
-    "data/targets.release.json": "8900f95c70ff9c2ea8cf8c970fa2a5bb172f20724b53c626aab2a9391a0d10c0",
+    "data/targets.release.json": "fbc4ba39b2573181c77b6d85fa21df0b4a07904a8ea86ab1f6f00fd6a4094339",
     # pin move r266 item 4: the dbSNP and gnomAD source labels (was 678880be3631c7b72f4ea38f077b79f1405da2c41e2e2981b3cd84e98d00ec40)
     # pin move v0.6.0 S2a: the content fields and their source row (was 746f8d3c2f32be70febd8207acc2356d01f2f5298cbab30946e50fdfedd345ab)
     # pin move v0.6.0 S2b: the approved explanations (was 1ed7523423bd9c4181b0276a7c4e83996e455e79ae9bd575487db4a785027cac)
     # pin move v0.6.0 S5 (release verification): the version stamp 0.6.0 (was c729f6377388c9053763df1928be9668c24cade0d197aba1ece3dd7b421fc10b)
-    "data/targets.release-panel.json": "600aa108e73d190dafc2e3e4deaec67b538eb9eb75eea5fd7d0fd7a989aaaae9",
+    "data/targets.release-panel.json": "48c7871ba23aa6411e088437a0773115aaf69b63e188edb317365f56211b5da1",
     # pin move v0.6.0 S5 (release verification): the version stamp 0.6.0 (was b4bd496b921d992a2f422a77b43a238edc6832fe2e04180e7179a6f79049684c)
-    "data/targets.release-evidence.json": "64369bf42ec5b36fe2c306521c5ccbad415c6923ac952bdd5c54410e38098d61",
+    "data/targets.release-evidence.json": "6ad44bd53c9cc14a2aa5ef38663133b24e5600a134fd220a4d9f4f41f234aec6",
 }
 S3B10_FT_KEYS = ("note", "variants", "evidence", "build_inputs", "provenance")
 
@@ -12181,7 +12194,7 @@ def _run_r241_cftr(attempt):
         # a shipped entry, so the count and the shipped-row gates apply to it
         t1 = doc_tables(read_doc())["T1"]
         _clean(check_1bb_included_count_within_goal(t1), "the eleven carrier rows within the carrier bound of 11")
-        t1 = v070s2_shipped_t1(t1)  # pin move v0.7.0 S2: the three staged carriers are not shipped rows
+        t1 = v070s3_prior_rows(t1)  # pin move v0.7.0 S3: the named drop of the three merged carriers
         with v070s2_carrier_bound(V070S2_PRIOR_CARRIER_BOUND):
             _clean(check_1bb_included_count_within_goal(t1), "the eight carrier rows within the carrier bound of 8")
         shipped = [r for r in shipped_t1_rows(t1) if r["decision"] == "included"]
@@ -12281,12 +12294,15 @@ R255_GOLDEN = {
 
 
 def r255_staged_rsids():
-    """The rsIDs of the two staged files (the entries the merge adds to the nine)."""
-    return {v["rsid"] for rel in (STAGED_PGX_REL, S3B10_FT_REL) for v in _v030_read_json(rel)["variants"]}
+    """The rsIDs of the three staged files (the entries the merges add to the nine)."""
+    # pin move v0.7.0 S3: the staged carrier file is merged too
+    return {v["rsid"] for rel in (STAGED_PGX_REL, S3B10_FT_REL, V070S2_STAGED_REL)
+            for v in _v030_read_json(rel)["variants"]}
 
 
 def r255_nine_targets():
     """The nine-entry targets file: the shipped targets without the rsIDs of the staged files (D-6)."""
+    v070s3_require_merged_identity()
     base = _v030_read_json("data/targets.release.json")
     drop = r255_staged_rsids()
     base["variants"] = [v for v in base["variants"] if v["rsid"] not in drop]
@@ -12295,6 +12311,7 @@ def r255_nine_targets():
 
 def r255_nine_evidence():
     """The nine-entry curated evidence file: the shipped file without the staged carrier evidence and the pgx block."""
+    v070s3_require_merged_identity()
     base = _v030_read_json("data/targets.release-evidence.json")
     drop = r255_staged_rsids()
     base["entries"] = [e for e in base["entries"] if e["rsid"] not in drop]
@@ -12305,6 +12322,7 @@ def r255_nine_evidence():
 def r255_nine_entry_panel(panel):
     """The nine-entry base: the panel without the rsIDs of the staged files (D-6), the pgx gene block and the CPIC source, with
     the source labels of the nine curated captures (r266 item 4)."""
+    v070s3_require_merged_identity()
     base = json.loads(json.dumps(panel))
     drop = r255_staged_rsids()
     base["variants"] = [v for v in base["variants"] if v["rsid"] not in drop]
@@ -12399,7 +12417,8 @@ R255_STAGED_SHA256 = {
     STAGED_PGX_REL: "ea1e26315b64a0325aceaf3d376dc4e52f0147c36465fa3ae20aa8e1e6286bc0",
     S3B10_FT_REL: "16d4cc2fb3ccc61b28b46472726588c789c2d798c479f7e4f59367cc9dcfc961",
 }
-R255_PAIRS = {("carrier", "carrier_status"): 6, ("carrier", "risk_association"): 2, ("trait", "trait"): 2,
+# pin move v0.7.0 S3: 6 carriers of carrier_status and the three approved ones
+R255_PAIRS = {("carrier", "carrier_status"): 9, ("carrier", "risk_association"): 2, ("trait", "trait"): 2,
               ("pgx", "pgx_gene"): 12, ("prompt", "discussion_prompt"): 2}
 
 
@@ -12417,49 +12436,55 @@ def _run_r255_merge(attempt):
         pgx, ft = _v030_read_json(STAGED_PGX_REL), _v030_read_json(S3B10_FT_REL)
         targets, evidence = _s3b9_merge()(r255_nine_targets(), r255_nine_evidence(), pgx)
         targets, evidence = _s3b10_merge()(targets, evidence, ft)
-        _require("data/targets.release.json is the merge of the nine and both staged files, byte for byte",
+        # pin move v0.7.0 S3: the staged carrier file is the third merge
+        v070 = _v070s2_staged()
+        targets, evidence = _s3b10_merge()(targets, evidence, v070)
+        _require("data/targets.release.json is the merge of the nine and the staged files, byte for byte",
                  _r255_dump(targets) == _r255_file_bytes("data/targets.release.json"))
         _require("data/targets.release-evidence.json is the merged evidence file, byte for byte",
                  _r255_dump(evidence) == _r255_file_bytes("data/targets.release-evidence.json"))
         # v0.6.0 S2: the shipped panel is the command line's own build with the shipped list; the pinned digest is of the
         # historical build with the empty list; without the verified additions the two are the same panel
-        built = _staged_combined_build(pgx, ft, raw=True, approved=None)
+        built = _staged_combined_build(pgx, ft, raw=True, approved=None, later=(v070,))
         _require("data/targets.release-panel.json is the offline rebuild of the merged files, byte for byte",
                  built == _r255_file_bytes("data/targets.release-panel.json"))
         historical = json.loads(_staged_combined_build(pgx, ft, raw=True))
         digest = hashlib.sha256(json.dumps(historical, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
         _require("the historical rebuild has the pinned combined digest (got %s)" % digest, digest == S3B10_FT_DIGEST)
+        # pin move v0.7.0 S3: without the three later entries as well (the build is the file, required above)
         _require("the shipped panel without the verified additions is the historical rebuild",
-                 s2_without_additions(json.loads(built)) == historical)
+                 s2_without_additions(v070s3_pre_merge_panel()) == historical)
         return True
     attempt("R255.the_three_files_reproduce_from_the_merge_and_the_rebuild",
             the_three_files_reproduce_from_the_merge_and_the_rebuild)
 
-    def the_merged_panel_holds_twenty_four_entries_in_merge_order():
+    def the_merged_panel_holds_twenty_seven_entries_in_merge_order():
         panel = read_panel()
         counts = {}
         for v in panel["variants"]:
             counts[(v["category"], v["result_type"])] = counts.get((v["category"], v["result_type"]), 0) + 1
         _require("the merged panel holds %r, got %r" % (R255_PAIRS, counts), counts == R255_PAIRS)
         pgx, ft = _v030_read_json(STAGED_PGX_REL), _v030_read_json(S3B10_FT_REL)
-        want = list(R255_NINE) + [e["rsid"] for e in pgx["variants"]] + [e["rsid"] for e in ft["variants"]]
+        v070 = _v070s2_staged()
+        want = (list(R255_NINE) + [e["rsid"] for e in pgx["variants"]] + [e["rsid"] for e in ft["variants"]]
+                + list(V070S3_APPROVED))  # pin move v0.7.0 S3: the three approved carriers follow, in decision order
         _require("the order is the nine, the twelve PGx entries, then the fast-track entries: %r"
                  % [v["rsid"] for v in panel["variants"]], [v["rsid"] for v in panel["variants"]] == want)
-        _require("24 entries: nine, twelve, two prompts and one carrier", len(want) == 24
+        _require("27 entries: nine, twelve, two prompts and four carriers", len(want) == 27
                  and [e["result_type"] for e in ft["variants"]] == ["discussion_prompt", "discussion_prompt", "carrier_status"])
         _require("the panel records the seven PGx genes", sorted(panel.get("pgx_genes") or {}) ==
                  sorted(pgx["pgx"]["genes"]))
         targets, evidence = _v030_read_json("data/targets.release.json"), _v030_read_json("data/targets.release-evidence.json")
-        _require("the shipped targets list the same 24 rsIDs in the same order",
+        _require("the shipped targets list the same 27 rsIDs in the same order",
                  [v["rsid"] for v in targets["variants"]] == want)
-        _require("the shipped evidence file holds the pgx tables block and the CFTR entry",
-                 evidence.get("pgx") == pgx["pgx"] and evidence["entries"][-1] == ft["evidence"][0])
+        _require("the shipped evidence file holds the pgx tables block, the CFTR entry and the three new ones",
+                 evidence.get("pgx") == pgx["pgx"] and evidence["entries"][-4:] == ft["evidence"][:1] + v070["evidence"])
         for name, doc in (("targets", targets), ("evidence", evidence), ("panel", panel)):
             _require("%s: panel_version is 0.6.0 (release verification, v0.6.0 S5)" % name,
                      doc["panel_version"] == "0.6.0")
         return True
-    attempt("R255.the_merged_panel_holds_twenty_four_entries_in_merge_order",
-            the_merged_panel_holds_twenty_four_entries_in_merge_order)
+    attempt("R255.the_merged_panel_holds_twenty_seven_entries_in_merge_order",
+            the_merged_panel_holds_twenty_seven_entries_in_merge_order)
 
     def the_staged_files_stay_byte_identical():
         for rel, want in R255_STAGED_SHA256.items():
@@ -12478,10 +12503,11 @@ def _run_r255_merge(attempt):
         kinds = {}
         for f in doc["findings"]:
             kinds[f["result_type"]] = kinds.get(f["result_type"], 0) + 1
-        _require("the shipped panel gives a 1.3.0 document of 19 findings, got %s and %r"
+        # pin move v0.7.0 S3: 19 findings and the three new not-covered carrier findings
+        _require("the shipped panel gives a 1.3.0 document of 22 findings, got %s and %r"
                  % (doc["schema_version"], kinds),
-                 doc["schema_version"] == "1.3.0" and len(doc["findings"]) == 19
-                 and kinds == {"carrier_status": 6, "risk_association": 2, "trait": 2, "discussion_prompt": 2,
+                 doc["schema_version"] == "1.3.0" and len(doc["findings"]) == 22
+                 and kinds == {"carrier_status": 9, "risk_association": 2, "trait": 2, "discussion_prompt": 2,
                                "pgx_gene": 7})
         return True
     attempt("R255.the_shipped_build_reads_the_merged_panel", the_shipped_build_reads_the_merged_panel)
@@ -12508,7 +12534,8 @@ def _run_r255_retired(attempt):
     def a_merged_entry_is_counted_and_compared():
         text, t, targets = _real_world()
         _clean(real_included_count_errors(t["T1"]), "the eleven real carrier rows, the staged ones counted")
-        rows = v070s2_shipped_t1(t["T1"])  # pin move v0.7.0 S2: the three staged carriers are not shipped rows
+        rows = v070s3_prior_rows(t["T1"])  # pin move v0.7.0 S3: the named drop of the three merged carriers
+        targets = v070s3_prior_targets()
         carriers = [r for r in _live(rows, "included") if r["category"] == "carrier"]
         _require("the real T1 holds eight included shipped carrier rows, CFTR among them: %r" % [r["rsID"] for r in carriers],
                  len(carriers) == 8 and "rs113993960" in {r["rsID"] for r in carriers})
@@ -12739,37 +12766,41 @@ def r256_new_claims(ir):
 # Pin move r292 (item 2, version policy 0.5.1): all fifteen document digests and all fifteen report digests moved with the pipeline
 # version stamp only (the document's provenance.pipeline_version, the report's Pipeline line); with PIPELINE_VERSION set back to 0.5.0
 # the old digests are reproduced, and the R292C gates pin every digest with only that stamp normalized and pass unchanged.
+# pin move v0.7.0 S3: the three merged carriers and the invented carrier fixture (comparison 2 pins every other difference)
 R256_RELEASE_PINS = {
-    "raw.fast-track.cftr.synthetic.txt": ("8bc660944b101e1c9426e02296b28a2add7629b137fdd9b3e06521fd5fbfb151",
-                                         "a6dae7ae1361b6e72f060e40c5f8267db19adea96ec3e0f235c576efc9f05072"),
-    "raw.fast-track.states.synthetic.txt": ("05b573561292297484b7ed227fd774cec38283f08a073def26a0d53e156a6896",
-                                           "aaf55ee7808a8bf628a5afa8ad18988ae1f653a7bd5240ae5dbbecaf820105cf"),
-    "raw.fast-track.synthetic.txt": ("634c0832f3d51ea3ecea78fc4977153c117f99bae6b84d80e86eb082eb634c91",
-                                    "cac1ca1f27a633ad96effd299628fb00689c4b90c6ff30a1482eb6a9d7005f4b"),
-    "raw.pgx-staged.synthetic.txt": ("5c10d6e64aa2b722ebe9566108d0c400cc6d9c9fe6eb90045fbdd1ce9483ab1c",
-                                    "dea18b5e661ccfa1c10b6fa5f47c7caefae60e9fb49367815f82512bd30d43b2"),
-    "raw.pgx.synthetic.txt": ("53f3460c41b86538f9d57d9c364930765171732cafa0f615b726537cbad2be83",
-                             "a5b9f7f2188f7bb2347f0c22437c0484fd80e212b308196dee857083da5fe758"),
-    "raw.release.synthetic.states.txt": ("ff8bd452de27995ca7cf979a26129c96077a8e7cd5ab8080093cef352b8a62c4",
-                                        "970f15d18125892c5e66af06852ad1832c0c0abb558be6b11be78cdb7b55e750"),
-    "raw.release.synthetic.txt": ("d495a7877e81524526053a7c8204dd4318f4871107cad14115611511b326d5a6",
-                                 "57a18f58d4602feda117565181214e96600279145da8663d2ebe512d7f84a698"),
-    "raw.sample.txt": ("0a1baf01594afde20dc76d1bf23321882fd598ab65fce3f27844561eefe2cd19",
-                      "0db86c05dc5ecf59ff3f1302bc244c68f786ed6f18a694ab092bc9305d4bc737"),
-    "raw.sex.txt": ("d6d74edb948164b11bfbfd4065199b200f95df522a9a6b7b36462cc25c52f9ce",
-                   "f02c20460bef704f79f98fae4914198969a9c035226cbdacf841aeb2d7e7f593"),
-    "raw.v050.frames-female.synthetic.txt": ("759b2c5bd513c16e5b199eafde26a34b15ba2c9573c7e5f5233135ca66f16cb2",
-                                            "8c140fe2dccf45d8b014cdd9f027a732123fa9e0d6177b11baa51022813893c6"),
-    "raw.v050.frames-male.synthetic.txt": ("d54d81f3fb0ec848dd53d4721382187bb6af744fa7ae4232affeac0d5332368d",
-                                          "c8313b49214f863075a476753c928ffc59689f7bf391d62bfb1d16e7124a7402"),
-    "raw.v050.frames.synthetic.txt": ("90f15e4c7e6c58005415bae9c35993762adf3fb427cb8c78ff21029624fe2631",
-                                     "a05b5672c74814e75bc31a4f0a6a2dc29c11d1e3e3de190a8d11aadc9f229cac"),
-    "raw.v050.release-hom.synthetic.txt": ("2f82d5146b64c3819af2f9da6446a4e8748fc81467ef60ad41317a71e1566c0c",
-                                          "35e9b7211d9d63b3bf04157526f0d9df65861143098e586972a9801c6dcc97bf"),
-    "raw.v050.release-missing.synthetic.txt": ("dbf03d97c3d44194384a4dfb42ca64d0c113eb64e121aa6cf0e9961705505238",
-                                              "fa8a7cfb4151fede408bc57bd0c7644fe229046d47ae140f7583ae9050626f20"),
-    "raw.v050.release-named.synthetic.txt": ("3cef5c6496cee4317a524a4f16f6f91c28278b0e4739f8711193d02b8e17d4c1",
-                                            "ae5c315b5f82d8557060444b84f1d196823c3afc4e940a4ea25fdc590b5f02ee"),
+    "raw.fast-track.cftr.synthetic.txt": ("357415d9977be020dede7d359e52cb3072c6bec67cf882f0ee4f57bd92f0581a",
+                                         "be0d6179fdab24986b15a3105e2bab563cdc2f789ff9142205090925aee85e54"),
+    "raw.fast-track.states.synthetic.txt": ("1941260d20acdbfc72969a3677c6595791f29c978588ed7e1ec3ead880c2a657",
+                                           "b8aad1149fe112441524c086498ed8ed545fd8799427e08d23022f5148e5b0f8"),
+    "raw.fast-track.synthetic.txt": ("1400086a7290c821079096a9950ff48702ee11ef4a9cc858d30491ad7c844e03",
+                                    "35891ed4faea92a2398d86f9f4155ff1ab874c8bf775e7e32f82bf97e6857fed"),
+    "raw.pgx-staged.synthetic.txt": ("30f80d4eaee8be540530e90ae9cc913ce72843811ec9b6fc36948a674219dbe6",
+                                    "e97063a3a431ff1731e5712c682e533272c0eea11b1d74783786eee384cff96b"),
+    "raw.pgx.synthetic.txt": ("33d4a87621812fe532f94699a4b1913afdb06de8465aafac7c0a309edcf834e1",
+                             "ed0b3f377f78afb9bc5091c5ad964852ee919ee7fb5938ee8b5ac258aeaf35c2"),
+    "raw.release.synthetic.states.txt": ("ec82e9c6b6db3943eb49cf8a26a5fcc12396b07006b7c25200a8d4f25f0a6f8e",
+                                        "82d51cc16f8733c5de0fc1e98e2d5398bc99909fcc9cbef2ffe368b404aa16b8"),
+    "raw.release.synthetic.txt": ("76bda255b3606025b76e9f71883b90509a483fe0220aded177485ab686cb7a1b",
+                                 "78a9124b985cc4e6a26d530bed15fb2348f8c3706f8e843138d2b9e8a37ca80c"),
+    "raw.sample.txt": ("5cbfb6be00d500aeffcd5c2890ca0f512f7cb377df61ecd49b51ac0907e757aa",
+                      "f8adf27629672239e653def7e2fa465c105cc2e2f99e453ea1f0ade043234df8"),
+    "raw.sex.txt": ("dec752c41b9f415ca75ec04c83bc73b8383b067dff582711e3f15e7b32828002",
+                   "24648629d90bb81d221d70208f25de741267797dddab90a54f465a30143607a2"),
+    "raw.v050.frames-female.synthetic.txt": ("cf3e50a0fb4f415e2569081f2c47e8f068d2141801f5182c26bcfce4b49df348",
+                                            "81259ba513af0d2fefaf2780b03e2b116bed7460988182e32a1adbb03beae12f"),
+    "raw.v050.frames-male.synthetic.txt": ("1d77bc164ce8f72b130e9dff33c54769f36e326b31e55ca34363d3354753f642",
+                                          "a2266c792455a06c1f5177ae244567594955717ea384261e3f38eac37e96d805"),
+    "raw.v050.frames.synthetic.txt": ("990ead002c6c22d9f459f609cee98881f874a625502898c7bfb859ed3752a104",
+                                     "db7d614855308d09cd568f17657c3923efc8a90ced0e67240b42e566c5581047"),
+    "raw.v050.release-hom.synthetic.txt": ("1badbd2186166a3be11fc5bbb11286db4383c1991cc6008ccddd21053419e6f3",
+                                          "64b5a0a33c1025cfe0f62e6eee360ad5b1e66e1b1937e024f70bd251b3309b8f"),
+    "raw.v050.release-missing.synthetic.txt": ("11c6001e7e4e7a6da2c7e729944f3a89c27cd0ee16385a06e8c806dc0d568e9f",
+                                              "7fa5f694fe07684a125389fb9c4edf220a8eac98c225b4e37c00e23fe1d40cee"),
+    "raw.v050.release-named.synthetic.txt": ("653db71f73af080b3251f37c9b2119413e52ffbb117b4f8ec2fce5c4460e96a1",
+                                            "c71ee0017754d68147f5265b523a33cd4b2af37e10e7a49d0515639a7cd7c2c8"),
+    "raw.v070.carrier.synthetic.txt":
+        ("13c579489057692eef78a48ced24119606ccb9dc67f08371847445846cb38bc2",
+        "91325fc015f326f6eaa5d10e5e5db9177e864fead3e2ab7bcb0880d7c41bab7e"),
 }
 # The three v0.5.0 release fixtures: the exact new-type claims (the states section 1.5 of the sheet lists as missing).
 R256_RELEASE_CLAIMS = {
@@ -12910,9 +12941,10 @@ def _r256_release_layer_states():
 def r256_drop(panel, groups):
     """A copy of the shipped panel without the entries of the named groups: `pgx` (the gene entries, the gene tables and
     the CPIC source), `prompt` (the discussion prompts), `carrier` (every carrier entry) and `fast-track` (the entries of
-    the staged fast-track file: the two prompts and the CFTR carrier)."""
+    the staged fast-track file: the two prompts and the CFTR carrier, and since v0.7.0 S3 the three carriers of the
+    staged carrier file)."""
     out = json.loads(json.dumps(panel))
-    fast = {v["rsid"] for v in _v030_read_json(S3B10_FT_REL)["variants"]}
+    fast = {v["rsid"] for rel in (S3B10_FT_REL, V070S2_STAGED_REL) for v in _v030_read_json(rel)["variants"]}
     drop = lambda v: (("pgx" in groups and v.get("category") == "pgx")  # noqa: E731
                       or ("prompt" in groups and v.get("category") == "prompt")
                       or ("carrier" in groups and v.get("category") == "carrier")
@@ -13155,67 +13187,72 @@ R266C_UNCHANGED_DATA = {
     # 4ed926b70bba34463e88927c9c125abc0c101b50324ab1c24b0e34a8016d6064)
     # pin move v0.6.0 S2b: the eleven explanations, three entries and seven genes added (was
     # c19ae471b80b8c193315106cab2f714f6eebe555bf7fe77a3f1f6b08f756ba5c)
-    'data/targets.release-content.json': '9852ab5070d84386bb9478f1aed58b39c8ff8325ff9966cbe9b1108286da6271',
+    'data/targets.release-content.json': '4990f1ac9489683223d5e701815b4837a8db92210e96c68bf72d70edc1531d3e',
     'data/targets.release-fast-track.json': '16d4cc2fb3ccc61b28b46472726588c789c2d798c479f7e4f59367cc9dcfc961',
     'data/targets.release-pgx.json': 'ea1e26315b64a0325aceaf3d376dc4e52f0147c36465fa3ae20aa8e1e6286bc0',
     'data/targets.sample.json': '0f1ae6151508f8bafeb3c64986d5f59c4cd0704f4ee6a859d795fe97047a93ad',
     'data/targets.traits.json': 'aabf84bfc412144214fc8f4f09eac8983a4ebaec0095c9cd2c9b16f6735fa6ce',
 }
 R266C_NORMALIZED_DATA = {
-    'data/targets.release-evidence.json': '400e9f1a35e2e49d7bc0e8ba40b0977f20b80e97c091ae986ddacf67aadf9aa1',
+    'data/targets.release-evidence.json': '3b6604b44b59a8b85375dada64158042feed20e925b92754356803c22f47b420',
     # pin move v0.6.0 S2a: the content fields and their source row (was
     # 42296111b1af688cbf75450e79c99f7ca5ba603ea76188d1920cb390b8f6d44b)
     # pin move v0.6.0 S2b: the approved explanations (was
     # 3a98eae54bd0158f5b04e9620f3200555cd533fe65a1ff53558102d131e5bfe9)
-    'data/targets.release-panel.json': '1764c3b24d6ccd327b8b3d6906f0c29cb29eb3c95548858a4e21415d3388577a',
-    'data/targets.release.json': 'c9805abe733958f4f3f4abdf6d29c61921ad177c69195a05165ef252bfa75926',
+    'data/targets.release-panel.json': 'dbee1b85abe46e255007033f4b909ccd87a7575e6bbeca40beb007512d9e35eb',
+    'data/targets.release.json': 'ce44fb22a596a21fc6a90a27b4eecf02bd4830a58b870223b58ba5c60afb6b6e',
 }
+# pin move v0.7.0 S3: the three merged carriers and the invented carrier fixture (comparison 2 pins every other difference)
 R266C_FIXTURES = {
-    'raw.fast-track.cftr.synthetic.txt': ('4c8abf012d8d1d2c6aea3a0b07358a416c241e6a8fc37088375451c5a13fad68',
-      'cc33bacb332dc7686b7b89cab550760526d374d012d53904d5a281815e635d82',
-      '09c34543632e92c76025f2f0856c9b3019659fd3b48a21091587263c059d7334'),
-    'raw.fast-track.states.synthetic.txt': ('080b01706bf2b2cdafcf0cf873dcc0963ac3c6f979ac6e6b13dad923818776a8',
-      'b752788aeda883a84ea412b55224a58118757c31307f9bf7b1a4bd24574db798',
-      '75dde14664f62a8e1c2ff3e8bb32d984500441646b50fe0230abaaf750532dcc'),
-    'raw.fast-track.synthetic.txt': ('ee955467b9f2b8d0547205b639ed5428a537ee97549e06147763f4a4f8ed284e',
-      'd65e20c64f6d543576d5c901c51dc166ea640b3f701c4748b30a39f0e24daffe',
-      'f5fd7895e315817ab990d1b359e47ef36c937781885af915137608cfdc42de32'),
-    'raw.pgx-staged.synthetic.txt': ('82a5a9832029cb7560699dff8155bd9f81c42b62b4fb030b62fde2d14f9d8255',
-      '7ba39ba92d72edb80635d4b50e132766f94d65faabdcdc5c2b6b3d502d6b0819',
-      '1386190ae3e6eb04c67ce35d9f5a67fcc1a07e5493b33d78b96802169578bce2'),
-    'raw.pgx.synthetic.txt': ('3f9d218272c1043c79c5f5546ae2742f617feef92d8b2e854ff7700df4ef093c',
-      'c71f0332b0ea0fa2572af1d3831d0f9d52d8f479b302b349bee931595a7b6b79',
-      'd81cb7f386ae266f0f140ad535074d3d2d34a97013387238af66b2588e175054'),
-    'raw.release.synthetic.states.txt': ('c93de9002ef274bbcc00dc1bb2354cfc7875432b767551daaefcd6552241efc3',
-      '438f08a99060c36eae976f9da4db796399b3949bb73b0d742d2efd8ffeb12280',
-      '1240ac1639e2deb992e16bfd2c098183f6fb66f3fb72167b34c8411045faf6f5'),
-    'raw.release.synthetic.txt': ('cccb0871b81fd6568877bd55d0a0bd2c985cd8a6f3ab92122e2d51352bf8c7af',
-      '4738c0e1ac468ed20042f8369c4443d7ef6a23963a8cf6b827bb6a5cf58018c7',
-      'aceaec3e67ec6b8aa94d0ee7cf566547e6d8920b680d450deddcbfee37168716'),
-    'raw.sample.txt': ('50bc14219a6d0bcd5dd3adcb113aa8964a78126cebc48c6f56d179764d17b776',
-      '60b1e78eecdd2ae68f9ab7893f6173e125931ef7147351089c7b113693f218c4',
-      'ffc6e1682df8a68a03bbb4cf165ee09b07821bdb0e110dd090ff00b364b12b0d'),
-    'raw.sex.txt': ('f4f5eac60c63f1ef246dd04b5fb7d3b6915ef35936bcce17900b7130d00a38c5',
-      'c1d9d8aaac8a74a7c7c710ca2469407fa8f352f64f6717bf367935fb44ad2ff4',
-      '389598c448d1de2ba32ba4ea123ed849642fb77332f8ef5481e9c5cb0450c59a'),
-    'raw.v050.frames-female.synthetic.txt': ('3dbb02f4359c73dd3f496e4a0428aac612f795d450f5c97eb10d89fae9d4c81d',
-      '8c10f8451c8e8a080eba57b8c793a10ead86911bcffe9c39f260b946571be1b5',
-      'd81cb7f386ae266f0f140ad535074d3d2d34a97013387238af66b2588e175054'),
-    'raw.v050.frames-male.synthetic.txt': ('f051072946790e5d310cc83b37deab9328e7bb759c6775b7f8de550d97e07f64',
-      'a6f6888c6ce9ebcd1782944b7a3105c32a17aa615c278528731573365ba5731f',
-      'd81cb7f386ae266f0f140ad535074d3d2d34a97013387238af66b2588e175054'),
-    'raw.v050.frames.synthetic.txt': ('5a24dd33c4ffb7e1c5bf2ef7be4093b47a619373365b1a1887ee9dc159cb71d2',
-      '5d507548e62be40c1a0e12e21741fb5a9f6e6905733ccd5453749ab9f3920a46',
-      'd81cb7f386ae266f0f140ad535074d3d2d34a97013387238af66b2588e175054'),
-    'raw.v050.release-hom.synthetic.txt': ('67d61c31cc798e11cdc2b8cc6810f8f5b05383bf7686be0a588a5e9f4edaceaf',
-      'cc759459b46af40746a0cc24e4c99b9ac7bffd4382b7ebe315f5a15f1e91173f',
-      'bc8db2f495a192c24d56e4b0864d52bc57bea1c6cf6e232eff864b02dd64721a'),
-    'raw.v050.release-missing.synthetic.txt': ('fca44ba439dc94ca8f49d78e495db341a8fb7ad62961d2dc15ed31a739014b45',
-      '5966e3d3f6e36d0a8be9af2c88e5d7fa35bc9e843fd439247d3ae48cd4280ba4',
-      '8a32c921160f0d72caa7a6dab9f7049872322fb51b756dd89e565006c38e4822'),
-    'raw.v050.release-named.synthetic.txt': ('6886c66e701b9928e83306565c8d070b4e52704d13bc863e78d73c248ddf2fad',
-      'fcc353891fe8986f05fff6eaf18f1b33c8df56664b9f53f29d6dbec95b3bec7c',
-      'b27f206594e8753821ea6706179223869d3ff1eb83dab87cafcb41fe6a2152bb'),
+    'raw.fast-track.cftr.synthetic.txt': ('4d4037d8bc96ef50af2c1c69e64d3ab1200bec4d1f64cac1c29262f3a36c7bc1',
+      'cf7da005e898940a3acf8d5e85c62b04ffb7a08d2311bc820d808fbac2135e5e',
+      '4255b0d1b0b1d1347f509ad5624a2a07a41e3e867679e6e57cdef1430fa2c62a'),
+    'raw.fast-track.states.synthetic.txt': ('671cae366ec0f0db95aef39c40648f1fae2a948e1a304da6fcda70861c81f648',
+      '12a8082c8f94a819a500f13081fdb76d89e859695e6daa12a78413ae8c973d54',
+      '2af9d6b1d6bad61074597ad47757de2cb25ef1b575fac8137844d894d867a1a4'),
+    'raw.fast-track.synthetic.txt': ('234cf3bba47e8f0ab53615ae4a79b0ed28961e2cb758ff0e2b8e6f469513ecef',
+      '41c6b54f40fe417de10121f166c8d3e8834bacddea6b12404a63e85eecde3370',
+      '3b3ca0cd0a6a55949aefa8a2f914bf4891b718f89c76647f82d1e838ece2aca6'),
+    'raw.pgx-staged.synthetic.txt': ('698236a1a3a3fd0bbdbf548eca3080016add592d746cc91c3b893115d66a1e1e',
+      '98d9e0f62c2368ea8735d6feca7802895d35f6bf639a3a63ca1e11987ea2ccbe',
+      '5d8090752a61c9749402de4fa4bd00580f5665bb4d6e01214392d5228f360e7a'),
+    'raw.pgx.synthetic.txt': ('8786d8befaf6a8e68c90f6b610c037487cccec407ec621ac959f890686dbee66',
+      '058947072ba6d39c69f64d32205e384c2ff5f5803e80ce33391bcbded7f89a27',
+      '8995f5417c2bb7958b8f9751e5545f4f7525d89b8f9595c22611fedc22806c02'),
+    'raw.release.synthetic.states.txt': ('a1652eee9f1fccdf8fff3847919e6891ef4d288c3b69657f10b16d043fe6c434',
+      'dcdd36c5eb4dfeae390a3d6608877c05ee6c0541d209ab04cc8fef5719ffb01a',
+      '7fd884e65bcf8ecb32b89c49be38ed4d448dcb5ad405fe32b9fdc3ee90faf138'),
+    'raw.release.synthetic.txt': ('5df4d0660e952da643fa0cbe29d491bc03f6887e491586a3be926f88205f61cb',
+      '3506ff1af290b8dae09b9322d16a8fdc9031a3efb5cca5d0e3d36ad2ebe19904',
+      'a7f2d1332edd952cbc3446a5e0e1b0b58e411a1adc5f672aca1a6ff8cdc94423'),
+    'raw.sample.txt': ('451474b79aac24fc9576c797c75e02fcecbfcb4504f3d0738dc38ceca74937a7',
+      '653ef7a192d49173d3c4c62b1f019e3f50d852b57ce623ac1ba20f1ff71bca98',
+      'f2b4ac8c1a1f4f5766b1036de0a001bf5c12f7c5c768301ffd75e6c3e2369e7d'),
+    'raw.sex.txt': ('0442ce7700c722ae735b3d788db2687d38ff0aeff29646e4d4d2511186ffdbcf',
+      '89c4ebb249e689bcd2e830b96da48f50e4d76169ab9e1f86db6a4da3528c9ea0',
+      '82683a2225e5c45d4fa9b90eb4cd6be1ce5837bb724dccebf7b6ac5a8f093659'),
+    'raw.v050.frames-female.synthetic.txt': ('ab6d312628dc5698c6bc949f7ef98b1554df52f640ba76047625ce7a074e6d50',
+      '7294752c1062e2348776f1f102e7c730c1d4a2e97dd080f815d01e52837090a8',
+      '8995f5417c2bb7958b8f9751e5545f4f7525d89b8f9595c22611fedc22806c02'),
+    'raw.v050.frames-male.synthetic.txt': ('2d51873be90509bb4e9efcdcdd18455f831c9f344a8c4e0eb186b9c2c9a08b87',
+      '384b3e6f82b3113451a8d9fbb497b11ec701d29d14b3e35b22ce172d03b5a6fc',
+      '8995f5417c2bb7958b8f9751e5545f4f7525d89b8f9595c22611fedc22806c02'),
+    'raw.v050.frames.synthetic.txt': ('246d8a752cf086ed6078067624d9fca624b5c18163787f5870da30f6c8e24715',
+      '70d0f5f55a10f769104a5d9d31a334ccf3f8b6b87e9731b17693b10f26840c88',
+      '8995f5417c2bb7958b8f9751e5545f4f7525d89b8f9595c22611fedc22806c02'),
+    'raw.v050.release-hom.synthetic.txt': ('6a085e44f0c86f5ac4675f4f2ec516a3556e886705e653563428a1db716a91d0',
+      'feafc5b7bee4e30bc7a1ad362826ac853e5aaafe57970876069512c50ed5040e',
+      'ed85f86d0796ef5c816d5774e9cf0e01cbf46019b3ec4e80f1238722aededf25'),
+    'raw.v050.release-missing.synthetic.txt': ('06d0083d681dba3cc8cb729b729c3b28206caf81e1d4e8f2b8578c79f3055022',
+      'd98a9decb9853d897723bc6c5ebe4a0ad8f757e6cf51b29da00fe0b42785b9e6',
+      '9359531143a7744be57bcf0359374441c48e35f6bf1cdf8d4115b6fd90ce1236'),
+    'raw.v050.release-named.synthetic.txt': ('3e6f771a02db5b5e3bb78e434d150877670da9473b99705e8c0a9c9d7d5845a2',
+      'b4c140a800a6a7fac2f869341fc4ea49bc0fb8693287a743de19902e3907726d',
+      '508090c89c46805e90c806470587ebe581ea751ba360c22dc9b34107a5387767'),
+    'raw.v070.carrier.synthetic.txt':
+        ('9953bbe095daa9bb822f159e66964d47671cd2bc9966c208ca00e811b0daba85',
+        '7ab5d5ccdf9be6e2e3204ea4e4dad21b206b3f1bee68576d432eacf88abf78ab',
+        '6ce13456488f6ff2da55f61c227831783db96f5ea8b1a4fc629bfb5bb7945a03'),
 }
 
 
@@ -13293,7 +13330,8 @@ def _r266_source_labels():
     """Item 4: the dbSNP and gnomAD labels of the shipped panel are the labels the rebuild derives (the nine curated captures,
     then the frozen pack of the staged files), and the entry counts in each label add up to the entries of the panel that the
     source placed (dbSNP: a placement) or gave a frequency (gnomAD)."""
-    panel = read_panel()
+    # pin move v0.7.0 S3: the statement stays on the 24 earlier entries (V070S3.source_counts pins the later ones)
+    panel = v070s3_pre_merge_panel()
     by_source = {x["source"]: x["release"] for x in panel["sources"]}
     pgx, ft = _v030_read_json(STAGED_PGX_REL), _v030_read_json(S3B10_FT_REL)
     for source in ("dbSNP", "gnomAD"):
@@ -13309,7 +13347,8 @@ def _r266_source_labels():
         _require("%s: the last count is the staged entries (%d)" % (source, len(pgx["variants"]) + len(ft["variants"])),
                  counts[-1] == len(pgx["variants"]) + len(ft["variants"]) == len(pgx["build_inputs"]) + len(ft["build_inputs"]))
     _require("the other labels are unchanged",
-             all(by_source[n] == R67_PANEL_SOURCES[n]["release"] for n in ("ClinVar", "GWAS Catalog", "CPIC")))
+             all(by_source[n] == R67_PANEL_SOURCES[n]["release"] for n in ("ClinVar", "GWAS Catalog", "CPIC"))
+             and R67_PANEL_SOURCES["gnomAD"]["release"] == V070S3_GNOMAD_LABEL)
     return True
 
 
@@ -13323,56 +13362,61 @@ def _r266_source_labels():
 # pass unmodified after the change.
 # =============================================================================
 R292C_STAMP_ONLY_DATA = {
-    'data/targets.release.json': 'c9805abe733958f4f3f4abdf6d29c61921ad177c69195a05165ef252bfa75926',
-    'data/targets.release-evidence.json': '400e9f1a35e2e49d7bc0e8ba40b0977f20b80e97c091ae986ddacf67aadf9aa1',
-    'data/targets.release-panel.json': 'f57299d5afeb598eb2cd7ad3f942c84f04d3ff2b18a034c7dbf49abecee13a88',
+    'data/targets.release.json': 'ce44fb22a596a21fc6a90a27b4eecf02bd4830a58b870223b58ba5c60afb6b6e',
+    'data/targets.release-evidence.json': '3b6604b44b59a8b85375dada64158042feed20e925b92754356803c22f47b420',
+    'data/targets.release-panel.json': 'cf99113390800119207f3f34fbd2cd7381810d62ac8075628adf78fad0cd7be5',
 }
+# pin move v0.7.0 S3: the three merged carriers and the invented carrier fixture (comparison 2 pins every other difference)
 R292C_FIXTURES = {
-    'raw.fast-track.cftr.synthetic.txt': ('a2af5c1e9afb996bf4fcb09bd3e6919f22243d22007df797c3aa52e85530508e',
-      'f9d55c9011b6d978a52e0831cc63a6e474826f5366f27690247962b4c113d270',
-      '09c34543632e92c76025f2f0856c9b3019659fd3b48a21091587263c059d7334'),
-    'raw.fast-track.states.synthetic.txt': ('3acc9f336dc34153dfd7e831578ef1cba51c9851e9c35ef0ee2f0c585823af27',
-      'd20cdafa6785d037dcf737e88d7954076795495c1f37d5a9556827e2d52cb06a',
-      '75dde14664f62a8e1c2ff3e8bb32d984500441646b50fe0230abaaf750532dcc'),
-    'raw.fast-track.synthetic.txt': ('f4aea24ede05ae065ad8220b49b4e586a24d87a2234cc31f95475c4b5b908a77',
-      'cc51fdc98c42e298d6ef4680bbd53fe506096a209762a78d4973e429c9ac7fd5',
-      'f5fd7895e315817ab990d1b359e47ef36c937781885af915137608cfdc42de32'),
-    'raw.pgx-staged.synthetic.txt': ('c6999af60db57679d70603e033f434ee2ecf1064f330f1992f815f16355ed8cb',
-      '475a8229cc86e7f0fd13c531cf0bfae4f9675d7f08a55da22e203c3b700900d4',
-      '1386190ae3e6eb04c67ce35d9f5a67fcc1a07e5493b33d78b96802169578bce2'),
-    'raw.pgx.synthetic.txt': ('87fd0c25ca423631aed2684fb0ebec07cb3ca78de818dd57877e19a29e6e8113',
-      'eee562a258b5b614d7afb8133f3308911ecdfdd7756796749d7a3f6f41fe306f',
-      'd81cb7f386ae266f0f140ad535074d3d2d34a97013387238af66b2588e175054'),
-    'raw.release.synthetic.states.txt': ('d49328d4f61f05c681df50d01f8f2ac291ffe3f9a834e5a93d635c2d37753188',
-      '99427b35576c1b0d0e9b16f9537a4435f0953b177549785377dcd5b84e6a1504',
-      '1240ac1639e2deb992e16bfd2c098183f6fb66f3fb72167b34c8411045faf6f5'),
-    'raw.release.synthetic.txt': ('66b71999c91efcba6254b468f9ddc147b4be08f7b6f6f1842156b4159a7a53dc',
-      '61ba58f626bbb7fc7079c95a8a5ff0e5c61ffa62f1da3203aab0619126fb8117',
-      'aceaec3e67ec6b8aa94d0ee7cf566547e6d8920b680d450deddcbfee37168716'),
-    'raw.sample.txt': ('7fff02e96d3e0197e24fb36f8e764018b2232aace4a55f3fbfbba9741dd31341',
-      '226ef82305da134ce9158693b4e14c04aaa9fbc92f935e3b17f801573d6aa69c',
-      'ffc6e1682df8a68a03bbb4cf165ee09b07821bdb0e110dd090ff00b364b12b0d'),
-    'raw.sex.txt': ('eefb7a20bc37261063b0d8eb5dea60ebf068192eb5fe4bc0b0174112c4280478',
-      'a48f0d701add7d5ffd4b775f82bcd14fa6013aafd0311607ca425eb41d8887f6',
-      '389598c448d1de2ba32ba4ea123ed849642fb77332f8ef5481e9c5cb0450c59a'),
-    'raw.v050.frames-female.synthetic.txt': ('0f4168c27941aeaf3a4acb6a70f810047885a1c60f22775ef41d0c6c8a45dbbc',
-      '15ab5cc696ab8a29c44697ca644ad73cc98e5e53e3742bb58bdeeb5c2b3ed4d5',
-      'd81cb7f386ae266f0f140ad535074d3d2d34a97013387238af66b2588e175054'),
-    'raw.v050.frames-male.synthetic.txt': ('cf6175948700bf86f4783af2c9a80b1cf2a72fab72230c9d24ccd6d52e57e493',
-      '8f5d7ce559ad881952af84a363674901675be2456a21e217f467bdea341263f2',
-      'd81cb7f386ae266f0f140ad535074d3d2d34a97013387238af66b2588e175054'),
-    'raw.v050.frames.synthetic.txt': ('307dcf9150879b2dc110732e854cde1dc11f7cd8d9d522a4707411e417bfbf89',
-      '1af0bc89a0f6b6368176ad8108cd78a406a19ff6ce4f66659d8de30d01803af0',
-      'd81cb7f386ae266f0f140ad535074d3d2d34a97013387238af66b2588e175054'),
-    'raw.v050.release-hom.synthetic.txt': ('7deed7eca5331fbaca13499429a27ff666db29890a4289a33eccd8ada4daf121',
-      '51f2255446a38aae75bb5c9b9f8d7f8140e474ded3961e41f4f0d17a2606b9f6',
-      'bc8db2f495a192c24d56e4b0864d52bc57bea1c6cf6e232eff864b02dd64721a'),
-    'raw.v050.release-missing.synthetic.txt': ('9c4e1727942f231f507c2567bd06653966d19cd3a4302f19dc0c97f316bd06f7',
-      '36053de1b24407ca99337c235c254664b8c9757821aca87319c9877c0829367e',
-      '216b86004cc979d9d13089c3cb698444e83d099f397cdad6863248ae3d7257cb'),
-    'raw.v050.release-named.synthetic.txt': ('4db9b1070c044dd2d92692c5a83e49a738b02a51cbf059d9c5dc70636aa31da7',
-      'bbde56050d375e223db6a3d81aa0ae240934a8aca49c216e43bac82c847a2f76',
-      'b27f206594e8753821ea6706179223869d3ff1eb83dab87cafcb41fe6a2152bb'),
+    'raw.fast-track.cftr.synthetic.txt': ('bf59d39151ee21618b54afbdf1dbc763c336e04481bd0ef87181a3ca24367e2c',
+      '8b731b81341f33c69fde177a966c97e4f33f67aabfea6b4a1faa3255dd86ea0e',
+      '4255b0d1b0b1d1347f509ad5624a2a07a41e3e867679e6e57cdef1430fa2c62a'),
+    'raw.fast-track.states.synthetic.txt': ('fe6512a6f7a2a34f2423cbc991fa532c2d0bdd5ee9287fc6af80d1036ff906d7',
+      'f52ea8d8bfdc1d78d1db2575d5ef00c9a4b5e4a8e45182a4dc6324e4a2cb6b32',
+      '2af9d6b1d6bad61074597ad47757de2cb25ef1b575fac8137844d894d867a1a4'),
+    'raw.fast-track.synthetic.txt': ('51bb74ffbea72a8413cea4684b19e1ab46548f0a5a4298a83cb2a0e47faf2926',
+      '7f356d48b130955ceac04638d2727e07e172c26c8daaddd3ec5e1b443c43bb10',
+      '3b3ca0cd0a6a55949aefa8a2f914bf4891b718f89c76647f82d1e838ece2aca6'),
+    'raw.pgx-staged.synthetic.txt': ('7d041d3c02b37ac9844d031053e545e384a951fdcebc599d002793ebafcaf823',
+      '18b21a334ba5246232211a4ba453a10d86c5aaf215867637c9a81d084d1ed960',
+      '5d8090752a61c9749402de4fa4bd00580f5665bb4d6e01214392d5228f360e7a'),
+    'raw.pgx.synthetic.txt': ('eda48802e0c8fbe9f817c2e80887a127ea8afd74e5d84ce0af455a1aafcf71f0',
+      '4b13a3dc728ddec462af6e6a9fb3375e5e6045926e421005103f286f1ae50e2d',
+      '8995f5417c2bb7958b8f9751e5545f4f7525d89b8f9595c22611fedc22806c02'),
+    'raw.release.synthetic.states.txt': ('54aff83e568d064c354e07d00b3f33da639b0db3f5c50a8220b60647688dd155',
+      '20d819cb4fb9677a34b6ab31fbb684152548e57f4f1aed6879d9eca0e76fffe5',
+      '7fd884e65bcf8ecb32b89c49be38ed4d448dcb5ad405fe32b9fdc3ee90faf138'),
+    'raw.release.synthetic.txt': ('40e8316bcb249c4ab4594539d900a016cd638856250cee2d39e35d3b6c434aee',
+      'c49833d2ebc306f955b1405e2e98089d4ea0ff4e24fee9bb61a86cafcf2486c7',
+      'a7f2d1332edd952cbc3446a5e0e1b0b58e411a1adc5f672aca1a6ff8cdc94423'),
+    'raw.sample.txt': ('4d9b5a4816ac192fc74cb8a359054588b7d28a8e176f34f23c120d6b0be2dadc',
+      '603041102a76aa9ca2cbd151af93a87cfdb0545f14f1da4c6aed3810696d302c',
+      'f2b4ac8c1a1f4f5766b1036de0a001bf5c12f7c5c768301ffd75e6c3e2369e7d'),
+    'raw.sex.txt': ('a01c4254984ee4f32907b152e5e9fd4f5d3e725f32b242f6d5e83577d4fbf4ff',
+      '3d1baf65e13b968db0519f3222f4067c6766ec34654aeab29a4cf81a42e07eee',
+      '82683a2225e5c45d4fa9b90eb4cd6be1ce5837bb724dccebf7b6ac5a8f093659'),
+    'raw.v050.frames-female.synthetic.txt': ('66dfed241f73cb243b90a81ad28e517d4fab18bf52190d39cb4977c1cde54efc',
+      '5bf2d3dad9637ad10d96f636f0e04b9429f096f77d3781424e52fb68444378bb',
+      '8995f5417c2bb7958b8f9751e5545f4f7525d89b8f9595c22611fedc22806c02'),
+    'raw.v050.frames-male.synthetic.txt': ('44b30c9e5dd011b73c705fcf0ac53ac4c021258d97ada1fd31e002cebc3778e6',
+      '139aaa74fc131bcc2a61926e841eb653b50c71212246ed8035b0deb5f4a2e469',
+      '8995f5417c2bb7958b8f9751e5545f4f7525d89b8f9595c22611fedc22806c02'),
+    'raw.v050.frames.synthetic.txt': ('40c667679c3102f24d193adbfb5520057e876f895cfbfcf425525e4004c22a12',
+      'b2b147367befe51a859d5aec3e2874961d06c31a94ff368467c5ac25df5d5d91',
+      '8995f5417c2bb7958b8f9751e5545f4f7525d89b8f9595c22611fedc22806c02'),
+    'raw.v050.release-hom.synthetic.txt': ('d3210ad851473655fb72504f5bf68391c6bfa1adb66e42e667407eabaf6d9afc',
+      'f01250063c9dad069ccaa18560cdf2c6a461e3f078c8e3617da09a66febbf0c5',
+      'ed85f86d0796ef5c816d5774e9cf0e01cbf46019b3ec4e80f1238722aededf25'),
+    'raw.v050.release-missing.synthetic.txt': ('07b2051fc0e485c264fafa50a8a84e6e3c1d1c6e21ecbb547818fa025f6f2ad3',
+      '28ed9e4d4e234c625b858a6cfbbc1ab299722879e37584d774aded5fb84473c4',
+      '48223f6f7aa2a7e52e5b51f6928a8076378e49d20b11abaa29e28d5f29ba15ff'),
+    'raw.v050.release-named.synthetic.txt': ('d8730b9e0e4373416e74d3ba905b8baa93d44192e86519b37c3cd30abfeefec7',
+      'a07fff290e08f4cbea2e7db7dfdb53310b7d9e00f2c7fe6be193920209e7d675',
+      '508090c89c46805e90c806470587ebe581ea751ba360c22dc9b34107a5387767'),
+    'raw.v070.carrier.synthetic.txt':
+        ('6e222f2bdc87bf8110c4bcc8167a497a24105720ef5701ae52649bb42ff2acd9',
+        '256c5e6dc2a2698db27f140575f69c62ef7c34a8b5fa69c19a033293eb415e6a',
+        '6ce13456488f6ff2da55f61c227831783db96f5ea8b1a4fc629bfb5bb7945a03'),
 }
 
 
@@ -13431,117 +13475,130 @@ def _r292c_release_layer():
 # =============================================================================
 V060RV_DATA = {
     'data/targets.release.json':
-        '86d43a6aa2f5996531314d46b9052a3bb6ccbd4ba5622103e3118f9d88429606',
+        '507e3bacea9e2942e0240fdc9cdd9d294000cf320a3fb7a8b5b3b4b82aaeb55e',
     'data/targets.release-evidence.json':
-        'd496f5003fa7998e6acf3e6b6c787cf4759ab8466f16c87abb4aa43343428fb7',
+        '92d61a62133313ead49b37e46ed7bb8acbc2ede62b2c0070854124c28ae3ae01',
     'data/targets.release-panel.json':
-        'baf19ed52727233485ecc264e9dbb36337c09eed89ff4250a5bfd2cbca83ea56',
+        '8c93dc723c9e9f4993c323f0172c38538b302099cb8762d65e1f27fea8d9708d',
 }
+# pin move v0.7.0 S3: the three merged carriers and the invented carrier fixture (comparison 2 pins every other difference)
 V060RV_OUTPUTS = {
     'raw.fast-track.cftr.synthetic.txt': {
-        'findings.json': 'b0b1201eee06bd6ff7f0d5b0692f509210f4f71d7254d1eef810d33f3e3fb9d6',
-        'report.html': '759042680c4b1cd4f0aef290cb61c11c1b2a4afd4f15dd6d39aff39b0ffa9988',
-        'report.ir.json': 'a23bf11629ebd4709c277fe746f5c32eb2c73620cf68560a794b5ca7586c2933',
-        'report.md': 'df835b632fc258197cc01fb37e27fb471e994776f30dbfb3d913202962ad64ce',
+        'findings.json': '2973e52bff472857c4028fe3af698eef569450badfea7f6cbb8b6118e48d5df8',
+        'report.html': '2234fe4c48021f008f9700eff28091bf5089f3e7ec0913a27dc2e74ba3d9dcd9',
+        'report.ir.json': 'db88da04febe193643e8aaf20d43eba8f7a270b180fa8d154b31910b86e1b002',
+        'report.md': 'a6997a08d2be7033dbc093af453ded31cc7fe456b045a814ff856128da79e469',
         'report.run.json': '57afb43a0e0960ea3db79faef3dec9e7e417ef64cd9fc640032153c173ad1a6a',
     },
     'raw.fast-track.states.synthetic.txt': {
-        'findings.json': '27365347ce96edef45ccf36fdbfd6954fca641a01e386fbe5740b0f4e4c5f01e',
-        'report.html': '2a80d7f15137505fdb5ccc80889f1810bb37bcc7271d5a5c01048b0f38c09e7b',
-        'report.ir.json': 'e245d91f9a7f7ba9be1857151815b57529563fa9575de3a152a33fe6509317c5',
-        'report.md': '2c5f3a22c570928e8361199b6bcfb19da85ac673f04e883e92c27d064acee2a3',
+        'findings.json': '451b94730126e290ec7c03e84661b184710023cbdd24f2cd30d54d81fc7edccd',
+        'report.html': '6b8d69794723e49a00ab9890e5cdb17c0a9901be5a76b1671509b88b195f150e',
+        'report.ir.json': 'f9c5a17f0b92ea6573fa55c1dc896d9740540d01a891d4c0475f9036e2462913',
+        'report.md': 'b4a20909dc10ba0f839431430f747a05b576ae1026e4540dc96a27fc69505258',
         'report.run.json': '2bec5c810bf30b97cd20a12acf081e70bbd3d1d31063d7113fbb20ee5b382a15',
     },
     'raw.fast-track.synthetic.txt': {
-        'findings.json': '0a42334529f4db7dd7acfdaa407a91f41c09c13d66a88e705934e29f28e6f5fa',
-        'report.html': '0309d6846a34d73cf76679ab252c2184394790d9e029fc7d5b9168ef196c4a02',
-        'report.ir.json': 'b144e4f6e5a8e575b19778d5470197aa05ae63a56e4e7f0b8af3b41d9c01136a',
-        'report.md': '14cfdd11621f40eb21d932ac5b509968eac944389569549f018ca606ff86f619',
+        'findings.json': '5bc6cb01c29d057b7ee4ea7b0d55128e18b3144420c1970da6919d174b81dd3d',
+        'report.html': 'db8a26b6f433aa6ebad7efcc295585c4b02110dcb60cfe21187be2ea8aa05b73',
+        'report.ir.json': 'bac8f75a3319cc990ee7088f397510a6d222c3dd0e7b76bd4383284a500fc973',
+        'report.md': '0e2923779e6c0eeeedebf65b68178202a5d5ef24ed41825eda489c1ff6d786a3',
         'report.run.json': '8fa5652b0a07ca6d64cd2d75f4cc5eac56fc976ab41f0305d803066bcb1889a4',
     },
     'raw.pgx-staged.synthetic.txt': {
-        'findings.json': '095a7207d35527f4b38a3ae31c49b21c0dc2703d74c011a5ef3d92123ba73551',
-        'report.html': '3d56fae9675483cdb34475b2562d9a43a3b5105c9e1503784293a6a74ddc171b',
-        'report.ir.json': '5f0d5328fdbdf3bde416fcd12c2fef57bcec31db97d5b35cdb8ec9f6058d1dac',
-        'report.md': '04f67f7869fcb99277e853bb35f1ee91d6b3affaae035fb42963bf9e7a1c1961',
+        'findings.json': 'b09a8ede8cb2ffad947750f6a1c29127a850b9a4c278a906b90e96c118149feb',
+        'report.html': '9645e414bc658331c0c2c44cdab77d0d9adbfc84ab878513461c19c903cd3b9a',
+        'report.ir.json': 'b7f9680df239bc50c1d0f3768f95fc68add1456efa83511c460028e6b923f6e0',
+        'report.md': '854e6ce0766594060276313a6502fe5166312af34a367650fa313d59dee3a93b',
         'report.run.json': '84770fd89005f384680338494acb8a35395838775cca7730e0fb1373c0fa6a02',
     },
     'raw.pgx.synthetic.txt': {
-        'findings.json': '863476fbdff638277d9b72f0b2a3f5022b0e37e8dae0efcdd708dd81275bb829',
-        'report.html': '3fb949305cdb0bb146d2356418e9b67c8aeea8477ce09a5e46e4e79d0400e8dd',
-        'report.ir.json': '06f4fd023a2b0792bf8e1452dff4adae612e6002e12d2456df97c222a9db3866',
-        'report.md': '0e4f744d69e385cd1f36985c02f5b729abcc1ced225af012dbd626a932d929a4',
+        'findings.json': '0607c8ec02a309b86f8ad0ed3266feb90d1345e1ccf0757c5ce2fda851d58dfb',
+        'report.html': '396165826daeb052d81cc560557b6a19fda178ce324490d6fed4efaaaf8c0b9c',
+        'report.ir.json': 'c1ef947ff656b96ef2451038b3c8593979b7ae6f13bff2ce2f392f969b275e58',
+        'report.md': '2e9059ed4472555edff28fdccbe74ffd8712da580b403ae71bd7e7d1fccb63fe',
         'report.run.json': '97c34fa0372e53e27832bae7aa8d263db007808d963a8bd67a38c9091d54ee20',
     },
     'raw.release.synthetic.states.txt': {
-        'findings.json': '5763319ec1a17572604edffc7f4bf101ba925c7bdabccd34b53e790c3cb13540',
-        'report.html': 'cfe5ac67e39ca9c4fe2b5d65c2e69d3c9bb5d99afb6f11170394a38e840d459b',
-        'report.ir.json': '1558656059549cf866dad269046662dfbbd9c0d9e7b3ce2e413d24b38b922add',
-        'report.md': 'c47aac18cf2644e72bf60db10acef9ea2bc97d516e651024079eca3cec020bd0',
+        'findings.json': 'd6dac13995d461cce651de10605a137648f8239c1874f9cf2b33489e67c5a267',
+        'report.html': '38876be1e09e7a09850a2dd5f87168997ffcc7126f297ae4d86ce18388dd79d6',
+        'report.ir.json': '67c31086f7d0c6cf41e57920ccd5bb88dc254006a661017232266ca1569413fc',
+        'report.md': 'c6ce6b652ea899d8db8cd85156aff10d44b1b45c1949c2c399bf68a28536d97a',
         'report.run.json': '2e906cee0f8f4ede2e6049e04dac231c2659b8570765dccb86b702f106639ec5',
     },
     'raw.release.synthetic.txt': {
-        'findings.json': '0328930d47da3256eed47952e4e7749d622ea64c7d63ffd849d008ce130869cb',
-        'report.html': '8430328ff33d4f37067b045ce6baac95a535132f98d4cf647ef9a804eebb723f',
-        'report.ir.json': 'f49082829511389ed82185bb1fee8c5d6f3f40c20a26d1ca15d12a3bdf2f1b6f',
-        'report.md': '650b93a5e154f695db7d5e77b97202399b10c07f78c2259d1b2c87e70e868f8e',
+        'findings.json': 'c80760341f5e67fdb61ab050034eded23c911193f4b24971303aebe56182a721',
+        'report.html': 'a0ecfc68a5cbbed6465346267f2e3f9c42b93662037d78c41175f6f276e290a4',
+        'report.ir.json': 'b9e341370ef7b9b1b6e40943e6f6b3d4b30910533fe98c0bcaae4a732dac804b',
+        'report.md': 'f90f64cc5923801ae25a810f65cdbbb0b4125b5f861760dec2dc289a4b42ad38',
         'report.run.json': '5e0238b5dc7662ff11cdad31b0ecdf49305b69924dde1025c38f22b5a312ec61',
     },
     'raw.sample.txt': {
-        'findings.json': 'f1be202cce4ce98ae5db128cadbe135ba522b6d307ba1aa897c3f7557205da53',
-        'report.html': '0b550191db05f7acab05f26a353928926ee7c8966846bfef874cc49a6d4aa1d4',
-        'report.ir.json': '9637a41b8274c978869e8f124d3a0503cf10a9f364bc7e416bebf1fbe07452f0',
-        'report.md': 'd6cb1d3309203df767b8de18c589613689e4fe0271dc32e2bc9282b49af91a1d',
+        'findings.json': '5aedb6a62dcf8e260430f1aa02246e2197e239bc7727e91800eec09218fe9f27',
+        'report.html': 'd74edacb3e8edd967cd756ecb6d2e47b5e5ab047903d6f778d3a18d8bcc78f8f',
+        'report.ir.json': '22d724f10cfb2f8857dedd5d5cc48da3f71c18471ea98eb3eb67fec1354309af',
+        'report.md': '11773ea6308daecbbfd739dda12fa4cef63758ee7204b995e446a55a599984be',
         'report.run.json': 'ef3f215b9cc507f9cf653dc5d822269d0e94880c2a8e44162267ae0c227c474d',
     },
     'raw.sex.txt': {
-        'findings.json': '3e76d5fbbfe8e1f0dd6a753adfc22da51feb7622f005776137533dd088154a05',
-        'report.html': '9bd27dd5d573ef233f910d11c487a6e911e27d40523be7579ada7710a36c7cba',
-        'report.ir.json': '5f2376d74751b0d29536d1f701e955730c5972faf44cb4857f81f2a7d8d505a8',
-        'report.md': '1088a8630a13632192b59c4434d2cf0a6f909993a00cb2eea8e104ebc0a0d6d2',
+        'findings.json': '2be55640c348417c52fa2cf277440ed1445c1f0476a9c34d62ffbb924afa6ba5',
+        'report.html': '7a7bb87f9d8c40ddb27267f24611bbf5b232081f9a2d6b2deb2aafe02e058b91',
+        'report.ir.json': '2e419df47e19bac48852b16163023955604565541f37c500ad1d86fa6dee31e7',
+        'report.md': 'fba0fb3361e38cd841b8edba950d89f6d7ea6fec03080062d2e4b7e738dfdb43',
         'report.run.json': '3cf1d03c62900da31e25ac3b4f244424662f3eeb984b3a1f67be6784c71b0a5e',
     },
     'raw.v050.frames-female.synthetic.txt': {
-        'findings.json': 'a227c732c9f7a71e1da955b8eda175291ced6e9542c5f29525e0e1b9e6199252',
-        'report.html': '15608222818618b2516d964b8ebdb8117e43155c70f8e258c1b5c142a4bdad47',
-        'report.ir.json': '06f4fd023a2b0792bf8e1452dff4adae612e6002e12d2456df97c222a9db3866',
-        'report.md': 'f8505dc8badbebd5efcd8c39fcb50244b2d46bcca006582ed03884b2429e6b0d',
+        'findings.json': '7b4b257d7845c2a406affa18ef121ddeabc8d19bb9cb38f12456db15b8360aec',
+        'report.html': 'c5548462b30de6f3716857962904e28b11ac12425daabf03f705973d27be3d08',
+        'report.ir.json': 'c1ef947ff656b96ef2451038b3c8593979b7ae6f13bff2ce2f392f969b275e58',
+        'report.md': 'd47474922f1db9d18e78d8929fd5f7cd2926797e99db984e706cf705af22db4b',
         'report.run.json': '39dae41d3bc1e38f04bf53e60f004b9ba078fcb0caee6533fd9ae706f817f876',
     },
     'raw.v050.frames-male.synthetic.txt': {
-        'findings.json': '1feaf8c846a7eafa5c7aec5c6d2003bf7763dbcc99d522d57b29983357b91cff',
-        'report.html': 'ab5fab3c9e1f173bb0436c928a8691385e63486fcb2e106fec2294d0c16cc63b',
-        'report.ir.json': '06f4fd023a2b0792bf8e1452dff4adae612e6002e12d2456df97c222a9db3866',
-        'report.md': '38594f0323f6ace679e8bddf39c821299c4a9b07427483d32aa20cdf1d666aa1',
+        'findings.json': '09fa4b8cf9cf6d424b1b000717fdcdd912f5a8aa3f5297a9c3ae99d841e8c09f',
+        'report.html': 'e140e8f1de25f7dcf5f3a301038b2ba6a8c210a12cbab847d142b178662bd926',
+        'report.ir.json': 'c1ef947ff656b96ef2451038b3c8593979b7ae6f13bff2ce2f392f969b275e58',
+        'report.md': 'bd36e64266ddd3f98340690641bab5c1eec60cb5fd3353778ae5370d25a0e6e9',
         'report.run.json': 'e4573a52a7aa835f15a9317adf1280b659ec994ec57f6a91c41a3938de50f065',
     },
     'raw.v050.frames.synthetic.txt': {
-        'findings.json': 'ab82582beeddf9d064eb4811ffd01c35c613282351168f5c83ba202165d109e9',
-        'report.html': 'c47b01d40c7da046ec121db5310f3ba11b046c36cace8b3566c1a9141b3d5be0',
-        'report.ir.json': '06f4fd023a2b0792bf8e1452dff4adae612e6002e12d2456df97c222a9db3866',
-        'report.md': 'e4e499e5982970a42844c020b52070ad8295702e143bf0b0c881a25caf22e97b',
+        'findings.json': '0b825a6e42026156afafcb74ae0acd490997615f1e34ce0429cc0f30a6bcbaaa',
+        'report.html': '56c3302f74b77fa5ca3487048068c509dd2d55184c24e0fb207f977fa7ec8cac',
+        'report.ir.json': 'c1ef947ff656b96ef2451038b3c8593979b7ae6f13bff2ce2f392f969b275e58',
+        'report.md': 'b9c248fccd7fcf7be423e6dad5e7cc1f6ab0fa5192d2fe66a5c11fad449dcceb',
         'report.run.json': 'd953720714198c8d75a85ef9260b076a4bc443d7f880abc01918525dd04b4b09',
     },
     'raw.v050.release-hom.synthetic.txt': {
-        'findings.json': '1bd31fba8fb4bba6740f37eea2a98341f0942354061300508928c59c39e65961',
-        'report.html': 'd1f2e7c5da440c385c5eeb81517bb4e11196b956f5fc1fd3bf42c5b35a60802b',
-        'report.ir.json': 'b99d96c7bc900853027c18d63d30eced7a9ad8f47bb6bcf7c7c95396cf0e49cf',
-        'report.md': '36b38c416ac89b709067da6009052ee1f942a4849568c35704ae1c7caf942824',
+        'findings.json': '1bd2fcd338e07f410d8d6ca1b6d546c6e254f1e66c83d09c659730f7352aa321',
+        'report.html': '22ed97456bfe2becad8af3587b754f13459d3ed3178e1bb3ebe9c36b7e2f1513',
+        'report.ir.json': '7b04c74c6db542f0019836310741352513a7414ce91f2612e781fdceb3c53777',
+        'report.md': 'de42a62adadbce7ae9af5136c278543fab670b4f7c748a7c6ce658d0c8ccd3b3',
         'report.run.json': '5d1fac41a88a0a8eceecedd6eacc95dede20a5dbf08def4e26d42ed73ca9251e',
     },
     'raw.v050.release-missing.synthetic.txt': {
-        'findings.json': 'cb603d516af7821377530cdd3a703b4f1b950e1d2a6ce4ea101432404a46df4d',
-        'report.html': '8267efe69a0950eb22159106f257703926725139e480b867cdf8ac4cfa9dd69b',
-        'report.ir.json': '7682919dd86b82217435fdd6bdbf56a41b275e303e839ad8ecf0fa3f65853f7b',
-        'report.md': '931d7da6e3efbf255203cbf42a3988f03b353981390bfd487ce5f1f90742cdc2',
+        'findings.json': '79b3483e415ceb71d3c642439013699b120d84854abbc35446a3f29e11d83a02',
+        'report.html': '0664d89d8e9dc45aad0ca2adf5ae2c72dde8c35a6b0d89040ece317472db006f',
+        'report.ir.json': '3580c4202ad79a003430f99ae15540ae9099b69ef262357d88c26a32e02cbb2f',
+        'report.md': 'dc26c6b2cf675638655721008f5da44d2a8440729c4475208fade1b7831febad',
         'report.run.json': '2909301563b83acfc1487e3e7f5a9babbc649f5f79d742e7499a044e533bae3d',
     },
     'raw.v050.release-named.synthetic.txt': {
-        'findings.json': '7c771ca7d3df2963c2ec9691af76a9ba32c985f72f7d55bc5e61b43a860ca499',
-        'report.html': 'b0aa248689ddb3b5da3296cc1c43db090b4ff84255ec35c1a9a742017dd007b0',
-        'report.ir.json': 'b57604ad2d5c079018fc910d3bd72f0862bb49e0d2d5e4d28769746fc7ab928c',
-        'report.md': 'a1e8a9f1444e667ca8f5fb2feba097939d7daccb46c6670ebfeef914cd4b167b',
+        'findings.json': '0eeff64b4ca2a2a3471699673d55b16bf853c40a335201ae79ed0c8d3d0fffb6',
+        'report.html': '09f88056dbddf8e59d26e5bfa668122af1630d13155a67e8c071906b67302787',
+        'report.ir.json': '3e6831b6c094c5311a12ad5bb284d7556cd968127af352a198b3ad0d8570ba90',
+        'report.md': '4f4de28290b47a2363759d19113ff93896d7180d84352e72190c677f820b04de',
         'report.run.json': '36722b74bb5ad502e37f775ec64ae3da1009ec2b160d02309a6e8e222b1d2dec',
+    },
+    'raw.v070.carrier.synthetic.txt': {
+        'findings.json':
+            'eff10cca460dcc7c6738b5bd9c859d730013f524e8ba5bbcd3832497353b840e',
+        'report.html':
+            '10b8ebbafa15344542bf4e27e61da18783c1aa5408e16f030529bc18baaa6fa3',
+        'report.ir.json':
+            '2775f50e51069d9084fb215f06e021bcd05f3f131f6fcd6ec1548b4f175d4587',
+        'report.md':
+            '08c3a6dd2a166da5ea8006e2c94d585dad343556028c3d77ffee702a726386d0',
+        'report.run.json':
+            '437122f8e90981ee62ba429db1008825e06ab45800d60f8c3488ebb67f1a2c29',
     },
 }
 
@@ -13568,8 +13625,9 @@ def _v060rv_run_outputs():
     page = importlib.import_module("test_report_html")  # the fixed clock and the slot check of the stored-report pins
     annotate, run, validate_report, _caveats = r256_modules()
     fixtures = r256_release_fixtures()
-    _require("exactly the fifteen pinned fixtures: %r" % sorted(set(fixtures) ^ set(V060RV_OUTPUTS)),
-             len(fixtures) == 15 and set(fixtures) == set(V060RV_OUTPUTS))
+    # pin move v0.7.0 S3: the invented carrier fixture is the sixteenth
+    _require("exactly the sixteen pinned fixtures: %r" % sorted(set(fixtures) ^ set(V060RV_OUTPUTS)),
+             len(fixtures) == 16 and set(fixtures) == set(V060RV_OUTPUTS))
     for fixture in fixtures:
         directory = tempfile.mkdtemp(prefix="v060rv-run-")
         try:
@@ -13609,7 +13667,8 @@ def _v060rv_moved_file_pins():
     now, before = b'\n  "panel_version": "0.6.0",\n', b'\n  "panel_version": "0.5.1",\n'
     _require("the three shipped files", sorted(V060RV_BEFORE_SHIPPED) == sorted(S3B10_SHIPPED_SHA256))
     for rel, want in V060RV_BEFORE_SHIPPED.items():
-        raw = _r255_file_bytes(rel)
+        # pin move v0.7.0 S3: the files without the three merged carriers; the earlier pins are not moved
+        raw = v070s3_pre_merge_bytes(rel)
         _require("%s: one panel_version line at this release" % rel, raw.count(now) == 1)
         got = r266c_sha(raw.replace(now, before))
         _require("%s: the earlier pin is not reproduced: %s" % (rel, got), got == want)
@@ -13643,15 +13702,7 @@ def v070s2_gate(name):
     return register
 
 
-V070S2_UNTOUCHED = {
-    "data/targets.release.json":
-        "8900f95c70ff9c2ea8cf8c970fa2a5bb172f20724b53c626aab2a9391a0d10c0",
-    "data/targets.release-evidence.json":
-        "64369bf42ec5b36fe2c306521c5ccbad415c6923ac952bdd5c54410e38098d61",
-    "data/targets.release-content.json":
-        "9852ab5070d84386bb9478f1aed58b39c8ff8325ff9966cbe9b1108286da6271",
-    "data/targets.release-panel.json":
-        "600aa108e73d190dafc2e3e4deaec67b538eb9eb75eea5fd7d0fd7a989aaaae9",
+V070S2_UNTOUCHED = {  # pin move v0.7.0 S3: the four merged files left this list
     "data/targets.release-pgx.json":
         "ea1e26315b64a0325aceaf3d376dc4e52f0147c36465fa3ae20aa8e1e6286bc0",
     "data/targets.release-fast-track.json":
@@ -13928,11 +13979,16 @@ def v070s2_added_line(line):
     return len(cells) in (len(T2_HEADER) + 2, len(T3_HEADER) + 2) and cells[1] in V070S2_CARRIER_RSIDS
 
 
+# pin move v0.7.0 S3: the T10 rows of the three new texts and the two provenance bullets of the merge
+V070S3_ADDED_STARTS = ("| phenylalanine-buildup |", "| creatine-making |", "| retina-degeneration |",
+                       "- v0.7.0 successor frequency capture:", "- v0.7.0 panel merge (S3):")
+
+
 def v070s2_prior_lines(lines):
-    """The lines of docs/panel-curation.md without the ones S2 added; the added paragraph takes its blank line."""
+    """The lines of docs/panel-curation.md without the ones S2 and S3 added; the added paragraph takes its blank line."""
     out, paragraph = [], False
     for l in lines:
-        added = v070s2_added_line(l)
+        added = v070s2_added_line(l) or l.startswith(V070S3_ADDED_STARTS)
         if not added and not (paragraph and not l):
             out.append(l)
         paragraph = added and l.startswith(V070S2_ADDED_STARTS[0])
@@ -14365,32 +14421,6 @@ def _v070s2_staged():
         return json.load(fh, object_pairs_hook=_v070s2_no_repeated_keys)
 
 
-def check_v070s2_partition(t1_rows, targets, staged):
-    """The shipped and the staged entries are disjoint, duplicate-free and together exactly the included rows, field
-    for field; the staged ones are exactly the approved set."""
-    staged_ids = [v.get("rsid") for v in staged["variants"]]
-    shipped_ids = [v.get("rsid") for v in _entries(targets)]
-    included = [r["rsID"] for r in _live(t1_rows, "included")]
-    errors = ["staged-duplicate: %s" % rs for rs in sorted(set(staged_ids)) if staged_ids.count(rs) > 1]
-    errors += ["staged-not-approved: %s" % rs for rs in sorted(set(staged_ids) - set(V070S2_APPROVED_RSIDS))]
-    errors += ["approved-not-staged: %s" % rs for rs in V070S2_APPROVED_RSIDS if rs not in staged_ids]
-    errors += ["staged-overlaps-shipped: %s" % rs for rs in sorted(set(staged_ids) & set(shipped_ids))]
-    errors += ["staged-row-not-included: %s" % rs for rs in sorted(set(staged_ids) - set(included))]
-    errors += ["included-row-in-neither-file: %s" % rs
-               for rs in sorted(set(included) - set(staged_ids) - set(shipped_ids))]
-    errors += ["shipped-entry-without-included-row: %s" % rs for rs in sorted(set(shipped_ids) - set(included))]
-    errors += check_row_matches_entries(t1_rows, _entries(targets) + staged["variants"])
-    return _result(errors, len(included))
-
-
-def v070s2_shipped_t1(t1_rows):
-    """`t1_rows` without the staged carriers, for the gates that compare T1 with the shipped files. The partition of the
-    real record and files is proved first. S3 retires this projection with the merge."""
-    _clean(check_v070s2_partition(doc_tables(read_doc())["T1"], read_targets(), _v070s2_staged()),
-           "the partition of the included rows, before any projection")
-    return [r for r in t1_rows if r["rsID"] not in V070S2_APPROVED_RSIDS]
-
-
 @contextlib.contextmanager
 def v070s2_carrier_bound(bound):
     """CARRIER_BOUND as `bound` inside the block: the historical boundary cases of the earlier bound."""
@@ -14592,38 +14622,6 @@ def _v070s2_approvals_gate():
     return True
 
 
-@v070s2_gate("V070S2.partition")
-def _v070s2_partition_gate():
-    tables, targets, staged = _v070s2_tables(), read_targets(), _v070s2_staged()
-    _clean(check_v070s2_partition(tables["T1"], targets, staged), "the partition of the included rows")
-    first = staged["variants"][0]
-    others = staged["variants"][1:]
-    shipped_cftr = next(v for v in _entries(targets) if v["rsid"] == "rs113993960")
-    for variants, code, what in (
-            (staged["variants"] + [first], "staged-duplicate: rs1801152", "a duplicate staged id"),
-            (staged["variants"] + [shipped_cftr], "staged-overlaps-shipped: rs113993960", "a shipped id staged"),
-            (others, "included-row-in-neither-file: rs1801152", "a staged entry removed"),
-            (staged["variants"] + [dict(first, rsid="rs1799970")], "staged-row-not-included: rs1799970",
-             "a staged entry with no included row"),
-            (others + [dict(first, condition="Hyperphenylalaninemia")], "row-field-differs: rs1801152",
-             "a changed staged field")):
-        _has(check_v070s2_partition(tables["T1"], targets, dict(staged, variants=variants)), code, what)
-    # the approved set is the literal of the approvals: a file and a table that agree with each other are not enough
-    swapped = _v070s2_edit(tables, "T1", "rsID", "rs1799970", decision="included")
-    _has(check_v070s2_partition(swapped["T1"], targets, dict(staged, variants=staged["variants"] + [
-        dict(first, rsid="rs1799970")])), "staged-not-approved: rs1799970", "an unapproved entry staged and included")
-    dropped = _v070s2_edit(tables, "T1", "rsID", "rs1801152", decision="excluded")
-    _has(check_v070s2_partition(dropped["T1"], targets, dict(staged, variants=others)),
-         "approved-not-staged: rs1801152", "an approved entry absent from both the file and the included rows")
-    edited = _v070s2_edit(tables, "T1", "rsID", "rs113993960", **{"gene": "GENEA"})
-    _has(check_v070s2_partition(edited["T1"], targets, staged), "row-field-differs: rs113993960",
-         "a changed shipped field")
-    got = [r["rsID"] for r in v070s2_shipped_t1(tables["T1"])]
-    _require("the projection removes the three staged rows and nothing else", got == [
-        r["rsID"] for r in tables["T1"] if r["rsID"] not in ("rs1801152", "rs80338737", "rs62653012")])
-    return True
-
-
 @v070s2_gate("V070S2.bounds")
 def _v070s2_bounds_gate():
     rows = _v070s2_tables()["T1"]
@@ -14647,9 +14645,9 @@ def _v070s2_staged_join_gate():
     _clean(check_v070s2_staged_join(tables, staged), "the staged file joined to the approvals and the tables")
     sys.path.insert(0, os.path.join(ROOT, "tools"))
     build_panel = importlib.import_module("build_panel")
-    with open(os.path.join(DATA, "targets.release-evidence.json"), encoding="utf-8") as fh:
-        shipped_evidence = json.load(fh)
-    targets, evidence_file = build_panel.merge_staged_fast_track(read_targets(), shipped_evidence, staged)
+    # pin move v0.7.0 S3: the merge runs on the pre-merge base
+    targets, evidence_file = build_panel.merge_staged_fast_track(v070s3_prior_targets(), v070s3_prior_evidence(),
+                                                                 staged)
     t = {name: {r["rsID"]: r for r in tables[name]} for name in ("T1", "T2", "T5")}
     _clean(check_evidence_file(evidence_file, targets, t["T1"], t["T2"], t["T5"]), "the merged evidence file")
     rs = "rs80338737"
@@ -14717,9 +14715,10 @@ def _v070s2_carrier_rationale_gate():
     return True
 
 # The safety text of the three included carriers, cell by cell (owner decisions 1 and 2 of the S2 code reviews)
+# pin move v0.7.0 S3 (NQ3): the last statement names the caution that the report now attaches
 _V070S2_LIMITS = ("array presence not verified; one of many %s variants, so a result without it does not exclude carrier "
                   "status; a detected copy is an array call that should be confirmed by a clinical-grade test; the "
-                  "`rare_ppv` caveat is not attached while the gnomAD frequency is null, and S3 attaches it")
+                  "report attaches the `array_confirm` caveat to a detected copy, because no gnomAD frequency is held")
 _V070S2_D8 = ("; multi-allelic site (dbSNP alternates %s): criteria 1 and 4 are read for the reference/effect pair "
               "(D8)")
 _V070S2_WHY = ("strand: non-palindromic %(shown)s (dbSNP %(site)s); S0 carrier-batch finder row (r221 survey Part B): "
@@ -14756,6 +14755,8 @@ V070S2_CARRIER_TEXT = {
         "limitations": _V070S2_LIMITS % "RPE65"},
 }
 V070S2_CAUTION = "the `rare_ppv` caveat is not attached while the gnomAD frequency is null, and S3 attaches it"
+V070S3_CAUTION_NOTE = ("the report attaches the `array_confirm` caveat to a detected copy, because no gnomAD frequency is "
+                       "held")
 
 
 def check_v070s2_carrier_text(tables):
@@ -14787,13 +14788,13 @@ def _v070s2_carrier_text_gate():
 
 
 def check_v070s2_rare_caution(tables, staged, loop_text):
-    """A null frequency gives the rarity `unknown`, so no detected copy of a staged carrier gets `rare_ppv`. Until S3
-    attaches it, each limitations cell and the S2 run record say so by name."""
+    """A null frequency gives the rarity `unknown`, so no detected copy of a staged carrier gets `rare_ppv`. The S2 run
+    record keeps the sentence that handed this to S3; since v0.7.0 S3 each limitations cell names the caveat instead."""
     errors, t1 = [], {r["rsID"]: r for r in tables["T1"]}
     for rs in V070S2_APPROVED_RSIDS:
         if staged["build_inputs"].get(rs, {}).get("gnomad_af", 0) is not None:
             errors.append("caution-frequency-held: %s" % rs)
-        if V070S2_CAUTION not in t1[rs]["limitations"]:
+        if V070S3_CAUTION_NOTE not in t1[rs]["limitations"]:
             errors.append("caution-not-recorded: %s" % rs)
     record = [l for l in loop_text.split("\n") if l.startswith("- **S2 run record (v0.7.0")]
     if len(record) != 1 or V070S2_CAUTION not in record[0]:
@@ -14807,13 +14808,19 @@ def _v070s2_rare_caution_gate():
     _clean(check_v070s2_rare_caution(tables, staged, text), "the missing rare-call caution, recorded and handed to S3")
     for rs in V070S2_APPROVED_RSIDS:
         limits = next(r for r in tables["T1"] if r["rsID"] == rs)["limitations"]
-        edited = _v070s2_edit(tables, "T1", "rsID", rs, limitations=limits.replace(V070S2_CAUTION, ""))
+        edited = _v070s2_edit(tables, "T1", "rsID", rs, limitations=limits.replace(V070S3_CAUTION_NOTE, ""))
         _has(check_v070s2_rare_caution(edited, staged, text), "caution-not-recorded: " + rs, rs)
     _has(check_v070s2_rare_caution(tables, staged, text.replace(V070S2_CAUTION, "")), "caution-not-handed-over",
          "the run record without it")
     held = copy.deepcopy(staged)
     held["build_inputs"]["rs1801152"]["gnomad_af"] = 0.001
     _has(check_v070s2_rare_caution(tables, held, text), "caution-frequency-held: rs1801152", "a frequency held")
+    panel = read_panel()
+    for rs in V070S2_APPROVED_RSIDS:
+        chromosome, position, reference, effect = V070S3_CARRIERS[rs][2:6]
+        finding = v070s3_finding(v070s3_built_finding(panel, [(rs, chromosome, position, reference + effect)])[0], rs)
+        _require("%s: the detected copy carries the caveat that the cell names" % rs,
+                 V070S3_CONFIRM in finding["caveats"])
     return True
 
 
@@ -14833,7 +14840,11 @@ def check_v070s2_record_text(text):
     phrases += ["%s (%s)" % (rs, a["gene"]) for rs, a in V070S2_APPROVED.items()]
     phrases += ["None of the other %d rows is included" % len(codes), V070S2_STAGED_REL, "does not exclude carrier status",
                 "which is not a zero", "non-GWAS replication route was not judged"]
+    # pin move v0.7.0 S3: the three rows are merged, so the paragraph says so
+    phrases.append("merged into the release panel from `%s`" % V070S2_STAGED_REL)
     errors += ["limitation-lacks: %r" % p for p in phrases if p not in para]
+    if "until a later stage" in para:
+        errors.append("limitation-says-not-yet-merged")
     if "DRAFT rsIDs" in para:
         errors.append("limitation-names-the-draft-pool")
     body = section_body(text, "Provenance block") or ""
@@ -14921,6 +14932,14 @@ def v070s3_pre_merge_panel():
     return panel
 
 
+def v070s3_pre_merge_bytes(rel):
+    """A release data file as it stood before the merge, for a gate that reproduces an earlier file pin."""
+    obj = {"data/targets.release.json": v070s3_prior_targets,
+           "data/targets.release-evidence.json": v070s3_prior_evidence,
+           "data/targets.release-panel.json": v070s3_pre_merge_panel}[rel]()
+    return _r255_dump(obj)
+
+
 def v070s3_old_clause_digest(sections):
     return r256_digest(json.loads(json.dumps(sections).replace(V070S3_NEW_CLAUSE, V070S3_OLD_CLAUSE)))
 
@@ -14930,7 +14949,9 @@ def _v070s3_clause_only():
     """Section 8, C1: with the old clause put back for the new one, every report equals the one of before the change;
     another changed claim is caught."""
     panel = v070s3_pre_merge_panel()
-    _require("one base digest per release fixture", sorted(V070S3_CLAUSE_BASE) == sorted(R256_RELEASE_PINS))
+    # the carrier fixture of the merge has no report of before
+    _require("one base digest per earlier release fixture",
+             sorted(V070S3_CLAUSE_BASE) == sorted(set(R256_RELEASE_PINS) - {V070S3_FIXTURE}))
     sample = None
     for fixture, want in sorted(V070S3_CLAUSE_BASE.items()):
         _doc, ir, _md, errors, notice = r256_build(fixture, panel)
@@ -14945,6 +14966,7 @@ def _v070s3_clause_only():
     return True
 
 
+V070S3_FIXTURE = "raw.v070.carrier.synthetic.txt"
 V070S3_SENTENCE_HEAD = "Mention this result to your doctor or pharmacist before starting "
 # (four medicines, five or more), written literally
 V070S3_STAR17_FOUR = V070S3_SENTENCE_HEAD + "citalopram, escitalopram, sertraline or voriconazole."
@@ -15810,14 +15832,14 @@ V070S3_NEW_LINES = {
 }
 V070S3_NOT_MEASURED = ("%s (%s): this marker was not measured by this array. That gives no information about whether "
                        "the effect allele is present.")
-V070S3_LINKS = ("- %(rsid)s: [dbSNP](https://www.ncbi.nlm.nih.gov/snp/%(rsid)s) · "
-                "[ClinVar](https://www.ncbi.nlm.nih.gov/clinvar/?term=%(rsid)s) · "
-                "[SNPedia](https://www.snpedia.com/index.php/%(rsid)s) · "
-                "[OMIM](https://www.omim.org/search?search=%(rsid)s) · "
-                "[MedlinePlus Genetics](https://medlineplus.gov/genetics/gene/%(gene)s/) · "
+V070S3_LINKS = ("- %(rsid)s: [dbSNP](https://www.ncbi.nlm.nih.gov/snp/%(rsid)s) \u00b7 "
+                "[ClinVar](https://www.ncbi.nlm.nih.gov/clinvar/?term=%(rsid)s) \u00b7 "
+                "[SNPedia](https://www.snpedia.com/index.php/%(rsid)s) \u00b7 "
+                "[OMIM](https://www.omim.org/search?search=%(rsid)s) \u00b7 "
+                "[MedlinePlus Genetics](https://medlineplus.gov/genetics/gene/%(gene)s/) \u00b7 "
                 "[GeneReviews](https://www.ncbi.nlm.nih.gov/books/?term=%(term)s)")
-V070S3_TERMS = {"rs1801152": "Phenylketonuria", "rs80338737": "Arginine%3Aglycine+amidinotransferase+deficiency",
-                "rs62653012": "RPE65-related+recessive+retinopathy"}
+V070S3_TERMS = {"rs1801152": "Phenylketonuria", "rs80338737": "Arginine%3Aglycine%20amidinotransferase%20deficiency",
+                "rs62653012": "RPE65-related%20recessive%20retinopathy"}
 
 
 def _v070s3_md_lines(md):

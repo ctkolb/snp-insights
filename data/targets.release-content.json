@@ -2,7 +2,7 @@
   "content_version": 1,
   "capture": {
     "dataset": "gnomad_r2_1",
-    "manifest_sha256": "931cddbb0f5ebaeefb4c63cb7b59444ec8013b4a3bb5276c486f513ccaf214c8",
+    "manifest_sha256": "6f9bea7a8de509a2a447728a770e12131f2e2285d52dce812d8a19b324a5adc1",
     "disjoint_samples": {
       "path": "gnomad-v2-1-news.html",
       "sha256": "bc4626df221eafb340bc49abcf2d5c76a293190e21327194033dda46ac664a79"
@@ -813,6 +813,69 @@
             }
           }
         }
+      }
+    },
+    {
+      "key": {
+        "rsid": "rs1801152",
+        "effect_allele": "T",
+        "result_type": "carrier_status",
+        "label": "Phenylketonuria"
+      },
+      "locus": {
+        "chromosome": "12",
+        "position": 103234251,
+        "reference_allele": "G",
+        "alternate_allele": "T",
+        "strand": "forward"
+      },
+      "explanation": {
+        "text_id": "phenylalanine-buildup",
+        "source_ids": [
+          "genereviews:NBK1504"
+        ]
+      }
+    },
+    {
+      "key": {
+        "rsid": "rs80338737",
+        "effect_allele": "T",
+        "result_type": "carrier_status",
+        "label": "Arginine:glycine amidinotransferase deficiency"
+      },
+      "locus": {
+        "chromosome": "15",
+        "position": 45661562,
+        "reference_allele": "C",
+        "alternate_allele": "T",
+        "strand": "forward"
+      },
+      "explanation": {
+        "text_id": "creatine-making",
+        "source_ids": [
+          "genereviews:NBK3794"
+        ]
+      }
+    },
+    {
+      "key": {
+        "rsid": "rs62653012",
+        "effect_allele": "C",
+        "result_type": "carrier_status",
+        "label": "RPE65-related recessive retinopathy"
+      },
+      "locus": {
+        "chromosome": "1",
+        "position": 68903895,
+        "reference_allele": "T",
+        "alternate_allele": "C",
+        "strand": "forward"
+      },
+      "explanation": {
+        "text_id": "retina-degeneration",
+        "source_ids": [
+          "genereviews:NBK549574"
+        ]
       }
     }
   ],

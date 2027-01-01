@@ -65,6 +65,30 @@
       "significance": "Pathogenic",
       "review_status": "practice guideline",
       "review_stars": 4
+    },
+    {
+      "rsid": "rs1801152",
+      "condition": "Phenylketonuria",
+      "clinvar_record": "clinvar:rcv:RCV002509877",
+      "significance": "Pathogenic",
+      "review_status": "reviewed by expert panel",
+      "review_stars": 3
+    },
+    {
+      "rsid": "rs80338737",
+      "condition": "Arginine:glycine amidinotransferase deficiency",
+      "clinvar_record": "clinvar:rcv:RCV000007725",
+      "significance": "Pathogenic",
+      "review_status": "reviewed by expert panel",
+      "review_stars": 3
+    },
+    {
+      "rsid": "rs62653012",
+      "condition": "RPE65-related recessive retinopathy",
+      "clinvar_record": "clinvar:rcv:RCV003764785",
+      "significance": "Pathogenic",
+      "review_status": "reviewed by expert panel",
+      "review_stars": 3
     }
   ],
   "pgx": {

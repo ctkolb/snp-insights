@@ -1611,13 +1611,17 @@ SHIPPED_TEXT_SHA256 = {
     "gene-enzyme-medicines": "5fb377d52e9edd634dcd9137f6ac2585536d92d400d32ea4b0832d0a74cb441c",
     "gene-transport-medicines": "84840d798ae9dde09360f0d76dea81bb54d9753b55510728ed3302eede872adc",
     "gene-medicine-effect": "7703a9a6b56001d4cfe4da005dfded6e3de645eaa3948435bb5e748042b27d02",
+    # pin move v0.7.0 S3: the three approved texts of the new carriers
+    "phenylalanine-buildup": "5d82d968876e63fad872e2ce566c16102dcf7b55af77343f46b5a95063c62149",
+    "creatine-making": "c062c5e1efa38d275a54fa7f0fb967f2dea94ba8172a74cc1346b573bc4b4317",
+    "retina-degeneration": "b9d81e651be63c39513bb93d558173486b6c67246f4db9b4765bd3ea233438a7",
 }
 
 
 @gate("V060S1.T-TEXT.registry_self_test")
 def _ttext_registry():
     content = _content("check_registry", "TEXTS")
-    _require("the shipped registry holds exactly the eleven approved ids, each with its sha256",
+    _require("the shipped registry holds exactly the fourteen approved ids, each with its sha256",
              {text_id: hashlib.sha256(row["text"].encode("utf-8")).hexdigest()
               for text_id, row in content.TEXTS.items()} == SHIPPED_TEXT_SHA256)
     _require("the shipped registry passes", content.check_registry(content.TEXTS) == [])
@@ -1883,10 +1887,11 @@ def _tcut_payload():
 
 def shipped_pair(fixture):
     """(the document of one shipped raw fixture on the shipped panel, its twin on that panel without the verified
-    additions), with the clock fixed."""
+    additions), with the clock fixed. The panel is taken without the three carriers of the v0.7.0 merge (S3), whose
+    differences V070S3.merged_differences pins; the base pins are not moved."""
     trp, annotate = _mod("test_release_panel"), _mod("annotate")
     out = []
-    for panel in (trp.read_panel(), trp.s2_without_additions(trp.read_panel())):
+    for panel in (trp.v070s3_pre_merge_panel(), trp.s2_without_additions(trp.v070s3_pre_merge_panel())):
         doc = annotate.build_findings(os.path.join(ROOT, "fixtures", fixture), panel,
                                       annotate.load_aliases(os.path.join(ROOT, "data", "condition_aliases.json")))
         doc["provenance"]["generated_at"] = FIXED_AT
@@ -2369,9 +2374,12 @@ def _list_file(folder, approved_or_text):
 
 
 # pin move v0.6.0 S2b (E6): the explanations (was c19ae471b80b8c193315106cab2f714f6eebe555bf7fe77a3f1f6b08f756ba5c)
-SHIPPED_LIST_SHA256 = "9852ab5070d84386bb9478f1aed58b39c8ff8325ff9966cbe9b1108286da6271"
+# pin move v0.7.0 S3: three explanation records and the capture of the successor manifest (was
+# 9852ab5070d84386bb9478f1aed58b39c8ff8325ff9966cbe9b1108286da6271)
+SHIPPED_LIST_SHA256 = "4990f1ac9489683223d5e701815b4837a8db92210e96c68bf72d70edc1531d3e"
 SHIPPED_LIST_KEYS = ["rs1800562", "rs1799963", "rs6025", "rs1799807", "rs121908529", "rs185803104", "rs180177314",
-                     "rs11591147", "rs10741657", "rs10455872", "rs28929474", "rs113993960"]
+                     "rs11591147", "rs10741657", "rs10455872", "rs28929474", "rs113993960",
+                     "rs1801152", "rs80338737", "rs62653012"]  # pin move v0.7.0 S3
 SHIPPED_LIST_GENES = ["ABCG2", "CYP2C19", "CYP2C9", "DPYD", "NUDT15", "SLCO1B1", "TPMT"]
 
 
@@ -2383,7 +2391,7 @@ def _tcapture_shipped_inventory():
     text = _read("data/targets.release-content.json")
     _require("the shipped bytes", hashlib.sha256(text.encode("utf-8")).hexdigest() == SHIPPED_LIST_SHA256)
     approved = content.load_list()
-    _require("twelve entries in panel order and seven gene records",
+    _require("fifteen entries in panel order and seven gene records",
              [e["key"]["rsid"] for e in approved["entries"]] == SHIPPED_LIST_KEYS
              and sorted(approved["genes"]) == SHIPPED_LIST_GENES)
     with _tmp() as folder:

@@ -27,12 +27,13 @@ has already computed.
 It does **not** diagnose anything, give a personal risk estimate, or replace a
 clinician or genetic counselor. A consumer DNA chip measures a tiny part of the
 genome (about 0.02%), and a rare result on a chip can be wrong. This is a research
-and curiosity tool, not medical advice. In panel version 0.6.0 the panel has eight health entries
+and curiosity tool, not medical advice. In panel version 0.6.0 the panel has eleven health entries
 and two trait entries, plus two discussion-prompt entries and twelve pharmacogenomics
 entries (seven genes) merged for v0.5.0 and unchanged in v0.5.1 (tag v0.5.1);
 v0.6.0 (tag v0.6.0) keeps the same markers and
 call rules and adds content fields, so
-most of what you might wonder about is not covered.
+most of what you might wonder about is not covered. Three carrier entries were
+added for v0.7.0, which is not released.
 
 ## Prerequisites
 
@@ -195,7 +196,7 @@ fixture (`...` marks skipped lines). Its genotypes are invented:
 ```report
 ## Summary
 
-- six carrier status markers were examined: four were measured, two were not measured, and zero returned no call or an uninterpretable result. [ref 1]
+- nine carrier status markers were examined: four were measured, five were not measured, and zero returned no call or an uninterpretable result. [ref 1]
 ...
 - Prothrombin thrombophilia (F2): two copies of the effect allele A were detected. Evidence tier: replicated, from ClinVar's review level: ClinVar lists this record as Pathogenic with two review stars (criteria provided, multiple submitters, no conflicts); this is a review level, not a count of independent studies. This is an association with Prothrombin thrombophilia; this report does not diagnose the condition. [ref 1]
 ...
