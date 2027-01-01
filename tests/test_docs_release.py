@@ -109,7 +109,7 @@ AGENTS_STATE_PARAGRAPH = """v0.5.1 shipped (tagged v0.5.1). It is a patch releas
 sex-inference rule (issue 23) and small follow-ups, with no new result kind and no
 new panel entry. v0.5.0 shipped earlier (tagged v0.5.0). It added two
 discussion-prompt entries and twelve pharmacogenomics entries (seven genes) to the
-nine entries of v0.3.0 and v0.4.0, whose markers and calls are unchanged: the shipped
+nine entries of v0.3.0 and v0.4.0, whose markers and calls are unchanged: the candidate
 panel is a curated twenty-seven-entry panel (eleven health entries, two trait entries).
 Three of the carrier entries were added in v0.7.0.
 v0.4.0 added the disease-association contract (docs/disease-associations.md) and its
@@ -5955,6 +5955,43 @@ def _v070rv_guide_index_sentence():
     return True
 
 
+# v0.7.0 S4 fix (review finding r476 F01): the 27-entry panel is the panel of a release candidate, so the two documents
+# that describe it by a status do not call it shipped
+V070RV_SHIPPED_PANEL = r"\bshipped (?:release )?panel\b"
+V070RV_PANEL_WORDINGS = (  # path, section, the wording, what stood there before
+    (README, "Pick your path", "with the candidate release panel.", "with the shipped release panel."),
+    (AGENTS, "Current state (v0.6.0 shipped", "the candidate panel is a curated twenty-seven-entry panel",
+     "the shipped panel is a curated twenty-seven-entry panel"),
+)
+
+
+def _v070rv_panel_wording_problems(text, section, wording):
+    problems = []
+    if re.search(V070RV_SHIPPED_PANEL, re.sub(r"[*`]", "", _flat(text)), re.I):
+        problems.append("calls the panel shipped")
+    if _flat(_section(text, section)).count(wording) != 1:
+        problems.append("lacks %r once in %r" % (wording, section))
+    return problems
+
+
+def _v070rv_candidate_panel_wording():
+    for path, section, wording, before in V070RV_PANEL_WORDINGS:
+        name, text = os.path.basename(path), _flat_keeping_headings(_read(path))
+        problems = _v070rv_panel_wording_problems(text, section, wording)
+        _require("%s: %s" % (name, "; ".join(problems)), not problems)
+        for label, changed in (("the old wording", text.replace(wording, before)),
+                               ("a second, shipped description", text + "\n\nRun the shipped panel.\n")):
+            _require("%s control: %s changes nothing" % (name, label), changed != text)
+            _require("%s control: %s is not refused" % (name, label),
+                     _v070rv_panel_wording_problems(changed, section, wording))
+    return True
+
+
+def _flat_keeping_headings(text):
+    """The text with each paragraph on one line, so that a wrapped wording can be replaced in a control."""
+    return "\n\n".join(_flat(p) for p in re.split(r"\n\s*\n", text))
+
+
 # v0.6.0 S5: the other sentences of the release wording (sheet 4.6, owner decision G4) and the panel record
 V060RV_README_PANEL = (
     "merged for v0.5.0 (tagged v0.5.0) and unchanged in v0.5.1; v0.6.0 keeps the same markers and call rules and adds "
@@ -7551,6 +7588,7 @@ R239_GATES = [
     # pin move v0.7.0 S4: replaces POST060.current_status_is_shipped
     ("V070RV.current_status_is_a_release_candidate", _v070rv_current_status_wording),
     ("V070RV.curation_release_record", _v070rv_curation_record),
+    ("V070RV.candidate_panel_is_not_called_shipped", _v070rv_candidate_panel_wording),
     ("V030S3G.approved_spans_stay_in_their_document", _v030s3g_spans_stay_in_their_document),
     ("V070RV.guide_medicine_index_sentence", _v070rv_guide_index_sentence),
     ("V060RV.release_sentences_read_as_approved", _v060rv_release_sentences),
