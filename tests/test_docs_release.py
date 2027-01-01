@@ -5855,6 +5855,51 @@ def _v070rv_curation_record():
     return True
 
 
+# v0.7.0 S4 fix: the reader's guide says where a medicine name stands when a report has no medicine index, directly after
+# the list of the report's parts
+V070RV_GUIDE_INDEX_SENTENCE = (
+    "An accepted full-mode report has no separate medicine index. When a gene result names a medicine, the name appears "
+    "in Pharmacogenomics.")
+V070RV_GUIDE_LAST_PART = "- **Limitations:** what this report cannot tell you."
+
+
+def _v070rv_guide_index_problems(text):
+    """The problems of the sentence and its place in a copy of docs/getting-started.md."""
+    paragraphs = [_flat(p) for p in re.split(r"\n\s*\n", _section(text, "Reading the report"))]
+    if paragraphs.count(V070RV_GUIDE_INDEX_SENTENCE) != 1 or _flat(text).count(V070RV_GUIDE_INDEX_SENTENCE) != 1:
+        return ["the medicine-index sentence is not one paragraph of Reading the report, once"]
+    before = paragraphs[paragraphs.index(V070RV_GUIDE_INDEX_SENTENCE) - 1]
+    if not (before.startswith("- **Provenance:**") and before.endswith(V070RV_GUIDE_LAST_PART)):
+        return ["the medicine-index sentence does not stand directly after the list of report parts"]
+    return []
+
+
+def _v070rv_guide_index_sentence():
+    text = _read(GETTING_STARTED)
+    problems = _v070rv_guide_index_problems(text)
+    _require("; ".join(problems), not problems)
+    paragraph = "An accepted full-mode report has no separate medicine index."
+    start = text.index(paragraph)
+    written = text[start:text.index("\n\n", start) + 2]
+    gone = text.replace(written, "")
+    listed = "The template report has these parts, in order:\n\n"
+    controls = {
+        "removed": gone,
+        "repeated": text.replace(written, written + written),
+        "before the list": gone.replace(listed, listed + written),
+        "under another heading": gone + "\n\n## Elsewhere\n\n" + written,
+        "a later paragraph of the section": gone.replace("`report.html` holds", written + "`report.html` holds")
+        .replace(written + "`report.html` holds", "Another paragraph.\n\n" + written + "`report.html` holds"),
+        "the index claim reversed": text.replace("has no separate", "has a separate"),
+        "the place of the name reversed": text.replace("appears in Pharmacogenomics.",
+                                                       "does not appear in Pharmacogenomics."),
+    }
+    for label, changed in controls.items():
+        _require("control: %s changes nothing" % label, changed != text)
+        _require("control: %s is not refused" % label, _v070rv_guide_index_problems(changed))
+    return True
+
+
 # v0.6.0 S5: the other sentences of the release wording (sheet 4.6, owner decision G4) and the panel record
 V060RV_README_PANEL = (
     "merged for v0.5.0 (tagged v0.5.0) and unchanged in v0.5.1; v0.6.0 keeps the same markers and call rules and adds "
@@ -7450,6 +7495,7 @@ R239_GATES = [
     # pin move v0.7.0 S4: replaces POST060.current_status_is_shipped
     ("V070RV.current_status_is_a_release_candidate", _v070rv_current_status_wording),
     ("V070RV.curation_release_record", _v070rv_curation_record),
+    ("V070RV.guide_medicine_index_sentence", _v070rv_guide_index_sentence),
     ("V060RV.release_sentences_read_as_approved", _v060rv_release_sentences),
     ("POST060.roadmap_shipped_section", _post060_roadmap_shipped_section),  # was V060RV.roadmap_release_candidate_section
     ("V060S0.loop_spec_run_sheet_record", _v060s0_loop_spec_section),
