@@ -14924,6 +14924,7 @@ V070S3_CLAUSE_BASE = {
 
 def v070s3_pre_merge_panel():
     """The release panel without the three carriers that v0.7.0 S3 merges; before the merge it is the panel itself."""
+    v070s3_require_merged_identity()
     panel = read_panel()
     panel["variants"] = [v for v in panel["variants"] if v.get("rsid") not in V070S3_CARRIER_RSIDS]
     for source in panel["sources"]:
@@ -15560,6 +15561,30 @@ def v070s3_prior_rows(t1_rows):
     """`t1_rows` without the three merged carriers, for a gate that states an earlier count."""
     v070s3_require_merged_identity()
     return [r for r in t1_rows if r["rsID"] not in V070S3_APPROVED]
+
+
+@v070s3_gate("V070S3.projections_check_the_identity_first")
+def _v070s3_projections_check_first():
+    """F09: every projection of the merged files runs the identity check before it projects."""
+    from unittest import mock
+
+    class Refused(Exception):
+        pass
+
+    def refuse():
+        raise Refused()
+    panel, rows = read_panel(), doc_tables(read_doc())["T1"]
+    projections = (r255_nine_targets, r255_nine_evidence, lambda: r255_nine_entry_panel(panel), v070s3_prior_targets,
+                   v070s3_prior_evidence, lambda: v070s3_prior_rows(rows), v070s3_pre_merge_panel)
+    with mock.patch.object(sys.modules[__name__], "v070s3_require_merged_identity", refuse):
+        for number, project in enumerate(projections):
+            try:
+                project()
+                refused = False
+            except Refused:
+                refused = True
+            _require("projection %d runs the identity check first" % number, refused)
+    return True
 
 
 @v070s3_gate("V070S3.merged_join")
