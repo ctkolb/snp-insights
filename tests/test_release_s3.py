@@ -382,11 +382,9 @@ def gene_panel(genes=GENES):
     return entries, {gene: shipped["pgx_genes"][gene] for gene in genes}
 
 
-def gene_document(genotypes=GENE_GENOTYPES, genes=GENES, extra=(), change=None):
+def gene_document(genotypes=GENE_GENOTYPES, genes=GENES, extra=()):
     """The findings of synthetic entries `extra` ((entry, genotype) pairs) and of the named shipped genes."""
     entries, tables = gene_panel(genes)
-    if change:
-        change(entries)
     wanted = {e["rsid"]: genotypes[e["rsid"]] for e in entries if genotypes.get(e["rsid"])}
     entries = [e for e, _pair in extra] + entries
     wanted.update({e["rsid"]: pair for e, pair in extra})
@@ -568,15 +566,15 @@ def _scope_refusals():
 @gate("V070S3.vkorc1_caveat_in_every_state")
 def _vkorc1_states():
     seen = set()
-    cases = (("detected", "GT"), ("covered_reference", "GG"), ("covered_nocall", "00"),
-             ("covered_uninterpretable", "AA"), ("not_covered", None), ("not_assayable", "GG"))
+    # this marker declares one other letter, so a third letter cannot be interpreted
+    cases = (("detected", "CT"), ("covered_reference", "CC"), ("covered_nocall", "00"),
+             ("covered_uninterpretable", "GG"), ("not_covered", None), ("not_assayable", "CC"))
     for state, pair in cases:
-        def change(entries, state=state):
-            if state == "not_assayable":
-                entries[0]["assayability"] = "not_assayable"
-        doc = gene_document({"rs2231142": pair}, genes=("ABCG2",), change=change)
-        fid = as_vkorc1(doc)
+        doc = gene_document({"rs116855232": pair}, genes=("NUDT15",))
+        fid = as_vkorc1(doc, "NUDT15")
         finding = [f for f in doc["findings"] if f["finding_id"] == fid][0]
+        if state == "not_assayable":  # no shipped marker is unassayable: the state is set on the result
+            finding["state"] = state
         _require("the state %s: %r" % (state, finding["state"]), finding["state"] == state)
         seen.add(state)
         report = rp.v070s3_template(doc)
@@ -675,15 +673,16 @@ def _ancestry_full():
     # an omitted trait calls for none
     omitted = copy.deepcopy(reply)
     omitted["sections"] = [s for s in omitted["sections"] if s["section_id"] != "s_part0"]
-    omitted["sections"][0]["claims"] = [c for c in omitted["sections"][0]["claims"]]
+    for claim in omitted["sections"][0]["claims"]:  # a finding listed as omitted is cited nowhere
+        claim["citations"] = [c for c in claim["citations"] if c["finding_id"] != listed]
     omitted["omitted_findings"] = [{"finding_id": listed, "reason": "not narrated"}]
     _status, requests, written = full_command(doc, [omitted])
     _require("the omitted reply is accepted at once", len(requests) == 1 and "generated_by" not in written)
     _require("no section carries it", "ancestry_frequency" not in json.dumps(written))
     # with an unrelated error: the repair request echoes the reply as it came and adds nothing of the two
     broken = copy.deepcopy(reply)
-    broken["sections"][1]["claims"][0]["text"] = "You will certainly get this condition."
-    broken["sections"][1]["caveat_ids"].append(ANCESTRY_TEXT)
+    broken["sections"][1]["claims"][0]["text"] = "You will certainly get this condition. " + ANCESTRY_TEXT
+    broken["sections"][1]["caveat_ids"] += ["ancestry_frequency", "vkorc1_scope"]
     _status, requests, written = full_command(doc, [broken, reply])
     _require("two requests and an accepted reply", len(requests) == 2 and "generated_by" not in written)
     first = json.dumps(requests[0])

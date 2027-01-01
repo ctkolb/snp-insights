@@ -13122,7 +13122,16 @@ VKORC1 has one defining marker in this report. Other genes and other factors can
 
 It names no medicine and stays true in every state. A section `s_pgx` that cites a VKORC1 gene result carries it once, in
 every state of that result; no other section carries it, the index, the Summary and `s_detected_first` included. It is a
-caveat about one gene in the sense of PGX-21, offered to no model. It states no dose and combines no result. Check: each state; absence from the index and from a report with no VKORC1 result; absence from the\nSummary and from `s_detected_first` where those cite VKORC1, a caveat put there refused by R6; a missing and a\ndoubled one in `s_pgx` refused by R6; the literal text [v0.7.0 S3].""",
+caveat about one gene in the sense of PGX-21, offered to no model. It states no dose and combines no result. Check: each state; absence from the index and from a report with no VKORC1 result; absence from the
+Summary and from `s_detected_first` where those cite VKORC1, a caveat put there refused by R6; a missing and a
+doubled one in `s_pgx` refused by R6; the literal text [v0.7.0 S3].
+
+| priority of the v0.7.0 run sheet | clauses |
+|---|---|
+| 1: a result that is wrong for the reader, or a medicine named without its route | RD-89, RD-92 |
+| 2: wording that reads as advice or infers ancestry | RD-86, RD-90, RD-95, RD-97 |
+| 3: a number or claim with no cited field, or a weaker validator | RD-92 to RD-94 |
+| 5: an unintended change to a shipped finding or sentence | RD-96 |""",
 }
 V070S0_STATE_ROWS = (
     '| finding | listed medicines |',
