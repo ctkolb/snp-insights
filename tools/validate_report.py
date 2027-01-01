@@ -815,6 +815,8 @@ def check(findings_path, report, findings=None, approved=None, route=None):
         # message can reach a model in the full-mode repair turn (stage3/run.py run_full), online included.
         err("hash", f"findings_hash {report.get('findings_hash')!r} != sha256 of the findings file {want}")
 
+    # RD-86: a report that code did not write names its own sections
+    full_layout = isinstance(report, dict) and "generated_by" not in report
     referenced = set()
     homes = set()  # RD-49: cited by a claim that is not reserved and not in the list of detected results
     reported_contradictions = set()
@@ -839,6 +841,13 @@ def check(findings_path, report, findings=None, approved=None, route=None):
         if no_rare and "rare_ppv" in caveat_ids:
             err("R6", f"section {sid}: caveat_id 'rare_ppv' needs a cited rare result beside a cited result with no "
                       f"held frequency")
+        # RD-86, RD-97: counted on the stored list, so a doubled caveat is seen; a legacy finding calls for neither
+        due = content.section_scope_caveats(section, findings, full_layout)
+        for cvid in content.SCOPE_CAVEAT_IDS:
+            stands = list(section.get("caveat_ids", [])).count(cvid)
+            if stands != (cvid in due):
+                err("R6", f"section {sid}: caveat_id {cvid!r} stands {stands} time(s) and the section's citations call "
+                          f"for {int(cvid in due)}")
         # PGX-21 (r259 F-06): a gene-specific caveat only in a section that cites a gene result of its gene.
         cited_genes = {findings_by_id[c.get("finding_id")].get("gene") for claim in section.get("claims", [])
                        for c in claim.get("citations", []) if c.get("finding_id") in findings_by_id

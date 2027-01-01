@@ -368,12 +368,16 @@ def _release_sections(findings, approved):
             claims += cx_claims(f, approved)
         if any(c["claim_id"].startswith("cx_frequency_") for c in claims):
             caveat_ids = sorted(set(caveat_ids) | {"frequency_scope"})  # RD-30
-        sections.append({
+        section = {
             "section_id": section_id,
             "title": title,
             "claims": claims,
             "caveat_ids": caveat_ids,
-        })
+        }
+        due = content.section_scope_caveats(section, findings, full=False)  # RD-86, RD-97
+        if due:
+            section["caveat_ids"] = sorted(set(caveat_ids) | set(due))
+        sections.append(section)
     sections += _legacy_sections([f for f in fs if "result_type" not in f])
     sections += _contradiction_sections(findings)
     # RD-40: built last, so that a finding a frame refuses is refused with that frame's own message
@@ -597,8 +601,8 @@ def parse_and_check(text, findings_path, findings, restore=False, approved=None,
 
 
 def place_code_caveats(report, findings):
-    """D-F02, F02, F06 (v0.7.0 S3): on the full route code places the caution, never the model. In every release document
-    `array_confirm` leaves every model section and is added to each section that cites a finding that needs it, and
+    """D-F02, F02, F06, RD-86, RD-97 (v0.7.0 S3): on the full route code places these caveats, never the model. In every
+    release document the ids leave every model section and are added to each section whose citations call for them, and
     `rare_ppv` leaves a section that cites a result with no held frequency and no rare one. A section of another shape is
     left for the validator to refuse."""
     if not any("result_type" in f for f in findings["findings"]) or not isinstance(report.get("sections"), list):
@@ -607,10 +611,11 @@ def place_code_caveats(report, findings):
         if not isinstance(section, dict) or not isinstance(section.get("caveat_ids"), list):
             continue
         needs_confirm, no_rare = content.section_cautions(section, findings)
-        dropped = ("array_confirm", "rare_ppv") if no_rare else ("array_confirm",)
+        dropped = ("array_confirm",) + content.SCOPE_CAVEAT_IDS + (("rare_ppv",) if no_rare else ())
         section["caveat_ids"] = [c for c in section["caveat_ids"] if c not in dropped]
         if needs_confirm:
             section["caveat_ids"].append("array_confirm")
+        section["caveat_ids"] += content.section_scope_caveats(section, findings, full=True)
 
 
 def restore_code_owned(report, findings, approved=None):

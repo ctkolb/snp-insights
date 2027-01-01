@@ -27,8 +27,7 @@ Conventions:
 
 ## 1. Current behavior this contract starts from
 
-Line numbers are those of commit `aa50d773b472d5180de381cd47e37d35474df153`, except docs/panel-curation.md:1471-1472,
-which are those of the file after the v0.7.0 criterion-8 amendment.
+Line numbers are those of commit `aa50d773b472d5180de381cd47e37d35474df153`.
 
 | behavior | evidence |
 |---|---|
@@ -36,7 +35,7 @@ which are those of the file after the v0.7.0 criterion-8 amendment.
 | The rarity class of an entry whose effect allele is the reference allele uses one minus the alternate frequency | stage2/annotate.py:112-113 |
 | The build copies `gnomad_af` from the supplied record of the rsID and does not check which record it was | tools/build_panel.py:811 |
 | The fetch route for small variants asks for the genome frequency and takes the exome frequency only without it | tools/fetch_reference.py:396-405 |
-| The curation record names the source per entry: rs180177314 has an exome frequency only; rs10741657 holds the frequency of G, although the panel names C as its alternate | docs/panel-curation.md:1471-1472; stage2/annotate.py:117-122 |
+| The curation record names the source per entry: rs180177314 has an exome frequency only; rs10741657 holds the frequency of G, although the panel names C as its alternate | docs/panel-curation.md, "Release panel build", the bullets "Sources for the five v0.2.0 entries" and "Sources for rs10741657"; stage2/annotate.py:117-122 |
 | Trait direction is recorded only in the curation record: T1 (prose) and T4 (a `direction` cell per row) | docs/panel-curation.md:688, 693, 801-843 |
 | The Replication rule counts only rows with the entry's trait, effect allele, verified orientation and a direction, and refuses mixed directions | docs/panel-curation.md:394-439; tests/test_release_panel.py:1219-1286 |
 | Each finding of a result-type section gets exactly one claim | stage3/run.py:223-244, 367-393 |
@@ -1062,8 +1061,9 @@ VKORC1 has one defining marker in this report. Other genes and other factors can
 
 It names no medicine and stays true in every state. A section `s_pgx` that cites a VKORC1 gene result carries it once, in
 every state of that result; no other section carries it, the index, the Summary and `s_detected_first` included. It is a
-caveat about one gene in the sense of PGX-21, offered to no model. It states no dose and combines no result. Check: each
-state; absence from the index and from a report with no VKORC1 result; the literal text [v0.7.0 S3].
+caveat about one gene in the sense of PGX-21, offered to no model. It states no dose and combines no result. Check: each state; absence from the index and from a report with no VKORC1 result; absence from the
+Summary and from `s_detected_first` where those cite VKORC1, a caveat put there refused by R6; a missing and a
+doubled one in `s_pgx` refused by R6; the literal text [v0.7.0 S3].
 
 | priority of the v0.7.0 run sheet | clauses |
 |---|---|

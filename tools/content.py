@@ -985,3 +985,21 @@ def population_record_problem(item, build):
 def population_record_message(name, problem):
     """The diagnostic of a refusal: what is refused and the failed item, never a value."""
     return "%s: no matching approved population-evidence record for this listed trait; failed item: %s" % (name, problem)
+
+
+# --- RD-86, RD-97: the two caveats that follow what a section cites ----------------------------------------------------
+SCOPE_CAVEAT_IDS = ("ancestry_frequency", "vkorc1_scope")
+
+
+def section_scope_caveats(section, findings, full):
+    """The ids of RD-86 and RD-97 that one report section carries, once each, by the citations of its claims. `full` is
+    true for a full-mode report, whose sections the model names: there every section but the Summary that cites a listed
+    trait carries the ancestry caveat, and in a code-owned report only `s_traits` does."""
+    cited = section_findings({"claims": section.get("claims")}, findings)
+    sid = section.get("section_id")
+    due = []
+    if (sid != "s_summary" if full else sid == "s_traits") and any(listed_trait(f) for f in cited):
+        due.append("ancestry_frequency")
+    if sid == "s_pgx" and any(f.get("result_type") == "pgx_gene" and f.get("gene") == "VKORC1" for f in cited):
+        due.append("vkorc1_scope")
+    return due
