@@ -107,7 +107,8 @@ sex-inference rule (issue 23) and small follow-ups, with no new result kind and 
 new panel entry. v0.5.0 shipped earlier (tagged v0.5.0). It added two
 discussion-prompt entries and twelve pharmacogenomics entries (seven genes) to the
 nine entries of v0.3.0 and v0.4.0, whose markers and calls are unchanged: the shipped
-panel is a curated twenty-four-entry panel (eight health entries, two trait entries).
+panel is a curated twenty-seven-entry panel (eleven health entries, two trait entries).
+Three of the carrier entries were added for v0.7.0, which is not released.
 v0.4.0 added the disease-association contract (docs/disease-associations.md) and its
 checkers; no disease association met the contract, and the reasons are recorded in
 docs/panel-curation.md. v0.6.0 shipped (tagged v0.6.0): for a
@@ -140,7 +141,7 @@ AGENTS_ROADMAP_ITEM6 = (
 AGENTS_ROADMAP_ITEMS = (
     AGENTS_ROADMAP_ITEM6,
     "2. **Curate a usable panel \u2014 DONE for v0.3.0; merged panel in v0.5.0 (tagged v0.5.0), unchanged in v0.5.1 (tagged v0.5.1); v0.6.0 (tagged v0.6.0) keeps the same markers and call rules and adds content fields** "
-    "(eight health entries, two trait entries; see docs/panel-curation.md).",
+    "(eleven health entries, two trait entries; see docs/panel-curation.md).",  # pin move v0.7.0 S3: the merge
     "9. **Docs polish \u2014 DONE for v0.1.0** (README release section, owner "
     "checkpoint, accepted limits).",
 )
@@ -6134,6 +6135,8 @@ LOOP_SPEC_V070S0_LINES = (
     '- **S3 temp-size bound (v0.7.0, 2026-12-31).** The owner answered "yes": `PEAK_LIVE_BYTES` in tests/test_tmp_hygiene.py moves from 66,000,000 to 76,000,000 bytes. Measured live peak of the guard suite\'s temp parent: base 65,410,032; C2 tip 66,198,598; head of the first S3 build 66,205,517.',
     # pin move v0.7.0 S3: the record of the merge follows the temp-size bound record
     '- **S3 panel merge (v0.7.0, 2026-12-31).** rs1801152, rs80338737 and rs62653012 are merged into the three release data files with the approved texts T1 to T3; the panel holds 27 entries and `panel_version` stays 0.6.0. Before the merge the entries, evidence and built panel equalled those of the v0.6.0 tag. The passages of T1 to T3 were read a second time by snp-v070-S3-R-SPEC-r462, whose recomputed passage hashes table T10 of docs/panel-curation.md records; the earlier record of snp-v070-S3-R-SPEC-r459 stays as history. The three texts are unchanged. The successor frequency capture (manifest sha256 6f9bea7a8de509a2a447728a770e12131f2e2285d52dce812d8a19b324a5adc1) was checked file by file against its manifest, and its eight stored records equal both the earlier answers and the new ones.',
+    # pin move v0.7.0 S3: the AGENTS.md counts record follows the panel merge record
+    '- **S3 AGENTS.md counts (v0.7.0, 2026-12-31).** The owner answered "yes": AGENTS.md states the 27-entry counts, with the sentence "Three of the carrier entries were added for v0.7.0, which is not released." The two literals of tests/test_docs_release.py that hold the AGENTS.md text move with it.',
 )
 
 
