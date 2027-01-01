@@ -627,7 +627,7 @@ def _accepted_limits_rows_append_only():
     # pin move r266 item 6: AL-069 to AL-071 (owner answer "Approve all.") extend them again
     # pin move v0.6.0 S5b: AL-072 to AL-088 extend them again
     # pin move v0.6.0 S5 (owner decision G25): AL-089 extends them again
-    _require("only the approved rows AL-014..AL-099 were appended",
+    _require("only the approved rows AL-014..AL-101 were appended",
              [l[2:8] for l in appended]
              == sorted(NEW_ROW_SHA256) + sorted(CLOSURE_ROWS) + sorted(APPENDED_ROWS))
     return True
@@ -2061,6 +2061,14 @@ AL_099_ROW = (
     '| AL-099 | S3 (v0.7.0) | The carrier confirmation caution is printed once per section, including where the section cites several results. Its singular wording may leave the reader unsure which result it qualifies. | LOW | The caution words are kept (owner answer to NQ1). | 2026-12-31 | Caveats move to individual results. |'
 )
 
+# pin move v0.7.0 S4: AL-100 and AL-101, byte for byte
+AL_100_ROW = (
+    '| AL-100 | S4 (v0.7.0) | A section with `caveat_ids` set to null raises TypeError when it reaches section validation, including a stored report and a non-discarded full-mode reply. On `narrate`, this exception occurs before report files are written. | LOW | v0.6.0 does the same; owner decision of 2027-01-01. It fails closed. | 2027-01-01 | A report from outside the pipeline is validated, or model narration is brought into the verified scope. |'
+)
+AL_101_ROW = (
+    "| AL-101 | S4 (v0.7.0) | In a section whose caveat list is otherwise valid, repeated ids such as `array_limits`, or `rare_ppv` when supported by that section's findings, can pass validation and print once per occurrence. Repetition of `array_confirm`, `ancestry_frequency`, `vkorc1_scope` or `frequency_scope` is refused by the applicable checks. The detected-results and medicine-index lists are compared as a whole where those sections are permitted. | LOW | Owner decision of 2027-01-01. A repeated line adds no claim. | 2027-01-01 | A report from outside the pipeline is rendered, or a caveat's count comes to carry meaning. |"
+)
+
 APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-033": AL_033_ROW,
                  "AL-034": AL_034_ROW,
@@ -2131,7 +2139,9 @@ APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  # pin move v0.7.0 S2: AL-095 to AL-097 after AL-094
                  "AL-095": AL_095_ROW, "AL-096": AL_096_ROW, "AL-097": AL_097_ROW,
                  # pin move v0.7.0 S3: AL-098 and AL-099 after AL-097
-                 "AL-098": AL_098_ROW, "AL-099": AL_099_ROW}
+                 "AL-098": AL_098_ROW, "AL-099": AL_099_ROW,
+                 # pin move v0.7.0 S4: AL-100 and AL-101 after AL-099
+                 "AL-100": AL_100_ROW, "AL-101": AL_101_ROW}
 NARRATION_NOT_VERIFIED = "not verified against a live model"
 FAILURE_EXAMPLE = (
     "template IR failed validation (bug):",
@@ -2260,13 +2270,13 @@ def _r6_template_failure_example_is_real():
 def _r6_accepted_limits_al031_al032_verbatim():
     text = _read(LIMITS)
     found = _rows(text, set(APPENDED_ROWS))
-    _require("AL-031..AL-099 all present", sorted(found) == sorted(APPENDED_ROWS))
+    _require("AL-031..AL-101 all present", sorted(found) == sorted(APPENDED_ROWS))
     for rid, row in APPENDED_ROWS.items():
         _require("%s differs from the approved text" % rid, found[rid] == row)
         _require("%s appears once" % rid, text.count(row) == 1)
     order = [l[2:8] for l in text.split("\n") if re.match(r"\| AL-\d{3} \|", l)]
     tail = len(APPENDED_ROWS)
-    _require("AL-031 starts the appended rows, which end the register in order at AL-099",
+    _require("AL-031 starts the appended rows, which end the register in order at AL-101",
              order == sorted(order) and order[-tail:] == sorted(APPENDED_ROWS)
              and order[-tail:][:2] == ["AL-031", "AL-032"])
     _require("AL-030 sits directly before AL-031", order[-tail - 1] == "AL-030")
@@ -2279,16 +2289,17 @@ def _r6_accepted_limits_al031_al032_verbatim():
     # pin move v0.7.0 S0: AL-090 to AL-093 follow AL-089
     # pin move v0.7.0 S1 (owner accepted S1-F02, 2026-12-31): AL-094 follows AL-093
     # pin move v0.7.0 S2: AL-095 to AL-097 follow AL-094, so every index from the end moves by three
-    _require("AL-055 to AL-099 end the register in order (RC-0.5, Q-14, ruling D5, r243, r266, v0.6.0 S5b, G25)",
-             order[-45:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+    # pin move v0.7.0 S4: AL-100 and AL-101 follow AL-099, so every index from the end moves by two
+    _require("AL-055 to AL-101 end the register in order (RC-0.5, Q-14, ruling D5, r243, r266, v0.6.0 S5b, G25)",
+             order[-47:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
                              "AL-060", "AL-061", "AL-062", "AL-063", "AL-064",
                              "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071",
                              "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088", "AL-089",
                              "AL-090", "AL-091", "AL-092", "AL-093", "AL-094", "AL-095", "AL-096", "AL-097",
-                             "AL-098", "AL-099"])
+                             "AL-098", "AL-099", "AL-100", "AL-101"])
     # pin move v0.7.0 S3: AL-098 and AL-099 follow AL-097, so every index from the end moves by two
-    _require("AL-068 is followed by AL-069 to AL-099 and nothing follows the AL-099 row",
-             "".join(APPENDED_ROWS["AL-%03d" % n] + "\n" for n in range(68, 100)) == text[text.index(AL_068_ROW):])
+    _require("AL-068 is followed by AL-069 to AL-101 and nothing follows the AL-101 row",
+             "".join(APPENDED_ROWS["AL-%03d" % n] + "\n" for n in range(68, 102)) == text[text.index(AL_068_ROW):])
     return True
 
 
@@ -6080,9 +6091,10 @@ def _r292_loop_spec_section():
     # pin move v0.7.0 S0: AL-090 to AL-093 are the v0.7.0 S0 rows, none of them of the r292 verification
     # pin move v0.7.0 S1 (owner accepted S1-F02, 2026-12-31): AL-094 is a v0.7.0 S1 row, not of the r292 verification
     # pin move v0.7.0 S2: AL-095 to AL-097 are v0.7.0 S2 rows, none of them of the r292 verification
+    # pin move v0.7.0 S3 and S4: AL-098 to AL-101 are v0.7.0 rows, none of them of the r292 verification
     _require("no accepted-limits row was added by the release verification",
              [r for r in re.findall(r"^\| (AL-\d{3}) \|", _read(os.path.join(DOCS, "accepted-limits.md")), re.M)
-              if r > "AL-071"] == ["AL-%03d" % n for n in range(72, 100)])
+              if r > "AL-071"] == ["AL-%03d" % n for n in range(72, 102)])
     return True
 
 
@@ -6258,6 +6270,11 @@ LOOP_SPEC_V070S0_LINES = (
     # pin move v0.7.0 S3 fix round 1: the two owner decisions of the code review follow the medicine index record
     '- **S3 decision on the rare caution (v0.7.0, 2027-01-01; review finding r466 F01).** "The "rare" caution (rare_ppv) is allowed only in a section that itself cites a detected rare or ultra_rare result under the existing rule, in EVERY section, not only sections that cite one of the three new carriers. Standalone validation refuses it elsewhere (stored reports included) and the full route removes it from a model\'s section. Sections where the rule requires it keep it. No finding\'s caveats and no template output that is correct today may change; if a pinned output would move, stop and report." This supersedes the narrower wording of NQ2 and F02 in the S3 plan acceptance.',
     '- **S3 decision on the reader\'s guide (v0.7.0, 2027-01-01).** The owner approved that docs/getting-started.md, "Reading the report", names the gene section and the medicine index among the report\'s parts.',
+    # pin move v0.7.0 S4: the owner decisions and the release verification follow the reader's guide record
+    '- **S3 decision on the rare caution in legacy-format reports (v0.7.0, 2027-01-01).** The owner decided that the rule for the rare caution (rare_ppv) also applies to legacy-format reports: in a report of any document, a section holds it only if that section itself cites a detected rare or ultra_rare result. It is built.',
+    '- **Deferred items (v0.7.0, 2027-01-01).** The owner accepted two limits, AL-100 and AL-101. That scripts/loop_mutations.py copies too few documents is left as it is.',
+    '- **S4 owner decisions (v0.7.0, 2027-01-01).** Of the stamped data files only data/targets.release.json, data/targets.release-evidence.json and data/targets.release-panel.json take panel_version 0.7.0; data/panel.sample.json, data/targets.carrier.json, data/targets.sample.json and data/targets.traits.json stay at 0.1.0, and their bytes are pinned. The current documents call v0.7.0 a release candidate until the owner tags it. AL-101 names four counted caveat ids and covers only an otherwise-valid list. DESIGN.md gains decision D36 for the medicine index. A refused run leaving the empty output directory it created stays unchanged. Stage S4 is one build ticket. Two gate changes are owner-approved: `V030S3.release_wording` and `V030S3G.no_release_claim_in_release_docs` are kept and skip only the approved release-candidate spans, and the second pin of the report-content status paragraph, `V070S0.report_content_v070_section`, moves with that paragraph.',
+    "- **S4 release verification (v0.7.0).** The package version, `__version__`, `PIPELINE_VERSION` and the three release `panel_version` lines move to 0.7.0 together, in S4 and nowhere earlier; the two version strings of scripts/loop_mutations.py follow, and the tool is not run. The findings schema version does not change. The panel is the offline rebuild and differs from the panel of the merge in the `panel_version` line only. A content comparison puts the stamp 0.6.0 back and keeps its digest; each moved hash keeps a check against its old value; no pin of RD-85 is edited. The real `run` command is checked on invented raw files for the call states of the three carriers, both caution wordings, the trait refusal, the two scope caveats and the medicine index. No change to scripts/guard.py, hooks/, .github/, docs/security.md, a schema file or how a call is made. Push, pull request, merge, tag and publication are the owner's, after the private checkpoint.",
 )
 
 
@@ -6326,6 +6343,10 @@ V060S5_DESIGN_D34_D35 = (
 V060S5_DESIGN_LOG_ROWS = (
     '| D34 | Report content fields (direction, frequency, explanation), detected-first section, reference lists | User | 2026-12-22 |',
     '| D35 | Self-contained HTML report written by `run` | User | 2026-12-22 |')
+# pin move v0.7.0 S4: D36, the medicine index, follows D35
+V070RV_DESIGN_D36 = (
+    '### D36 \u2014 Medicine index\n**Decision (User, 2026-12-29).** For a release-format document, code adds the\nmedicine index after Pharmacogenomics on template and skeleton reports,\nincluding fallback reports, when a gene result names at least one medicine. The\nindex uses the names printed by the gene results and contains no dose, advice or\ngene\u2013medicine pair citation. Accepted full-mode reports and legacy reports have\nno index.')
+V070RV_DESIGN_LOG_ROW = '| D36 | Medicine index after the gene results | User | 2026-12-29 |'
 V060S5_CHECKPOINT_PARAGRAPH = (
     'A directory the run creates is mode `0700`, and a file the run creates is mode `0600`, so new output stays private to your user. Before writing, `run` checks for existing output and refuses it unless `--force` was given. For the checkpoint, choose a new private output directory and do not use `--force`. With `--force`, `run` replaces `report.html` at mode `0600`; existing `findings.json`, `report.md`, `report.ir.json` and `report.run.json` retain their permissions. All five files contain private health-relevant data.')
 V060S5_README_BULLET = (
@@ -6340,17 +6361,21 @@ def _v060s5_record_sentences():
     """S5b: DESIGN.md D32, D34, D35 and their log rows, the owner-checkpoint paragraph on modes and the three sentences
     on existing output (owner decision G5) read as approved, and no current text promises that run never overwrites."""
     design = _read(os.path.join(ROOT, "DESIGN.md"))
-    for head in ("### D32 ", "### D33 ", "### D34 ", "### D35 ", "## 4. "):
+    for head in ("### D32 ", "### D33 ", "### D34 ", "### D35 ", "### D36 ", "## 4. "):
         _require("DESIGN.md has one heading %r" % head, design.count("\n" + head) == 1)
     d32 = design[design.index("### D32 "):design.index("### D33 ")]
     _require("D32 reads as approved", _flat(V060S5_DESIGN_D32) in _flat(d32))
-    added = design[design.index("### D34 "):design.index("## 4. ")]
-    _require("D34 and D35 read as approved and end section 3", added == V060S5_DESIGN_D34_D35 + "\n\n---\n\n")
+    # pin move v0.7.0 S4: D36 follows D35 and ends section 3
+    added = design[design.index("### D34 "):design.index("### D36 ")]
+    _require("D34 and D35 read as approved", added == V060S5_DESIGN_D34_D35 + "\n\n")
+    _require("D36 reads as approved and ends section 3",
+             design[design.index("### D36 "):design.index("## 4. ")] == V070RV_DESIGN_D36 + "\n\n---\n\n")
     log = design.split("\n")
     at = [n for n, line in enumerate(log) if line.startswith("| D33 |")]
     _require("one D33 log row", len(at) == 1)
-    _require("the D34 and D35 log rows follow the D33 row and end the table",
-             tuple(log[at[0] + 1:at[0] + 3]) == V060S5_DESIGN_LOG_ROWS and not log[at[0] + 3].startswith("|"))
+    _require("the D34, D35 and D36 log rows follow the D33 row and end the table",
+             tuple(log[at[0] + 1:at[0] + 4]) == V060S5_DESIGN_LOG_ROWS + (V070RV_DESIGN_LOG_ROW,)
+             and not log[at[0] + 4].startswith("|"))
     checkpoint = [_flat(block) for block in _read(CHECKPOINT).split("\n\n")]
     _require("the checkpoint paragraph on modes reads as approved",
              checkpoint.count(_flat(V060S5_CHECKPOINT_PARAGRAPH)) == 1)

@@ -3252,16 +3252,17 @@ def _rc_text_is_final_and_generic():
     # pin move v0.7.0 S1 (owner accepted S1-F02, 2026-12-31): AL-094 follows AL-093, so every index from the end moves by one
     # pin move v0.7.0 S2: AL-095 to AL-097 follow AL-094, so every index from the end moves by three
     _require("the register ends at AL-056 (the only S1 row, owner-accepted S1-R194-N01), then AL-057 to AL-059 (S2), "
-             "then AL-060 to AL-068 (S3), then AL-069 to AL-071 (S4), then AL-072 to AL-089 (v0.6.0), then AL-090 to AL-099 (v0.7.0): %r" % rows[-45:],
-             [r[0] for r in rows[-45:]] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+             "then AL-060 to AL-068 (S3), then AL-069 to AL-071 (S4), then AL-072 to AL-089 (v0.6.0), then AL-090 to AL-101 (v0.7.0): %r" % rows[-47:],
+             [r[0] for r in rows[-47:]] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
                                            "AL-060", "AL-061", "AL-062", "AL-063", "AL-064",
                                            "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071",
                                            "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088", "AL-089",
                                                   "AL-090", "AL-091", "AL-092", "AL-093", "AL-094", "AL-095", "AL-096", "AL-097",
-                                                  "AL-098", "AL-099"]
+                                                  "AL-098", "AL-099", "AL-100", "AL-101"]
              # pin move v0.7.0 S3: AL-098 and AL-099 follow AL-097, so every index from the end moves by two
-             and rows[-44][1] == "S1" and [r[1] for r in rows[-43:-40]] == ["S2", "S2", "S2"]
-             and [r[1] for r in rows[-40:-31]] == ["S3"] * 9 and [r[1] for r in rows[-31:-28]] == ["S4"] * 3)
+             # pin move v0.7.0 S4: AL-100 and AL-101 follow AL-099, so every index from the end moves by two
+             and rows[-46][1] == "S1" and [r[1] for r in rows[-45:-42]] == ["S2", "S2", "S2"]
+             and [r[1] for r in rows[-42:-33]] == ["S3"] * 9 and [r[1] for r in rows[-33:-30]] == ["S4"] * 3)
     _require("Q-8 fallback sentence present", "no palindromic entry without a public data-side forward-strand statement" in _flat(text))
     return True
 
@@ -3740,14 +3741,15 @@ def _s2_last_row_pin_moves():
     # pin move v0.7.0 S1 (owner accepted S1-F02, 2026-12-31): AL-094 follows AL-093, so every index from the end moves by one
     # pin move v0.7.0 S2 (F05): AL-095 to AL-097 follow AL-094, so every index from the end moves by three
     _require("the register is in order and ends AL-055 to AL-059, then AL-060 to AL-068, then AL-069 to AL-071, "
-             "then AL-072 to AL-089, then AL-090 to AL-099: %r" % ids[-45:],
-             ids == sorted(ids) and ids[-45:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+             "then AL-072 to AL-089, then AL-090 to AL-101: %r" % ids[-47:],
+             ids == sorted(ids) and ids[-47:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
                                                   "AL-060", "AL-061", "AL-062", "AL-063", "AL-064",
                                                   "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071",
                                                   "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088", "AL-089",
                                                   "AL-090", "AL-091", "AL-092", "AL-093", "AL-094", "AL-095", "AL-096", "AL-097",
-                                                  "AL-098", "AL-099"])
-    for row, rule, old in ((rows[-43], "RC-4", "AL-021 and AL-048"), (rows[-42], "RC-1", "AL-014"), (rows[-41], "RC-2", "AUTO-1")):
+                                                  "AL-098", "AL-099", "AL-100", "AL-101"])
+    # pin move v0.7.0 S4: AL-100 and AL-101 follow AL-099, so every index from the end moves by two
+    for row, rule, old in ((rows[-45], "RC-4", "AL-021 and AL-048"), (rows[-44], "RC-1", "AL-014"), (rows[-43], "RC-2", "AUTO-1")):
         cells = [c.strip() for c in row.strip().strip("|").split("|")]
         _require("%s has the seven cells of the register: %d" % (cells[0], len(cells)), len(cells) == 7)
         _require("%s is the S2 row of %s, naming %s" % (cells[0], rule, old), cells[1] == "S2"
@@ -12954,8 +12956,13 @@ def v070s0_gate(name):
 V070S0_RC_DOC = os.path.join(DOCS, "report-content.md")
 
 V070S0_TITLE = '# Report-content contract (clauses RD-1 to RD-97)'
-V070S0_STATUS = r"""Status: the owner approved this contract for v0.6.0 on 2026-12-22. Each clause binds the stage it names; it is not
+# the status paragraph as the v0.7.0 S0 stage wrote it
+V070S0_STATUS_AT_S0 = r"""Status: the owner approved this contract for v0.6.0 on 2026-12-22. Each clause binds the stage it names; it is not
 implemented yet. Section 12 (RD-86 to RD-97) is the v0.7.0 amendment; its stages are stages of the v0.7.0 run."""
+# pin move v0.7.0 S4: the status paragraph states that v0.6.0 shipped
+V070S0_STATUS = r"""Status: the owner approved this contract for v0.6.0 on 2026-12-22; v0.6.0 shipped (tag v0.6.0) with clauses RD-1 to
+RD-85. Section 12 (RD-86 to RD-97) is the v0.7.0 amendment; its stages are stages of the v0.7.0 run. Each clause
+binds the stage it names."""
 V070S0_SECTION_INTRO = r"""## 12. v0.7.0: the ancestry sentence, the medicine index and the VKORC1 scope caveat
 
 These clauses add to the clauses above. Where one of them changes RD-6, RD-49, RD-75, RD-77, RD-79, RD-80, RD-81, RD-83
@@ -13343,7 +13350,9 @@ def _v070s0_preamble():
     with open(V070S0_RC_DOC, "rb") as fh:
         data = fh.read()
     kept = data[:data.index(b"\n## 1. ")]
+    # pin move v0.7.0 S4: the status paragraph is first put back to the one of S0
     for new, old in ((b"(clauses RD-1 to RD-97)", b"(clauses RD-1 to RD-85)"),
+                     (V070S0_STATUS.encode(), V070S0_STATUS_AT_S0.encode()),
                      (b"implemented yet. Section 12 (RD-86 to RD-97) is the v0.7.0 amendment; its stages are stages of "
                       b"the v0.7.0 run.", b"implemented yet.")):
         _require("%r stands once before section 1" % new, kept.count(new) == 1)
