@@ -344,7 +344,7 @@ against the synthetic fixture, unless the line says it was read from the code.
 
 ## Next steps
 
-- Run your own file with the shipped release panel: the README section
+- Run your own file with the candidate panel: the README section
   [Release panel and your own file](../README.md#release-panel-and-your-own-file),
   and the private procedure in [owner-checkpoint.md](owner-checkpoint.md).
 - Learn where the knowledge comes from, or rebuild the panel:
