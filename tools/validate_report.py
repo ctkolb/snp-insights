@@ -921,9 +921,10 @@ def check(findings_path, report, findings=None, approved=None, route=None):
             err("R2", f"section {sid}: a cited finding requires caveat_id 'array_confirm'")
         if not needs_confirm and "array_confirm" in caveat_ids:
             err("R6", f"section {sid}: caveat_id 'array_confirm' needs a cited result with no held frequency")
+        if list(section.get("caveat_ids", [])).count("array_confirm") > 1:
+            err("R6", f"section {sid}: caveat_id 'array_confirm' appears more than once")
         if no_rare and "rare_ppv" in caveat_ids:
-            err("R6", f"section {sid}: caveat_id 'rare_ppv' needs a cited rare result beside a cited result with no "
-                      f"held frequency")
+            err("R6", f"section {sid}: caveat_id 'rare_ppv' needs a cited detected rare or ultra_rare result")
         # RD-86, RD-97: counted on the stored list, so a doubled caveat is seen; a legacy finding calls for neither
         due = content.section_scope_caveats(section, findings, full_layout)
         for cvid in content.SCOPE_CAVEAT_IDS:
@@ -997,7 +998,8 @@ def check(findings_path, report, findings=None, approved=None, route=None):
                     # finding carries (the Summary only counts states).
                     for ctext in fobj.get("caveats", ()):
                         key = CAVEAT_BY_TEXT.get(ctext)
-                        if key and key not in caveat_ids:
+                        # the rare caution follows what the section cites (below), never a finding's text alone
+                        if key and key not in caveat_ids and (key != "rare_ppv" or not no_rare):
                             err("R6", f"{sid}/{cid}: finding {fid} carries caveat {key!r}, missing from section {sid}")
                 rarity = fobj.get("confidence", {}).get("array_reliability", {}).get("rarity_class")
                 if rarity in ("rare", "ultra_rare") and state == "detected" and "rare_ppv" not in caveat_ids:

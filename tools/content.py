@@ -940,13 +940,12 @@ def needs_array_confirm(finding):
 
 
 def section_cautions(section, findings):
-    """(the section carries `array_confirm`, the section may not hold `rare_ppv`) from what it cites. A section that
-    cites a result with no held frequency holds the rare caution only when it also cites a detected rare or ultra_rare
-    result (F02)."""
+    """(the section carries `array_confirm`, the section may not hold `rare_ppv`) from what it cites. Every section
+    holds the rare caution only when it cites a detected rare or ultra_rare result."""
     cited = section_findings(section, findings)
     rare = any(f.get("state") == "detected" and _reliability(f).get("rarity_class") in ("rare", "ultra_rare")
                for f in cited)
-    return any(needs_array_confirm(f) for f in cited), not rare and any(unheld_carrier(f) for f in cited)
+    return any(needs_array_confirm(f) for f in cited), not rare
 
 
 # --- RD-86 (v0.7.0 S3, D-F06, NQ4): the listed traits and the approved population-evidence records ---------------------

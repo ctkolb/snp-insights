@@ -859,6 +859,12 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
             else:
                 v["alternate_allele"] = rec["alternate_allele"] if rec else None
 
+        # RD-86: a listed trait without its approved population record, or in targets that do not state GRCh37, is
+        # refused before anything is written, and before any warning can print the rejected allele
+        problem = report_content.population_record_problem(v, targets.get("genome_build"))
+        if problem:
+            raise ValueError(report_content.population_record_message("trait %s" % rsid, problem))
+
         if "result_type" in t:
             refuse_entry_strand(t, v, rsid or t.get("gene"))
         refuse_entry_route(t, rsid or t.get("gene"))
@@ -921,13 +927,6 @@ def build(targets, sources, clinvar=None, gnomad=None, dbsnp=None, gwas=None, sn
 
     # `content` is the approved list; None approves nothing, so a content field already in the input is refused
     gene_tables = apply_content(variants, pgx["genes"] if pgx is not None else {}, content, merges, gnomad)
-    for v in variants:
-        # RD-86: a listed trait without its approved population record, or in targets that do not state GRCh37, is
-        # refused before anything is written
-        problem = report_content.population_record_problem(v, targets.get("genome_build"))
-        if problem:
-            raise ValueError(report_content.population_record_message("trait %s" % v["rsid"], problem))
-
     panel = {
         "panel_version": targets.get("panel_version", "0.1.0"),
         "genome_build": targets.get("genome_build", "GRCh37"),
