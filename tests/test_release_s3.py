@@ -101,6 +101,7 @@ LISTED = ("rs4988235", "rs671", "rs12913832", "rs1800407", "rs1805007", "rs18050
 RECORDED = "rs1801133"
 TRAIT_LABEL = "Plasma homocysteine levels"
 REFUSAL_WORDS = "population-evidence record"
+REFUSAL = "%s: no matching approved population-evidence record for this listed trait; failed item: %s"
 
 
 def trait(rsid=RECORDED, chromosome="1", position=11856378, effect="A", result_type="trait"):
@@ -197,6 +198,7 @@ def _annotation():
             _require("%s: exit 2 with the refusal: %r %r" % (what, status, err),
                      status == 2 and err.count("\n") == 1 and REFUSAL_WORDS in err and entry["rsid"] in err
                      and err.rstrip().endswith("%s; no output was written" % item))
+            _require("%s: the wording: %r" % (what, err), REFUSAL % ("trait " + entry["rsid"], item) in err)
             _require("%s: the output folder is byte-unchanged" % what, before == after)
             _require("%s: no value is echoed" % what, "11856" not in err)
     return True
@@ -1037,6 +1039,8 @@ def _index_source():
         ("changed, its frame copied elsewhere", edited(lambda s, c, r: (
             section_of(r, "s_summary")["claims"].append(dict(copy.deepcopy(c), claim_id="x_copy")),
             c.update(text=c["text"] + " More.")))),
+        ("its id on a later claim with other words", edited(lambda s, c, r: s["claims"].append(
+            dict(copy.deepcopy(c), text="Another invented sentence.")))),
         ("another finding cited", edited(lambda s, c, r: c["citations"].append(
             {"finding_id": first_other, "field_path": "state"}))),
     )
@@ -1190,6 +1194,15 @@ def _index_edited():
     got = prompts.medicine_index_section(edited["findings"])["caveat_ids"]
     _require("the caveats of a strand-ambiguous rare result: %r" % got,
              got == ["array_limits", "rare_ppv", "strand_ambiguous"])
+
+    # the scope claim cites in the order of first citation, whatever the finding ids are
+    renamed = copy.deepcopy(doc)
+    order = [c["finding_id"] for c in expected_index(doc["findings"])["claims"][-1]["citations"]]
+    names = {old: "f_%012x" % (0xffffffffffff - number) for number, old in enumerate(order)}
+    for finding in renamed["findings"]:
+        finding["finding_id"] = names.get(finding["finding_id"], finding["finding_id"])
+    got = [c["finding_id"] for c in prompts.medicine_index_section(renamed["findings"])["claims"][-1]["citations"]]
+    _require("the scope claim keeps the order of first citation: %r" % got, got == [names[old] for old in order])
 
     def refused(names, part):
         changed = copy.deepcopy(doc)
