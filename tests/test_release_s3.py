@@ -455,7 +455,7 @@ def _scope_baseline():
     """RD-96 comparison 1 for the caveat lines: with the two ids removed, the structure and what is rendered from it are
     those of before the caveats. A removal that also takes another id is caught."""
     doc = placed_document()
-    report = rp.v070s3_template(doc)
+    report = without_index(rp.v070s3_template(doc))  # RD-96: the index is removed with them
     got = outputs(doc, without_ids(report, SCOPE_IDS))
     _require("the outputs without the two ids: %r" % (got,), got == PRE_SCOPE_CAVEATS)
     _require("a removal that also drops another id is caught",
@@ -515,7 +515,8 @@ def _scope_code_owned():
     report = rp.v070s3_template(doc)
     skeleton, _fallback = stage3.build_skeleton(doc, "0" * 64)
     for name, candidate in (("template", report), ("skeleton", skeleton)):
-        _require("%s: the lists %r" % (name, sorted_lists(candidate)), sorted_lists(candidate) == PLACED_LISTS)
+        lists = sorted_lists(without_index(candidate))  # the index holds its own list, checked by its gates
+        _require("%s: the lists %r" % (name, lists), lists == PLACED_LISTS)
     for route in rp.V070S3_ROUTES:
         if route == "full":
             continue
