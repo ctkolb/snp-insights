@@ -338,15 +338,36 @@ def confirmed_drugs(gene, alleles):
     return sorted(level, key=lambda d: (level[d], d))
 
 
+def _pgf_02u_eligible(finding):
+    """True for a result whose main claim is PGF-02u."""
+    pgx = finding.get("pgx") or {}
+    return (finding.get("result_type") == "pgx_gene" and finding.get("state") == "detected"
+            and pgx.get("class") == "haplotype" and not pgx.get("alleles_detected")
+            and pgx.get("phasing") == "unphased_ambiguous" and bool(pgx.get("ambiguous_drugs")))
+
+
+def claim_medicines(finding):
+    """The ordered medicine ids that the sentence of a finding's main claim is built from, before its cap: the
+    `pgx.ambiguous_drugs` of PGF-02u, the medicines of the confirmed alleles of PGF-01 and PGF-02, and none for every
+    other finding (PGF-02m, another state, another result type)."""
+    if _pgf_02u_eligible(finding):
+        return list(finding["pgx"]["ambiguous_drugs"])
+    if finding.get("result_type") != "pgx_gene" or finding.get("state") != "detected":
+        return []
+    return confirmed_drugs(finding["gene"], require_pgx(finding)["alleles_detected"])
+
+
+def printed_drugs(finding):
+    """RD-88, RD-89: the medicines the main claim prints by name, at most four (the closing clause lists none)."""
+    return claim_medicines(finding)[:4]
+
+
 def pgf_02u_text(finding):
     """Return the fixed PGF-02u claim for an eligible finding, or None."""
-    pgx = finding.get("pgx") or {}
-    drugs = pgx.get("ambiguous_drugs")
-    if (finding.get("result_type") != "pgx_gene" or finding.get("state") != "detected"
-            or pgx.get("class") != "haplotype" or pgx.get("alleles_detected")
-            or pgx.get("phasing") != "unphased_ambiguous" or not drugs):
+    if not _pgf_02u_eligible(finding):
         return None
-    phrase = drugs_phrase(drugs, "PGF-02u")
+    pgx = finding["pgx"]
+    phrase = drugs_phrase(claim_medicines(finding), "PGF-02u")
     return (f"{finding['gene']}: {words(pgx['measured_count'])} of {words(pgx['defining_total'])} defining markers "
             f"were measured. Tested marker alleles were detected, but the markers cannot be assigned to a "
             f"chromosome from array data, so no named allele and no source phenotype term can be given. "
@@ -906,7 +927,7 @@ def pgx_gene_claim(f, inferred_sex=None):
               f"{_was_were(pgx['measured_count'])} measured.")
     rule = ("pgx.class", "pgx.completeness", "pgx.phasing")
     base = ("state", "gene", "pgx.defining_total", "pgx.measured_count", "pgx.alleles_detected") + rule
-    drugs = confirmed_drugs(gene, pgx["alleles_detected"])
+    drugs = claim_medicines(f)
     drug = [PGX_DRUG_SENTENCE.format(drugs=drugs_phrase(drugs))] if drugs else []
     cited = base + (("prompt.source_ids",) if drugs else ())
     if _pgx_term_printed(f):
@@ -1016,6 +1037,58 @@ def new_type_claim(f, inferred_sex=None):
                               ("state", "gene", "pgx.defining_total", "pgx.measured_count")]}
     return {"claim_id": "cl_" + f["finding_id"][2:], "text": coverage_sentence(f),
             "citations": _plain_citations(f)}
+
+
+# --- docs/report-content.md, RD-87 to RD-92 (v0.7.0 S3): the medicine index --------------------------------------------
+# One builder for the template and rule R13. It reads finding fields and the medicine registry only (RD-88).
+INDEX_SECTION_ID = "s_medicine_index"
+INDEX_SECTION_TITLE = "Medicines named by gene results"
+INDEX_CLAIM_PREFIX = "mi_"
+RDM_01 = "{medicine}: named in the result for {genes}. Details: Pharmacogenomics."
+RDM_02 = "{medicine}: named in the results for {genes}, which are read separately. Details: Pharmacogenomics."
+RDM_03 = ("This index only lists medicine names printed in the gene results under Pharmacogenomics. It says nothing "
+          "about whether to use any medicine, and nothing about a medicine that is not listed here.")
+_INDEX_PATHS = ("state", "result_type", "gene", "pgx.class", "pgx.phasing", "pgx.alleles_detected")
+
+
+def _index_caveats(findings_cited):
+    """RD-87: `array_limits` and what R2 requires of a section for a finding that a line cites."""
+    keys = {"array_limits"}
+    for f in findings_cited:
+        if (f.get("call") or {}).get("strand") == "ambiguous":
+            keys.add("strand_ambiguous")
+        rarity = ((f.get("confidence") or {}).get("array_reliability") or {}).get("rarity_class")
+        if rarity in ("rare", "ultra_rare") and f.get("state") == "detected":
+            keys.add("rare_ppv")
+    return sorted(keys)
+
+
+def medicine_index_section(findings_list):
+    """RD-87 to RD-92: the index section of these findings, or None when no main claim prints a medicine."""
+    listed = {}
+    for f in findings_list:
+        for drug in printed_drugs(f):
+            listed.setdefault(drug, []).append(f)
+    if not listed:
+        return None
+    claims, cited = [], {}
+    for drug in sorted(listed, key=lambda d: (DRUGS[d]["display_name"], d)):
+        results = sorted(listed[drug], key=lambda f: (f["gene"], f["finding_id"]))
+        genes = sorted({f["gene"] for f in results})
+        names = genes[0] if len(genes) == 1 else ", ".join(genes[:-1]) + " and " + genes[-1]
+        citations = []
+        for f in results:
+            paths = _INDEX_PATHS + (("pgx.ambiguous_drugs",) if _pgf_02u_eligible(f) else ())
+            citations += [_citation(f["finding_id"], path) for path in paths]
+            cited.setdefault(f["finding_id"], f)
+        frame = RDM_01 if len(genes) == 1 else RDM_02
+        claims.append({"claim_id": INDEX_CLAIM_PREFIX + drug,
+                       "text": frame.format(medicine=DRUGS[drug]["display_name"], genes=names),
+                       "citations": citations})
+    claims.append({"claim_id": INDEX_CLAIM_PREFIX + "scope", "text": RDM_03,
+                   "citations": [_citation(fid, "state") for fid in cited]})
+    return {"section_id": INDEX_SECTION_ID, "title": INDEX_SECTION_TITLE, "claims": claims,
+            "caveat_ids": _index_caveats(cited.values())}
 
 
 # --- docs/report-content.md, v0.6.0 S3: the detected-first section and the cx_ claims (RD-2, RD-13, RD-20, RD-21,
