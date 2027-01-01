@@ -15632,6 +15632,8 @@ def _v070s3_merged_join():
          "unapproved-entry: rs9999999"),
         ("a shipped entry gone from both", dict(t1_edit=drop_row(first), targets_edit=drop_entry(first)),
          "shipped-prefix-differs"),
+        ("a row gone, its entry kept", dict(t1_edit=drop_row(first)), "entry-without-row: " + first),
+        ("an entry gone, its row kept", dict(targets_edit=drop_entry(first)), "row-without-entry: " + first),
         ("a duplicate in the targets", dict(targets_edit=lambda t: t["variants"].append(dict(t["variants"][0]))),
          "duplicate-target: " + first),
         ("a duplicate in the table", dict(t1_edit=lambda rows: rows.append(dict(row(first)(rows)))),
