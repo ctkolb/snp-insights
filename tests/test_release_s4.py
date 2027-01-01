@@ -202,6 +202,18 @@ def state_raw(name):
     return raw_of(shipped_rows(pairs) or [OTHER_ROW])
 
 
+def caution_places(name, run, lists):
+    """The caveat list of every section, and each caution text in the sections whose list names it, no others."""
+    _require("%s: the caveat lists %r" % (name, run.lists()), run.lists() == lists)
+    for form, parts, whole in (("Markdown", markdown_sections(run.report, run.markdown), run.markdown),
+                               ("HTML", page_sections(run.report, run.page), run.page)):
+        for caveat_id, text in (("array_confirm", rp.V070S3_CONFIRM), ("rare_ppv", rp.V070S3_RARE)):
+            want = {sid: int(caveat_id in ids) for sid, ids in lists.items()}
+            got = {sid: parts[sid].count(text) for sid in lists}
+            _require("%s, %s, %s per section: %r" % (name, form, caveat_id, got), got == want)
+            _require("%s, %s, %s nowhere else" % (name, form, caveat_id), whole.count(text) == sum(want.values()))
+
+
 def state_cells():
     for name, cells in STATE_FILES.items():
         run = written(state_raw(name))
@@ -213,6 +225,8 @@ def state_cells():
             want = carrier_sentence(rsid, kind)
             _require("%s, %s: once in the Markdown" % (name, rsid), run.markdown.count(want) == 1)
             _require("%s, %s: once in the HTML" % (name, rsid), run.page.count(html.escape(want, quote=True)) == 1)
+        if name == "two copies":  # two copies of a carrier stand under the confirmation caution, as one copy does
+            caution_places(name, run, CAUTION_CASES["confirm only"][2])
 
 
 BASE_TAIL = {"s_discussion_prompts": ["array_limits", "not_covered", "prompt_scope"],
@@ -261,14 +275,7 @@ def caution_cases():
             got = [(f["state"], f["confidence"]["array_reliability"]["rarity_class"])
                    for f in (rp.v070s3_finding(run.findings, rsid) for rsid in RARE_ROWS)]
             _require("%s: the rare rows are detected: %r" % (name, got), got == [("detected", "rare")] * 2)
-        _require("%s: the caveat lists %r" % (name, run.lists()), run.lists() == lists)
-        for form, parts, whole in (("Markdown", markdown_sections(run.report, run.markdown), run.markdown),
-                                   ("HTML", page_sections(run.report, run.page), run.page)):
-            for caveat_id, text in (("array_confirm", rp.V070S3_CONFIRM), ("rare_ppv", rp.V070S3_RARE)):
-                want = {sid: int(caveat_id in ids) for sid, ids in lists.items()}
-                got = {sid: parts[sid].count(text) for sid in lists}
-                _require("%s, %s, %s per section: %r" % (name, form, caveat_id, got), got == want)
-                _require("%s, %s, %s nowhere else" % (name, form, caveat_id), whole.count(text) == sum(want.values()))
+        caution_places(name, run, lists)
         _require("%s: no array_confirm outside the carrier sections" % name, not [
             sid for sid in ("s_associations", "s_pgx", "s_traits", "s_discussion_prompts")
             if "array_confirm" in run.lists()[sid]])
