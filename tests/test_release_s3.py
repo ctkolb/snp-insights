@@ -1295,6 +1295,94 @@ def _index_rendered():
     return True
 
 
+# =============================================================================
+# S3 code review, fix round 1: gates for changes of meaning that no earlier gate saw (r467 F2). Each passed on the code
+# before the round and pins one behavior.
+# =============================================================================
+PAH = "rs1801152"
+CONFIRM_TEXT = "Array calls can be inaccurate; this result should be confirmed by a clinical-grade test."
+
+
+def one_section(doc, rsids):
+    """An unlabeled report part: one section whose claims cite the named findings."""
+    return {"section_id": "s_x", "title": "X", "caveat_ids": [], "claims": [
+        {"claim_id": "c%d" % number, "text": "x",
+         "citations": [{"finding_id": rp.v070s3_finding(doc, rsid)["finding_id"], "field_path": "state"}]}
+        for number, rsid in enumerate(rsids)]}
+
+
+@gate("V070S3.caution_identity_holds_the_chromosome")
+def _identity_chromosome():
+    entry = dict(rp.v070s3_carrier(PAH), chromosome="13")
+    finding = rp.v070s3_finding(rp.v070s3_document([entry], {PAH: "GT"}), PAH)
+    _require("detected on the other chromosome",
+             finding["state"] == "detected" and finding["chromosome"] == "13")
+    _require("no caution: %r" % finding["caveats"], CONFIRM_TEXT not in json.dumps(finding))
+    return True
+
+
+@gate("V070S3.rare_caution_support")
+def _rare_support():
+    """F02: a cited, detected, rare or ultra_rare result, and only that, lets a section that cites an unheld carrier
+    hold rare_ppv."""
+    for af, pair, rarity, refused in ((0.001, "GA", "rare", False), (0.00001, "GA", "ultra_rare", False),
+                                      (0.001, "GG", "rare", True), (0.00001, "GG", "ultra_rare", True)):
+        doc = rp.v070s3_document([rp.v070s3_carrier(PAH), rp.v070s3_other(1, af=af)], {PAH: "GT", CARRIER: pair})
+        got = rp.v070s3_finding(doc, CARRIER)["confidence"]["array_reliability"]["rarity_class"]
+        _require("the rarity %s: %s" % (rarity, got), got == rarity)
+        got = content.section_cautions(one_section(doc, (PAH, CARRIER)), doc)
+        _require("%s %s: %r" % (rarity, pair, got), got == (True, refused))
+        _require("the template is valid", rp.v070s3_check(doc, rp.v070s3_template(doc), "template") == [])
+    return True
+
+
+@gate("V070S3.caution_text_on_a_finding_calls_for_the_section_caveat")
+def _caution_text():
+    doc = rp.v070s3_document([rp.v070s3_other(1)], {CARRIER: "GA"})
+    rp.v070s3_finding(doc, CARRIER)["caveats"].append(CONFIRM_TEXT)
+    _require("the section needs the caveat", content.section_cautions(one_section(doc, (CARRIER,)), doc)[0] is True)
+    return True
+
+
+@gate("V070S3.scope_caveats_follow_claims_not_contradictions")
+def _claims_only():
+    doc = rp.v070s3_document([trait()], {RECORDED: "GA"})
+    finding_id = rp.v070s3_finding(doc, RECORDED)["finding_id"]
+    doc["contradictions"] = [{"contradiction_id": "c_1", "finding_ids": [finding_id]}]
+    part = dict(one_section(doc, ()), contradiction_ids=["c_1"])
+    _require("no claim cites the trait", content.section_scope_caveats(part, doc, full=True) == [])
+    return True
+
+
+@gate("V070S3.a_frequency_of_zero_is_held")
+def _zero_frequency():
+    finding = rp.v070s3_finding(rp.v070s3_document([rp.v070s3_other(1, af=0.0)], {CARRIER: "GA"}), CARRIER)
+    _require("the gnomAD link stays: %r" % finding["references"],
+             "gnomAD" in [reference["source"] for reference in finding["references"]])
+    return True
+
+
+def legacy_document(entries, genotypes):
+    """The findings of the same entries without result_type, which makes the document a legacy one."""
+    old = [{key: value for key, value in entry.items() if key != "result_type"} for entry in entries]
+    doc = rp.v070s3_document(old, genotypes)
+    _require("a legacy document", not [f for f in doc["findings"] if "result_type" in f])
+    return doc
+
+
+@gate("V070S3.placement_leaves_a_legacy_report")
+def _legacy_placement():
+    """RD-86: code places no id in a legacy report and removes neither new one, so a model's id is refused."""
+    doc = legacy_document([rp.v070s3_other(1)], {CARRIER: "GA"})
+    report = rp.v070s3_as_route(rp.v070s3_template(doc), "full")
+    report["sections"][0]["caveat_ids"].append("ancestry_frequency")
+    before = copy.deepcopy(report)
+    stage3.place_code_caveats(report, doc)
+    _require("the legacy report is left as it came", report == before)
+    _require("and R6 refuses the id", len(r6(rp.v070s3_check(doc, report, "full"), "ancestry_frequency")) == 1)
+    return True
+
+
 def run(check):
     def attempt(name, fn):
         try:
