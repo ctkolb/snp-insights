@@ -5961,13 +5961,15 @@ def _v070rv_guide_index_sentence():
     return True
 
 
-# v0.7.0 S4 fix (review finding r476 F01): the 27-entry panel is the panel of a release candidate, so the two documents
-# that describe it by a status do not call it shipped
+# v0.7.0 S4 fix (review finding r476 F01, and r477 for the guide): the 27-entry panel is the panel of a release candidate,
+# so the three documents that describe it by a status do not call it shipped
 V070RV_SHIPPED_PANEL = r"\bshipped (?:release )?panel\b"
 V070RV_PANEL_WORDINGS = (  # path, section, the wording, what stood there before
     (README, "Pick your path", "with the candidate release panel.", "with the shipped release panel."),
     (AGENTS, "Current state (v0.6.0 shipped", "the candidate panel is a curated twenty-seven-entry panel",
      "the shipped panel is a curated twenty-seven-entry panel"),
+    (GETTING_STARTED, "Next steps", "Run your own file with the candidate panel:",
+     "Run your own file with the shipped release panel:"),
 )
 
 
@@ -5994,8 +5996,9 @@ def _v070rv_candidate_panel_wording():
 
 
 def _flat_keeping_headings(text):
-    """The text with each paragraph on one line, so that a wrapped wording can be replaced in a control."""
-    return "\n\n".join(_flat(p) for p in re.split(r"\n\s*\n", text))
+    """The text with each paragraph on one line, so that a wrapped wording can be replaced in a control. A block with a
+    code fence keeps its lines, or the headings after it would read as fenced."""
+    return "\n\n".join(p if "```" in p else _flat(p) for p in re.split(r"\n\s*\n", text))
 
 
 # v0.6.0 S5: the other sentences of the release wording (sheet 4.6, owner decision G4) and the panel record
