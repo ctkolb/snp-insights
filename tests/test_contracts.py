@@ -8438,7 +8438,9 @@ def _r245_label_equal_to_the_gene_is_not_repeated():
             twice = "%s (%s)" % (f["gene"], f["gene"])
             _require("%s repeated in %r" % (twice, [t for t in texts if twice in t]), not any(twice in t for t in texts))
     genes = {f["gene"]: f for f in doc["findings"] if f.get("result_type") == "pgx_gene"}
-    by_fid = {c["citations"][0]["finding_id"]: c["text"] for s in ir["sections"] for c in s["claims"]}
+    # RD-96 (v0.7.0 S3): the medicine index cites the gene results and is no claim of theirs
+    by_fid = {c["citations"][0]["finding_id"]: c["text"] for s in ir["sections"] if s["section_id"] != "s_medicine_index"
+              for c in s["claims"]}
     for gene in ("DPYD", "SLCO1B1", "NUDT15"):
         _require("%s claim opens with %r: %r" % (gene, gene + ":", by_fid[genes[gene]["finding_id"]]),
                  by_fid[genes[gene]["finding_id"]].startswith(gene + ": "))
@@ -10781,6 +10783,8 @@ def _r254_relabel(ir, label):
     out = json.loads(json.dumps(ir))
     if label is None:
         out.pop("generated_by", None)
+        # RD-94 (v0.7.0 S3): a report with no label is the shape of a full reply, which holds no medicine index
+        out["sections"] = [s for s in out["sections"] if s["section_id"] != "s_medicine_index"]
     else:
         out["generated_by"] = label
     return out

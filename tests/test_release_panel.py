@@ -8634,6 +8634,7 @@ def _run_v060s2(attempt):
                 shutil.rmtree(directory)
             _require("%s: the folder is removed" % fixture, not os.path.exists(directory))
             # RD-81 (v0.6.0 S5, correction F3): these pins hold the stamp of v0.5.1; it is put back, nothing else
+            ir = importlib.import_module("test_report_content").project_index(ir)  # RD-96: comparison 1
             back = importlib.import_module("test_report_content").restore_stamp(doc)
             got = (r256_digest(back), r256_digest(run_stage3.render(back, ir)))
             _require("%s: the actual outputs differ from their pins: %r" % (fixture, got), got == want)
@@ -13632,7 +13633,10 @@ def _v060rv_run_outputs():
         directory = tempfile.mkdtemp(prefix="v060rv-run-")
         try:
             folder = Path(directory)
-            with mock.patch.object(annotate, "datetime", page.Clock), mock.patch.object(run, "datetime", page.Clock):
+            # RD-96 comparison 1 (v0.7.0 S3): both the builder and the validator leave the medicine index out
+            with mock.patch.object(annotate, "datetime", page.Clock), mock.patch.object(run, "datetime", page.Clock), \
+                    mock.patch.object(run, "medicine_index_section", lambda _findings: None, create=True), \
+                    mock.patch.object(validate_report, "medicine_index_section", lambda _findings: None, create=True):
                 rc, _out, err, calls = page.invoke(page.arguments(folder, pair=(fixture, "targets.release-panel.json")))
             _require("%s: run exits 0 without a model: %r %r" % (fixture, rc, err), rc == 0 and calls == 0)
             _require("%s: the five files" % fixture, set(os.listdir(directory)) == set(page.ALL) and len(page.ALL) == 5)
@@ -15730,6 +15734,8 @@ def v070s3_outputs(fixture, panel):
         ir = run.template_ir(doc, run.sha256_file(path))
         errors, _warnings = validate_report.check(path, ir, findings=doc)
     _require("the output folder is removed", not os.path.exists(directory))
+    # RD-96 comparison 1: the medicine index is removed from the structure before it is rendered and compared
+    ir = importlib.import_module("test_report_content").project_index(ir)
     md = run.render(doc, ir)
     page = render_html.write(render_html.blocks(doc, ir))
     _require("%s validates: %r %r" % (fixture, errors, validate_report.notice_violations(doc, md)),

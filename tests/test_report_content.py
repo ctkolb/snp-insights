@@ -359,11 +359,20 @@ def project_findings(doc, rows=None):
     return out
 
 
+def project_index(report):
+    """RD-96 comparison 1 (v0.7.0 S3): a copy without the medicine index section, which is removed from the structure
+    before it is compared or rendered; the pins of RD-85 stay unedited."""
+    out = copy.deepcopy(report)
+    out["sections"] = [s for s in out["sections"] if s["section_id"] != "s_medicine_index"]
+    return out
+
+
 def project_structure(report):
-    """The report-structure part: a copy without `s_detected_first`, every `cx_` claim and `frequency_scope`, with
+    """The report-structure part: a copy without `s_detected_first`, `s_medicine_index`, every `cx_` claim and
+    `frequency_scope`, with
     `findings_hash` set to one constant. A `dl_` claim outside that section is an error, so that a stray line cannot
     vanish in a comparison."""
-    out = strip_reserved(report)
+    out = project_index(strip_reserved(report))
     stray = [c["claim_id"] for s in out["sections"] for c in s["claims"] if c["claim_id"].startswith("dl_")]
     _require("a dl_ claim outside s_detected_first: %r" % stray, not stray)
     out["findings_hash"] = ZERO_HASH
@@ -4231,7 +4240,7 @@ def _assembled(doc, approved, generated_by="template"):
         claims = []
         for claim in sec["claims"]:
             claims.append(claim)
-            if sec["section_id"] != "s_summary":
+            if sec["section_id"] not in ("s_summary", "s_medicine_index"):  # the index is nobody's own section
                 claims += copy.deepcopy(extra.get(claim["citations"][0]["finding_id"], []))
         sec["claims"] = claims
         if any(c["claim_id"].startswith("cx_frequency_") for c in claims):
