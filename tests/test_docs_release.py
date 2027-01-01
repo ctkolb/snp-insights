@@ -5944,11 +5944,15 @@ def _v070rv_guide_index_sentence():
     written = text[start:text.index("\n\n", start) + 2]
     gone = text.replace(written, "")
     listed = "The template report has these parts, in order:\n\n"
+    heading = "## Reading the report\n\n"
+    parts = text[text.index(listed) + len(listed):start]
     controls = {
         "removed": gone,
         "repeated": text.replace(written, written + written),
         "before the list": gone.replace(listed, listed + written),
         "under another heading": gone + "\n\n## Elsewhere\n\n" + written,
+        "first in the section, the list last": gone.replace(parts, "").replace(heading, heading + written)
+        .replace("## Glossary", parts + "## Glossary"),
         "a later paragraph of the section": gone.replace("`report.html` holds", written + "`report.html` holds")
         .replace(written + "`report.html` holds", "Another paragraph.\n\n" + written + "`report.html` holds"),
         "the index claim reversed": text.replace("has no separate", "has a separate"),
