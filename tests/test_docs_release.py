@@ -5645,8 +5645,11 @@ POST060_ADVERBS = r"(?: (?:yet|still|now|just|already|officially|finally))*"
 POST060_DONE = r"(?:released|published|tagged|shipped|launched|made public|out|live|available)\b(?! of\b)"
 
 
-# a release step still to be done: the words that lead to the verb, unless they are negated ("no longer needs to")
-POST070_NOT_NEGATED = r"(?<!\bno )(?<!\bnot )(?<!n't )(?<!\bnever )(?<!\bno longer )"
+# a release step still to be done: the words that lead to the verb, unless they are negated ("no longer needs to"),
+# also with "even" or "yet" between the two ("does not yet need to")
+POST070_NOT_NEGATED = "".join(r"(?<!%s%s )" % (negator, between)
+                              for negator in (r"\bno", r"\bnot", r"n't", r"\bnever", r"\bno longer")
+                              for between in ("", " even", " yet"))
 POST070_OWED = r"(?:needs? to|has to|have to|must|should|shall|will)"
 POST070_AHEAD = r"(?:is to|is going to|are going to|yet to|still to|remains to|waiting to|plans? to|intends? to)"
 POST070_STEP = r"(?:release|publish|tag|ship|launch)"
