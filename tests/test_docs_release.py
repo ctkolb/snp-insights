@@ -104,12 +104,14 @@ NEW_ROW_SHA256 = {
 # Status state it as shipped
 # pin move v0.7.0 S4 (release verification, owner decision of 2027-01-01): v0.7.0 is a release candidate until the owner
 # tags it, and v0.6.0 stays shipped
-AGENTS_STATE_HEADING = "## Current state (v0.6.0 shipped; v0.7.0 awaiting the owner's tag)"
+# pin move post-v0.7.0 (2027-01-01): the owner tagged v0.7.0, so the heading, the paragraph, roadmap item 2 and the README
+# Status state it as shipped
+AGENTS_STATE_HEADING = "## Current state (v0.7.0 shipped)"
 AGENTS_STATE_PARAGRAPH = """v0.5.1 shipped (tagged v0.5.1). It is a patch release that changes only the
 sex-inference rule (issue 23) and small follow-ups, with no new result kind and no
 new panel entry. v0.5.0 shipped earlier (tagged v0.5.0). It added two
 discussion-prompt entries and twelve pharmacogenomics entries (seven genes) to the
-nine entries of v0.3.0 and v0.4.0, whose markers and calls are unchanged: the candidate
+nine entries of v0.3.0 and v0.4.0, whose markers and calls are unchanged: the shipped
 panel is a curated twenty-seven-entry panel (eleven health entries, two trait entries).
 Three of the carrier entries were added in v0.7.0.
 v0.4.0 added the disease-association contract (docs/disease-associations.md) and its
@@ -119,8 +121,8 @@ release-format document the template report gains a list of detected results as 
 first section and moves its citation tags to reference lists; where a finding has the
 approved field, it adds an explanation and, for a detected result only, a sentence on
 trait direction or frequency; `run` also writes an HTML copy of the report; there is
-no new panel entry and no new result kind. v0.7.0 is a release candidate until the
-owner tags it: it adds those three carrier entries and an index of the medicine names
+no new panel entry and no new result kind. v0.7.0 shipped (tagged v0.7.0): it adds
+those three carrier entries and an index of the medicine names
 that gene results print, with no new result kind. panel_version is 0.7.0, and for a
 release-format document the template report keeps the titles, ids and order of the
 v0.5.1 sections, all after that new first section, the owner-checkpoint procedure
@@ -145,7 +147,7 @@ AGENTS_ROADMAP_ITEM6 = (
 )
 AGENTS_ROADMAP_ITEMS = (
     AGENTS_ROADMAP_ITEM6,
-    "2. **Curate a usable panel \u2014 DONE for v0.3.0; merged panel in v0.5.0 (tagged v0.5.0), unchanged in v0.5.1 (tagged v0.5.1); v0.6.0 (tagged v0.6.0) keeps the same markers and call rules and adds content fields; v0.7.0 (a release candidate until the owner tags it) adds three carrier entries** "
+    "2. **Curate a usable panel \u2014 DONE for v0.3.0; merged panel in v0.5.0 (tagged v0.5.0), unchanged in v0.5.1 (tagged v0.5.1); v0.6.0 (tagged v0.6.0) keeps the same markers and call rules and adds content fields; v0.7.0 (tagged v0.7.0) adds three carrier entries** "
     "(eleven health entries, two trait entries; see docs/panel-curation.md).",  # pin move v0.7.0 S3: the merge
     "9. **Docs polish \u2014 DONE for v0.1.0** (README release section, owner "
     "checkpoint, accepted limits).",
@@ -214,8 +216,8 @@ CURATION_RESERVES_PARAGRAPH = (
 # The package, console script and pipeline version of this release (ticket B).
 EXPECTED_VERSION = "0.7.0"  # pin move r292 item 2 (0.5.1), v0.6.0 S5 (0.6.0), v0.7.0 S4 (0.7.0)
 
-README_STATUS = (  # pin move v0.6.0 S5 (owner decision G4), post-v0.6.0 (shipped), v0.7.0 S4 (candidate)
-    "Version 0.7.0 is a release candidate until the owner tags it: panel version "
+README_STATUS = (  # pin move v0.6.0 S5 (owner decision G4), post-v0.6.0 (shipped), v0.7.0 S4 (candidate), post-v0.7.0
+    "Version 0.7.0 shipped (tag v0.7.0): panel version "
     "0.7.0 and package version 0.7.0. It adds three carrier entries (PAH, GATM, "
     "RPE65), for 27 entries in all, and an index of the medicine names that gene "
     "results print. A detected copy of one of the three carries a caution that array "
@@ -585,8 +587,8 @@ def _agents_md_current_state():
              not in text)
     _require("Current state heading present",
              re.search(r"^%s$" % re.escape(AGENTS_STATE_HEADING), text, re.M))  # pin move post-v0.6.0, v0.7.0 S4
-    _require("old Current state heading gone",  # pin move v0.7.0 S4: the approved heading alone awaits the tag
-             "(v0.4.0 release run)" not in text and text.count("awaiting the owner's tag") == 1)
+    _require("old Current state heading gone",  # pin move post-v0.7.0: no heading or sentence awaits a tag
+             "(v0.4.0 release run)" not in text and "awaiting the owner's tag" not in text)
     _require("current state block is exact", AGENTS_CURRENT_STATE in text)
     _require("current state block has no continuation",
              text.split(AGENTS_CURRENT_STATE)[1].startswith("\n\n## Roadmap to beta"))
@@ -2797,33 +2799,12 @@ RELEASE_CLAIM_PATTERNS = (
 )
 
 
-def _strip_shipped(flat_text, name):
-    """Remove from the text of the document `name` its owner-approved status texts before the v0.3.0-era denylist
-    scan: the shipped-status paragraph of README.md or AGENTS.md, and the candidate spans of that document alone. The
-    two paragraphs (they state, truthfully, what is released); each is pinned whole by its own exact check
-    (R4B.readme_status_exact, R4B.agents_md_current_state, V050P.shipped_status_texts_exact), and the denylist
-    still applies to every other sentence."""
-    own = [paragraph for owner, paragraph in (("README.md", README_STATUS), ("AGENTS.md", AGENTS_STATE_PARAGRAPH))
-           if owner == name]
-    for paragraph in own:
-        flat_text = flat_text.replace(_flat(paragraph), " ")
-    # pin move r268: the three approved release-candidate sentences were stripped here too
-    # pin move post-v0.5.1 and post-v0.6.0: no release-candidate sentence remains in a current document, so nothing more is
-    # stripped and the denylist (which holds "Release candidate") applies to every other sentence
-    # pin move v0.7.0 S4 (owner decision Q3 of 2027-01-01): the approved candidate spans of V070RV are skipped, each once;
-    # those that stand inside the two paragraphs above went with them
-    for _where, span in V070RV_CANDIDATE_SPANS.get(name, ()):
-        if not any(_flat(span) in _flat(paragraph) for paragraph in own):
-            flat_text = flat_text.replace(_flat(span), " ", 1)
-    return flat_text
-
-
 def _v030s3_release_wording():
     readme = _flat(_read(README))
     getting = _flat(_read(GETTING_STARTED))
     checkpoint = _flat(_read(CHECKPOINT))
     status = _flat(_section(_read(README), "Status"))
-    state = _flat(_section(_read(AGENTS), "Current state (v0.6.0 shipped"))
+    state = _flat(_section(_read(AGENTS), "Current state (v0.7.0 shipped"))
     facts = _flat(_section(_read(CHECKPOINT), "Current release facts"))
     # pin move r292 item 2: the current version is 0.5.1; v0.6.0 S5: it is 0.6.0
     _require("README release section names panel version 0.7.0",
@@ -2833,19 +2814,19 @@ def _v030s3_release_wording():
     _require("README states package version 0.7.0",
              "panel version 0.7.0 and package version 0.7.0" in _flat(_section(_read(README), "Status")))
     _require("AGENTS states package version 0.7.0",
-             "The package version is 0.7.0." in _flat(_section(_read(AGENTS), "Current state (v0.6.0 shipped")))
+             "The package version is 0.7.0." in _flat(_section(_read(AGENTS), "Current state (v0.7.0 shipped")))
     _require("the old v0.2.0 panel statement is gone from the owner checkpoint",
              "The v0.2.0 release panel" not in checkpoint)
     _require("the old v0.2.0 panel statement is gone from getting-started",
              "The v0.2.0 panel has" not in getting and "v0.2.0 release set" not in getting)
     _require("the old v0.2.0 panel statement is gone from the README",
              "v0.2.0 ships a small public panel" not in readme)
-    for label, name, text in (("README Status", "README.md", status),
-                              ("AGENTS current state", "AGENTS.md", state),
-                              ("owner checkpoint release facts", "docs/owner-checkpoint.md", facts)):
+    for label, text in (("README Status", status),
+                        ("AGENTS current state", state),
+                        ("owner checkpoint release facts", facts)):
         for pattern in RELEASE_CLAIM_PATTERNS:
             _require("%s claims a release, tag or publication (%s)" % (label, pattern),
-                     re.search(pattern, _strip_shipped(text, name), re.I) is None)
+                     re.search(pattern, text, re.I) is None)
         _require("%s does not leave release steps to the owner" % label,
                  "owner" in text.lower())
     return True
@@ -2855,7 +2836,7 @@ def _v030s3g_no_release_claim_in_release_docs():
     """Sol mutant r151-12: no release, tag or publication claim anywhere in the release
     docs, not only in their Status sections."""
     for path in (README, GETTING_STARTED, CHECKPOINT, AGENTS):
-        text = _strip_shipped(_flat(_read(path)), os.path.relpath(path, ROOT))
+        text = _flat(_read(path))  # pin move post-v0.7.0: no span and no paragraph is skipped
         for pattern in RELEASE_CLAIM_PATTERNS:
             hit = re.search(pattern, text, re.I)
             _require("%s claims a release, tag or publication: %r" % (
@@ -2863,24 +2844,24 @@ def _v030s3g_no_release_claim_in_release_docs():
     bad = _flat(_read(GETTING_STARTED)) + " The v0.3.0 package has been released."
     _require("the control claim is not detected",
              any(re.search(p, bad, re.I) for p in RELEASE_CLAIM_PATTERNS))
-    again = _flat(_read(README)) + " " + _flat(V070RV_CANDIDATE_SPANS["README.md"][0][1])
-    _require("a second copy of an approved candidate sentence is not detected",
-             any(re.search(p, _strip_shipped(again, "README.md"), re.I) for p in RELEASE_CLAIM_PATTERNS))
+    again = _flat(_read(README)) + " " + _flat(POST070_SPANS["README.md"][0][2])
+    _require("a retired candidate sentence is not detected",
+             any(re.search(p, again, re.I) for p in RELEASE_CLAIM_PATTERNS))
     return True
 
 
-def _v030s3g_spans_stay_in_their_document():
-    """Review finding r476 F04: both older denylist gates skip an approved span only in its own document. Each approved
-    text that the denylist would refuse is copied into each other document that the gate reads, and the gate must
-    refuse it there."""
+def _v030s3g_denylist_skips_no_span():
+    """Post-v0.7.0 (replaces V030S3G.approved_spans_stay_in_their_document): both older denylist gates skip no text. Each
+    retired candidate wording that the denylist refuses is copied into each document that a gate reads, its former
+    document included, and the gate must refuse it there."""
     module = sys.modules[__name__]
     read = _read
-    approved = [(name, span) for name, spans in V070RV_CANDIDATE_SPANS.items() for _where, span in spans]
-    approved += [("README.md", README_STATUS), ("AGENTS.md", AGENTS_STATE_PARAGRAPH)]
-    approved = [(name, _flat(span)) for name, span in approved
-                if any(re.search(p, _flat(span), re.I) for p in RELEASE_CLAIM_PATTERNS)]
-    _require("every document with a candidate span gives a control",
-             {name for name, _ in approved} == set(V070RV_CANDIDATE_SPANS))
+    retired = [(name, _flat(candidate)) for name, spans in POST070_SPANS.items() for _where, _shipped, candidate in spans]
+    retired = [(name, span) for name, span in retired
+               if any(re.search(p, span, re.I) for p in RELEASE_CLAIM_PATTERNS)]
+    _require("every document that the gates read gives a retired wording",
+             {"README.md", "AGENTS.md", "docs/getting-started.md", "docs/owner-checkpoint.md"}
+             <= {name for name, _ in retired})
     # gate: {document it reads: the heading after which the copy goes, or None for the end of the document}
     gates = (
         (_v030s3g_no_release_claim_in_release_docs,
@@ -2891,10 +2872,8 @@ def _v030s3g_spans_stay_in_their_document():
     accepted = []
     for fn, targets in gates:
         fn()  # the documents as they are pass, so a refusal below is the copy's
-        for name, span in approved:
+        for name, span in retired:
             for target, heading in targets.items():
-                if os.path.relpath(target, ROOT) == name:
-                    continue
 
                 def injected(path, target=target, heading=heading, span=span):
                     text = read(path)
@@ -2912,8 +2891,8 @@ def _v030s3g_spans_stay_in_their_document():
                     except _Gate as exc:
                         _require("%s refuses the copy for another reason: %s" % (fn.__name__, exc),
                                  "claims a release" in str(exc))
-    _require("%d copies of an approved span are accepted in another document, first: %r" % (
-        len(accepted), accepted[:3]), not accepted)
+    _require("%d copies of a retired candidate wording are accepted, first: %r" % (len(accepted), accepted[:3]),
+             not accepted)
     return True
 
 
@@ -2999,7 +2978,7 @@ ROADMAP_HEADINGS = (
     ROADMAP_V050_HEADING,
     ROADMAP_V051_HEADING,  # pin move r292 item 3
     ROADMAP_V060_HEADING,  # pin move v0.6.0 plan
-    "## v0.7.0 \u2014 Panel composition",  # pin move v0.7.0 S4: the section now states the release candidate
+    "## v0.7.0 \u2014 Panel composition",  # pin move post-v0.7.0: the section states the release as shipped
     "## Later",
 )
 ROADMAP_PREFIX_BYTES = 5199
@@ -5662,20 +5641,55 @@ POST060_STALE_WORDINGS = POST051_STALE_WORDINGS + ("release-candidate", "unrelea
 # claims that v0.6.0 is not out yet; they read each document with the Markdown emphasis and code marks removed, and bind
 # to 0.6.0 or to "this release" / "this version"
 POST060_VERSION = r"(?<![\d.])(?:v|version )?0\.6\.0(?!\.?\d)"
-POST060_SUBJECT = r"(?:%s(?: (?:release|package|build|tag))?|\bthis (?:release|version))" % POST060_VERSION
 POST060_ADVERBS = r"(?: (?:yet|still|now|just|already|officially|finally))*"
 POST060_DONE = r"(?:released|published|tagged|shipped|launched|made public|out|live|available)\b(?! of\b)"
-POST060_PENDING_PATTERNS = (
-    POST060_SUBJECT + r" (?:(?:is|was|has|had)" + POST060_ADVERBS + r"(?: not|n't)|not)" + POST060_ADVERBS + r"(?: been)?"
-    + POST060_ADVERBS + " " + POST060_DONE,
-    POST060_SUBJECT + POST060_ADVERBS + r" (?:will|is to|is going to|has yet to|is yet to|remains to)" + POST060_ADVERBS
-    + " be" + POST060_ADVERBS + " " + POST060_DONE,
-    POST060_SUBJECT + r" (?:(?:is|remains) )?(?:still )?(?:awaiting|awaits|pending|waiting)\b",
-    POST060_SUBJECT + r" (?:is|remains) (?:still )?(?:a )?candidate\b",
-    r"\b(?:tag|release|publication|checkpoint) (?:of|for) " + POST060_VERSION
-    + r" (?:is|remains) (?:still )?(?:pending|outstanding|open)\b",
-    r"\b(?:tag|publication) of " + POST060_VERSION + r" (?:is|are) the owner's\b",
-)
+
+
+# a release step still to be done: the words that lead to the verb, unless they are negated ("no longer needs to"),
+# also with "even" or "yet" between the two ("does not yet need to")
+POST070_NOT_NEGATED = "".join(r"(?<!%s%s )" % (negator, between)
+                              for negator in (r"\bno", r"\bnot", r"n't", r"\bnever", r"\bno longer")
+                              for between in ("", " even", " yet"))
+POST070_OWED = r"(?:needs? to|has to|have to|must|should|shall|will)"
+POST070_AHEAD = r"(?:is to|is going to|are going to|yet to|still to|remains to|waiting to|plans? to|intends? to)"
+POST070_STEP = r"(?:release|publish|tag|ship|launch)"
+
+
+def _pending_patterns(version):
+    """The claims that `version` is not out yet, and those about "this release" / "this version"."""
+    subject = r"(?:%s(?: (?:release|package|build|tag|publication))?|\bthis (?:release|version))" % version
+    head = POST070_NOT_NEGATED + r"\b(?:" + POST070_OWED + "|" + POST070_AHEAD + ")" + POST060_ADVERBS
+    # the object of a step still to be done: the version itself, or its tag or release
+    step = (r" (?:(?:" + POST070_STEP + r" and )?" + POST070_STEP + r" (?:the )?" + subject
+            + r"|(?:push|create|cut|make) (?:the )?(?:(?:tag|release) (?:of|for) )?" + subject + ")")
+    return (
+        subject + r" (?:(?:is|was|has|had)" + POST060_ADVERBS + r"(?: not|n't)|not)" + POST060_ADVERBS + r"(?: been)?"
+        + POST060_ADVERBS + " " + POST060_DONE,
+        subject + POST060_ADVERBS + r" (?:will|is to|is going to|has yet to|is yet to|remains to)" + POST060_ADVERBS
+        + " be" + POST060_ADVERBS + " " + POST060_DONE,
+        subject + r" (?:(?:is|remains) )?(?:still )?(?:awaiting|awaits|pending|waiting)\b",
+        subject + r" (?:is|remains) (?:still )?(?:a )?candidate\b",
+        r"\b(?:tag|release|publication|checkpoint) (?:of|for) " + version
+        + r" (?:is|remains) (?:still )?(?:pending|outstanding|open)\b",
+        r"\b(?:tag|publication) of " + version + r" (?:is|are) the owner's\b",
+        # post-v0.7.0: a denial in the active voice, and a release step called incomplete
+        r"(?:\bnot|\bnever|n't)(?: yet)? (?:released|published|tagged|shipped|launched) " + version,
+        r"\b(?:release|publication|tagging) of " + version + r" (?:is|has) not (?:yet )?(?:been )?"
+        r"(?:complete|completed|done|finished)\b",
+        # post-v0.7.0 (code review r483 F01): tagging or publishing said to be still to be done
+        head + step,
+        subject + POST060_ADVERBS + " (?:" + POST070_OWED + "|" + POST070_AHEAD + ")" + POST060_ADVERBS + " be"
+        + POST060_ADVERBS + r" (?:released|published|tagged|shipped|launched|made public|pushed|created)\b",
+        subject + POST060_ADVERBS + r" (?:needs?|requires?)" + POST060_ADVERBS
+        + r" (?:tagging|publishing|releasing|publication|(?:a |its )?tag)\b",
+        r"\b(?:tagging|publishing|releasing|shipping) (?:of )?(?:the )?" + subject
+        + r" (?:is|are|remains?) (?:still )?(?:pending|outstanding|open)\b",
+        r"\b(?:tagging|publishing|releasing|shipping|publication|tag|release) (?:is|remains) (?:still )?"
+        r"(?:pending|outstanding|open) for (?:the )?" + subject,
+    )
+
+
+POST060_PENDING_PATTERNS = _pending_patterns(POST060_VERSION)
 POST060_PENDING_CLAIMS = (
     "v0.6.0 is not released.",
     "v0.6.0 has not yet been tagged.",
@@ -5730,40 +5744,57 @@ def _post060_location(text, where):
     return _section(text, where)
 
 
-# v0.7.0 S4 (release verification; owner decision of 2027-01-01): v0.7.0 is a release candidate until the owner tags it,
-# so POST060.current_status_is_shipped is replaced by V070RV.current_status_is_a_release_candidate on the same five
-# documents. Each holds its exact candidate spans of v0.7.0 and its exact shipped-history spans of v0.6.0, once and at
-# their place. With those spans removed no stale or candidate wording and no release-claim pattern is left; none says
-# that v0.7.0 is shipped, released, published or tagged; none denies the release of v0.6.0 (the POST060 patterns stay);
-# and each still states v0.5.1 as shipped with its tag.
-V070RV_ROADMAP_STATUS = (
-    "**Status: release candidate until the owner tags it.** The panel version and the package version are 0.7.0. Three "
-    "carrier entries were added, for twenty-seven entries in all, and the report has the medicine index. No trait row and "
-    "no VKORC1 row was added; docs/panel-curation.md records why. No public array manifest is held, so array presence "
-    "stays unverified.")
-V070RV_CANDIDATE_SPANS = {
+# pin move post-v0.7.0 (2027-01-01): the owner tagged v0.7.0, so V070RV.current_status_is_a_release_candidate and
+# V070RV.candidate_panel_is_not_called_shipped are replaced by POST070.current_status_is_shipped on the same five
+# documents. Each holds its exact shipped spans of v0.7.0 and its exact shipped-history spans of v0.6.0, once and at
+# their place; none keeps a candidate or pending wording anywhere (no span is exempt); none denies or postpones the
+# release of v0.6.0 or of v0.7.0; and each still states v0.5.1 as shipped with its tag.
+POST070_ROADMAP_STATUS = (
+    "**Status: shipped (tag v0.7.0).** The panel version and the package version were 0.7.0 at the tag. Three carrier "
+    "entries were added, for twenty-seven entries in all, and the report has the medicine index. No trait row and no "
+    "VKORC1 row was added; docs/panel-curation.md records why. No public array manifest is held, so array presence stays "
+    "unverified.")
+# (section, the shipped wording, the candidate wording that it replaced)
+POST070_SPANS = {
     "README.md": (
-        ("Status", "Version 0.7.0 is a release candidate until the owner tags it: panel version 0.7.0 and package version 0.7.0."),
-        ("Known limitations (v0.7.0)", "v0.7.0, a release candidate until the owner tags it, adds three carrier entries.")),
+        ("Status", "Version 0.7.0 shipped (tag v0.7.0): panel version 0.7.0 and package version 0.7.0.",
+         "Version 0.7.0 is a release candidate until the owner tags it: panel version 0.7.0 and package version 0.7.0."),
+        ("Known limitations (v0.7.0)", "v0.7.0 (tag v0.7.0) adds three carrier entries.",
+         "v0.7.0, a release candidate until the owner tags it, adds three carrier entries."),
+        ("Pick your path", "with the shipped release panel.", "with the candidate release panel.")),
     "AGENTS.md": (
-        ("headings", AGENTS_STATE_HEADING),
-        ("Current state (v0.6.0 shipped",
+        ("headings", AGENTS_STATE_HEADING, "## Current state (v0.6.0 shipped; v0.7.0 awaiting the owner's tag)"),
+        ("Current state (v0.7.0 shipped",
+         "v0.7.0 shipped (tagged v0.7.0): it adds those three carrier entries and an index of the medicine names that "
+         "gene results print, with no new result kind.",
          "v0.7.0 is a release candidate until the owner tags it: it adds those three carrier entries and an index of the "
          "medicine names that gene results print, with no new result kind."),
-        ("Roadmap to beta", "v0.7.0 (a release candidate until the owner tags it) adds three carrier entries")),
-    "docs/getting-started.md": (("What this tool does and does not do",
-                                 "v0.7.0 (a release candidate until the owner tags it) adds three of the carrier entries"),),
-    "docs/owner-checkpoint.md": (("preamble", "checkpoint of the v0.7.0 release candidate."),
-                                 ("Current release facts", "and v0.7.0 is a release candidate until the owner tags it.")),
-    "docs/roadmap.md": (("v0.7.0", V070RV_ROADMAP_STATUS),),
+        ("Current state (v0.7.0 shipped", "the shipped panel is a curated twenty-seven-entry panel",
+         "the candidate panel is a curated twenty-seven-entry panel"),
+        ("Roadmap to beta", "v0.7.0 (tagged v0.7.0) adds three carrier entries",
+         "v0.7.0 (a release candidate until the owner tags it) adds three carrier entries")),
+    "docs/getting-started.md": (
+        ("What this tool does and does not do", "v0.7.0 (tag v0.7.0) adds three of the carrier entries",
+         "v0.7.0 (a release candidate until the owner tags it) adds three of the carrier entries"),
+        ("Next steps", "Run your own file with the shipped release panel:",
+         "Run your own file with the candidate panel:")),
+    "docs/owner-checkpoint.md": (
+        ("preamble", "checkpoint of the v0.7.0 release.", "checkpoint of the v0.7.0 release candidate."),
+        ("Current release facts", "The shipped panel also holds two discussion-prompt entries",
+         "The candidate panel also holds two discussion-prompt entries"),
+        ("Current release facts", "and v0.7.0 shipped (tag v0.7.0).",
+         "and v0.7.0 is a release candidate until the owner tags it.")),
+    "docs/roadmap.md": (
+        ("v0.7.0", POST070_ROADMAP_STATUS,
+         "**Status: release candidate until the owner tags it.** The panel version and the package version are 0.7.0."),),
 }
-V070RV_HISTORY_SPANS = {
+POST070_HISTORY_SPANS = {
     "README.md": (
         ("Status", "v0.6.0 shipped earlier (tag v0.6.0)"),
         ("Known limitations (v0.7.0)", "v0.6.0 (tag v0.6.0) keeps the same markers and call rules and adds content fields "
                                        "to entries.")),
     "AGENTS.md": (
-        ("Current state (v0.6.0 shipped",
+        ("Current state (v0.7.0 shipped",
          "v0.6.0 shipped (tagged v0.6.0): for a release-format document the template report gains a list of detected results "
          "as its first section and moves its citation tags to reference lists; where a finding has the approved field, it "
          "adds an explanation and, for a detected result only, a sentence on trait direction or frequency; `run` also writes "
@@ -5774,123 +5805,168 @@ V070RV_HISTORY_SPANS = {
     "docs/owner-checkpoint.md": (("Current release facts", "v0.6.0 shipped (tag v0.6.0),"),),
     "docs/roadmap.md": (("v0.6.0", ROADMAP_V060_STATUS),),
 }
-V070RV_VERSION = r"(?<![\d.])(?:v|version )?0\.7\.0(?!\.?\d)"
-V070RV_VERBS = r"shipped|released|published|tagged|launched"
-V070RV_ADVERBS = r"(?:(?:now|just|already|officially|finally) )*"
-V070RV_AUX = V070RV_ADVERBS + r"(?:(?:has|had|is|was|got) %s(?:been %s)?)?" % (V070RV_ADVERBS, V070RV_ADVERBS)
-V070RV_SUBJECT = (r"(?:%s(?: (?:release|package|build|tag))?(?:,|:| [-\u2013\u2014])?"
-                  r"|\bthis (?:release|version))" % V070RV_VERSION)
-V070RV_ASSERTED = r"(?<!\bnot )(?<!\bnot yet )(?<!\bnever )(?<!n't )"
-V070RV_CLAIM_PATTERNS = (
-    V070RV_SUBJECT + " " + V070RV_AUX + r"(?:%s)\b" % V070RV_VERBS,
-    V070RV_SUBJECT + " " + V070RV_ADVERBS + r"(?:(?:is|was|went) |has %sgone )" % V070RV_ADVERBS
-    + V070RV_ADVERBS + r"(?:out|live|available)\b(?! of\b)",
-    V070RV_ASSERTED + r"\b(?:%s)(?: (?:the|this|our|a))?(?: new)?(?: (?:release|package|build))?(?: (?:as|in|with))? "
-    % V070RV_VERBS + V070RV_VERSION,
-    V070RV_ASSERTED + r"\bcut " + V070RV_VERSION,
-    V070RV_ASSERTED + r"\bmade " + V070RV_VERSION + r" public\b",
-    V070RV_SUBJECT + " " + V070RV_AUX + r"made public\b",
-    V070RV_ASSERTED + r"\b(?:%s) this (?:release|version)\b" % V070RV_VERBS,
-    V070RV_ASSERTED + r"\btag(?:ged)? v0\.7\.0\b",
-    r"(?:\b(?:release|publication|tagging) of " + V070RV_VERSION + "|" + V070RV_VERSION
-    + r" (?:release|publication|tagging)) " + V070RV_ADVERBS + r"(?:is|was|has been) " + V070RV_ADVERBS
-    + r"(?:complete|completed|done|finished)\b",
-)
-V070RV_CLAIMS = (  # each pattern above refuses at least one of these
-    "v0.7.0 is released.",
-    "v0.7.0 shipped (tag v0.7.0).",
-    "v0.7.0 has been tagged.",
-    "We released this version.",
-    "**v0.7.0** is now live.",
-    "The owner published v0.7.0.",
-    "The owner cut v0.7.0.",
-    "The owner has made v0.7.0 public.",
-    "v0.7.0 has been made public.",
-    "The branch carries the tag v0.7.0.",
-    "The release of v0.7.0 is complete.",
-    "The v0.7.0 release has been completed.",
-    "The publication of version 0.7.0 is now done.",
-    "The v0.7.0 tagging was finished.",
-)
-V070RV_ACCEPTED_SENTENCES = (
-    "v0.6.0 has shipped.",
-    "The release of v0.7.0 is not complete.",
-    "The release of v0.7.0 is pending.",
-    "v0.7.0 is not released.",
+POST070_STALE_WORDINGS = POST060_STALE_WORDINGS + ("candidate panel", "candidate release panel")
+POST070_VERSION = r"(?<![\d.])(?:v|version )?0\.7\.0(?!\.?\d)"
+POST070_PENDING_PATTERNS = _pending_patterns(POST070_VERSION)
+POST070_PENDING_CLAIMS = tuple(claim.replace("0.6.0", "0.7.0") for claim in POST060_PENDING_CLAIMS)
+# claims in the shapes that only the last two patterns of _pending_patterns read, for both versions
+POST070_DENIALS = (
     "We have not yet published v0.7.0.",
+    "The owner has never tagged version 0.7.0.",
+    "We haven't released v0.6.0.",
+    "The release of v0.7.0 is not complete.",
+    "The publication of v0.6.0 has not yet been completed.",
+)
+# claims that tagging or publishing is still to be done (code review r483 F01), for both versions
+POST070_OPEN_STEPS = (
+    "The owner still needs to tag v0.7.0.",
+    "The owner still needs to publish v0.7.0.",
+    "The owner still needs to publish v0.6.0.",
+    "The owner has to tag version 0.7.0.",
+    "We have yet to publish v0.6.0.",
+    "The owner is going to ship v0.7.0.",
+    "The owner plans to publish this release.",
+    "The owner must still publish the v0.6.0 release.",
+    "The owner will tag v0.7.0 after the checkpoint.",
+    "The owner still needs to tag and publish v0.7.0.",
+    "We still need to push the v0.7.0 tag.",
+    "The owner still needs to create the tag for v0.6.0.",
+    "v0.7.0 still needs to be tagged.",
+    "v0.6.0 has to be published.",
+    "The v0.7.0 tag still needs to be pushed.",
+    "v0.7.0 still needs tagging.",
+    "v0.6.0 requires a tag.",
+    "Tagging v0.7.0 is still pending.",
+    "The publishing of v0.6.0 remains outstanding.",
+    "Tagging and publishing v0.7.0 are still open.",
+    "The v0.6.0 publication is still pending.",
+    "We have to tag v0.7.0.",
+    "The owner should tag v0.7.0.",
+    "The owner shall publish v0.7.0.",
+    "The next step is to publish v0.7.0.",
+    "The maintainers are going to tag v0.7.0.",
+    "The owner is still to release v0.7.0.",
+    "It remains to launch v0.6.0.",
+    "The owner intends to ship v0.6.0.",
+    "The owner is waiting to publish v0.7.0.",
+    "The owner still needs to cut the v0.7.0 release.",
+    "v0.7.0 must be shipped.",
+    "v0.6.0 still has to be launched.",
+    "v0.7.0 needs to be made public.",
+    "The v0.7.0 tag still has to be created.",
+    "v0.7.0 needs publishing.",
+    "v0.6.0 still needs releasing.",
+    "v0.7.0 still needs publication.",
+    "Releasing v0.7.0 is still outstanding.",
+    "Shipping v0.6.0 remains open.",
+    "Publishing the v0.7.0 release is still outstanding.",
+    "Tagging v0.7.0 remains open.",
+    "Tagging and publishing v0.6.0 are pending.",
+    "v0.7.0 must still be released.",
+    "v0.6.0 still needs its tag.",
+    "We still have to create the release of v0.7.0.",
+    "The owner still has to make the v0.7.0 release.",
+    "Tagging is still pending for v0.7.0.",
+    "Publishing is still outstanding for v0.6.0.",
+    "Releasing remains open for the v0.7.0 package.",
+    "Shipping is pending for v0.7.0.",
+    "Publication is still open for v0.6.0.",
+    "The tag is still pending for v0.7.0.",
+    "The release remains outstanding for v0.6.0.",
+)
+POST070_ACCEPTED_SENTENCES = POST060_ACCEPTED_SENTENCES + (
+    "The owner ran the checkpoint before tagging v0.7.0.",
+    "The owner tagged and published v0.7.0.",
+    "The steps used to publish v0.6.0 are recorded.",
+    "The owner no longer needs to tag v0.7.0.",
+    "The owner does not need to publish v0.6.0 again.",
+    "The owner doesn't need to publish v0.7.0 again.",
+    "A reader never needs to tag v0.7.0.",
+    # post-v0.7.0 (confirm-fix review r485 S5-F01): a negation with a short word before the lead-in
+    "Readers do not even need to tag v0.7.0.",
+    "Readers don't even need to publish v0.6.0.",
+    "The owner does not yet need to publish v0.7.0.",
+    "The owner doesn't yet have to tag v0.6.0.",
+    "A reader never even needs to tag v0.7.0.",
+    "The owner no longer even needs to publish v0.6.0.",
+    "There is no need to tag v0.7.0 again.",
+    "Readers need v0.7.0 to see the medicine index.",
+    "v0.7.0 needs no new panel file.",
+    "v0.7.0 is released.",
+    "v0.7.0 has been tagged.",
+    "v0.7.0 shipped (tag v0.7.0).",
+    "The release of v0.7.0 is complete.",
+    "Support for X-linked markers in v0.7.0 is not out of scope.",
 )
 
 
-def _v070rv_location(text, where):
+def _post070_location(text, where):
     if where == "preamble":
         return text.split("\n## ")[0]
     return _post060_location(text, where)
 
 
-def _v070rv_status_problems(name, text):
+def _post070_status_problems(name, text):
     """The problems of one current-status document."""
     problems = []
     flat = _flat(text)
     unmarked = re.sub(r"[*`]", "", flat)
-    for pattern in V070RV_CLAIM_PATTERNS:
-        if re.search(pattern, unmarked, re.I):
-            problems.append("%s says that v0.7.0 is shipped or tagged (%s)" % (name, pattern))
-    for pattern in POST060_PENDING_PATTERNS:
-        if re.search(pattern, unmarked, re.I):
-            problems.append("%s says that v0.6.0 is not yet out (%s)" % (name, pattern))
-    rest = flat
-    for where, span in V070RV_CANDIDATE_SPANS[name] + V070RV_HISTORY_SPANS[name]:
+    for version, patterns in (("v0.6.0", POST060_PENDING_PATTERNS), ("v0.7.0", POST070_PENDING_PATTERNS)):
+        for pattern in patterns:
+            if re.search(pattern, unmarked, re.I):
+                problems.append("%s says that %s is not yet out (%s)" % (name, version, pattern))
+    spans = [(where, span) for where, span, _candidate in POST070_SPANS[name]]
+    for where, span in spans + list(POST070_HISTORY_SPANS[name]):
         span = _flat(span)
-        if _flat(_v070rv_location(text, where)).count(span) != 1 or flat.count(span) != 1:
-            problems.append("%s does not hold the approved wording %r once at %r" % (name, span[:60], where))
-        rest = rest.replace(span, " ", 1)
-    for old in POST051_OLD_WORDINGS + POST060_STALE_WORDINGS:
-        if old in rest.lower():
-            problems.append("%s states a status in the wording %r outside the approved spans" % (name, old))
-    for pattern in RELEASE_CLAIM_PATTERNS:
-        if re.search(pattern, rest, re.I):
-            problems.append("%s claims a release outside the approved spans (%s)" % (name, pattern))
+        if _flat(_post070_location(text, where)).count(span) != 1 or flat.count(span) != 1:
+            problems.append("%s does not hold the shipped wording %r once at %r" % (name, span[:60], where))
+    for old in POST051_OLD_WORDINGS + POST070_STALE_WORDINGS:
+        if old in unmarked.lower():
+            problems.append("%s states a status in the wording %r" % (name, old))
     paragraphs = [_flat(p) for p in re.split(r"\n\s*\n", text)]
     if not any(POST051_SHIPPED.search(p) for p in paragraphs):
         problems.append("%s names no paragraph that states v0.5.1 as shipped with its tag" % name)
     return problems
 
 
-def _v070rv_current_status_wording():
+def _post070_current_status_wording():
     """See the comment above. Controls, each through the one checker and each a changed copy that is refused: every span
-    removed, repeated or moved; every release claim about v0.7.0 and every denial of v0.6.0 added; and a copy without the
-    v0.5.1 tag statement. True sentences stay accepted."""
+    removed, repeated or moved; every candidate wording put back in place of its shipped span, or added beside it; every
+    pending claim about either version added; and a copy without the v0.5.1 tag statement. True sentences stay
+    accepted."""
     _require("the gate covers exactly the five current-status documents",
-             [name for name, _ in POST051_STATUS_DOCS] == list(V070RV_CANDIDATE_SPANS) == list(V070RV_HISTORY_SPANS) == [
+             [name for name, _ in POST051_STATUS_DOCS] == list(POST070_SPANS) == list(POST070_HISTORY_SPANS) == [
                  "README.md", "AGENTS.md", "docs/getting-started.md", "docs/owner-checkpoint.md", "docs/roadmap.md"])
     _require("the gate checks both older wordings",
              POST051_OLD_WORDINGS == ("in progress, panel merged, not released", "panel merged, not released"))
-    for pattern in V070RV_CLAIM_PATTERNS:
-        _require("no control claim reaches the pattern %s" % pattern,
-                 any(re.search(pattern, re.sub(r"[*`]", "", claim), re.I) for claim in V070RV_CLAIMS))
+
+    def words(span):
+        return r"\s+".join(re.escape(word) for word in span.split())
+
     for name, path in POST051_STATUS_DOCS:
         text = _read(path)
-        problems = _v070rv_status_problems(name, text)
+        problems = _post070_status_problems(name, text)
         _require("; ".join(problems), not problems)
         controls = {"no v0.5.1 tag statement": POST051_SHIPPED.sub("v0.5.1", text)}
-        for n, (_where, span) in enumerate(V070RV_CANDIDATE_SPANS[name] + V070RV_HISTORY_SPANS[name]):
+        spans = [span for _where, span, _candidate in POST070_SPANS[name]]
+        spans += [span for _where, span in POST070_HISTORY_SPANS[name]]
+        for n, span in enumerate(spans):
             span = _flat(span)
-            gone = re.sub(r"\s+".join(re.escape(word) for word in span.split()), "", text)
+            gone = re.sub(words(span), "", text)
             controls["span %d removed" % n] = gone
             controls["span %d twice" % n] = text + "\n\n" + span + "\n"
             controls["span %d moved" % n] = gone + "\n\n## Elsewhere\n\n" + span + "\n"
+        for n, (_where, span, candidate) in enumerate(POST070_SPANS[name]):
+            controls["candidate wording %d back" % n] = re.sub(words(_flat(span)), lambda _m: candidate, text)
+            controls["candidate wording %d added" % n] = text + "\n\n" + candidate + "\n"
         for label, changed in controls.items():
             _require("%s control: %s changes nothing" % (name, label), changed != text)
-            _require("%s control: %s is not refused" % (name, label), _v070rv_status_problems(name, changed))
-        missed = [claim for claim in V070RV_CLAIMS
-                  if not any(problem.startswith("%s says that v0.7.0" % name)
-                             for problem in _v070rv_status_problems(name, text + "\n\n" + claim + "\n"))]
-        _require("%s control: not refused as a claim about v0.7.0: %r" % (name, missed), not missed)
-        missed = [claim for claim in POST060_PENDING_CLAIMS
-                  if not _v070rv_status_problems(name, text + "\n\n" + claim + "\n")]
+            _require("%s control: %s is not refused" % (name, label), _post070_status_problems(name, changed))
+        missed = [claim for claim in POST060_PENDING_CLAIMS + POST070_PENDING_CLAIMS + POST070_DENIALS + POST070_OPEN_STEPS
+                  if not _post070_status_problems(name, text + "\n\n" + claim + "\n")]
         _require("%s control: a pending claim is not refused: %r" % (name, missed), not missed)
-        wrong = [sentence for sentence in V070RV_ACCEPTED_SENTENCES
-                 if _v070rv_status_problems(name, text + "\n\n" + sentence + "\n")]
+        wrong = [sentence for sentence in POST070_ACCEPTED_SENTENCES
+                 if _post070_status_problems(name, text + "\n\n" + sentence + "\n")]
         _require("%s control: a true sentence is refused: %r" % (name, wrong), not wrong)
     limitations = _flat(_section(_read(README), "Known limitations (v0.7.0)"))
     _require("the README limitations bullet carries the approved status sentence", POST051_README_LIMITATION in limitations)
@@ -5966,47 +6042,6 @@ def _v070rv_guide_index_sentence():
     return True
 
 
-# v0.7.0 S4 fix (review finding r476 F01, and r477 for the guide): the 27-entry panel is the panel of a release candidate,
-# so the three documents that describe it by a status do not call it shipped
-V070RV_SHIPPED_PANEL = r"\bshipped (?:release )?panel\b"
-V070RV_PANEL_WORDINGS = (  # path, section, the wording, what stood there before
-    (README, "Pick your path", "with the candidate release panel.", "with the shipped release panel."),
-    (AGENTS, "Current state (v0.6.0 shipped", "the candidate panel is a curated twenty-seven-entry panel",
-     "the shipped panel is a curated twenty-seven-entry panel"),
-    (GETTING_STARTED, "Next steps", "Run your own file with the candidate panel:",
-     "Run your own file with the shipped release panel:"),
-)
-
-
-def _v070rv_panel_wording_problems(text, section, wording):
-    problems = []
-    if re.search(V070RV_SHIPPED_PANEL, re.sub(r"[*`]", "", _flat(text)), re.I):
-        problems.append("calls the panel shipped")
-    if _flat(_section(text, section)).count(wording) != 1:
-        problems.append("lacks %r once in %r" % (wording, section))
-    return problems
-
-
-def _v070rv_candidate_panel_wording():
-    for path, section, wording, before in V070RV_PANEL_WORDINGS:
-        name, text = os.path.basename(path), _flat_keeping_headings(_read(path))
-        problems = _v070rv_panel_wording_problems(text, section, wording)
-        _require("%s: %s" % (name, "; ".join(problems)), not problems)
-        for label, changed in (("the old wording", text.replace(wording, before)),
-                               ("a second, shipped description", text + "\n\nRun the shipped panel.\n")):
-            _require("%s control: %s changes nothing" % (name, label), changed != text)
-            _require("%s control: %s is not refused" % (name, label),
-                     _v070rv_panel_wording_problems(changed, section, wording))
-    return True
-
-
-def _flat_keeping_headings(text):
-    """The text with each paragraph on one line, so that a wrapped wording can be replaced in a control. A block with a
-    code fence keeps its lines, or the headings after it would read as fenced."""
-    return "\n\n".join(p if "```" in p else _flat(p) for p in re.split(r"\n\s*\n", text))
-
-
-# v0.6.0 S5: the other sentences of the release wording (sheet 4.6, owner decision G4) and the panel record
 V060RV_README_PANEL = (
     "merged for v0.5.0 (tagged v0.5.0) and unchanged in v0.5.1; v0.6.0 keeps the same markers and call rules and adds "
     "content fields (direction, frequency, explanation) to entries. It is built reproducibly from public references.")
@@ -6427,6 +6462,10 @@ LOOP_SPEC_V070S0_LINES = (
     '- **S4 owner decisions (v0.7.0, 2027-01-01).** Of the stamped data files only data/targets.release.json, data/targets.release-evidence.json and data/targets.release-panel.json take panel_version 0.7.0; data/panel.sample.json, data/targets.carrier.json, data/targets.sample.json and data/targets.traits.json stay at 0.1.0, and their bytes are pinned. The current documents call v0.7.0 a release candidate until the owner tags it. AL-101 names four counted caveat ids and covers only an otherwise-valid list. DESIGN.md gains decision D36 for the medicine index. A refused run leaving the empty output directory it created stays unchanged. Stage S4 is one build ticket. Two gate changes are owner-approved: `V030S3.release_wording` and `V030S3G.no_release_claim_in_release_docs` are kept and skip only the approved release-candidate spans, and the second pin of the report-content status paragraph, `V070S0.report_content_v070_section`, moves with that paragraph.',
     "- **S4 release verification (v0.7.0).** The package version, `__version__`, `PIPELINE_VERSION` and the three release `panel_version` lines move to 0.7.0 together, in S4 and nowhere earlier; the two version strings of scripts/loop_mutations.py follow, and the tool is not run. The findings schema version does not change. The panel is the offline rebuild and differs from the panel of the merge in the `panel_version` line only. A content comparison puts the stamp 0.6.0 back and keeps its digest; each moved hash keeps a check against its old value; no pin of RD-85 is edited. The real `run` command is checked on invented raw files for the call states of the three carriers, both caution wordings, the trait refusal, the ancestry scope caveat and the medicine index. No gene table of the release panel gives a VKORC1 result, so the VKORC1 scope caveat is checked not by `run` but by `narrate` on synthetic findings, with the HTML rendered separately. No change to scripts/guard.py, hooks/, .github/, docs/security.md, a schema file or how a call is made. Push, pull request, merge, tag and publication are the owner's, after the private checkpoint.",
     "- **S4 fix gate changes (v0.7.0, 2027-01-01).** The owner approved adding two gate changes to the S4 fix: `V070RV.stamps_are_the_only_difference` refuses a run whose files state the stamp 0.6.0, and `V070RV.guide_medicine_index_sentence` pins the sentence of docs/getting-started.md on the medicine index of an accepted full-mode report, and its place.",
+    # pin move post-v0.7.0: the release record follows the S4 fix gate record
+    '- **Release (v0.7.0, 2027-01-01).** The private checkpoint on commit 6982d5a67aec0f1925f9e252c0f326a1be5f2dde '
+    'was reported with the outcome "ok". The owner tagged v0.7.0 and published it. It was squash-merged to main as pull '
+    'request #38, commit f113ac3. The current documents call v0.7.0 shipped; the earlier records stay unchanged.',
 )
 
 
@@ -6818,8 +6857,8 @@ def _r292_version_statements():
                    "to rebuild the release panel to run v0.7.0:"):
         _require("the reference-data guide lacks %r" % phrase, phrase in reference)
     checkpoint = _flat(_read(CHECKPOINT))
-    _require("the owner checkpoint names the v0.7.0 release candidate in its first paragraph",
-             "private checkpoint of the v0.7.0 release candidate" in checkpoint)
+    _require("the owner checkpoint names the v0.7.0 release in its first paragraph",  # pin move post-v0.7.0
+             "private checkpoint of the v0.7.0 release." in checkpoint)
     _require("the owner checkpoint states what v0.7.0 changes", V060RV_CHECKPOINT_CHANGES in checkpoint)
     _require("the owner checkpoint keeps the one-word report rule",
              "`ok`" in checkpoint and "`coverage-poor`" in checkpoint and "`defect-suspected`" in checkpoint
@@ -7599,11 +7638,11 @@ R239_GATES = [
     ("R281.loop_spec_d3_record", _r281_loop_spec_d3_section),
     ("R291.tmp11_peak_is_a_sampled_lower_bound", _r291_tmp11_peak_wording),
     ("R239.F8_al064_states_the_partner_comparison", _r239_f8_al064),
-    # pin move v0.7.0 S4: replaces POST060.current_status_is_shipped
-    ("V070RV.current_status_is_a_release_candidate", _v070rv_current_status_wording),
+    # pin move post-v0.7.0: replaces V070RV.current_status_is_a_release_candidate and
+    # V070RV.candidate_panel_is_not_called_shipped
+    ("POST070.current_status_is_shipped", _post070_current_status_wording),
     ("V070RV.curation_release_record", _v070rv_curation_record),
-    ("V070RV.candidate_panel_is_not_called_shipped", _v070rv_candidate_panel_wording),
-    ("V030S3G.approved_spans_stay_in_their_document", _v030s3g_spans_stay_in_their_document),
+    ("V030S3G.denylist_skips_no_span", _v030s3g_denylist_skips_no_span),  # pin move post-v0.7.0
     ("V070RV.guide_medicine_index_sentence", _v070rv_guide_index_sentence),
     ("V060RV.release_sentences_read_as_approved", _v060rv_release_sentences),
     ("POST060.roadmap_shipped_section", _post060_roadmap_shipped_section),  # was V060RV.roadmap_release_candidate_section

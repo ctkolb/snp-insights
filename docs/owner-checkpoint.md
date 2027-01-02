@@ -1,6 +1,6 @@
 # Owner checkpoint: a real-file run you keep to yourself
 
-This is the procedure for the owner's private checkpoint of the v0.7.0 release candidate.
+This is the procedure for the owner's private checkpoint of the v0.7.0 release.
 It is one local run of the pipeline against the owner's own raw AncestryDNA file, with
 the output read locally and nothing shared. Every path below is a placeholder;
 use your own private values and never paste real ones into a tracked file.
@@ -104,9 +104,9 @@ Do not share per-marker coverage.
 
 The release panel (panel version 0.7.0) is a small public panel of eleven health
 entries (nine carrier status, two risk association) and two trait entries. The
-candidate panel also holds two discussion-prompt entries and twelve pharmacogenomics
+shipped panel also holds two discussion-prompt entries and twelve pharmacogenomics
 entries (seven genes), 27 entries in all; v0.5.1 shipped (tag v0.5.1), v0.6.0
-shipped (tag v0.6.0), and v0.7.0 is a release candidate until the owner tags it.
+shipped (tag v0.6.0), and v0.7.0 shipped (tag v0.7.0).
 A report built from it holds twenty-two findings: thirteen health and trait findings, two
 discussion prompts, and seven pharmacogenomic gene results (one per gene; the twelve
 markers of the seven genes are combined). Each new section can read "not measured"

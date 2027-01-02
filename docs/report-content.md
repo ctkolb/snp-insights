@@ -1,8 +1,8 @@
 # Report-content contract (clauses RD-1 to RD-97)
 
 Status: the owner approved this contract for v0.6.0 on 2026-12-22; v0.6.0 shipped (tag v0.6.0) with clauses RD-1 to
-RD-85. Section 12 (RD-86 to RD-97) is the v0.7.0 amendment; its stages are stages of the v0.7.0 run. Each clause
-binds the stage it names.
+RD-85. Section 12 (RD-86 to RD-97) is the v0.7.0 amendment; v0.7.0 shipped (tag v0.7.0). Its stages are stages of the
+v0.7.0 run. Each clause binds the stage it names.
 
 This contract covers the six items of the v0.6.0 section of docs/roadmap.md: the detected-first section, trait
 direction, frequency context, explanation texts, reference lists, and the HTML file. Its fixed inputs are the owner
