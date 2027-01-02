@@ -5645,9 +5645,20 @@ POST060_ADVERBS = r"(?: (?:yet|still|now|just|already|officially|finally))*"
 POST060_DONE = r"(?:released|published|tagged|shipped|launched|made public|out|live|available)\b(?! of\b)"
 
 
+# a release step still to be done: the words that lead to the verb, unless they are negated ("no longer needs to")
+POST070_NOT_NEGATED = r"(?<!\bno )(?<!\bnot )(?<!n't )(?<!\bnever )(?<!\bno longer )"
+POST070_OWED = r"(?:needs? to|has to|have to|must|should|shall|will)"
+POST070_AHEAD = r"(?:is to|is going to|are going to|yet to|still to|remains to|waiting to|plans? to|intends? to)"
+POST070_STEP = r"(?:release|publish|tag|ship|launch)"
+
+
 def _pending_patterns(version):
     """The claims that `version` is not out yet, and those about "this release" / "this version"."""
-    subject = r"(?:%s(?: (?:release|package|build|tag))?|\bthis (?:release|version))" % version
+    subject = r"(?:%s(?: (?:release|package|build|tag|publication))?|\bthis (?:release|version))" % version
+    head = POST070_NOT_NEGATED + r"\b(?:" + POST070_OWED + "|" + POST070_AHEAD + ")" + POST060_ADVERBS
+    # the object of a step still to be done: the version itself, or its tag or release
+    step = (r" (?:(?:" + POST070_STEP + r" and )?" + POST070_STEP + r" (?:the )?" + subject
+            + r"|(?:push|create|cut) (?:the )?(?:(?:tag|release) (?:of|for) )?" + subject + ")")
     return (
         subject + r" (?:(?:is|was|has|had)" + POST060_ADVERBS + r"(?: not|n't)|not)" + POST060_ADVERBS + r"(?: been)?"
         + POST060_ADVERBS + " " + POST060_DONE,
@@ -5662,6 +5673,14 @@ def _pending_patterns(version):
         r"(?:\bnot|\bnever|n't)(?: yet)? (?:released|published|tagged|shipped|launched) " + version,
         r"\b(?:release|publication|tagging) of " + version + r" (?:is|has) not (?:yet )?(?:been )?"
         r"(?:complete|completed|done|finished)\b",
+        # post-v0.7.0 (code review r483 F01): tagging or publishing said to be still to be done
+        head + step,
+        subject + POST060_ADVERBS + " (?:" + POST070_OWED + "|" + POST070_AHEAD + ")" + POST060_ADVERBS + " be"
+        + POST060_ADVERBS + r" (?:released|published|tagged|shipped|launched|made public|pushed|created)\b",
+        subject + POST060_ADVERBS + r" (?:needs?|requires?)" + POST060_ADVERBS
+        + r" (?:tagging|publishing|releasing|publication|(?:a |its )?tag)\b",
+        r"\b(?:tagging|publishing|releasing|shipping) (?:of )?(?:the )?" + subject
+        + r" (?:is|are|remains?) (?:still )?(?:pending|outstanding|open)\b",
     )
 
 
