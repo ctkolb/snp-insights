@@ -31,8 +31,8 @@ and curiosity tool, not medical advice. In panel version 0.7.0 the panel has ele
 and two trait entries, plus two discussion-prompt entries and twelve pharmacogenomics
 entries (seven genes) merged for v0.5.0 and unchanged in v0.5.1 (tag v0.5.1);
 v0.6.0 (tag v0.6.0) keeps the same markers and
-call rules and adds content fields, and v0.7.0 (a release candidate until the owner
-tags it) adds three of the carrier entries, so most of what you might wonder about is
+call rules and adds content fields, and v0.7.0 (tag v0.7.0)
+adds three of the carrier entries, so most of what you might wonder about is
 not covered.
 
 ## Prerequisites
@@ -344,7 +344,7 @@ against the synthetic fixture, unless the line says it was read from the code.
 
 ## Next steps
 
-- Run your own file with the candidate panel: the README section
+- Run your own file with the shipped release panel: the README section
   [Release panel and your own file](../README.md#release-panel-and-your-own-file),
   and the private procedure in [owner-checkpoint.md](owner-checkpoint.md).
 - Learn where the knowledge comes from, or rebuild the panel:

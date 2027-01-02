@@ -30,7 +30,7 @@ v0.7.0 needs Ollama or a language model.
   personal file, no network, about two minutes. Go to
   [Quickstart A](#a-try-it-on-synthetic-data); the long version is
   [docs/getting-started.md](docs/getting-started.md).
-- **Path B: run your own AncestryDNA file with the candidate release panel.**
+- **Path B: run your own AncestryDNA file with the shipped release panel.**
   Needs your raw file and a private directory outside the repository. Private, no
   network, template report. Go to [Quickstart B](#b-run-your-own-file) and
   [docs/getting-started.md](docs/getting-started.md).
@@ -330,8 +330,8 @@ downloads and the SNPedia path.
 - The release panel has eleven health entries and two trait entries. It also holds
   two discussion-prompt entries and twelve pharmacogenomics entries (seven genes),
   merged for v0.5.0 and unchanged in v0.5.1 (tag v0.5.1). v0.6.0 (tag v0.6.0)
-  keeps the same markers and call rules and adds content fields to entries. v0.7.0,
-  a release candidate until the owner tags it, adds three carrier entries.
+  keeps the same markers and call rules and adds content fields to entries. v0.7.0
+  (tag v0.7.0) adds three carrier entries.
 - The panel is small and public: it is a reproducible starting point, not a
   screening panel.
 - Only template-only narration is verified in this release; the skeleton and full
@@ -416,7 +416,7 @@ inventory, and [SECURITY.md](SECURITY.md) to report an issue.
 
 ## Status
 
-Version 0.7.0 is a release candidate until the owner tags it: panel version 0.7.0
+Version 0.7.0 shipped (tag v0.7.0): panel version 0.7.0
 and package version 0.7.0. It adds three carrier entries (PAH, GATM, RPE65), for
 27 entries in all, and an index of the medicine names that gene results print. A
 detected copy of one of the three carries a caution that array calls can be
