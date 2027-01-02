@@ -6366,7 +6366,7 @@ LOOP_SPEC_V070S0_LINES = (
     "- **S4 fix gate changes (v0.7.0, 2027-01-01).** The owner approved adding two gate changes to the S4 fix: `V070RV.stamps_are_the_only_difference` refuses a run whose files state the stamp 0.6.0, and `V070RV.guide_medicine_index_sentence` pins the sentence of docs/getting-started.md on the medicine index of an accepted full-mode report, and its place.",
     # pin move post-v0.7.0: the release record follows the S4 fix gate record
     '- **Release (v0.7.0, 2027-01-01).** The private checkpoint on commit 6982d5a67aec0f1925f9e252c0f326a1be5f2dde '
-    'was reported with the outcome "ok". v0.7.0 is tagged v0.7.0 and published. It was squash-merged to main as pull '
+    'was reported with the outcome "ok". The owner tagged v0.7.0 and published it. It was squash-merged to main as pull '
     'request #38, commit f113ac3. The current documents call v0.7.0 shipped; the earlier records stay unchanged.',
 )
 
