@@ -5860,6 +5860,14 @@ POST070_OPEN_STEPS = (
     "v0.7.0 must still be released.",
     "v0.6.0 still needs its tag.",
     "We still have to create the release of v0.7.0.",
+    "The owner still has to make the v0.7.0 release.",
+    "Tagging is still pending for v0.7.0.",
+    "Publishing is still outstanding for v0.6.0.",
+    "Releasing remains open for the v0.7.0 package.",
+    "Shipping is pending for v0.7.0.",
+    "Publication is still open for v0.6.0.",
+    "The tag is still pending for v0.7.0.",
+    "The release remains outstanding for v0.6.0.",
 )
 POST070_ACCEPTED_SENTENCES = POST060_ACCEPTED_SENTENCES + (
     "The owner ran the checkpoint before tagging v0.7.0.",
