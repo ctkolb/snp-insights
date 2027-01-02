@@ -325,8 +325,23 @@ STAMP_OF_060 = "0.6.0"
 STAMP_BEFORE_060 = "0.5.1"
 
 
+# v0.7.0 S4: the same for the move to 0.7.0, a distinct and exact step before that one.
+STAMP_OF_070 = "0.7.0"
+
+
+def restore_stamp_060(doc):
+    """A copy with the pipeline version of v0.6.0 when the document states that of v0.7.0; the document otherwise."""
+    if doc["provenance"].get("pipeline_version") != STAMP_OF_070:
+        return doc
+    out = copy.deepcopy(doc)
+    out["provenance"]["pipeline_version"] = STAMP_OF_060
+    return out
+
+
 def restore_stamp(doc):
-    """A copy with the pipeline version of v0.5.1 when the document states that of v0.6.0; the document otherwise."""
+    """A copy with the pipeline version of v0.5.1 when the document states that of v0.6.0 or, through that of v0.6.0,
+    of v0.7.0; the document otherwise."""
+    doc = restore_stamp_060(doc)
     if doc["provenance"].get("pipeline_version") != STAMP_OF_060:
         return doc
     out = copy.deepcopy(doc)
@@ -359,11 +374,20 @@ def project_findings(doc, rows=None):
     return out
 
 
+def project_index(report):
+    """RD-96 comparison 1 (v0.7.0 S3): a copy without the medicine index section, which is removed from the structure
+    before it is compared or rendered; the pins of RD-85 stay unedited."""
+    out = copy.deepcopy(report)
+    out["sections"] = [s for s in out["sections"] if s["section_id"] != "s_medicine_index"]
+    return out
+
+
 def project_structure(report):
-    """The report-structure part: a copy without `s_detected_first`, every `cx_` claim and `frequency_scope`, with
+    """The report-structure part: a copy without `s_detected_first`, `s_medicine_index`, every `cx_` claim and
+    `frequency_scope`, with
     `findings_hash` set to one constant. A `dl_` claim outside that section is an error, so that a stray line cannot
     vanish in a comparison."""
-    out = strip_reserved(report)
+    out = project_index(strip_reserved(report))
     stray = [c["claim_id"] for s in out["sections"] for c in s["claims"] if c["claim_id"].startswith("dl_")]
     _require("a dl_ claim outside s_detected_first: %r" % stray, not stray)
     out["findings_hash"] = ZERO_HASH
@@ -453,7 +477,11 @@ CH5_DOCUMENTS = {
     "docs/discussion-prompts.md": "9d6135acc6a7bc24e31749d21a447ac568344131ff3fe21c945a8a64dbf50f4e",
     # pin move v070-R6 (owner ruling of 2026-12-29): PGX-3 gains the paragraph "Guideline without recommendation rows";
     # the value before it was 917ab96356ed5a2a166717922850becf9a39d976a9312f4e4cb7ff0e5107e616
-    "docs/pharmacogenomics.md": "0a64a0582115a11ca22ec0b243b6abe47469d6894267f41dd30db0bd051c8340",
+    # pin move v0.7.0 S0: the S0 amendments of PGX-1, -2, -3, -5, -13 and -21; the value before it was
+    # 0a64a0582115a11ca22ec0b243b6abe47469d6894267f41dd30db0bd051c8340
+    # pin move v0.7.0 S3 (D-F03): the closing clause of PGX-16; the value before it was
+    # e878646fee33dbd4c7a6418da5b24d8a8c270022141c876948d48a7ae94bb571
+    "docs/pharmacogenomics.md": "6a236b45448bee060e043040675ac815c29da51bb7f883a6a31dd570fecf7bc9",
 }
 CH6_BASE_SCHEMA = "e9ec14452b94d8230a0f20bd75758d6b55acb30f9619d7d6f5f78fa031baecf5"
 
@@ -1607,13 +1635,17 @@ SHIPPED_TEXT_SHA256 = {
     "gene-enzyme-medicines": "5fb377d52e9edd634dcd9137f6ac2585536d92d400d32ea4b0832d0a74cb441c",
     "gene-transport-medicines": "84840d798ae9dde09360f0d76dea81bb54d9753b55510728ed3302eede872adc",
     "gene-medicine-effect": "7703a9a6b56001d4cfe4da005dfded6e3de645eaa3948435bb5e748042b27d02",
+    # pin move v0.7.0 S3: the three approved texts of the new carriers
+    "phenylalanine-buildup": "5d82d968876e63fad872e2ce566c16102dcf7b55af77343f46b5a95063c62149",
+    "creatine-making": "c062c5e1efa38d275a54fa7f0fb967f2dea94ba8172a74cc1346b573bc4b4317",
+    "retina-degeneration": "b9d81e651be63c39513bb93d558173486b6c67246f4db9b4765bd3ea233438a7",
 }
 
 
 @gate("V060S1.T-TEXT.registry_self_test")
 def _ttext_registry():
     content = _content("check_registry", "TEXTS")
-    _require("the shipped registry holds exactly the eleven approved ids, each with its sha256",
+    _require("the shipped registry holds exactly the fourteen approved ids, each with its sha256",
              {text_id: hashlib.sha256(row["text"].encode("utf-8")).hexdigest()
               for text_id, row in content.TEXTS.items()} == SHIPPED_TEXT_SHA256)
     _require("the shipped registry passes", content.check_registry(content.TEXTS) == [])
@@ -1879,10 +1911,11 @@ def _tcut_payload():
 
 def shipped_pair(fixture):
     """(the document of one shipped raw fixture on the shipped panel, its twin on that panel without the verified
-    additions), with the clock fixed."""
+    additions), with the clock fixed. The panel is taken without the three carriers of the v0.7.0 merge (S3), whose
+    differences V070S3.merged_differences pins; the base pins are not moved."""
     trp, annotate = _mod("test_release_panel"), _mod("annotate")
     out = []
-    for panel in (trp.read_panel(), trp.s2_without_additions(trp.read_panel())):
+    for panel in (trp.v070s3_pre_merge_panel(), trp.s2_without_additions(trp.v070s3_pre_merge_panel())):
         doc = annotate.build_findings(os.path.join(ROOT, "fixtures", fixture), panel,
                                       annotate.load_aliases(os.path.join(ROOT, "data", "condition_aliases.json")))
         doc["provenance"]["generated_at"] = FIXED_AT
@@ -2365,9 +2398,12 @@ def _list_file(folder, approved_or_text):
 
 
 # pin move v0.6.0 S2b (E6): the explanations (was c19ae471b80b8c193315106cab2f714f6eebe555bf7fe77a3f1f6b08f756ba5c)
-SHIPPED_LIST_SHA256 = "9852ab5070d84386bb9478f1aed58b39c8ff8325ff9966cbe9b1108286da6271"
+# pin move v0.7.0 S3: three explanation records and the capture of the successor manifest (was
+# 9852ab5070d84386bb9478f1aed58b39c8ff8325ff9966cbe9b1108286da6271)
+SHIPPED_LIST_SHA256 = "4990f1ac9489683223d5e701815b4837a8db92210e96c68bf72d70edc1531d3e"
 SHIPPED_LIST_KEYS = ["rs1800562", "rs1799963", "rs6025", "rs1799807", "rs121908529", "rs185803104", "rs180177314",
-                     "rs11591147", "rs10741657", "rs10455872", "rs28929474", "rs113993960"]
+                     "rs11591147", "rs10741657", "rs10455872", "rs28929474", "rs113993960",
+                     "rs1801152", "rs80338737", "rs62653012"]  # pin move v0.7.0 S3
 SHIPPED_LIST_GENES = ["ABCG2", "CYP2C19", "CYP2C9", "DPYD", "NUDT15", "SLCO1B1", "TPMT"]
 
 
@@ -2379,7 +2415,7 @@ def _tcapture_shipped_inventory():
     text = _read("data/targets.release-content.json")
     _require("the shipped bytes", hashlib.sha256(text.encode("utf-8")).hexdigest() == SHIPPED_LIST_SHA256)
     approved = content.load_list()
-    _require("twelve entries in panel order and seven gene records",
+    _require("fifteen entries in panel order and seven gene records",
              [e["key"]["rsid"] for e in approved["entries"]] == SHIPPED_LIST_KEYS
              and sorted(approved["genes"]) == SHIPPED_LIST_GENES)
     with _tmp() as folder:
@@ -4219,7 +4255,7 @@ def _assembled(doc, approved, generated_by="template"):
         claims = []
         for claim in sec["claims"]:
             claims.append(claim)
-            if sec["section_id"] != "s_summary":
+            if sec["section_id"] not in ("s_summary", "s_medicine_index"):  # the index is nobody's own section
                 claims += copy.deepcopy(extra.get(claim["citations"][0]["finding_id"], []))
         sec["claims"] = claims
         if any(c["claim_id"].startswith("cx_frequency_") for c in claims):

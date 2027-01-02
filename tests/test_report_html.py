@@ -270,7 +270,8 @@ def unit(check):
 
 
 def links_and_headers(check):
-    for pair, count in ((RELEASE, 157), (LEGACY, 62)):
+    # pin move v0.7.0 S3: six links for each of the three merged carriers (was 157)
+    for pair, count in ((RELEASE, 175), (LEGACY, 62)):
         d, r = documents(pair)
         blocks = h.blocks(d, r)
         page = h.write(blocks)
@@ -799,27 +800,29 @@ class Clock(datetime):
 
 # Bytes of a stored report (S5, V5-7). The one version or findings-hash slot of a file is verified and set aside
 # (see normalized), so a version move leaves these pins standing; the input hash stays pinned.
-STORED_FINDINGS = "0328930d47da3256eed47952e4e7749d622ea64c7d63ffd849d008ce130869cb"
+# pin move v0.7.0 S3: the merge of the three approved carriers (comparison 2 of the release panel pins every
+# difference in the outputs)
+STORED_FINDINGS = "c80760341f5e67fdb61ab050034eded23c911193f4b24971303aebe56182a721"
 STORED = {
     "template": {
         "findings.json": STORED_FINDINGS,
-        "report.html": "8430328ff33d4f37067b045ce6baac95a535132f98d4cf647ef9a804eebb723f",
-        "report.ir.json": "f49082829511389ed82185bb1fee8c5d6f3f40c20a26d1ca15d12a3bdf2f1b6f",
-        "report.md": "650b93a5e154f695db7d5e77b97202399b10c07f78c2259d1b2c87e70e868f8e",
+        "report.html": "a0ecfc68a5cbbed6465346267f2e3f9c42b93662037d78c41175f6f276e290a4",
+        "report.ir.json": "b9e341370ef7b9b1b6e40943e6f6b3d4b30910533fe98c0bcaae4a732dac804b",
+        "report.md": "f90f64cc5923801ae25a810f65cdbbb0b4125b5f861760dec2dc289a4b42ad38",
         "report.run.json": "5e0238b5dc7662ff11cdad31b0ecdf49305b69924dde1025c38f22b5a312ec61",
     },
     "skeleton": {
         "findings.json": STORED_FINDINGS,
-        "report.html": "20aa84c03667bde84803a13115a14f0417768d6e3a0a1ad17ab5938de42b67fa",
-        "report.ir.json": "0000e055e9bd019d43e335bc770fbd4351661dc8a50576fc76beaa142db345c7",
-        "report.md": "1b2a4a1f76eff343471c35285a70a93381453f708e992f9d66e08a7816611d1a",
-        "report.run.json": "03ea1b6a271721f041a9d023f445c1f6c12abbc24bd1292a2eacb5b94a088050",
+        "report.html": "9401ce5a685c2067cfd215d9c99379718096566d0397a7462264bd1864b23f40",
+        "report.ir.json": "660177036ced19555454e2f36ecdf5699ad8c07c8fa67fb868cbf92550698e19",
+        "report.md": "196e498d6f6cab81e7a48fc4c936ffdfe33b626cb9076927a4de03cabd8566db",
+        "report.run.json": "1f55617d276ea4bea21327b5b10cb20de5e62df1f92aba3f1ff5fda0bba6894b",
     },
     "full": {
         "findings.json": STORED_FINDINGS,
-        "report.html": "43bff08f5346b70e270346d69925ff65745245239bde727b7b13bd696c5a2064",
-        "report.ir.json": "068ef575adaaffda5cb2a605b11411374596246ee73a35bc38fa1f16e24a7e3f",
-        "report.md": "e8a7be05a2e79d201f046f753fc32da0f365821c036db00d8e056a4154bc9c5d",
+        "report.html": "5415090ee5f7114a1398db314bad3d6f78c633244d85394d99930ecdce16b82e",
+        "report.ir.json": "98d9997259ded020633be928421d9785f2f6d28f66489d63d2d540ed1ad8e4b2",
+        "report.md": "696d6cfd1244374bea9f1202c40edc32fa4cf7088816044bb0697f46ce6f2d7b",
         "report.run.json": "e6eca4a82c2ef78254110508ceba08e12913af386eecabf3ddbd743b18f2c4c3",
     },
 }

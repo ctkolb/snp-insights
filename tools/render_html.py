@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 import caveats
 import prompt
-from prompts import DETECTED_SECTION_ID
+from prompts import DETECTED_SECTION_ID, INDEX_SECTION_ID
 from render_report import _tag
 
 TITLE = "Genetic findings report"
@@ -127,7 +127,7 @@ def _row(f, form):
 
 
 def _cited(section, by_id):
-    if section.get("section_id") == DETECTED_SECTION_ID:
+    if section.get("section_id") in (DETECTED_SECTION_ID, INDEX_SECTION_ID):
         return []
     ids = dict.fromkeys(c["finding_id"] for claim in section["claims"] for c in claim["citations"])
     return [by_id[i] for i in ids if by_id.get(i, {}).get("references")]

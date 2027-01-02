@@ -126,11 +126,11 @@ Proposed stages
 
 Estimate **14–20 builder and reviewer tickets**. Recalculate after the contract review. The owner handles the private checkpoint and release tagging.
 
-After v0.6.0 the candidate direction is panel composition: APOE behind an explicit opt-in, and a second look at common variants that a default rule or an owner decision left out (VKORC1, CYP3A5, HFE rs1799945 and the ancestry-informative trait exclusions). It is not scheduled and needs its own approval.
+After v0.6.0 the direction is panel composition; the v0.7.0 section describes it and states what it leaves out.
 
 ## v0.7.0 — Panel composition
 
-**Status: planned.** No stage has started, and no contract or panel change has been approved for a build.
+**Status: release candidate until the owner tags it.** The panel version and the package version are 0.7.0. Three carrier entries were added, for twenty-seven entries in all, and the report has the medicine index. No trait row and no VKORC1 row was added; docs/panel-curation.md records why. No public array manifest is held, so array presence stays unverified.
 
 Approved direction. Add more of the common, well-supported findings that a reader expects, on the result kinds the report already has. First, amend and independently review the contracts that the owner decisions below change; no curation comes before that approval.
 
@@ -141,7 +141,7 @@ Approved direction. Add more of the common, well-supported findings that a reade
 | VKORC1 | The VKORC1 row is curated again, and its claim may name warfarin with no dose and no combination | An amendment to the evidence bar of the pharmacogenomics contract for a guideline without recommendation rows |
 | Blocked by a missing source | The carrier rows excluded only because the packs hold no inheritance source are judged on evidence | A capture of an inheritance source per gene; the hereditary-cancer rows are ruled out and are not considered |
 | Other trait exclusions | The trait rows excluded for a single study or for no independent confirmation are checked against a new capture | The bar is unchanged, so a row moves only if the evidence did |
-| Medicine index | The report lists, per medicine, the gene results that name it | An amendment to the report-content contract; built by code from the medicine registry |
+| Medicine index | The report lists, per medicine, the gene results that name it; a report that a model wrote in full and that was accepted has no such list | An amendment to the report-content contract; built by code from the medicine registry |
 
 - Keep array presence as it is: an entry may be included while its presence on the array is unverified, and a marker absent from a file is reported as not measured.
 - Keep every new claim at the level of the evidence: no advice, no diagnosis, no dose, no treatment change, and no absolute or personal risk figure.

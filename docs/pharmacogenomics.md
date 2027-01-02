@@ -33,8 +33,9 @@ one named gene were detected in the genotype, from a fixed set of defining marke
 (each a public GRCh37 variant), and, for the three haplotype genes (CYP2C19, CYP2C9, TPMT) (amended: r224-D-D1), the source's
 phenotype term when the result is complete and unambiguous (PGX-10). It names the
 medicines for which a CPIC level A or B guideline for that gene exists, only inside the
-fixed sentence of DP-17. It is not a clinical pharmacogenetic test and not a dosing
-tool. Enforcement: CURATOR + REVIEW; wording by PGX-20.
+fixed sentence of DP-17 and in the medicine index of docs/report-content.md (RD-87), which
+repeats in closed frames the names that sentence prints; an accepted full-mode report has no index (amended: v070-S0). It is not a clinical
+pharmacogenetic test and not a dosing tool. Enforcement: CURATOR + REVIEW; wording by PGX-20.
 
 **PGX-2 Gene scope (D4) and decisions.** Genes are `haplotype` (several markers
 combine into an allele or diplotype call), `single` (one or more independent markers, each defining one named allele, reported marker by marker, never a
@@ -43,7 +44,7 @@ phenotype) (amended: r224-D-D1), or excluded.
 | gene | class | defining markers (starting points, unverified) | example CPIC pairs (unverified) | notes |
 |---|---|---|---|---|
 | CYP2C19 | haplotype | rs4244285, rs4986893, rs12248560 | clopidogrel, several antidepressants, voriconazole | *17 is increased function; reference letter is not assumed normal (PGX-7) |
-| CYP2C9 | haplotype | rs1799853, rs1057910 (more at capture) | warfarin, NSAIDs, phenytoin | no dose; no combination with VKORC1 (PGX-13) |
+| CYP2C9 | haplotype | rs1799853, rs1057910 (more at capture) | NSAIDs, phenytoin | no dose; no combination with VKORC1 (PGX-13); warfarin is never named under CYP2C9 (amended: v070-S0) |
 | TPMT | haplotype | rs1800462 (a C/G site, RC-1), rs1800460, rs1142345 | azathioprine, mercaptopurine, thioguanine | *3A needs both of two markers on one chromosome: the unphased worked example (PGX-11) |
 | DPYD | single | rs3918290, rs55886062 (each defines one named allele on its own) | fluorouracil, capecitabine | detection only, marker by marker, no phenotype term; rare alleles: rare-call caveat; HapB3 and c.2846A>T are not tested (amended: r224-D-D1) |
 | SLCO1B1 | single | rs4149056 | simvastatin and other statins | one marker, no phenotype term |
@@ -67,7 +68,8 @@ out of this release; adding one needs a contract amendment. Enforcement: NEW-CHE
 definition and functionality tables of the same gene (PGX-17). A drug is named in the
 claim only if its pair meets the bar *and* CPIC lists a non-default recommendation for
 at least one confirmed allele (PGX-8; the curated `actionable` flag per allele and drug,
-table T7) (amended: r190-F01). For PGF-02u, PGX-20 applies the same CPIC bar and requires an actionable allele in each
+table T7) (amended: r190-F01), or the allele and the drug are actionable by the route of the
+paragraph "Guideline without recommendation rows" below (amended: v070-S0). For PGF-02u, PGX-20 applies the same CPIC bar and requires an actionable allele in each
 consistent diplotype, not a confirmed allele (amended: r228-G). GWAS, ClinVar and PharmGKB level alone never suffice.
 Enforcement: NEW-CHECK (S1: bar on invented rows), CURATOR + REVIEW.
 
@@ -96,22 +98,56 @@ staged merge refuses a T7 `actionable drugs` cell that differs from it, an added
 Enforcement: NEW-CHECK (S3 BUILD r224:
 `actionable_derived` in stage2/haplotype.py and its gate), CURATOR + REVIEW.
 
-**Guideline without recommendation rows (amended: v070-R6).** Owner ruling of 2026-12-29, for v0.7.0; this paragraph
-has had no independent specification review yet. CPIC publishes the warfarin guideline as a dosing algorithm: the pair
+**Guideline without recommendation rows (amended: v070-R6).** Owner ruling of 2026-12-29, for v0.7.0; reviewed in
+v0.7.0 S0 (amended: v070-S0). CPIC publishes the warfarin guideline as a dosing algorithm: the pair
 of VKORC1 and warfarin is at level A and CPIC uses it for a recommendation, and the CPIC recommendation table holds no
-row for warfarin (read from the public CPIC API on 2026-12-29; unverified until the capture). The derivation above
+row for warfarin (all of this read from the public CPIC API on 2026-12-29 and unverified until the capture). The derivation above
 therefore derives nothing, and the VKORC1 row of T1 was excluded `drug-not-named`. For a pair of the closed list
 below, a medicine is actionable for an allele by a second route, `guideline-excerpt`, when all of these hold: (a) the
 CPIC pair of the gene and the medicine is at level `A` or `B` at the capture date, and the capture records that CPIC
 uses it for a recommendation; (b) the capture records that the CPIC recommendation table holds no row for the medicine
-(a table with a row for the medicine keeps the derivation above, and this route derives nothing); (c) a guideline
-record of the pack (a `guideline:` source, DP-9) carries an excerpt with a hash, and the excerpt states that the tested
-allele changes the response to the medicine or the dose it needs; (d) the T7 row records the allele, the medicine, the
-record id and the route, and `PGX_ACTIONABLE` records the same route for the same key. The closed list is one pair:
+(a table with a row for the medicine keeps the derivation above, and this route derives nothing; for a pair of the closed
+list neither route then derives the medicine, and the gene stays excluded until the owner approves the ordinary
+derivation for it by an amendment). The absence in (b) is established for the exact medicine only: the medicine key is
+resolved from the captured CPIC pair and verified in the drug table of the same release, the complete recommendation
+result for that key is read, every page, with no filter on population or any other field, and the capture records the
+release, the exact request, the resolved key, the status, the schema and completeness checks and the total row count. An
+unknown key, an added filter, a missing page, records of different releases, an error or an ambiguous answer derives
+nothing. A separate positive control shows that the same request form returns rows for a medicine that has them. (c) The
+guideline record that CPIC cites for this pair (a `guideline:` source, DP-9) carries an excerpt with a hash, and
+the capture records beside it an excerpt assertion, reviewed against the publication: the publication
+id, the excerpt hash, the medicine, the marker, the reference sequence and position that the source uses, and the allele
+as the source writes it, or an alias that names that allele without ambiguity, with the record that cites the alias. The
+excerpt names the medicine and that allele or alias, and states that this allele changes the response to the medicine or
+the dose it needs; an excerpt that names only the other allele, or only the locus, derives nothing. The assertion, the
+hash and the record metadata may be tracked; the excerpt and other publication text never are (PGX-17). The assertion
+and the CPIC allele definition are reconciled independently of each other to the same dbSNP GRCh37 placement and forward
+letter (PGX-7), at curation and again by the merge; a missing or unequal binding derives nothing. The route needs the
+CPIC allele definition and allele function records as every pair does, and derives nothing when either is missing or
+unverified; a `function term` or `phenotype contribution` cell reads `-` only when the function record was captured and
+gives no value for that cell. (d) The T7 row lists the medicine in its `actionable drugs` cell, `PGX_ACTIONABLE` holds
+the same medicine for the same key, and a code registry beside it, `PGX_ROUTE`, records for that key and medicine the
+route, the guideline record id, the publication id, the excerpt hash, the asserted reference sequence accession,
+position and allele, the orientation, and the forward GRCh37 effect letter. That letter equals the one derived from the
+assertion, the one derived from the captured allele definition and dbSNP records, the T7 effect allele cell and the
+effect allele of the staged marker. The derivation builds these records from the frozen capture; the merge requires
+equality in both directions between them, T7, `PGX_ACTIONABLE` and `PGX_ROUTE`, and refuses a wrong or missing
+assertion, allele, orientation, guideline, hash, route or record, also where the medicine lists agree. A claim, a
+caveat or an index line names a medicine of the closed list only with a matching route record; a findings file edited by
+hand is outside this rule (accepted limit, RD-89 of docs/report-content.md). The T7 columns do not change. The v0.7.0 S1 capture takes, under
+its own ticket, the dated CPIC pair, the complete recommendation result, the allele definition, placement and function
+records, and the guideline record metadata with the reviewed excerpt assertion and its hash; no later stage fetches evidence, and a
+failed or inconclusive capture is recorded as an exclusion with its reason. The S3 gate of the route holds, on invented
+rows and each refused: an empty successful answer for a wrong medicine key while the right key has rows; a marker on the
+reverse strand that is not palindromic, with the wrong forward letter; an excerpt that names only the other allele or only
+the locus; an excerpt assertion that does not match, beside an unchanged T7 row and registry entry; a missing, wrong or
+swapped route record; recommendation rows for the medicine; and a T7 cell and a registry entry edited together. The
+closed list is one pair:
 VKORC1 (rs9923231) with warfarin. Adding a pair needs a contract amendment. The claim is a frame of PGX-20 with the
 sentence of DP-17 unchanged: it names the medicine and states no dose, no direction of a dose change, no algorithm and
 no combination with CYP2C9 (PGX-13); the excerpt is never copied into a claim. The route applies to VKORC1 only:
-warfarin is not named under CYP2C9 by this amendment. Until the v0.7.0 build that adds the route, the derivation is
+warfarin is not named under CYP2C9 by this amendment. Warfarin is never named under CYP2C9, by either route, also if a
+later capture holds recommendation rows for it (owner ruling of 2026-12-29) (amended: v070-S0). Until the v0.7.0 build that adds the route, the derivation is
 unchanged and the VKORC1 row stays excluded `drug-not-named`. Enforcement: NEW-CHECK (v0.7.0 S0: this paragraph;
 v0.7.0 S3: the route in the derivation and its gate, on invented rows first), CURATOR + REVIEW.
 
@@ -155,7 +191,9 @@ marker in `source_alleles` (star names joined by `;` in star order, or `-` when 
 names, and then `source_allele_name` holds the source name). No claim prints a star name for such a marker. The
 star-allele grammar and the DP-21 scan stay unchanged, because the label is a registry entry and not an allele
 name. The T7 `function term` of such a marker may not assert "No function" unless every allele that carries the
-marker has no function (amended: r224-D-D2). (amended: r228-C) A registered shared marker accepts only its registered
+marker has no function (amended: r224-D-D2). A marker for which the source gives no star-allele name takes the same
+closed marker label, with `-` in `source_alleles` and the source's description in `source_allele_name`; `the rs9923231
+variant` of VKORC1 is registered so (amended: v070-S0). (amended: r228-C) A registered shared marker accepts only its registered
 label; a star-named row for it is an error; a `-` in `source_alleles` needs a `source_allele_name` that is not a star
 name; and a "No function" term needs the verified function of every carrier, because a missing carrier list cannot support
 it (the row is refused). (amended: r239-4) The gene table's verified carrier functions are the full carrier set of the
@@ -289,7 +327,7 @@ NEW-CHECK (S1: frames and patterns; S4: both directions), EXISTING (R2 lints).
 **PGX-13 Single-marker genes (SLCO1B1, ABCG2, VKORC1, NUDT15, CYP3A5, DPYD).** Reported
 marker by marker: the allele name, the copy count (one, two, or the hemizygous or
 unknown-copy allele statement of PGX-20, (amended: r190-F03)) and the drug sentence of DP-17 when the detected allele has a CPIC non-default
-recommendation (T7 `actionable`). No phenotype term. Genes that CPIC combines in one
+recommendation, or is actionable by the second route of PGX-3 (T7 `actionable`) (amended: v070-S0). No phenotype term. Genes that CPIC combines in one
 guideline (CYP2C9 with VKORC1 for warfarin; TPMT with NUDT15 for thiopurines) are
 separate findings and are never combined into a dose, a score or one claim; the report
 may name the same medicine under two genes. DPYD joins this class (amended: r224-D-D1): each of its markers is
@@ -329,8 +367,8 @@ the registry drugs (DP-18) whose `cpic:` pair meets the bar for that gene and wh
 T7 row is `actionable` for a confirmed allele (PGX-8) (amended: r190-F01). For PGF-02u, PGX-20 applies the same CPIC
 bar and requires an actionable allele in each consistent diplotype (amended: r228-G). At most four drugs per gene claim (owner
 decision Q-13), ordered by CPIC level then alphabetically; if more qualify the claim
-ends with the fixed clause "and other medicines in the same guideline" (registry
-phrase). Enforcement: NEW-CHECK (S2: ordering and cap on invented rows) (amended: r186-scope), CODE.
+ends with the fixed clause "and other medicines linked to this gene" (registry
+phrase). (amended: v070-S3) Enforcement: NEW-CHECK (S2: ordering and cap on invented rows) (amended: r186-scope), CODE.
 
 **PGX-17 Sources and licenses (all to be confirmed at capture; flag each).**
 
@@ -499,7 +537,10 @@ Every section `s_pgx` carries `array_limits`, `prompt_scope`, `pgx_limits` and
 (amended: r224-D-D1); a TPMT gene result also carries `tpmt_coverage` in every state (amended: r246-D4). Each of these fixed
 texts is registered for `pgx_gene` in the R12 exact-equality registry (DP-21) and is
 exempt only by exact equality of its whole text; a text that differs in any character,
-or a sentence of one glued into a claim, is scanned (amended: r185-S2).
+or a sentence of one glued into a claim, is scanned (amended: r185-S2). In v0.7.0, s_pgx carries vkorc1_scope
+exactly as specified by RD-97. The existing fixed texts retain their exact-text exemptions. R12 scans vkorc1_scope
+as an ordinary caveat with cited identifiers. R6 refuses it in the Summary or the detected-first section even when
+that section cites VKORC1, and refuses a missing or doubled one in s_pgx (amended: v070-S0).
 
 | id | text |
 |---|---|

@@ -1,6 +1,6 @@
 {
   "_note": "The curated release targets of ticket 1B-B; source-backed from the frozen evidence pack, not a clinical panel",
-  "panel_version": "0.6.0",
+  "panel_version": "0.7.0",
   "genome_build": "GRCh37",
   "strand": "forward",
   "variants": [
@@ -258,6 +258,36 @@
       "result_type": "carrier_status",
       "effect_allele": "D",
       "assayability": "indel",
+      "strand": "forward"
+    },
+    {
+      "rsid": "rs1801152",
+      "gene": "PAH",
+      "condition": "Phenylketonuria",
+      "category": "carrier",
+      "result_type": "carrier_status",
+      "effect_allele": "T",
+      "assayability": "snp",
+      "strand": "forward"
+    },
+    {
+      "rsid": "rs80338737",
+      "gene": "GATM",
+      "condition": "Arginine:glycine amidinotransferase deficiency",
+      "category": "carrier",
+      "result_type": "carrier_status",
+      "effect_allele": "T",
+      "assayability": "snp",
+      "strand": "forward"
+    },
+    {
+      "rsid": "rs62653012",
+      "gene": "RPE65",
+      "condition": "RPE65-related recessive retinopathy",
+      "category": "carrier",
+      "result_type": "carrier_status",
+      "effect_allele": "C",
+      "assayability": "snp",
       "strand": "forward"
     }
   ]

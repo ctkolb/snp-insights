@@ -17,6 +17,7 @@ import contextlib
 import hashlib
 import io
 import json
+import importlib
 import os
 import re
 import shlex
@@ -26,6 +27,7 @@ import sys
 import tempfile
 import tomllib
 import unicodedata
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 for _d in ("", "scripts"):
@@ -100,13 +102,16 @@ NEW_ROW_SHA256 = {
 # pin move v0.6.0 S5c (owner decision G18): the nine earlier entries gained content fields; their markers and calls did not change
 # pin move post-v0.6.0 (2026-12-28): the owner tagged v0.6.0, so the heading, the paragraph, roadmap item 2 and the README
 # Status state it as shipped
-AGENTS_STATE_HEADING = "## Current state (v0.6.0 shipped)"
+# pin move v0.7.0 S4 (release verification, owner decision of 2027-01-01): v0.7.0 is a release candidate until the owner
+# tags it, and v0.6.0 stays shipped
+AGENTS_STATE_HEADING = "## Current state (v0.6.0 shipped; v0.7.0 awaiting the owner's tag)"
 AGENTS_STATE_PARAGRAPH = """v0.5.1 shipped (tagged v0.5.1). It is a patch release that changes only the
 sex-inference rule (issue 23) and small follow-ups, with no new result kind and no
 new panel entry. v0.5.0 shipped earlier (tagged v0.5.0). It added two
 discussion-prompt entries and twelve pharmacogenomics entries (seven genes) to the
-nine entries of v0.3.0 and v0.4.0, whose markers and calls are unchanged: the shipped
-panel is a curated twenty-four-entry panel (eight health entries, two trait entries).
+nine entries of v0.3.0 and v0.4.0, whose markers and calls are unchanged: the candidate
+panel is a curated twenty-seven-entry panel (eleven health entries, two trait entries).
+Three of the carrier entries were added in v0.7.0.
 v0.4.0 added the disease-association contract (docs/disease-associations.md) and its
 checkers; no disease association met the contract, and the reasons are recorded in
 docs/panel-curation.md. v0.6.0 shipped (tagged v0.6.0): for a
@@ -114,11 +119,13 @@ release-format document the template report gains a list of detected results as 
 first section and moves its citation tags to reference lists; where a finding has the
 approved field, it adds an explanation and, for a detected result only, a sentence on
 trait direction or frequency; `run` also writes an HTML copy of the report; there is
-no new panel entry and no new result kind. panel_version is 0.6.0, and for a
+no new panel entry and no new result kind. v0.7.0 is a release candidate until the
+owner tags it: it adds those three carrier entries and an index of the medicine names
+that gene results print, with no new result kind. panel_version is 0.7.0, and for a
 release-format document the template report keeps the titles, ids and order of the
 v0.5.1 sections, all after that new first section, the owner-checkpoint procedure
 (docs/owner-checkpoint.md) and the accepted-limits register
-(docs/accepted-limits.md) stand. The package version is 0.6.0. Each release's
+(docs/accepted-limits.md) stand. The package version is 0.7.0. Each release's
 real-file run is the owner's local checkpoint, and the merge, the tag and the
 publication of a release are the owner's: see docs/roadmap.md."""
 AGENTS_CURRENT_STATE = AGENTS_STATE_HEADING + "\n\n" + AGENTS_STATE_PARAGRAPH + """
@@ -138,8 +145,8 @@ AGENTS_ROADMAP_ITEM6 = (
 )
 AGENTS_ROADMAP_ITEMS = (
     AGENTS_ROADMAP_ITEM6,
-    "2. **Curate a usable panel \u2014 DONE for v0.3.0; merged panel in v0.5.0 (tagged v0.5.0), unchanged in v0.5.1 (tagged v0.5.1); v0.6.0 (tagged v0.6.0) keeps the same markers and call rules and adds content fields** "
-    "(eight health entries, two trait entries; see docs/panel-curation.md).",
+    "2. **Curate a usable panel \u2014 DONE for v0.3.0; merged panel in v0.5.0 (tagged v0.5.0), unchanged in v0.5.1 (tagged v0.5.1); v0.6.0 (tagged v0.6.0) keeps the same markers and call rules and adds content fields; v0.7.0 (a release candidate until the owner tags it) adds three carrier entries** "
+    "(eleven health entries, two trait entries; see docs/panel-curation.md).",  # pin move v0.7.0 S3: the merge
     "9. **Docs polish \u2014 DONE for v0.1.0** (README release section, owner "
     "checkpoint, accepted limits).",
 )
@@ -205,16 +212,21 @@ CURATION_RESERVES_PARAGRAPH = (
 )
 
 # The package, console script and pipeline version of this release (ticket B).
-EXPECTED_VERSION = "0.6.0"  # pin move r292 item 2 (0.5.1), v0.6.0 S5 (0.6.0)
+EXPECTED_VERSION = "0.7.0"  # pin move r292 item 2 (0.5.1), v0.6.0 S5 (0.6.0), v0.7.0 S4 (0.7.0)
 
-README_STATUS = (  # pin move v0.6.0 S5 (owner decision G4), post-v0.6.0 (shipped)
-    "Version 0.6.0 shipped (tag v0.6.0): panel version "
-    "0.6.0 and package version 0.6.0. For a release-format document it makes the "
-    "template report say more about each finding and easier to read (a list of "
-    "detected results first, reference lists, and, where an entry has the approved "
-    "field, a short explanation and, for a detected result only, trait direction or "
-    "frequency context), and `run` writes an HTML copy of the report. There is no "
-    "new result kind and no new panel entry. v0.5.1 shipped earlier (tag v0.5.1) "
+README_STATUS = (  # pin move v0.6.0 S5 (owner decision G4), post-v0.6.0 (shipped), v0.7.0 S4 (candidate)
+    "Version 0.7.0 is a release candidate until the owner tags it: panel version "
+    "0.7.0 and package version 0.7.0. It adds three carrier entries (PAH, GATM, "
+    "RPE65), for 27 entries in all, and an index of the medicine names that gene "
+    "results print. A detected copy of one of the three carries a caution that array "
+    "calls can be inaccurate. A shortened list of medicines now ends \"and other "
+    "medicines linked to this gene\". There is no new result kind and no change to "
+    "how a call is made for an earlier entry. v0.6.0 shipped earlier (tag v0.6.0): "
+    "for a release-format document it makes the template report say more about each "
+    "finding and easier to read (a list of detected results first, reference lists, "
+    "and, where an entry has the approved field, a short explanation and, for a "
+    "detected result only, trait direction or frequency context), and `run` writes "
+    "an HTML copy of the report. v0.5.1 shipped earlier (tag v0.5.1) "
     "and changed only the sex-inference rule (issue 23) and small follow-ups. "
     "v0.5.0 shipped earlier (tag v0.5.0) and added two discussion-prompt "
     "entries and twelve pharmacogenomics entries (seven genes) to the nine "
@@ -222,7 +234,7 @@ README_STATUS = (  # pin move v0.6.0 S5 (owner decision G4), post-v0.6.0 (shippe
     "(docs/disease-associations.md) and its checkers; no disease association met "
     "the contract, so the report template renders no disease section. The "
     "pipeline runs end to end on synthetic fixtures: "
-    "parse, annotate, a curated twenty-four-entry release panel, and a "
+    "parse, annotate, a curated twenty-seven-entry release panel, and a "  # pin move v0.7.0 S3: the merge
     "deterministic template report. Each release's real-file run is the owner's "
     "local checkpoint (docs/owner-checkpoint.md). Model narration (skeleton and "
     "full modes) and the online path exist but are not part of the verified "
@@ -238,8 +250,8 @@ LIMITATION_KEYS = (
     ("about 0.02% of the genome", CHECKPOINT, "about 0.02% of the genome"),
     ("array presence of each marker is not verified", CURATION,
      "array presence not verified"),
-    ("eight health entries and two trait entries", CHECKPOINT,
-     "eight health entries"),
+    ("eleven health entries and two trait entries", CHECKPOINT,  # pin move v0.7.0 S3: the merge
+     "eleven health entries"),
     ("the panel is small and public", None, None),
     ("only template-only narration is verified", LIMITS,
      "Only template-only narration is verified"),
@@ -347,7 +359,7 @@ def _readme_release_panel_workflow():
     _require("release section follows Quickstart", rel[0] > quick)
     _require("requirements phrase", REQUIREMENTS_PHRASE in flat)
     sec = _flat(_release_section())
-    for phrase in ("eight health-related entries", "two trait entries",
+    for phrase in ("eleven health-related entries", "two trait entries",  # pin move v0.7.0 S3: the merge
                    "built reproducibly from public references",
                    "docs/panel-curation.md",
                    "data/targets.release-evidence.json",
@@ -423,13 +435,13 @@ def _readme_template_only_command():
 
 
 def _readme_limitations_list():
-    sec = _flat(_section(_read(README), "Known limitations (v0.6.0)")).lower()
+    sec = _flat(_section(_read(README), "Known limitations (v0.7.0)")).lower()
     for phrase, doc, doc_phrase in LIMITATION_KEYS:
         _require("README limitation lacks " + phrase, phrase in sec)
         if doc is not None:
             _require("%s lacks %r" % (os.path.basename(doc), doc_phrase),
                      doc_phrase in _flat(_read(doc)))
-    items = [l for l in _section(_read(README), "Known limitations (v0.6.0)")
+    items = [l for l in _section(_read(README), "Known limitations (v0.7.0)")
              .split("\n") if l.startswith("- ")]
     _require("one list item per limitation", len(items) >= len(LIMITATION_KEYS))
     return True
@@ -493,7 +505,7 @@ def _version_consistent():
     _require("getting-started version output",
              "snp-insights %s" % EXPECTED_VERSION in _flat(_read(GETTING_STARTED)))
     _require("README package-version status",
-             "panel version 0.6.0 and package version %s" % EXPECTED_VERSION
+             "panel version 0.7.0 and package version %s" % EXPECTED_VERSION
              in flat)
     _require("README no longer calls itself a release candidate",
              "Release candidate" not in flat)
@@ -572,9 +584,9 @@ def _agents_md_current_state():
              "Complete independent review of the initial CI/support stage"
              not in text)
     _require("Current state heading present",
-             re.search(r"^## Current state \(v0\.6\.0 shipped\)$", text, re.M))  # pin move post-v0.6.0
-    _require("old Current state heading gone",
-             "(v0.4.0 release run)" not in text and "awaiting the owner's tag" not in text)
+             re.search(r"^%s$" % re.escape(AGENTS_STATE_HEADING), text, re.M))  # pin move post-v0.6.0, v0.7.0 S4
+    _require("old Current state heading gone",  # pin move v0.7.0 S4: the approved heading alone awaits the tag
+             "(v0.4.0 release run)" not in text and text.count("awaiting the owner's tag") == 1)
     _require("current state block is exact", AGENTS_CURRENT_STATE in text)
     _require("current state block has no continuation",
              text.split(AGENTS_CURRENT_STATE)[1].startswith("\n\n## Roadmap to beta"))
@@ -616,7 +628,7 @@ def _accepted_limits_rows_append_only():
     # pin move r266 item 6: AL-069 to AL-071 (owner answer "Approve all.") extend them again
     # pin move v0.6.0 S5b: AL-072 to AL-088 extend them again
     # pin move v0.6.0 S5 (owner decision G25): AL-089 extends them again
-    _require("only the approved rows AL-014..AL-089 were appended",
+    _require("only the approved rows AL-014..AL-101 were appended",
              [l[2:8] for l in appended]
              == sorted(NEW_ROW_SHA256) + sorted(CLOSURE_ROWS) + sorted(APPENDED_ROWS))
     return True
@@ -734,7 +746,7 @@ RD_HEADINGS = (
     "SNPedia (manual)",
 )
 README_KEEP_HEADINGS = (
-    "How it works", "Why", "Requirements", "Known limitations (v0.6.0)",
+    "How it works", "Why", "Requirements", "Known limitations (v0.7.0)",
     "Privacy & safety", "Status", "Contributing", "License", "Testing",
 )
 DOC_MAP_TARGETS = (
@@ -2010,6 +2022,54 @@ AL_089_ROW = (
     '| AL-089 | S5 | The check that keeps the current documents worded as a release candidate is a text scan. It refuses the plain ways of announcing v0.6.0 that it lists; some other wordings of such a claim pass (words between the verb and the version, a line with no version, link or underscore markup, other verbs or adverbs), and it can refuse a true sentence that denies a release in a form it does not read. | LOW | Owner decisions G23 and G24: a text scan cannot read every wording. | 2026-12-27 | A status sentence is written by hand before the tag, or the check is reused for a later release. |'
 )
 
+# pin move v0.7.0 S0: AL-090, byte for byte
+AL_090_ROW = (
+    "| AL-090 | S0 (v0.7.0) | D4: in an accepted full-mode or skeleton report, model-written trait prose can imply ancestry. Code adds the ancestry caveat; this run adds no semantic inference check. | CRITICAL | The v0.7.0 run excludes model-narration work (owner decision D4). | 2026-12-29 | A full-mode or skeleton report states or suggests where the reader's ancestors came from, or narration work is taken up. |")
+# pin move v0.7.0 S0: AL-091, byte for byte
+AL_091_ROW = (
+    '| AL-091 | S0 (v0.7.0) | D5: a standalone check cannot detect that the medicine index was removed by hand from a stored report. | MEDIUM | A check that does not know the route cannot tell such a report from one of an earlier release (owner decision D5). | 2026-12-29 | A stored report is used as evidence of which medicines its gene results name, or the report gains a version marker. |')
+# pin move v0.7.0 S0: AL-092, byte for byte
+AL_092_ROW = (
+    '| AL-092 | S0 (v0.7.0) | D6: a gene claim can name a medicine whose CPIC pair it does not cite, because `prompt.source_ids` holds at most four gene-level pairs. The medicine index cites no pair. | HIGH | Not fixed in this run; the named medicines come from the code registry of PGX-3 (owner decision D6). | 2026-12-29 | A reader or a tool takes the cited pairs as the evidence for each named medicine. |')
+# pin move v0.7.0 S0: AL-093, byte for byte
+AL_093_ROW = (
+    "| AL-093 | S0 (v0.7.0) | E2: a findings file edited by hand can make a gene claim print another gene's medicine, any registered medicine (`pgf_02u_text` in tools/prompts.py), and the medicine index copies it. | HIGH | Not fixed in this run; the index copies the names as the gene claim prints them (owner decision E2). | 2026-12-29 | A findings file from outside the pipeline is narrated, or the gene claim gains a check of its medicines. |")
+# pin move v0.7.0 S1 (owner accepted S1-F02, 2026-12-31): AL-094, byte for byte
+AL_094_ROW = (
+    '| AL-094 | S1 (v0.7.0) | S1-F02: no record shows that the addresses of three manually saved CPIC terms pages were checked before the save; they were checked when the files were registered. | LOW | The check cannot be made after the fact. The same addresses had passed the check for scripted requests, and no evidence content is affected. | 2026-12-31 | A later run relies on the capture log to prove that every manual save was checked first. |'
+)
+
+# pin move v0.7.0 S2: AL-095, byte for byte
+AL_095_ROW = (
+    "| AL-095 | S2 (v0.7.0) | A condition or trait name is matched when it appears inside a longer name, so a study of another measure can count as the label in a capture or a ClinVar match. | LOW | The trait matcher and the alias file stay unchanged in this run (owner decision D9). The replication checker uses exact or alias equality. | 2026-12-31 | A captured or matched record of another measure decides an entry's eligibility. |"
+)
+
+# pin move v0.7.0 S2: AL-096, byte for byte
+AL_096_ROW = (
+    "| AL-096 | S2 (v0.7.0) | A negated phrase such as 'non-red hair' matches the label it negates. | LOW | The trait matcher and the alias file stay unchanged in this run (owner decision D9). | 2026-12-31 | A label with a negated form is curated from a matched record. |"
+)
+
+# pin move v0.7.0 S2: AL-097, byte for byte
+AL_097_ROW = (
+    "| AL-097 | S2 (v0.7.0) | Earlier trait rows marked verified from the dbSNP record alone were not checked again against the per-row rule. | MEDIUM | The per-row orientation rule applies to the ten markers that S2 adjudicates; the shipped trait rs11591147 and the excluded rs2282679, rs6544713 and rs6795970 would not pass it, and changing a shipped entry's evidence is outside S2. | 2026-12-31 | A shipped trait entry's evidence is curated again, or the rule is applied to the whole trait table. |"
+)
+
+# pin move v0.7.0 S3: AL-098 and AL-099, byte for byte
+AL_098_ROW = (
+    '| AL-098 | S3 (v0.7.0) | In an accepted full-mode or skeleton report, model-written text can reword a carrier result, two copies included, so that it reads as a diagnosis. The code-owned routes are not affected. This run excludes model-narration work. | CRITICAL | No narration change (owner answer to F01). | 2026-12-31 | Narration work is taken up, or model narration is enabled for a real file. |'
+)
+AL_099_ROW = (
+    '| AL-099 | S3 (v0.7.0) | The carrier confirmation caution is printed once per section, including where the section cites several results. Its singular wording may leave the reader unsure which result it qualifies. | LOW | The caution words are kept (owner answer to NQ1). | 2026-12-31 | Caveats move to individual results. |'
+)
+
+# pin move v0.7.0 S4: AL-100 and AL-101, byte for byte
+AL_100_ROW = (
+    '| AL-100 | S4 (v0.7.0) | A section with `caveat_ids` set to null raises TypeError when it reaches section validation, including a stored report and a non-discarded full-mode reply. On `narrate`, this exception occurs before report files are written. | LOW | v0.6.0 does the same; owner decision of 2027-01-01. It fails closed. | 2027-01-01 | A report from outside the pipeline is validated, or model narration is brought into the verified scope. |'
+)
+AL_101_ROW = (
+    "| AL-101 | S4 (v0.7.0) | In a section whose caveat list is otherwise valid, repeated ids such as `array_limits`, or `rare_ppv` when supported by that section's findings, can pass validation and print once per occurrence. Repetition of `array_confirm`, `ancestry_frequency`, `vkorc1_scope` or `frequency_scope` is refused by the applicable checks. The detected-results and medicine-index lists are compared as a whole where those sections are permitted. | LOW | Owner decision of 2027-01-01. A repeated line adds no claim. | 2027-01-01 | A report from outside the pipeline is rendered, or a caveat's count comes to carry meaning. |"
+)
+
 APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-033": AL_033_ROW,
                  "AL-034": AL_034_ROW,
@@ -2072,7 +2132,17 @@ APPENDED_ROWS = {"AL-031": AL_031_ROW, "AL-032": AL_032_ROW,
                  "AL-087": AL_087_ROW,
                  "AL-088": AL_088_ROW,
                  # pin move v0.6.0 S5 (owner decision G25): AL-089 after AL-088
-                 "AL-089": AL_089_ROW}
+                 "AL-089": AL_089_ROW,
+                 # pin move v0.7.0 S0: AL-090 to AL-093 after AL-089
+                 "AL-090": AL_090_ROW, "AL-091": AL_091_ROW, "AL-092": AL_092_ROW, "AL-093": AL_093_ROW,
+                 # pin move v0.7.0 S1 (owner accepted S1-F02, 2026-12-31): AL-094 after AL-093
+                 "AL-094": AL_094_ROW,
+                 # pin move v0.7.0 S2: AL-095 to AL-097 after AL-094
+                 "AL-095": AL_095_ROW, "AL-096": AL_096_ROW, "AL-097": AL_097_ROW,
+                 # pin move v0.7.0 S3: AL-098 and AL-099 after AL-097
+                 "AL-098": AL_098_ROW, "AL-099": AL_099_ROW,
+                 # pin move v0.7.0 S4: AL-100 and AL-101 after AL-099
+                 "AL-100": AL_100_ROW, "AL-101": AL_101_ROW}
 NARRATION_NOT_VERIFIED = "not verified against a live model"
 FAILURE_EXAMPLE = (
     "template IR failed validation (bug):",
@@ -2201,13 +2271,13 @@ def _r6_template_failure_example_is_real():
 def _r6_accepted_limits_al031_al032_verbatim():
     text = _read(LIMITS)
     found = _rows(text, set(APPENDED_ROWS))
-    _require("AL-031..AL-089 all present", sorted(found) == sorted(APPENDED_ROWS))
+    _require("AL-031..AL-101 all present", sorted(found) == sorted(APPENDED_ROWS))
     for rid, row in APPENDED_ROWS.items():
         _require("%s differs from the approved text" % rid, found[rid] == row)
         _require("%s appears once" % rid, text.count(row) == 1)
     order = [l[2:8] for l in text.split("\n") if re.match(r"\| AL-\d{3} \|", l)]
     tail = len(APPENDED_ROWS)
-    _require("AL-031 starts the appended rows, which end the register in order at AL-089",
+    _require("AL-031 starts the appended rows, which end the register in order at AL-101",
              order == sorted(order) and order[-tail:] == sorted(APPENDED_ROWS)
              and order[-tail:][:2] == ["AL-031", "AL-032"])
     _require("AL-030 sits directly before AL-031", order[-tail - 1] == "AL-030")
@@ -2217,13 +2287,20 @@ def _r6_accepted_limits_al031_al032_verbatim():
     # pin move r266 item 6: AL-069 to AL-071 (S4) follow AL-068
     # pin move v0.6.0 S5b: AL-072 to AL-088 follow AL-071
     # pin move v0.6.0 S5 (owner decision G25): AL-089 follows AL-088
-    _require("AL-055 to AL-089 end the register in order (RC-0.5, Q-14, ruling D5, r243, r266, v0.6.0 S5b, G25)",
-             order[-35:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+    # pin move v0.7.0 S0: AL-090 to AL-093 follow AL-089
+    # pin move v0.7.0 S1 (owner accepted S1-F02, 2026-12-31): AL-094 follows AL-093
+    # pin move v0.7.0 S2: AL-095 to AL-097 follow AL-094, so every index from the end moves by three
+    # pin move v0.7.0 S4: AL-100 and AL-101 follow AL-099, so every index from the end moves by two
+    _require("AL-055 to AL-101 end the register in order (RC-0.5, Q-14, ruling D5, r243, r266, v0.6.0 S5b, G25)",
+             order[-47:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
                              "AL-060", "AL-061", "AL-062", "AL-063", "AL-064",
                              "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071",
-                             "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088", "AL-089"])
-    _require("AL-068 is followed by AL-069 to AL-089 and nothing follows the AL-089 row",
-             "".join(APPENDED_ROWS["AL-%03d" % n] + "\n" for n in range(68, 90)) == text[text.index(AL_068_ROW):])
+                             "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088", "AL-089",
+                             "AL-090", "AL-091", "AL-092", "AL-093", "AL-094", "AL-095", "AL-096", "AL-097",
+                             "AL-098", "AL-099", "AL-100", "AL-101"])
+    # pin move v0.7.0 S3: AL-098 and AL-099 follow AL-097, so every index from the end moves by two
+    _require("AL-068 is followed by AL-069 to AL-101 and nothing follows the AL-101 row",
+             "".join(APPENDED_ROWS["AL-%03d" % n] + "\n" for n in range(68, 102)) == text[text.index(AL_068_ROW):])
     return True
 
 
@@ -2385,7 +2462,10 @@ def _s3b_multi_allelic_rows_have_note():
     multi = {v["rsid"]: v["alternate_alleles"] for v in _release_panel_variants()
              if len(v.get("alternate_alleles") or []) > 1}
     _require("no multi-allelic entry in the release panel", multi)
-    included = {rs: lim for rs, lim, dec in _t1_rows() if dec == "included"}
+    # pin move v0.7.0 S3: the three staged carriers are shipped rows, held to the note rule like every other
+    trp = importlib.import_module("test_release_panel")
+    shipped = {r["rsID"] for r in trp.doc_tables(trp.read_doc())["T1"]}
+    included = {rs: lim for rs, lim, dec in _t1_rows() if dec == "included" and rs in shipped}
     for rsid, alts in sorted(multi.items()):
         _require("%s has no included T1 row" % rsid, rsid in included)
         note = MULTI_ALLELIC_NOTE.format(alts=", ".join(alts))
@@ -2516,7 +2596,9 @@ def _s3b_curation_release_paragraph_matches_tables():
         _require("the v0.1.0 statement %r is missing" % phrase, hits)
         for s in hits:
             _require("%r is not scoped to v0.1.0: %r" % (phrase, s), "v0.1.0" in s)
-    rows = _t1_dicts()
+    # pin move v0.7.0 S2: the paragraph states each version's rows as that version recorded them; the v0.7.0 changes
+    # have their own paragraph
+    rows = importlib.import_module("test_release_panel").v070s2_prior_t1(_t1_dicts())
     # pin move r232 item C: the v0.5.0 PGx rows are stated by one growth sentence; the per-rsID sentences cover the
     # rows of v0.2.0 to v0.4.0
     v050 = [r for r in rows if r["rsID"] in V050_POOL]
@@ -2715,16 +2797,24 @@ RELEASE_CLAIM_PATTERNS = (
 )
 
 
-def _strip_shipped(flat_text):
-    """Remove the two owner-approved v0.4.0 shipped-status paragraphs (they state, truthfully, that v0.4.0 is
-    released) before the v0.3.0-era denylist scan; each is pinned whole by its own exact check
+def _strip_shipped(flat_text, name):
+    """Remove from the text of the document `name` its owner-approved status texts before the v0.3.0-era denylist
+    scan: the shipped-status paragraph of README.md or AGENTS.md, and the candidate spans of that document alone. The
+    two paragraphs (they state, truthfully, what is released); each is pinned whole by its own exact check
     (R4B.readme_status_exact, R4B.agents_md_current_state, V050P.shipped_status_texts_exact), and the denylist
     still applies to every other sentence."""
-    for paragraph in (README_STATUS, AGENTS_STATE_PARAGRAPH):
+    own = [paragraph for owner, paragraph in (("README.md", README_STATUS), ("AGENTS.md", AGENTS_STATE_PARAGRAPH))
+           if owner == name]
+    for paragraph in own:
         flat_text = flat_text.replace(_flat(paragraph), " ")
     # pin move r268: the three approved release-candidate sentences were stripped here too
     # pin move post-v0.5.1 and post-v0.6.0: no release-candidate sentence remains in a current document, so nothing more is
     # stripped and the denylist (which holds "Release candidate") applies to every other sentence
+    # pin move v0.7.0 S4 (owner decision Q3 of 2027-01-01): the approved candidate spans of V070RV are skipped, each once;
+    # those that stand inside the two paragraphs above went with them
+    for _where, span in V070RV_CANDIDATE_SPANS.get(name, ()):
+        if not any(_flat(span) in _flat(paragraph) for paragraph in own):
+            flat_text = flat_text.replace(_flat(span), " ", 1)
     return flat_text
 
 
@@ -2736,25 +2826,26 @@ def _v030s3_release_wording():
     state = _flat(_section(_read(AGENTS), "Current state (v0.6.0 shipped"))
     facts = _flat(_section(_read(CHECKPOINT), "Current release facts"))
     # pin move r292 item 2: the current version is 0.5.1; v0.6.0 S5: it is 0.6.0
-    _require("README release section names panel version 0.6.0",
-             "panel version 0.6.0" in _flat(_release_section()))
-    _require("getting-started names panel version 0.6.0", "panel version 0.6.0" in getting)
-    _require("owner checkpoint names panel version 0.6.0", "panel version 0.6.0" in facts)
-    _require("README states package version 0.6.0",
-             "panel version 0.6.0 and package version 0.6.0" in _flat(_section(_read(README), "Status")))
-    _require("AGENTS states package version 0.6.0",
-             "The package version is 0.6.0." in _flat(_section(_read(AGENTS), "Current state (v0.6.0 shipped")))
+    _require("README release section names panel version 0.7.0",
+             "panel version 0.7.0" in _flat(_release_section()))
+    _require("getting-started names panel version 0.7.0", "panel version 0.7.0" in getting)
+    _require("owner checkpoint names panel version 0.7.0", "panel version 0.7.0" in facts)
+    _require("README states package version 0.7.0",
+             "panel version 0.7.0 and package version 0.7.0" in _flat(_section(_read(README), "Status")))
+    _require("AGENTS states package version 0.7.0",
+             "The package version is 0.7.0." in _flat(_section(_read(AGENTS), "Current state (v0.6.0 shipped")))
     _require("the old v0.2.0 panel statement is gone from the owner checkpoint",
              "The v0.2.0 release panel" not in checkpoint)
     _require("the old v0.2.0 panel statement is gone from getting-started",
              "The v0.2.0 panel has" not in getting and "v0.2.0 release set" not in getting)
     _require("the old v0.2.0 panel statement is gone from the README",
              "v0.2.0 ships a small public panel" not in readme)
-    for label, text in (("README Status", status), ("AGENTS current state", state),
-                        ("owner checkpoint release facts", facts)):
+    for label, name, text in (("README Status", "README.md", status),
+                              ("AGENTS current state", "AGENTS.md", state),
+                              ("owner checkpoint release facts", "docs/owner-checkpoint.md", facts)):
         for pattern in RELEASE_CLAIM_PATTERNS:
             _require("%s claims a release, tag or publication (%s)" % (label, pattern),
-                     re.search(pattern, _strip_shipped(text), re.I) is None)
+                     re.search(pattern, _strip_shipped(text, name), re.I) is None)
         _require("%s does not leave release steps to the owner" % label,
                  "owner" in text.lower())
     return True
@@ -2764,7 +2855,7 @@ def _v030s3g_no_release_claim_in_release_docs():
     """Sol mutant r151-12: no release, tag or publication claim anywhere in the release
     docs, not only in their Status sections."""
     for path in (README, GETTING_STARTED, CHECKPOINT, AGENTS):
-        text = _strip_shipped(_flat(_read(path)))
+        text = _strip_shipped(_flat(_read(path)), os.path.relpath(path, ROOT))
         for pattern in RELEASE_CLAIM_PATTERNS:
             hit = re.search(pattern, text, re.I)
             _require("%s claims a release, tag or publication: %r" % (
@@ -2772,6 +2863,57 @@ def _v030s3g_no_release_claim_in_release_docs():
     bad = _flat(_read(GETTING_STARTED)) + " The v0.3.0 package has been released."
     _require("the control claim is not detected",
              any(re.search(p, bad, re.I) for p in RELEASE_CLAIM_PATTERNS))
+    again = _flat(_read(README)) + " " + _flat(V070RV_CANDIDATE_SPANS["README.md"][0][1])
+    _require("a second copy of an approved candidate sentence is not detected",
+             any(re.search(p, _strip_shipped(again, "README.md"), re.I) for p in RELEASE_CLAIM_PATTERNS))
+    return True
+
+
+def _v030s3g_spans_stay_in_their_document():
+    """Review finding r476 F04: both older denylist gates skip an approved span only in its own document. Each approved
+    text that the denylist would refuse is copied into each other document that the gate reads, and the gate must
+    refuse it there."""
+    module = sys.modules[__name__]
+    read = _read
+    approved = [(name, span) for name, spans in V070RV_CANDIDATE_SPANS.items() for _where, span in spans]
+    approved += [("README.md", README_STATUS), ("AGENTS.md", AGENTS_STATE_PARAGRAPH)]
+    approved = [(name, _flat(span)) for name, span in approved
+                if any(re.search(p, _flat(span), re.I) for p in RELEASE_CLAIM_PATTERNS)]
+    _require("every document with a candidate span gives a control",
+             {name for name, _ in approved} == set(V070RV_CANDIDATE_SPANS))
+    # gate: {document it reads: the heading after which the copy goes, or None for the end of the document}
+    gates = (
+        (_v030s3g_no_release_claim_in_release_docs,
+         {README: None, GETTING_STARTED: None, CHECKPOINT: None, AGENTS: None}),
+        (_v030s3_release_wording,
+         {README: "## Status\n", AGENTS: AGENTS_STATE_HEADING + "\n", CHECKPOINT: "## Current release facts\n"}),
+    )
+    accepted = []
+    for fn, targets in gates:
+        fn()  # the documents as they are pass, so a refusal below is the copy's
+        for name, span in approved:
+            for target, heading in targets.items():
+                if os.path.relpath(target, ROOT) == name:
+                    continue
+
+                def injected(path, target=target, heading=heading, span=span):
+                    text = read(path)
+                    if path != target:
+                        return text
+                    if heading is None:
+                        return text + "\n\n" + span + "\n"
+                    assert text.count("\n" + heading) == 1, heading
+                    return text.replace("\n" + heading, "\n" + heading + "\n" + span + "\n")
+
+                with mock.patch.object(module, "_read", injected):
+                    try:
+                        fn()
+                        accepted.append((fn.__name__, name, os.path.relpath(target, ROOT), span[:40]))
+                    except _Gate as exc:
+                        _require("%s refuses the copy for another reason: %s" % (fn.__name__, exc),
+                                 "claims a release" in str(exc))
+    _require("%d copies of an approved span are accepted in another document, first: %r" % (
+        len(accepted), accepted[:3]), not accepted)
     return True
 
 
@@ -2798,6 +2940,9 @@ ROADMAP_V060_HEADING = '## v0.6.0 \u2014 Readable report'
 # pin move v0.6.0 S5: from planned to release candidate; post-v0.6.0: shipped, in the form of the v0.5.1 status line
 ROADMAP_V060_STATUS = ("**Status: shipped (tag v0.6.0).** The panel version and the package version were 0.6.0 at the tag, "
                        "and the six items below are built. The panel stays at twenty-four entries.")
+# pin move v0.7.0 S0: the closing paragraph of the section states the direction; it is pinned whole
+ROADMAP_V060_CLOSING = ("After v0.6.0 the direction is panel composition; the v0.7.0 section describes it and states "
+                        "what it leaves out.")
 ROADMAP_V060_ITEMS = ("Detected-first section", "Trait direction", "Frequency context", "Explanation",
                       "Citations out of the reading flow", "HTML report")
 ROADMAP_V060_STAGES = ("S0 \u2014 Contract", "S1 \u2014 Data fields", "S2 \u2014 Curated texts", "S3 \u2014 Template and layout",
@@ -2854,11 +2999,12 @@ ROADMAP_HEADINGS = (
     ROADMAP_V050_HEADING,
     ROADMAP_V051_HEADING,  # pin move r292 item 3
     ROADMAP_V060_HEADING,  # pin move v0.6.0 plan
+    "## v0.7.0 \u2014 Panel composition",  # pin move v0.7.0 S4: the section now states the release candidate
     "## Later",
 )
 ROADMAP_PREFIX_BYTES = 5199
 ROADMAP_PREFIX_SHA256 = '6876a7807e1f2833467217da7910228066feb53f5cd077279ae799a4b0e9335f'
-V040_VERSION = "0.6.0"  # pin move r292 item 2 (0.5.1), v0.6.0 S5 (0.6.0)
+V040_VERSION = "0.7.0"  # pin move r292 item 2 (0.5.1), v0.6.0 S5 (0.6.0), v0.7.0 S4 (0.7.0)
 V040_DATA_FILES = ("data/targets.release.json", "data/targets.release-evidence.json",
                    "data/targets.release-panel.json")
 
@@ -2870,18 +3016,18 @@ def _v040_s4_version_literals_agree():
     import snp_insights
     import snp_insights.cli as cli
     with open(os.path.join(ROOT, "pyproject.toml"), "rb") as fh:
-        _require("pyproject version is not 0.6.0", tomllib.load(fh)["project"]["version"] == V040_VERSION)
-    _require("__version__ is not 0.6.0", snp_insights.__version__ == V040_VERSION)
-    _require("PIPELINE_VERSION is not 0.6.0 (it tracks the package version)",
+        _require("pyproject version is not 0.7.0", tomllib.load(fh)["project"]["version"] == V040_VERSION)
+    _require("__version__ is not 0.7.0", snp_insights.__version__ == V040_VERSION)
+    _require("PIPELINE_VERSION is not 0.7.0 (it tracks the package version)",
              cli._tool_module("annotate").PIPELINE_VERSION == V040_VERSION)
     for rel in V040_DATA_FILES:
         got = json.loads(_read(os.path.join(ROOT, *rel.split("/")))).get("panel_version")
-        _require("%s panel_version is %r, not 0.6.0" % (rel, got), got == V040_VERSION)
+        _require("%s panel_version is %r, not 0.7.0" % (rel, got), got == V040_VERSION)
     code, out, _ = _cli(["--version"])
-    _require("--version does not print snp-insights 0.6.0: %r" % out,
+    _require("--version does not print snp-insights 0.7.0: %r" % out,
              code == 0 and out.strip() == "snp-insights " + V040_VERSION)
-    _require("README Status must name panel and package version 0.6.0",
-             "panel version 0.6.0 and package version 0.6.0" in _flat(_section(_read(README), "Status")))
+    _require("README Status must name panel and package version 0.7.0",
+             "panel version 0.7.0 and package version 0.7.0" in _flat(_section(_read(README), "Status")))
     _require("a data file kept a different panel_version than the others",
              len({json.loads(_read(os.path.join(ROOT, *rel.split("/")))).get("panel_version")
                   for rel in V040_DATA_FILES}) == 1)
@@ -3058,6 +3204,7 @@ def _roadmap_planned_sections_need_no_pin_move():
         "a planned section that states a release": plan("The plan keeps", "v90.0.0 was released. The plan keeps"),
         "a planned section that names its tag": plan("The plan keeps", "It is done (tag v90.0.0). The plan keeps"),
         "a planned section for a shipped version": plan("v90.0.0", "v0.6.0"),
+        "a planned section for a listed version": plan("v90.0.0", "v0.7.0"),
         "a planned section for an older version": plan("v90.0.0", "v0.2.0"),
         "planned sections out of version order": text[:at] + second + ROADMAP_PLAN_SECTION + text[at:],
         "the same planned version twice": text[:at] + ROADMAP_PLAN_SECTION + ROADMAP_PLAN_SECTION + text[at:],
@@ -3156,8 +3303,8 @@ def _post060_roadmap_shipped_section():
     _require("the v0.6.0 section adds no panel entry", "without adding a panel entry or a result kind" in _flat(sec))
     _require("the v0.6.0 section leaves the checkpoint and the tag to the owner",
              "The owner handles the private checkpoint and release tagging." in sec)
-    _require("the later direction is marked as not scheduled",
-             _flat(blocks[-1]).endswith("It is not scheduled and needs its own approval."))
+    _require("the section does not close with the approved direction line: %r" % blocks[-1],
+             blocks[-1] == ROADMAP_V060_CLOSING)  # pin move v0.7.0 S0: was the closing "not scheduled" sentence
     controls = {
         "another status line": sec.replace("**Status: shipped (tag v0.6.0).**", "**Status: planned.**"),
         "a release claim in another paragraph": sec + "\n\nv0.6.0 was tagged.\n",
@@ -3883,12 +4030,14 @@ def _v050p_loop_spec_part_p():
     want_v060s0 += LOOP_SPEC_V060S4_LINE + "\n" + LOOP_SPEC_V060S5_LINE + "\n"
     # pin move v0.6.0 S5 (G17): the exact-tail assertion is extended by the release verification record
     want_v060rv = "\n" + LOOP_SPEC_V060RV_HEADING + "\n\n" + "\n".join(LOOP_SPEC_V060RV_LINES) + "\n"
+    # pin move v0.7.0 S0: the exact-tail assertion is extended by the v0.7.0 run sheet record
+    want_v070s0 = "\n" + LOOP_SPEC_V070S0_HEADING + "\n\n" + "\n".join(LOOP_SPEC_V070S0_LINES) + "\n"
     _require("the appended Part P record, then the S0, S0 review, S1 contracts, S1 rule-changes, S1 code review, "
              "S1 confirm review, S2 foundation, S2 BUILD #4, the two S2 code review 1 fix, the S2 BUILD #5, the S2 BUILD #6, the S2 code review 2 fixes A, the S2 code review 2 fixes B, the S2 BUILD #7 and the S2 code review 3 fixes records, is not exactly the pinned text (a line was removed, "
              "changed, added or continued): %r" % tail[:200],
              tail == want + want_s0 + want_s0r + want_s1c + want_s1r + want_s1d + want_s1n + want_s2f + want_s2r4 + want_s2c1 + want_s2c2
              + want_s2r5 + want_s2r6 + want_s2c3a + want_s2c3b + want_s2r7 + want_s2c4 + want_s3b8 + want_s3c1
-             + want_s3b9 + want_s3b10 + want_r239 + want_r240 + want_r241 + want_r243 + want_r245 + want_r246 + want_r247 + want_r251 + want_r252 + want_r254 + want_r255 + want_r256 + want_r259 + want_r260 + want_r262 + want_r264 + want_r266 + want_r268 + want_r270 + want_r274 + want_r276 + want_r292 + want_v060s0 + want_v060rv)
+             + want_s3b9 + want_s3b10 + want_r239 + want_r240 + want_r241 + want_r243 + want_r245 + want_r246 + want_r247 + want_r251 + want_r252 + want_r254 + want_r255 + want_r256 + want_r259 + want_r260 + want_r262 + want_r264 + want_r266 + want_r268 + want_r270 + want_r274 + want_r276 + want_r292 + want_v060s0 + want_v060rv + want_v070s0)
     _require("one Part P heading", raw.decode("utf-8").count(LOOP_SPEC_PARTP_HEADING) == 1)
     return True
 
@@ -4828,10 +4977,10 @@ def _v050s2c3a_loop_spec_section():
     _require("the three findings are named", all(f in head for f in ("S2-R210-F1", "S2-R210-F2 = S2-R209-F1", "S2-R210-F3")))
     _require("no accepted-limits row is added", "No accepted-limits row is added" in LOOP_SPEC_S2C3A_LINES[3])
     _require("the record is followed only by the fixes B, the S2 BUILD #7 and the code review 3 fixes records",
-             [ln for _, ln in _headings(text)][-32:] == [LOOP_SPEC_S2C3A_HEADING, LOOP_SPEC_S2C3B_HEADING,  # pin move r295: the v0.6.0 S0 run sheet record follows
+             [ln for _, ln in _headings(text)][-33:] == [LOOP_SPEC_S2C3A_HEADING, LOOP_SPEC_S2C3B_HEADING,  # pin move r295: the v0.6.0 S0 run sheet record follows
                                                         LOOP_SPEC_S2R7_HEADING, LOOP_SPEC_S2C4_HEADING, LOOP_SPEC_S3B8_HEADING,
                                                         LOOP_SPEC_S3C1_HEADING, LOOP_SPEC_S3B9_HEADING,
-                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING, LOOP_SPEC_R276_HEADING, LOOP_SPEC_R292_HEADING, LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING])  # pin move r232 E, r233 item 6, r239, r251, r256
+                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING, LOOP_SPEC_R276_HEADING, LOOP_SPEC_R292_HEADING, LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING, LOOP_SPEC_V070S0_HEADING])  # pin move r232 E, r233 item 6, r239, r251, r256, v0.7.0 S0
     return True
 
 
@@ -4848,10 +4997,10 @@ def _v050s2c3b_loop_spec_section():
         "S2-R210-F4", "S2-R210-F5 = S2-R209-F2", "S2-R210-F6 = S2-R209-F3", "S2-R210-F7", "S2-R210-F8", "S2-R210-F9")))
     _require("no accepted-limits row is added", "No accepted-limits row is added" in LOOP_SPEC_S2C3B_LINES[3])
     _require("the record is followed only by the S2 BUILD #7 and the code review 3 fixes records",
-             [ln for _, ln in _headings(text)][-31:] == [LOOP_SPEC_S2C3B_HEADING, LOOP_SPEC_S2R7_HEADING,  # pin move r295: the v0.6.0 S0 run sheet record follows
+             [ln for _, ln in _headings(text)][-32:] == [LOOP_SPEC_S2C3B_HEADING, LOOP_SPEC_S2R7_HEADING,  # pin move r295: the v0.6.0 S0 run sheet record follows
                                                         LOOP_SPEC_S2C4_HEADING, LOOP_SPEC_S3B8_HEADING, LOOP_SPEC_S3C1_HEADING,
                                                         LOOP_SPEC_S3B9_HEADING,
-                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING, LOOP_SPEC_R276_HEADING, LOOP_SPEC_R292_HEADING, LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING])  # pin move r232 E, r233 item 6, r239, r251, r256
+                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING, LOOP_SPEC_R276_HEADING, LOOP_SPEC_R292_HEADING, LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING, LOOP_SPEC_V070S0_HEADING])  # pin move r232 E, r233 item 6, r239, r251, r256, v0.7.0 S0
     return True
 
 
@@ -4884,10 +5033,10 @@ def _v050s2r7_loop_spec_section():
     _require("the record explains the missing-module red of the caller (r217-F9)",
              "failed only with a missing-module error" in LOOP_SPEC_S2R7_LINES[0])
     _require("the record is followed only by the code review 3 fixes record",
-             [ln for _, ln in _headings(text)][-30:] == [LOOP_SPEC_S2R7_HEADING, LOOP_SPEC_S2C4_HEADING,  # pin move r295: the v0.6.0 S0 run sheet record follows
+             [ln for _, ln in _headings(text)][-31:] == [LOOP_SPEC_S2R7_HEADING, LOOP_SPEC_S2C4_HEADING,  # pin move r295: the v0.6.0 S0 run sheet record follows
                                                         LOOP_SPEC_S3B8_HEADING, LOOP_SPEC_S3C1_HEADING,
                                                         LOOP_SPEC_S3B9_HEADING,
-                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING, LOOP_SPEC_R276_HEADING, LOOP_SPEC_R292_HEADING, LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING])  # pin move r232 E, r233 item 6, r239, r251, r256
+                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING, LOOP_SPEC_R276_HEADING, LOOP_SPEC_R292_HEADING, LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING, LOOP_SPEC_V070S0_HEADING])  # pin move r232 E, r233 item 6, r239, r251, r256, v0.7.0 S0
     return True
 
 
@@ -4909,7 +5058,7 @@ def _v050s2c4_loop_spec_section():
     register = next(ln for ln in LOOP_SPEC_S2C4_LINES if ln.startswith("- **Register "))
     _require("no accepted-limits row is added", "No accepted-limits row is added" in register)
     _require("the record is the second-to-last section (the S3 BUILD #8 record follows it)",
-             [ln for _, ln in _headings(text)][-29] == LOOP_SPEC_S2C4_HEADING)  # pin move r232 E, r233 item 6, r239, r240, r241, r243, r245, r246, r251, r252, r254, r255, r256, r259, r260, r262, r264, r276, r295
+             [ln for _, ln in _headings(text)][-30] == LOOP_SPEC_S2C4_HEADING)  # pin move r232 E, r233 item 6, r239, r240, r241, r243, r245, r246, r251, r252, r254, r255, r256, r259, r260, r262, r264, r276, r295, v0.7.0 S0
     return True
 
 
@@ -4944,9 +5093,9 @@ def _v050s3b8_loop_spec_section():
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     _require("no accepted-limits row is added", "No accepted-limits row is added" in body)
     _require("the record is the second-to-last section (the S3 code review 1 fixes record follows it)",
-             [ln for _, ln in _headings(text)][-28:] == [LOOP_SPEC_S3B8_HEADING, LOOP_SPEC_S3C1_HEADING,  # pin move r295: the v0.6.0 S0 run sheet record follows
+             [ln for _, ln in _headings(text)][-29:] == [LOOP_SPEC_S3B8_HEADING, LOOP_SPEC_S3C1_HEADING,  # pin move r295: the v0.6.0 S0 run sheet record follows
                                                         LOOP_SPEC_S3B9_HEADING,
-                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING, LOOP_SPEC_R276_HEADING, LOOP_SPEC_R292_HEADING, LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING])  # pin move r232 E, r233 item 6, r239, r251, r256
+                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING, LOOP_SPEC_R276_HEADING, LOOP_SPEC_R292_HEADING, LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING, LOOP_SPEC_V070S0_HEADING])  # pin move r232 E, r233 item 6, r239, r251, r256, v0.7.0 S0
     return True
 
 
@@ -4975,8 +5124,8 @@ def _v050s3c1_loop_spec_section():
     _require("no accepted-limits row is added", "No accepted-limits row is added" in body)
     # pin move r232 item E: the S3 BUILD #9 record follows this one
     _require("the record is the second-to-last section (the S3 BUILD #9 record follows it)",
-             [ln for _, ln in _headings(text)][-27:] == [LOOP_SPEC_S3C1_HEADING, LOOP_SPEC_S3B9_HEADING,  # pin move r295: the v0.6.0 S0 run sheet record follows
-                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING, LOOP_SPEC_R276_HEADING, LOOP_SPEC_R292_HEADING, LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING])  # pin move r233 item 6, r239, r251, r256
+             [ln for _, ln in _headings(text)][-28:] == [LOOP_SPEC_S3C1_HEADING, LOOP_SPEC_S3B9_HEADING,  # pin move r295: the v0.6.0 S0 run sheet record follows
+                                                        LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING, LOOP_SPEC_R276_HEADING, LOOP_SPEC_R292_HEADING, LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING, LOOP_SPEC_V070S0_HEADING])  # pin move r233 item 6, r239, r251, r256, v0.7.0 S0
     return True
 
 
@@ -5013,8 +5162,8 @@ def _v050s3b9_loop_spec_section():
     # pin move r233 item 6: the S3 BUILD #10 record follows this one
     # pin move r239: the S3 FIX round 1 record follows both; pin move r240: and the one for BUILD #10 follows those
     _require("the record is the fourth-to-last section (the S3 BUILD #10, S3 FIX r239 and S3 FIX r240 records follow it)",
-             [ln for _, ln in _headings(text)][-26:] == [LOOP_SPEC_S3B9_HEADING, LOOP_SPEC_S3B10_HEADING,  # pin move r295: the v0.6.0 S0 run sheet record follows
-                                                       LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING, LOOP_SPEC_R276_HEADING, LOOP_SPEC_R292_HEADING, LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING])  # pin move r251, r256
+             [ln for _, ln in _headings(text)][-27:] == [LOOP_SPEC_S3B9_HEADING, LOOP_SPEC_S3B10_HEADING,  # pin move r295: the v0.6.0 S0 run sheet record follows
+                                                       LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING, LOOP_SPEC_R276_HEADING, LOOP_SPEC_R292_HEADING, LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING, LOOP_SPEC_V070S0_HEADING])  # pin move r251, r256, v0.7.0 S0
     return True
 
 
@@ -5049,8 +5198,8 @@ def _v050s3b10_loop_spec_section():
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r239: the S3 FIX round 1 record follows this one
     # pin move r240: and the S3 FIX round 1 record for BUILD #10 follows both
-    _require("the record is the third-to-last section", [ln for _, ln in _headings(text)][-25:]  # pin move r243: the S3 close record follows, r292, r295
-             == [LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING, LOOP_SPEC_R276_HEADING, LOOP_SPEC_R292_HEADING, LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING])  # pin move r251, r256
+    _require("the record is the third-to-last section", [ln for _, ln in _headings(text)][-26:]  # pin move r243: the S3 close record follows, r292, r295
+             == [LOOP_SPEC_S3B10_HEADING, LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING, LOOP_SPEC_R276_HEADING, LOOP_SPEC_R292_HEADING, LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING, LOOP_SPEC_V070S0_HEADING])  # pin move r251, r256, v0.7.0 S0
     return True
 
 
@@ -5072,8 +5221,8 @@ def _r239_loop_spec_section():
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r240: the S3 FIX round 1 record for BUILD #10 follows this one
-    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-24:]  # pin move r243, r276, r292, r295
-             == [LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING, LOOP_SPEC_R276_HEADING, LOOP_SPEC_R292_HEADING, LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING])  # pin move r251, r256
+    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-25:]  # pin move r243, r276, r292, r295
+             == [LOOP_SPEC_R239_HEADING, LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING, LOOP_SPEC_R276_HEADING, LOOP_SPEC_R292_HEADING, LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING, LOOP_SPEC_V070S0_HEADING])  # pin move r251, r256, v0.7.0 S0
     return True
 
 
@@ -5096,8 +5245,8 @@ def _r240_loop_spec_section():
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r241: the S3 FIX round 1 record for the CFTR staging follows this one
-    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-23:]  # pin move r243, r276, r292, r295
-             == [LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING, LOOP_SPEC_R276_HEADING, LOOP_SPEC_R292_HEADING, LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING])  # pin move r251, r256
+    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-24:]  # pin move r243, r276, r292, r295
+             == [LOOP_SPEC_R240_HEADING, LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING, LOOP_SPEC_R276_HEADING, LOOP_SPEC_R292_HEADING, LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING, LOOP_SPEC_V070S0_HEADING])  # pin move r251, r256, v0.7.0 S0
     return True
 
 
@@ -5124,7 +5273,7 @@ def _r241_loop_spec_section():
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r243: the S3 close record follows this one
     _require("the record is the second-to-last section (the S3 close record follows it)",
-             [ln for _, ln in _headings(text)][-22:] == [LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING, LOOP_SPEC_R276_HEADING, LOOP_SPEC_R292_HEADING, LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING])  # pin move r251, r256, r276, r295
+             [ln for _, ln in _headings(text)][-23:] == [LOOP_SPEC_R241_HEADING, LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING, LOOP_SPEC_R276_HEADING, LOOP_SPEC_R292_HEADING, LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING, LOOP_SPEC_V070S0_HEADING])  # pin move r251, r256, r276, r295, v0.7.0 S0
     return True
 
 
@@ -5156,7 +5305,7 @@ def _r243_loop_spec_section():
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r245: the S4 BUILD #11 record follows
     _require("the record is the second-to-last section",
-             [ln for _, ln in _headings(text)][-21:] == [LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING, LOOP_SPEC_R276_HEADING, LOOP_SPEC_R292_HEADING, LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING])  # pin move r251, r256, r276, r295
+             [ln for _, ln in _headings(text)][-22:] == [LOOP_SPEC_R243_HEADING, LOOP_SPEC_R245_HEADING, LOOP_SPEC_R246_HEADING, LOOP_SPEC_R247_HEADING, LOOP_SPEC_R251_HEADING, LOOP_SPEC_R252_HEADING, LOOP_SPEC_R254_HEADING, LOOP_SPEC_R255_HEADING, LOOP_SPEC_R256_HEADING, LOOP_SPEC_R259_HEADING, LOOP_SPEC_R260_HEADING, LOOP_SPEC_R262_HEADING, LOOP_SPEC_R264_HEADING, LOOP_SPEC_R266_HEADING, LOOP_SPEC_R268_HEADING, LOOP_SPEC_R270_HEADING, LOOP_SPEC_R274_HEADING, LOOP_SPEC_R276_HEADING, LOOP_SPEC_R292_HEADING, LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING, LOOP_SPEC_V070S0_HEADING])  # pin move r251, r256, r276, r295, v0.7.0 S0
     # the four approved rows are in the register in the form the record names
     for ident in ("AL-065", "AL-066", "AL-067", "AL-068"):
         _require("the register holds %s once" % ident, _read(LIMITS).count("| %s |" % ident) == 1)
@@ -5192,7 +5341,7 @@ def _r245_loop_spec_section():
     # pin move r254: the S4 BUILD #13 record follows, so the r245 record is the sixth-to-last section
     # pin move r255: the S4 BUILD #14 record follows, so the r245 record is the seventh-to-last section
     # pin move r256: one place, because the S4 BUILD #15 record follows it
-    _require("the record is the twelfth-to-last section", [ln for _, ln in _headings(text)][-20] == LOOP_SPEC_R245_HEADING)  # pin move r259, r260, r262, r264, r276, r295
+    _require("the record is the twelfth-to-last section", [ln for _, ln in _headings(text)][-21] == LOOP_SPEC_R245_HEADING)  # pin move r259, r260, r262, r264, r276, r295, v0.7.0 S0
     _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
@@ -5220,7 +5369,7 @@ def _r246_loop_spec_section():
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r247: the S4 FIX r247 record follows, so the r246 record is the second-to-last section
     # pin move r251: the S4 FIX r251 record follows, so the r246 record is the third-to-last section
-    _require("the record is the eleventh-to-last section", [ln for _, ln in _headings(text)][-19] == LOOP_SPEC_R246_HEADING)  # pin move r252, r254, r255, r256, r259, r260, r262, r264, r276, r295
+    _require("the record is the eleventh-to-last section", [ln for _, ln in _headings(text)][-20] == LOOP_SPEC_R246_HEADING)  # pin move r252, r254, r255, r256, r259, r260, r262, r264, r276, r295, v0.7.0 S0
     _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
@@ -5248,7 +5397,7 @@ def _r247_loop_spec_section():
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r251: the S4 FIX r251 record follows, so the r247 record is the second-to-last section
-    _require("the record is the tenth-to-last section", [ln for _, ln in _headings(text)][-18] == LOOP_SPEC_R247_HEADING)  # pin move r252, r254, r255, r256, r259, r260, r262, r264, r276, r295
+    _require("the record is the tenth-to-last section", [ln for _, ln in _headings(text)][-19] == LOOP_SPEC_R247_HEADING)  # pin move r252, r254, r255, r256, r259, r260, r262, r264, r276, r295, v0.7.0 S0
     _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
@@ -5275,7 +5424,7 @@ def _r251_loop_spec_section():
         _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the ninth-to-last section", [ln for _, ln in _headings(text)][-17] == LOOP_SPEC_R251_HEADING)  # pin move r252, r254, r255, r256, r259, r260, r262, r264, r276, r295
+    _require("the record is the ninth-to-last section", [ln for _, ln in _headings(text)][-18] == LOOP_SPEC_R251_HEADING)  # pin move r252, r254, r255, r256, r259, r260, r262, r264, r276, r295, v0.7.0 S0
     _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
@@ -5308,7 +5457,7 @@ def _r252_loop_spec_section():
     # pin move r254: the S4 BUILD #13 record follows, so the r252 record is the second-to-last section
     # pin move r255: the S4 BUILD #14 record follows, so the r252 record is the third-to-last section
     # pin move r256: one place, because the S4 BUILD #15 record follows it
-    _require("the record is the eighth-to-last section", [ln for _, ln in _headings(text)][-16] == LOOP_SPEC_R252_HEADING)  # pin move r259, r260, r262, r264, r276, r295
+    _require("the record is the eighth-to-last section", [ln for _, ln in _headings(text)][-17] == LOOP_SPEC_R252_HEADING)  # pin move r259, r260, r262, r264, r276, r295, v0.7.0 S0
     _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
@@ -5336,7 +5485,7 @@ def _r255_loop_spec_section():
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r256: the S4 BUILD #15 record follows it
-    _require("the record is the sixth-to-last section", [ln for _, ln in _headings(text)][-14] == LOOP_SPEC_R255_HEADING)  # pin move r259, r260, r262, r264, r276, r295
+    _require("the record is the sixth-to-last section", [ln for _, ln in _headings(text)][-15] == LOOP_SPEC_R255_HEADING)  # pin move r259, r260, r262, r264, r276, r295, v0.7.0 S0
     _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
@@ -5362,7 +5511,7 @@ def _r256_loop_spec_section():
         _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the fifth-to-last section", [ln for _, ln in _headings(text)][-13] == LOOP_SPEC_R256_HEADING)  # pin move r259: the S4 FIX r259 record follows it, r260, r262, r264, r276, r295
+    _require("the record is the fifth-to-last section", [ln for _, ln in _headings(text)][-14] == LOOP_SPEC_R256_HEADING)  # pin move r259: the S4 FIX r259 record follows it, r260, r262, r264, r276, r295, v0.7.0 S0
     return True
 
 
@@ -5393,7 +5542,7 @@ def _r259_loop_spec_section():
         _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the fourth-to-last section", [ln for _, ln in _headings(text)][-12] == LOOP_SPEC_R259_HEADING)  # pin move r260, r262, r264, r276, r295
+    _require("the record is the fourth-to-last section", [ln for _, ln in _headings(text)][-13] == LOOP_SPEC_R259_HEADING)  # pin move r260, r262, r264, r276, r295, v0.7.0 S0
     return True
 
 
@@ -5419,7 +5568,7 @@ def _r262_loop_spec_section():
         _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-10] == LOOP_SPEC_R262_HEADING)  # pin move r264: the S4 FIX r264 record follows, r295
+    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-11] == LOOP_SPEC_R262_HEADING)  # pin move r264: the S4 FIX r264 record follows, r295, v0.7.0 S0
     _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
@@ -5448,7 +5597,7 @@ def _r264_loop_spec_section():
         _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-9] == LOOP_SPEC_R264_HEADING)  # pin move r266: the release verification record follows, r295
+    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-10] == LOOP_SPEC_R264_HEADING)  # pin move r266: the release verification record follows, r295, v0.7.0 S0
     _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
@@ -5478,7 +5627,7 @@ def _r266_loop_spec_section():
              not re.search(r"\b(?:is|was|has been|have been|are|were) (?:released|published|tagged)\b", body))
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-8] == LOOP_SPEC_R266_HEADING)  # pin move r268: the S4 FIX r268 record follows, r295
+    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-9] == LOOP_SPEC_R266_HEADING)  # pin move r268: the S4 FIX r268 record follows, r295, v0.7.0 S0
     return True
 
 
@@ -5496,7 +5645,7 @@ POST051_README_LIMITATION = "merged for v0.5.0 and unchanged in v0.5.1 (tag v0.5
 POST051_APPROVED_SENTENCES = (  # pin move v0.6.0 S5: the v0.6.0 wording follows the v0.5.1 history
     POST051_README_LIMITATION,
     "merged for v0.5.0 and unchanged in v0.5.1 (tag v0.5.1);",
-    "24 entries in all; v0.5.1 shipped (tag v0.5.1),",
+    "27 entries in all; v0.5.1 shipped (tag v0.5.1),",  # pin move v0.7.0 S3: the merge
 )
 POST051_SHIPPED = re.compile(
     r"\b(?:Version |v)0\.5\.1 shipped \(tag(?:ged)? v0\.5\.1\)"
@@ -5509,27 +5658,6 @@ POST051_SHIPPED = re.compile(
 # spans, at their place and once; none keeps an older, candidate or pending wording anywhere (no span is exempt); none
 # denies or postpones the release of v0.6.0; and each still states v0.5.1 as shipped with its tag.
 POST060_AGENTS_ITEM = "v0.6.0 (tagged v0.6.0) keeps the same markers and call rules and adds content fields"
-POST060_SPANS = {
-    "README.md": (
-        ("Status", "Version 0.6.0 shipped (tag v0.6.0): panel version 0.6.0 and package version 0.6.0."),
-        ("Known limitations (v0.6.0)", "v0.6.0 (tag v0.6.0) keeps the same markers and call rules and adds content fields "
-                                       "to entries.")),
-    "AGENTS.md": (
-        ("headings", AGENTS_STATE_HEADING),
-        ("Current state (v0.6.0 shipped",
-         "v0.6.0 shipped (tagged v0.6.0): for a release-format document the template report gains a list of detected results "
-         "as its first section and moves its citation tags to reference lists; where a finding has the approved field, it "
-         "adds an explanation and, for a detected result only, a sentence on trait direction or frequency; `run` also writes "
-         "an HTML copy of the report; there is no new panel entry and no new result kind."),
-        ("Current state (v0.6.0 shipped",
-         "Each release's real-file run is the owner's local checkpoint, and the merge, the tag and the publication of a "
-         "release are the owner's: see docs/roadmap.md."),
-        ("Roadmap to beta", POST060_AGENTS_ITEM)),
-    "docs/getting-started.md": (("What this tool does and does not do", "v0.6.0 (tag v0.6.0) keeps the same markers and "
-                                 "call rules and adds content fields, so"),),
-    "docs/owner-checkpoint.md": (("Current release facts", "and v0.6.0 shipped (tag v0.6.0)."),),
-    "docs/roadmap.md": (("v0.6.0", ROADMAP_V060_STATUS),),
-}
 POST060_STALE_WORDINGS = POST051_STALE_WORDINGS + ("release-candidate", "unreleased")
 # claims that v0.6.0 is not out yet; they read each document with the Markdown emphasis and code marks removed, and bind
 # to 0.6.0 or to "this release" / "this version"
@@ -5602,46 +5730,150 @@ def _post060_location(text, where):
     return _section(text, where)
 
 
-def _post060_status_problems(name, text):
+# v0.7.0 S4 (release verification; owner decision of 2027-01-01): v0.7.0 is a release candidate until the owner tags it,
+# so POST060.current_status_is_shipped is replaced by V070RV.current_status_is_a_release_candidate on the same five
+# documents. Each holds its exact candidate spans of v0.7.0 and its exact shipped-history spans of v0.6.0, once and at
+# their place. With those spans removed no stale or candidate wording and no release-claim pattern is left; none says
+# that v0.7.0 is shipped, released, published or tagged; none denies the release of v0.6.0 (the POST060 patterns stay);
+# and each still states v0.5.1 as shipped with its tag.
+V070RV_ROADMAP_STATUS = (
+    "**Status: release candidate until the owner tags it.** The panel version and the package version are 0.7.0. Three "
+    "carrier entries were added, for twenty-seven entries in all, and the report has the medicine index. No trait row and "
+    "no VKORC1 row was added; docs/panel-curation.md records why. No public array manifest is held, so array presence "
+    "stays unverified.")
+V070RV_CANDIDATE_SPANS = {
+    "README.md": (
+        ("Status", "Version 0.7.0 is a release candidate until the owner tags it: panel version 0.7.0 and package version 0.7.0."),
+        ("Known limitations (v0.7.0)", "v0.7.0, a release candidate until the owner tags it, adds three carrier entries.")),
+    "AGENTS.md": (
+        ("headings", AGENTS_STATE_HEADING),
+        ("Current state (v0.6.0 shipped",
+         "v0.7.0 is a release candidate until the owner tags it: it adds those three carrier entries and an index of the "
+         "medicine names that gene results print, with no new result kind."),
+        ("Roadmap to beta", "v0.7.0 (a release candidate until the owner tags it) adds three carrier entries")),
+    "docs/getting-started.md": (("What this tool does and does not do",
+                                 "v0.7.0 (a release candidate until the owner tags it) adds three of the carrier entries"),),
+    "docs/owner-checkpoint.md": (("preamble", "checkpoint of the v0.7.0 release candidate."),
+                                 ("Current release facts", "and v0.7.0 is a release candidate until the owner tags it.")),
+    "docs/roadmap.md": (("v0.7.0", V070RV_ROADMAP_STATUS),),
+}
+V070RV_HISTORY_SPANS = {
+    "README.md": (
+        ("Status", "v0.6.0 shipped earlier (tag v0.6.0)"),
+        ("Known limitations (v0.7.0)", "v0.6.0 (tag v0.6.0) keeps the same markers and call rules and adds content fields "
+                                       "to entries.")),
+    "AGENTS.md": (
+        ("Current state (v0.6.0 shipped",
+         "v0.6.0 shipped (tagged v0.6.0): for a release-format document the template report gains a list of detected results "
+         "as its first section and moves its citation tags to reference lists; where a finding has the approved field, it "
+         "adds an explanation and, for a detected result only, a sentence on trait direction or frequency; `run` also writes "
+         "an HTML copy of the report; there is no new panel entry and no new result kind."),
+        ("Roadmap to beta", POST060_AGENTS_ITEM)),
+    "docs/getting-started.md": (("What this tool does and does not do", "v0.6.0 (tag v0.6.0) keeps the same markers and "
+                                 "call rules and adds content fields,"),),
+    "docs/owner-checkpoint.md": (("Current release facts", "v0.6.0 shipped (tag v0.6.0),"),),
+    "docs/roadmap.md": (("v0.6.0", ROADMAP_V060_STATUS),),
+}
+V070RV_VERSION = r"(?<![\d.])(?:v|version )?0\.7\.0(?!\.?\d)"
+V070RV_VERBS = r"shipped|released|published|tagged|launched"
+V070RV_ADVERBS = r"(?:(?:now|just|already|officially|finally) )*"
+V070RV_AUX = V070RV_ADVERBS + r"(?:(?:has|had|is|was|got) %s(?:been %s)?)?" % (V070RV_ADVERBS, V070RV_ADVERBS)
+V070RV_SUBJECT = (r"(?:%s(?: (?:release|package|build|tag))?(?:,|:| [-\u2013\u2014])?"
+                  r"|\bthis (?:release|version))" % V070RV_VERSION)
+V070RV_ASSERTED = r"(?<!\bnot )(?<!\bnot yet )(?<!\bnever )(?<!n't )"
+V070RV_CLAIM_PATTERNS = (
+    V070RV_SUBJECT + " " + V070RV_AUX + r"(?:%s)\b" % V070RV_VERBS,
+    V070RV_SUBJECT + " " + V070RV_ADVERBS + r"(?:(?:is|was|went) |has %sgone )" % V070RV_ADVERBS
+    + V070RV_ADVERBS + r"(?:out|live|available)\b(?! of\b)",
+    V070RV_ASSERTED + r"\b(?:%s)(?: (?:the|this|our|a))?(?: new)?(?: (?:release|package|build))?(?: (?:as|in|with))? "
+    % V070RV_VERBS + V070RV_VERSION,
+    V070RV_ASSERTED + r"\bcut " + V070RV_VERSION,
+    V070RV_ASSERTED + r"\bmade " + V070RV_VERSION + r" public\b",
+    V070RV_SUBJECT + " " + V070RV_AUX + r"made public\b",
+    V070RV_ASSERTED + r"\b(?:%s) this (?:release|version)\b" % V070RV_VERBS,
+    V070RV_ASSERTED + r"\btag(?:ged)? v0\.7\.0\b",
+    r"(?:\b(?:release|publication|tagging) of " + V070RV_VERSION + "|" + V070RV_VERSION
+    + r" (?:release|publication|tagging)) " + V070RV_ADVERBS + r"(?:is|was|has been) " + V070RV_ADVERBS
+    + r"(?:complete|completed|done|finished)\b",
+)
+V070RV_CLAIMS = (  # each pattern above refuses at least one of these
+    "v0.7.0 is released.",
+    "v0.7.0 shipped (tag v0.7.0).",
+    "v0.7.0 has been tagged.",
+    "We released this version.",
+    "**v0.7.0** is now live.",
+    "The owner published v0.7.0.",
+    "The owner cut v0.7.0.",
+    "The owner has made v0.7.0 public.",
+    "v0.7.0 has been made public.",
+    "The branch carries the tag v0.7.0.",
+    "The release of v0.7.0 is complete.",
+    "The v0.7.0 release has been completed.",
+    "The publication of version 0.7.0 is now done.",
+    "The v0.7.0 tagging was finished.",
+)
+V070RV_ACCEPTED_SENTENCES = (
+    "v0.6.0 has shipped.",
+    "The release of v0.7.0 is not complete.",
+    "The release of v0.7.0 is pending.",
+    "v0.7.0 is not released.",
+    "We have not yet published v0.7.0.",
+)
+
+
+def _v070rv_location(text, where):
+    if where == "preamble":
+        return text.split("\n## ")[0]
+    return _post060_location(text, where)
+
+
+def _v070rv_status_problems(name, text):
     """The problems of one current-status document."""
     problems = []
     flat = _flat(text)
     unmarked = re.sub(r"[*`]", "", flat)
+    for pattern in V070RV_CLAIM_PATTERNS:
+        if re.search(pattern, unmarked, re.I):
+            problems.append("%s says that v0.7.0 is shipped or tagged (%s)" % (name, pattern))
     for pattern in POST060_PENDING_PATTERNS:
         if re.search(pattern, unmarked, re.I):
             problems.append("%s says that v0.6.0 is not yet out (%s)" % (name, pattern))
-    for where, span in POST060_SPANS[name]:
+    rest = flat
+    for where, span in V070RV_CANDIDATE_SPANS[name] + V070RV_HISTORY_SPANS[name]:
         span = _flat(span)
-        if _flat(_post060_location(text, where)).count(span) != 1 or flat.count(span) != 1:
-            problems.append("%s does not hold the shipped wording %r once at %r" % (name, span[:60], where))
+        if _flat(_v070rv_location(text, where)).count(span) != 1 or flat.count(span) != 1:
+            problems.append("%s does not hold the approved wording %r once at %r" % (name, span[:60], where))
+        rest = rest.replace(span, " ", 1)
     for old in POST051_OLD_WORDINGS + POST060_STALE_WORDINGS:
-        if old in flat.lower():
-            problems.append("%s states a status in the wording %r" % (name, old))
+        if old in rest.lower():
+            problems.append("%s states a status in the wording %r outside the approved spans" % (name, old))
+    for pattern in RELEASE_CLAIM_PATTERNS:
+        if re.search(pattern, rest, re.I):
+            problems.append("%s claims a release outside the approved spans (%s)" % (name, pattern))
     paragraphs = [_flat(p) for p in re.split(r"\n\s*\n", text)]
     if not any(POST051_SHIPPED.search(p) for p in paragraphs):
         problems.append("%s names no paragraph that states v0.5.1 as shipped with its tag" % name)
     return problems
 
 
-def _post060_current_status_wording():
-    """See the comment above. Controls, each through the one checker and each a changed copy that is refused: every shipped
-    span removed, repeated or moved; the candidate wording back in place of the tag; every pending claim added; and a copy
-    without the v0.5.1 tag statement. True sentences stay accepted."""
+def _v070rv_current_status_wording():
+    """See the comment above. Controls, each through the one checker and each a changed copy that is refused: every span
+    removed, repeated or moved; every release claim about v0.7.0 and every denial of v0.6.0 added; and a copy without the
+    v0.5.1 tag statement. True sentences stay accepted."""
     _require("the gate covers exactly the five current-status documents",
-             [name for name, _ in POST051_STATUS_DOCS] == list(POST060_SPANS) == [
+             [name for name, _ in POST051_STATUS_DOCS] == list(V070RV_CANDIDATE_SPANS) == list(V070RV_HISTORY_SPANS) == [
                  "README.md", "AGENTS.md", "docs/getting-started.md", "docs/owner-checkpoint.md", "docs/roadmap.md"])
     _require("the gate checks both older wordings",
              POST051_OLD_WORDINGS == ("in progress, panel merged, not released", "panel merged, not released"))
+    for pattern in V070RV_CLAIM_PATTERNS:
+        _require("no control claim reaches the pattern %s" % pattern,
+                 any(re.search(pattern, re.sub(r"[*`]", "", claim), re.I) for claim in V070RV_CLAIMS))
     for name, path in POST051_STATUS_DOCS:
         text = _read(path)
-        problems = _post060_status_problems(name, text)
+        problems = _v070rv_status_problems(name, text)
         _require("; ".join(problems), not problems)
-        controls = {
-            "the candidate wording in place of the tag": re.sub(
-                r"(?:shipped )?\(tag(?:ged)? v0\.6\.0\)", "(a release candidate until the owner tags it)", text),
-            "no v0.5.1 tag statement": POST051_SHIPPED.sub("v0.5.1", text),
-        }
-        for n, (_where, span) in enumerate(POST060_SPANS[name]):
+        controls = {"no v0.5.1 tag statement": POST051_SHIPPED.sub("v0.5.1", text)}
+        for n, (_where, span) in enumerate(V070RV_CANDIDATE_SPANS[name] + V070RV_HISTORY_SPANS[name]):
             span = _flat(span)
             gone = re.sub(r"\s+".join(re.escape(word) for word in span.split()), "", text)
             controls["span %d removed" % n] = gone
@@ -5649,14 +5881,18 @@ def _post060_current_status_wording():
             controls["span %d moved" % n] = gone + "\n\n## Elsewhere\n\n" + span + "\n"
         for label, changed in controls.items():
             _require("%s control: %s changes nothing" % (name, label), changed != text)
-            _require("%s control: %s is not refused" % (name, label), _post060_status_problems(name, changed))
+            _require("%s control: %s is not refused" % (name, label), _v070rv_status_problems(name, changed))
+        missed = [claim for claim in V070RV_CLAIMS
+                  if not any(problem.startswith("%s says that v0.7.0" % name)
+                             for problem in _v070rv_status_problems(name, text + "\n\n" + claim + "\n"))]
+        _require("%s control: not refused as a claim about v0.7.0: %r" % (name, missed), not missed)
         missed = [claim for claim in POST060_PENDING_CLAIMS
-                  if not _post060_status_problems(name, text + "\n\n" + claim + "\n")]
+                  if not _v070rv_status_problems(name, text + "\n\n" + claim + "\n")]
         _require("%s control: a pending claim is not refused: %r" % (name, missed), not missed)
-        wrong = [sentence for sentence in POST060_ACCEPTED_SENTENCES
-                 if _post060_status_problems(name, text + "\n\n" + sentence + "\n")]
+        wrong = [sentence for sentence in V070RV_ACCEPTED_SENTENCES
+                 if _v070rv_status_problems(name, text + "\n\n" + sentence + "\n")]
         _require("%s control: a true sentence is refused: %r" % (name, wrong), not wrong)
-    limitations = _flat(_section(_read(README), "Known limitations (v0.6.0)"))
+    limitations = _flat(_section(_read(README), "Known limitations (v0.7.0)"))
     _require("the README limitations bullet carries the approved status sentence", POST051_README_LIMITATION in limitations)
     for (name, path), sentence in zip((POST051_STATUS_DOCS[0], POST051_STATUS_DOCS[2], POST051_STATUS_DOCS[3]),
                                       POST051_APPROVED_SENTENCES):
@@ -5664,21 +5900,127 @@ def _post060_current_status_wording():
     return True
 
 
+# v0.7.0 S4: the curation record of this release, directly after the record of the panel merge
+V070RV_PANEL_RECORD = (
+    "- v0.7.0 release verification (release candidate until the owner tags): `panel_version` is 0.7.0 in the three data "
+    "files, and the package and pipeline versions are 0.7.0. The panel is the offline rebuild with the same recipe as the "
+    "v0.7.0 panel merge above, and its only difference from that panel is the version stamp; the entries, the gene tables, "
+    "the sources and the build command are unchanged.")
+
+
+def _v070rv_curation_record():
+    lines = _read(CURATION).split("\n")
+    _require("the release record of v0.7.0, once", lines.count(V070RV_PANEL_RECORD) == 1)
+    _require("directly after the panel-merge record",
+             lines[lines.index(V070RV_PANEL_RECORD) - 1].startswith("- v0.7.0 panel merge (S3): "))
+    return True
+
+
+# v0.7.0 S4 fix: the reader's guide says where a medicine name stands when a report has no medicine index, directly after
+# the list of the report's parts
+V070RV_GUIDE_INDEX_SENTENCE = (
+    "An accepted full-mode report has no separate medicine index. When a gene result names a medicine, the name appears "
+    "in Pharmacogenomics.")
+V070RV_GUIDE_LAST_PART = "- **Limitations:** what this report cannot tell you."
+
+
+def _v070rv_guide_index_problems(text):
+    """The problems of the sentence and its place in a copy of docs/getting-started.md."""
+    paragraphs = [_flat(p) for p in re.split(r"\n\s*\n", _section(text, "Reading the report"))]
+    if paragraphs.count(V070RV_GUIDE_INDEX_SENTENCE) != 1 or _flat(text).count(V070RV_GUIDE_INDEX_SENTENCE) != 1:
+        return ["the medicine-index sentence is not one paragraph of Reading the report, once"]
+    position = paragraphs.index(V070RV_GUIDE_INDEX_SENTENCE)
+    before = paragraphs[position - 1] if position else ""  # index -1 would read the last paragraph
+    if not (before.startswith("- **Provenance:**") and before.endswith(V070RV_GUIDE_LAST_PART)):
+        return ["the medicine-index sentence does not stand directly after the list of report parts"]
+    return []
+
+
+def _v070rv_guide_index_sentence():
+    text = _read(GETTING_STARTED)
+    problems = _v070rv_guide_index_problems(text)
+    _require("; ".join(problems), not problems)
+    paragraph = "An accepted full-mode report has no separate medicine index."
+    start = text.index(paragraph)
+    written = text[start:text.index("\n\n", start) + 2]
+    gone = text.replace(written, "")
+    listed = "The template report has these parts, in order:\n\n"
+    heading = "## Reading the report\n\n"
+    parts = text[text.index(listed) + len(listed):start]
+    controls = {
+        "removed": gone,
+        "repeated": text.replace(written, written + written),
+        "before the list": gone.replace(listed, listed + written),
+        "under another heading": gone + "\n\n## Elsewhere\n\n" + written,
+        "first in the section, the list last": gone.replace(parts, "").replace(heading, heading + written)
+        .replace("## Glossary", parts + "## Glossary"),
+        "a later paragraph of the section": gone.replace("`report.html` holds", written + "`report.html` holds")
+        .replace(written + "`report.html` holds", "Another paragraph.\n\n" + written + "`report.html` holds"),
+        "the index claim reversed": text.replace("has no separate", "has a separate"),
+        "the place of the name reversed": text.replace("appears in Pharmacogenomics.",
+                                                       "does not appear in Pharmacogenomics."),
+    }
+    for label, changed in controls.items():
+        _require("control: %s changes nothing" % label, changed != text)
+        _require("control: %s is not refused" % label, _v070rv_guide_index_problems(changed))
+    return True
+
+
+# v0.7.0 S4 fix (review finding r476 F01, and r477 for the guide): the 27-entry panel is the panel of a release candidate,
+# so the three documents that describe it by a status do not call it shipped
+V070RV_SHIPPED_PANEL = r"\bshipped (?:release )?panel\b"
+V070RV_PANEL_WORDINGS = (  # path, section, the wording, what stood there before
+    (README, "Pick your path", "with the candidate release panel.", "with the shipped release panel."),
+    (AGENTS, "Current state (v0.6.0 shipped", "the candidate panel is a curated twenty-seven-entry panel",
+     "the shipped panel is a curated twenty-seven-entry panel"),
+    (GETTING_STARTED, "Next steps", "Run your own file with the candidate panel:",
+     "Run your own file with the shipped release panel:"),
+)
+
+
+def _v070rv_panel_wording_problems(text, section, wording):
+    problems = []
+    if re.search(V070RV_SHIPPED_PANEL, re.sub(r"[*`]", "", _flat(text)), re.I):
+        problems.append("calls the panel shipped")
+    if _flat(_section(text, section)).count(wording) != 1:
+        problems.append("lacks %r once in %r" % (wording, section))
+    return problems
+
+
+def _v070rv_candidate_panel_wording():
+    for path, section, wording, before in V070RV_PANEL_WORDINGS:
+        name, text = os.path.basename(path), _flat_keeping_headings(_read(path))
+        problems = _v070rv_panel_wording_problems(text, section, wording)
+        _require("%s: %s" % (name, "; ".join(problems)), not problems)
+        for label, changed in (("the old wording", text.replace(wording, before)),
+                               ("a second, shipped description", text + "\n\nRun the shipped panel.\n")):
+            _require("%s control: %s changes nothing" % (name, label), changed != text)
+            _require("%s control: %s is not refused" % (name, label),
+                     _v070rv_panel_wording_problems(changed, section, wording))
+    return True
+
+
+def _flat_keeping_headings(text):
+    """The text with each paragraph on one line, so that a wrapped wording can be replaced in a control. A block with a
+    code fence keeps its lines, or the headings after it would read as fenced."""
+    return "\n\n".join(p if "```" in p else _flat(p) for p in re.split(r"\n\s*\n", text))
+
+
 # v0.6.0 S5: the other sentences of the release wording (sheet 4.6, owner decision G4) and the panel record
 V060RV_README_PANEL = (
     "merged for v0.5.0 (tagged v0.5.0) and unchanged in v0.5.1; v0.6.0 keeps the same markers and call rules and adds "
     "content fields (direction, frequency, explanation) to entries. It is built reproducibly from public references.")
-V060RV_CHECKPOINT_CHANGES = (
-    "v0.6.0 changes what the report says and how it is laid out (a list of detected results first, reference lists, "
-    "`report.html` and, where the finding has the field, an explanation and, for a detected result only, sentences on "
-    "trait direction and frequency), with no new result kind, no new panel entry and no change to how a call is made.")
+V060RV_CHECKPOINT_CHANGES = (  # pin move v0.7.0 S4: the changes of this release
+    "v0.7.0 adds three carrier entries (PAH, GATM, RPE65) and an index of the medicine names that gene results print, "
+    "adds a caution to a detected copy of one of the three, and rewords the end of a shortened medicine list, with no "
+    "new result kind and no change to how a call is made for an earlier entry.")
 V060RV_CHECKPOINT_PAGE = (
     "You can also open `$PRIV/out-<commit>/report.html` in a browser on the same machine; it loads nothing from the "
     "network.")
-V060RV_CHECKPOINT_READ = (
-    "Read the list of detected results and, where present, the new sentences (direction, frequency, explanation) for "
-    "wording you would not want in a report; if any sentence reads as advice, a prediction about you or a reassurance, "
-    "report `defect-suspected`.")
+V060RV_CHECKPOINT_READ = (  # pin move v0.7.0 S4: the carrier results and the medicine index are read too
+    "Read the list of detected results, the carrier results, the medicine index and, where present, the sentences on "
+    "direction, frequency and explanation for wording you would not want in a report; if any sentence reads as advice, a "
+    "prediction about you or a reassurance, report `defect-suspected`.")
 V060RV_PANEL_RECORD = (
     "- v0.6.0 release verification (amended: r408-RV; release candidate until the owner tags): `panel_version` is 0.6.0 in "
     "the three data files, and the package and pipeline versions are 0.6.0. The panel is the offline rebuild with the "
@@ -5725,7 +6067,7 @@ def _r268_loop_spec_section():
              not re.search(r"\b(?:is|was|has been|have been|are|were) (?:released|published|tagged)\b", body))
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-7] == LOOP_SPEC_R268_HEADING)  # pin move r270: the v0.5.1 S1 record follows, r295
+    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-8] == LOOP_SPEC_R268_HEADING)  # pin move r270: the v0.5.1 S1 record follows, r295, v0.7.0 S0
     return True
 
 
@@ -5771,7 +6113,7 @@ def _r270_loop_spec_section():
              not re.search(r"\b(?:is|was|has been|have been|are|were) (?:released|published|tagged)\b", body))
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the third-to-last section", [ln for _, ln in _headings(text)][-6] == LOOP_SPEC_R270_HEADING)  # pin move r295: the v0.6.0 S0 run sheet record follows
+    _require("the record is the third-to-last section", [ln for _, ln in _headings(text)][-7] == LOOP_SPEC_R270_HEADING)  # pin move r295: the v0.6.0 S0 run sheet record follows, v0.7.0 S0
     return True
 
 
@@ -5808,7 +6150,7 @@ def _r274_loop_spec_section():
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     _require("the record is the second-to-last section (the v0.5.1 S2 follow-ups record follows it)",
-             [ln for _, ln in _headings(text)][-5] == LOOP_SPEC_R274_HEADING)  # pin move r276, r295
+             [ln for _, ln in _headings(text)][-6] == LOOP_SPEC_R274_HEADING)  # pin move r276, r295, v0.7.0 S0
     return True
 
 
@@ -5860,7 +6202,7 @@ def _r276_loop_spec_section():
              not re.search(r"\b(?:is|was|has been|have been|are|were) (?:released|published|tagged)\b", body))
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the third-to-last section (the S3 release verification and v0.6.0 S0 records follow it)", [ln for _, ln in _headings(text)][-4] == LOOP_SPEC_R276_HEADING)  # pin move r292, r295
+    _require("the record is the third-to-last section (the S3 release verification and v0.6.0 S0 records follow it)", [ln for _, ln in _headings(text)][-5] == LOOP_SPEC_R276_HEADING)  # pin move r292, r295, v0.7.0 S0
     return True
 
 
@@ -5894,12 +6236,16 @@ def _r292_loop_spec_section():
              not re.search(r"\b(?:is|was|has been|have been|are|were) (?:released|published|tagged)\b", body))
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the second-to-last section (the v0.6.0 S0 run sheet record follows it)", [ln for _, ln in _headings(text)][-3] == LOOP_SPEC_R292_HEADING)  # pin move r295: the v0.6.0 S0 run sheet record follows
+    _require("the record is the second-to-last section (the v0.6.0 S0 run sheet record follows it)", [ln for _, ln in _headings(text)][-4] == LOOP_SPEC_R292_HEADING)  # pin move r295: the v0.6.0 S0 run sheet record follows, v0.7.0 S0
     # pin move v0.6.0 S5b: the register goes on after AL-071 with the v0.6.0 rows, none of them of the r292 verification
     # pin move v0.6.0 S5 (owner decision G25): one more v0.6.0 row, AL-089
+    # pin move v0.7.0 S0: AL-090 to AL-093 are the v0.7.0 S0 rows, none of them of the r292 verification
+    # pin move v0.7.0 S1 (owner accepted S1-F02, 2026-12-31): AL-094 is a v0.7.0 S1 row, not of the r292 verification
+    # pin move v0.7.0 S2: AL-095 to AL-097 are v0.7.0 S2 rows, none of them of the r292 verification
+    # pin move v0.7.0 S3 and S4: AL-098 to AL-101 are v0.7.0 rows, none of them of the r292 verification
     _require("no accepted-limits row was added by the release verification",
              [r for r in re.findall(r"^\| (AL-\d{3}) \|", _read(os.path.join(DOCS, "accepted-limits.md")), re.M)
-              if r > "AL-071"] == ["AL-%03d" % n for n in range(72, 90)])
+              if r > "AL-071"] == ["AL-%03d" % n for n in range(72, 102)])
     return True
 
 
@@ -5981,15 +6327,16 @@ def _v060s1_loop_spec_plan_decisions():
     tail = (LOOP_SPEC_V060S1_LINE, LOOP_SPEC_V060S2_LINE, LOOP_SPEC_V060S2_CLOSING_LINE, LOOP_SPEC_V060S3_LINE,
             LOOP_SPEC_V060S4_LINE, LOOP_SPEC_V060S5_LINE)
     # pin move v0.6.0 S5 (G17): was the end of the file; the release verification section follows the six records
-    _require("the six records stand in their order and only the release verification section follows them",
+    _require("the six records stand in their order; only the release verification and v0.7.0 sections follow them",
              text.count("\n" + "\n".join(tail) + "\n\n" + LOOP_SPEC_V060RV_HEADING + "\n") == 1
-             and [ln for _, ln in _headings(text)][-2:] == [LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING])
+             and [ln for _, ln in _headings(text)][-3:] == [LOOP_SPEC_V060S0_HEADING, LOOP_SPEC_V060RV_HEADING, LOOP_SPEC_V070S0_HEADING])  # pin move v0.7.0 S0: the v0.7.0 run sheet record follows
     check = "TMP11.peak_bound_moved_to_60_mb_by_owner_decision_d14"
     for word in ("D11", "NQ-1", "DATASET", "60,000,000 bytes", "`%s`" % check):
         _require("the S1 record lacks %r" % word, word in LOOP_SPEC_V060S1_LINE)
     # pin move (E16): the S1 record keeps the name it was written with; the bound is pinned by the check of E16
+    # pin move v0.7.0 S3: the check of the owner decision of 2026-12-31 replaces the check of E16
     _require("the named check pins the bound",
-             "TMP11.peak_bound_moved_to_66_mb_by_owner_decision_e16"
+             "TMP11.peak_bound_moved_to_76_mb_by_owner_decision_2026_12_31"
              in _read(os.path.join(ROOT, "tests", "test_tmp_hygiene.py")))
     names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol "),
                                           ("Fa", "ble"), ("Ha", "iku"), ("GP", "T-"), ("Co", "dex"))]
@@ -6000,14 +6347,16 @@ def _v060s1_loop_spec_plan_decisions():
 
 
 def _v060rv_loop_spec_section():
-    """G17: the v0.6.0 S5 release verification record is the last section of docs/loop-spec.md, word for word as
-    approved, directly after the S5 carry-over record; no model name, machine path, URL or amount."""
+    """G17: the v0.6.0 S5 release verification record stands in docs/loop-spec.md word for word as approved, directly
+    after the S5 carry-over record and before the v0.7.0 run sheet record; no model name, machine path, URL or amount."""
     text = _read(LOOP_SPEC)
     _require("one v0.6.0 S5 release verification heading", text.count(LOOP_SPEC_V060RV_HEADING) == 1)
     body = "\n".join(LOOP_SPEC_V060RV_LINES)
-    _require("the file ends with the S5 carry-over record and then the approved record",
-             text.endswith("\n" + LOOP_SPEC_V060S5_LINE + "\n\n" + LOOP_SPEC_V060RV_HEADING + "\n\n" + body + "\n"))
-    _require("the record is the last section", [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_V060RV_HEADING)
+    # pin move v0.7.0 S0: was the end of the file; the v0.7.0 run sheet record follows
+    _require("the S5 carry-over record, the approved record and then only the v0.7.0 run sheet record end the file",
+             text.endswith("\n" + LOOP_SPEC_V060S5_LINE + "\n\n" + LOOP_SPEC_V060RV_HEADING + "\n\n" + body + "\n\n"
+                           + LOOP_SPEC_V070S0_HEADING + "\n\n" + "\n".join(LOOP_SPEC_V070S0_LINES) + "\n"))
+    _require("the record is the second-to-last section", [ln for _, ln in _headings(text)][-2] == LOOP_SPEC_V060RV_HEADING)  # pin move v0.7.0 S0: the v0.7.0 run sheet record follows
     names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol "),
                                           ("Fa", "ble"), ("Ha", "iku"), ("GP", "T-"), ("Co", "dex"))]
     for banned in names + ["/Users/", "/private/", "/home/", "$", "EUR", "USD", "https://"]:
@@ -6017,8 +6366,101 @@ def _v060rv_loop_spec_section():
     return True
 
 
+LOOP_SPEC_V070S0_HEADING = '## v0.7.0 run: S0 run sheet (decisions log)'
+LOOP_SPEC_V070S0_LINES = (
+    '- **Scope.** The v0.7.0 run, "Panel composition", is the v0.7.0 section of docs/roadmap.md: more of the common, well-supported findings that a reader expects, on the result kinds the report already has. Six items: the array manifest search; the ancestry-informative traits; VKORC1; the carrier rows blocked by a missing source; the other trait exclusions; and the medicine index.',
+    '- **Stages and risk tiers.** S0 contract (HIGH); S1 captures (STANDARD, HIGH if it changes a capture tool, a pack format or a license statement); S2 curation (HIGH); S3 panel and report (HIGH); S4 release verification (STANDARD). A change to a wording ceiling, to an existing validator rule, to the guard, or to file modes and paths raises a tier. A tier is never lowered.',
+    "- **Definition of done.** The six items are built to the approved contracts, tested and independently reviewed stage by stage; every included entry, every content text and the ancestry sentence have the owner's approval; every candidate row has a recorded disposition and reason; the verification entry point and the schema pass are green at the final commit in a fresh clone with 0 new system-temp entries; mutants are rerun and survivors classified; every reviewer report passes the validator; accepted limits are approved and recorded; this file records the run; the owner reports the private checkpoint.",
+    '- **Exclusions.** No new result kind; no APOE and no result read from several markers; no G6PD, CYP2B6, CYP2D6 or CYP3A5; no HFE rs1799945; no new disease association; no other raw-file kind; no report of changes between runs; no sequencing input; no polygenic score; no model-narration work; no change to how a call is made for a shipped entry. No change to scripts/guard.py, hooks/, .github/ or docs/security.md unless an approved ticket names the exact change. Issues 8 and 29 stay open.',
+    '- **Owner decisions (2026-12-29).** The rulings and their reasons are in docs/proposal-v0.7.0.md. O1: the default exclusion of ancestry-informative traits is lifted; the ten rows are candidates and still have to pass every other criterion. O2: `unknown-provisional` assayability stays acceptable for new entries. O3: one fixed sentence about ancestry for the section that holds the formerly excluded traits, not a caveat on each entry. O4: all ten rows are candidates, the pigmentation rows included. O5: the hereditary-cancer rows are ruled out and are not considered. O6: a VKORC1 claim may name warfarin under the existing drug sentence, with no dose and no combination with CYP2C9, by the `guideline-excerpt` route of PGX-3; warfarin is not named under CYP2C9. O7: CYP3A5 rs776746 is excluded outright. O8: HFE rs1799945 alone is ruled out; with one copy of the rs1800562 allele it is a conditional candidate for results read from several markers, after this run. O9: a planned roadmap section needs no pin move. O10: the direction of v0.7.0 is panel composition; multi-marker results, other raw-file kinds and a report of changes are not in this run.',
+    "- **Answers to the planning questions (2026-12-29).** Network use is limited to the S1 captures, from curated public sources, for curated public identifiers only, each with the owner's approval in its ticket. The package version, `__version__`, `PIPELINE_VERSION` and every `panel_version` move to 0.7.0 in S4 only; a findings schema version changes only if S0 finds that the medicine index needs a new field. The last paragraph of the v0.6.0 roadmap section is corrected as a recorded pin move. If the manifest search finds nothing, the run goes on with `unknown-provisional` assayability, records the finding, and keeps the palindromic exclusions. Ticket numbers continue the project's sequence. In S2 the builder curates by ticket and the owner approves every inclusion.",
+    "- **Failure priorities, in order.** 1: a result that is wrong for the reader (a wrong effect allele, strand or direction, an entry included below its evidence bar, or a medicine named without its route). 2: wording that reads as advice, a diagnosis, a dose, a treatment change or a personal risk figure, or that infers the reader's ancestry. 3: a number or claim with no cited field, or a weaker validator. 4: a privacy slip. 5: an unintended change to a shipped finding or sentence. 6: a license breach in a tracked file. 7: a gate that cannot fail.",
+    '- **Severity.** CRITICAL: the report states or implies something false about a result, or reads as advice, a dose, a diagnosis, a personal risk figure or an ancestry inference; or private data leaves the machine. HIGH: a claim or number with no cited field; a validator that accepts what it must reject; a weaker file mode or guard; an unintended change to a shipped finding or sentence; a license breach in a tracked file. MEDIUM: a defect in behavior or verification that does not yet put a wrong statement in a report, including a gate that cannot fail (HIGH when it is the only check of a CRITICAL or HIGH risk); a tracked record that misstates behavior. LOW: clarity or maintenance, with no effect on results or checks.',
+    '- **Catch-up record.** One pull request of 2026-12-29 was made outside the build loop. Pull request 37 (commit 8dd2e5baa3daacadaebeb4436dec426260991ae3) added the planned v0.7.0 section of docs/roadmap.md, the gate `PLAN.roadmap_planned_sections_need_no_pin_move` (which loosened the roadmap heading and Later checks), the paragraph "Guideline without recommendation rows" of PGX-3 with its gate `V070S0.pgx3_records_the_guideline_excerpt_route`, a move of the hash pin of docs/pharmacogenomics.md in tests/test_report_content.py, and the two proposal documents.',
+    '- **Pin moves (S0 run record of v0.7.0).** The last paragraph of the v0.6.0 section of docs/roadmap.md now states the direction as panel composition; `POST060.roadmap_shipped_section` pins that paragraph whole, where it pinned its closing sentence. The exact-tail, file-end and section-order pins of docs/loop-spec.md in tests/test_docs_release.py move past this record and stay exact.',
+    "- **S0 contract (v0.7.0).** The contract amendments are criterion 8 of docs/panel-curation.md; PGX-1, PGX-2, PGX-3, PGX-5, PGX-13 and PGX-21 of docs/pharmacogenomics.md; and section 12 (RD-86 to RD-97) of docs/report-content.md. No code, data file or schema changes. Owner decisions of 2026-12-29 on the S0 reviews: D2, the medicine index lists only the medicines that a gene result prints by name; D3, a VKORC1 scope caveat that names no medicine, in the gene section only; D4, code adds the ancestry caveat, and that model-written trait prose in an accepted full-mode or skeleton report can imply ancestry is an accepted limit; D5, that a standalone check cannot detect an index removed by hand is an accepted limit; D6, that a gene claim can name a medicine whose CPIC pair it does not cite is an accepted limit, not fixed in this run; E1, the S1 capture records a reviewed excerpt assertion (publication id and excerpt hash, medicine, marker, source reference sequence and position, allele or a cited unambiguous alias), and S2 and S3 reconcile it and the CPIC definition independently to the same dbSNP GRCh37 placement and forward letter, with no publication text in a tracked file; E2, the index copies medicine names as the gene claim prints them, and that a hand-edited findings file can make a gene claim, and so the index, print another gene's medicine is an accepted limit (HIGH), not fixed in this run; E3, the index does not carry the `prompt_scope` caveat, which stays in the gene section; E4, an accepted full-mode report has no medicine index, and the Medicine index row of docs/roadmap.md says so. Model narration is unchanged apart from where code places its own caveats. The included-row bounds (carrier 8, trait 7) do not change in S0; if the S2 roster would cross either, the owner's decision on the bound or the roster is recorded before the merge. F01: if the S1 search finds a public array manifest, no report wording changes until a separate reviewed amendment of the report-content contract is approved. Pin moves: the method hash of docs/panel-curation.md, the hash of docs/pharmacogenomics.md, the clause range and the snapshot label of the report-content gates, the register pins, and the S0 lines of this file.",
+    '- **Unrecorded pull request.** Pull request 36 (commit be0dc7ffeefb5836defef8eb9b8aab59e9b35864, "mark v0.6.0 as shipped") was made outside the build loop and had no record.',
+    '- **Deferred to S3 planning.** S0 code review finding S0-R432-F01: a listed trait whose approved population-evidence record names another allele is printed without the ancestry sentence of RD-86, and no clause refuses it. The S3 plan decides the refusal and where the records are held, and is reviewed. Pin moves: the opening of section 12 of docs/report-content.md and each of its clauses are held with their Markdown whitespace, with RD-75 among the clauses that the section changes and its extension in RD-94; `V070S0.report_content_preamble_unchanged` holds the text before section 1; the record pins of this file in tests/test_docs_release.py move past this bullet and stay exact.',
+    '- **S1 captures (v0.7.0).** Public sources only; no code, data file, schema or report sentence changes. Packs are kept off the repository; times are UTC. v0.7.0-manifest (16 files, manifest sha256 d37a43c6f5ad69c26550f1a45c0119e9215a237814d2f3573cacff88af5f3b93; 2026-12-31). v0.7.0-cpic (164 files, manifest sha256 0b03c637ccfce96a10dbacd95cee309d4664149f72790f7a2bdb9b8a5a2851ac; captured 2026-12-30 as 166 files, manifest sha256 f19808d1310a809b4933c3204565b94e0c8c8b054eefbeb2702361fe813f73e0). v0.7.0-cpic-supp (3 files, manifest sha256 5d646f70506c041a4c740f148bc26d8a46d915c1c262cce6127a563a7c68676c; metadata only; 2026-12-30). v0.7.0-carrier (433 files, manifest sha256 85fcd0e7ed75e0603e6871198287936dc56eacccee5b1470dbf5e6e005a05176; 2026-12-30; captured as 431 files, manifest sha256 79b7e681b34f0086bafa70459eabe9399fdf0463bfac3e706882ae6388e03cb7; one or more dispositions corrected after review). v0.7.0-trait (653 files, manifest sha256 b34dfde933a31394eb8e0d3955126e2fe0465e3e465c50bdc5f75130a974d162; 2026-12-30). v0.7.0-nongwas (903 files, manifest sha256 fa963197dbf16959b05a973ee7656ee78e0425eff79f90f71c900661a9e8e5e8; 2026-12-31). v0.7.0-frequency (135 files, manifest.json sha256 6f9bea7a8de509a2a447728a770e12131f2e2285d52dce812d8a19b324a5adc1; new requests 2026-12-30), the successor of the unchanged v0.6.0 frequency capture (manifest.json sha256 931cddbb0f5ebaeefb4c63cb7b59444ec8013b4a3bb5276c486f513ccaf214c8); the tracked list entry does not change in S1. Manifest search: for marker inventory and for forward reporting of every probe, the vendor pages, the array maker and the public repositories are inconclusive; the owner\'s web queries found no chip name or marker list and say nothing on strand. Vendor and array-maker pages were not opened because their terms on AI tools were not confirmed. None found in the searched sources (repository searches on 2026-12-31 UTC; owner web queries reported on 2026-12-30); no wording or exclusion changes. VKORC1: inconclusive. No reference sequence accession was found in either guideline publication (the owner checked the supplements), so the guideline-excerpt route derives nothing. One publisher\'s terms restrict processing by AI tools, so its copies, the excerpt and two copies of the same articles from another host were removed by owner decision; hashes stay in the pack\'s removal record. Not held: full text or supplements of any trait publication (the source\'s server failed on every request); PubMed records for the GWAS-route publications (server errors); ClinPGx annotations (terms page not readable); 11 MedlinePlus gene pages (not found). Licenses read at capture: CPIC and ClinGen CC0 1.0; gnomAD CC0 1.0 for primary data; MedlinePlus Genetics gene summaries public domain; NCBI data under NCBI policies; GWAS Catalog under EMBL-EBI terms; GeneReviews noncommercial unmodified copies, private only; other publications metadata only or private only, no text tracked. Owner decision of 2026-12-30 on finding AF-2: the clause "and other medicines in the same guideline" can state a shared guideline that does not hold for the result it is printed on; severity HIGH; it is fixed in S3 with a reviewed contract amendment of PGX-16 of docs/pharmacogenomics.md and RD-89 of docs/report-content.md that shortens the clause to "and other medicines". S1 changes no sentence.',
+    # pin move v0.7.0 S2: the S2 curation record follows the S1 capture record
+    '- **S2 curation record (v0.7.0): owner decisions (2026-12-31).** The decisions D1 to D14 of the S2 plan, quoted: "D1 (F01, F04) each counted association row needs a verified strand of its own; the orientation rule is a named, fail-closed check. A row that cannot be verified does not count. State for rs1801133 which structured field would verify each counted row, what the rows give, and whether it still replicates; if no structured evidence can verify a row, say so and give the resulting disposition. D2 (F02) the owner will read the Mode of Inheritance sections of the PAH, GATM and RPE65 chapters and confirm the model and the meaning of one and two copies. Without that confirmation those three entries stay excluded. The sheet gives the exact form of the confirmation and how it is recorded (facts, chapter id, capture hash; no chapter wording). The reading is pending: do not open any chapter. D3 (F06) a narrow staged-entry partition that keeps every existing check on the shipped entries. D4 (F07) tests/test_contracts.py is in the BUILD\'s scope; its existing checks are kept by explicit projections. D5 the carrier bound is raised from 8 by exactly the number of carriers the owner approves, at most 11. D6 at most one included carrier marker per gene. D7 the six dominant-looking rows stay excluded, with the reason the evidence supports (F10); no new LDLR alias or relabel. D8 rs62653012 is relabeled to the condition its ClinVar record names; each other placeholder label is decided on its own. D9 the trait matcher and the alias file stay unchanged; the two LOW matching faults (tools/evidence.py, condition_matches) are recorded as accepted limits. D10 rs1801133 label "Plasma homocysteine levels". D11 the owner approves the rs1801133 population record in S2. D12 unnamed cohorts and unread publications are recorded as not judged, never as no evidence; rs16891982 stays excluded as palindromic. D13 the ITGA2B, ITGB3, IL7R, ETHE1 and VWF rows stay excluded as unresolved. D14 the O5, O7 and O8 records as the old sheet\'s section 1.4; VKORC1 stays drug-not-named."',
+    '- **S2 plan acceptance (v0.7.0, 2026-12-31).** The owner answered "accept 1-11", meaning: "the sheet is accepted and plan review is closed; the corrections above; labels rs1799970 "Phenylketonuria", rs61748485 "von Willebrand disease type 2N", rs60449251 "Alexander disease", rs363811 "Marfan syndrome"; orientation from allele letters only for the ten adjudicated markers; rs1426654 effect unresolved; rs1801133 excluded; unconfirmed candidate = inheritance-unresolved, confirmed but declined = owner-declined. Accepted limits: AL-095 and AL-096 (LOW, the two matcher faults of sheet 2d) and AL-097 (MEDIUM, the text of sheet section 5 question 6)." The corrections, quoted: "C1 (F01) join variants, evidence and build_inputs of the staged file by the approved rsID set, exactly one of each; compare the real GRCh37 build input and the RCV, condition, significance group, review status and stars with the approval and T1/T2/T5; refuse a changed coordinate or review status. C2 (F02) record the criteria 4, 7 and 8 rationale beside A3 to A5; a lookup miss is no frequency; a candidate shown to be ancestry-informative stays excluded and you stop. C3 (F03) record the final label, considered cell, outcome, T3 presence and T1 code from the label decisions below; derive the T3 addition count from that matrix. C4 (F04) a trait direction from an odds ratio only if captured structured fields identify the modeled event and the effect allele; else direction missing, and recompute the drop and code (rs1042602). C5 (F05) also keep tests/test_contracts.py near 3718-3745 (C1 cut) and give the ten-entry assertion near 2717-2718 the validated shipped projection (C4 cut). C6 (F06) resolve the rs671 cohort from the exact study of association 227838466; if it cannot be resolved, record it unknown and recompute the code." Plan text: the corrections override the plan where they differ.',
+    '- **S2 chapter confirmations (v0.7.0, 2026-12-31).** The owner answered in chat, per chapter C-PAH, C-GATM and C-RPE65: question 1 "yes", question 3 "yes", and then for question 2 of all three "yes for all". All nine answers are yes.',
+    '- **S2 chapter C-PAH (v0.7.0).** Entry rs1801152; genereviews:NBK1504; capture sha256 0f25ff0e2f9eb2f001cd719b661da2ef7a3916cac0896eb2632c569d6fb1f72e; model AR; one copy: carrier; two copies: phenylketonuria; answers 1 yes, 2 yes, 3 yes; confirmed by the owner from the Mode of Inheritance section, 2026-12-31.',
+    '- **S2 chapter C-GATM (v0.7.0).** Entry rs80338737; genereviews:NBK3794; capture sha256 789ae1399f3e22abd38602b576d7cefdaecf77e61bfc89f22027e7844c1623d2; model AR; one copy: carrier; two copies: arginine:glycine amidinotransferase deficiency; answers 1 yes, 2 yes, 3 yes; confirmed by the owner from the Mode of Inheritance section, 2026-12-31.',
+    '- **S2 chapter C-RPE65 (v0.7.0).** Entry rs62653012; genereviews:NBK549574; capture sha256 049c8f1322f6ce979dedcf5c93b3dcc4fb8a6e9a7410ae7dda139b6687210ce0; model AR; one copy: carrier; two copies: RPE65-related recessive retinopathy; answers 1 yes, 2 yes, 3 yes; confirmed by the owner from the Mode of Inheritance section, 2026-12-31.',
+    '- **S2 entry lines (v0.7.0, 2026-12-31).** The owner answered "13 approve all." A3, A4 and A5 are each approve; rs62653012 takes the label "RPE65-related recessive retinopathy"; the carrier bound is 11 (8 + 3 approved).',
+    '- **S2 approval A3 (v0.7.0).** rs1801152; PAH; "Phenylketonuria"; carrier_status / carrier; T; GRCh37 12:103234251 G>T; clinvar:rcv:RCV002509877 (P, 3*); approve.',
+    '- **S2 approval A4 (v0.7.0).** rs80338737; GATM; "Arginine:glycine amidinotransferase deficiency"; carrier_status / carrier; T; GRCh37 15:45661562 C>T; clinvar:rcv:RCV000007725 (P, 3*); approve.',
+    '- **S2 approval A5 (v0.7.0).** rs62653012; RPE65; "RPE65-related recessive retinopathy"; carrier_status / carrier; C; GRCh37 1:68903895 T>C; clinvar:rcv:RCV003764785 (P, 3*); approve.',
+    '- **S2 criteria for A3 to A5 (v0.7.0).** Criterion 4: each REF and effect ALT pair (G/T, C/T, T/C) is non-palindromic. Criterion 7: the wording is carrier status only; one copy is not the condition, two copies are never worded as affected, and no diagnosis, risk figure or recommendation follows. Criterion 8: the gnomAD v2.1.1 lookup of each of the three variants answers "Variant not found", which is no frequency figure and not a zero; no captured structured record shows any of the three to be ancestry-informative, none is in the list of RD-86, and none is flagged. Assayability stays unknown-provisional.',
+    '- **S2 population record rs1801133 (v0.7.0; owner decision D11).** rsID: rs1801133; placement: GRCh37 1:11856378; ref: G; effect: A; dataset: gnomAD v2.1.1 gnomad_r2_1; capture: v0.7.0-frequency, new requests 2026-12-30; manifest sha256: 6f9bea7a8de509a2a447728a770e12131f2e2285d52dce812d8a19b324a5adc1; response sha256: efc413962b7f207ee2b15a42788a6448bf1e8dcb466fa591ce6fa3b7d46c1ffd; request sha256: 2abbb18e00e8c957b9472b4ecdb78a91453135b7eef9190b7d075d92795cd35a; A exome: afr 0.1076, amr 0.5027, asj 0.4569, eas 0.2905, fin 0.2307, nfe 0.3396, sas 0.1451; A genome: afr 0.1107, amr 0.4693, asj 0.4621, eas 0.2884, fin 0.2319, nfe 0.3260.',
+    '- **S2 run record (v0.7.0, 2026-12-31).** Curation only; no shipped data file, code, schema, report sentence or call behavior changes. T1 keeps 94 rows. Of the 47 rows judged again, three carrier rows are included and staged in data/targets.release-v070.json (approvals A3, A4 and A5) and 44 are excluded. Pin moves: the carrier bound goes from 8 to 11 (owner decision D5); the gates that compare T1 with the shipped files read it without the three staged rsIDs after the partition is proved (owner decision D3), until S3 merges them; the gates of earlier stages read the S2 cells and rows as they stood before; the accepted-limits register pins move by AL-095, AL-096 and AL-097; the curation release paragraph gate and one line citation gate read that earlier view; the staged file joins the pinned data files. After the two S2 code reviews the owner answered "Accept all" (2026-12-31) to four decisions: (1) Carrier limitations keep "should be confirmed by a clinical-grade test", drop "rare" (and "rare-allele") for the three staged carriers; a gate protects the wording. The shipped CFTR row is not changed. (2) S3 attaches the rare-call caution (`rare_ppv`) to the three carriers although their frequency is null. Until then the records say that it is not attached, and the fix round changes no pipeline code. (3) The rs28942080 row is corrected to the captured record and stays excluded. (4) AL-097 also names rs6544713 and rs6795970. Each difference from the accepted sheet: rs1042602 takes no-independent-confirmation, not evidence-not-in-pack, because correction C4 leaves its odds-ratio row without a direction; T4 row a15595 (rs12913832) reads no:direction-missing, not no:cohort-unknown, for the same correction; and, by decision 3, the pair of rs28942080 is eligible at 3 stars, not no-allele-condition-match, and the row stays excluded as inheritance-unresolved. Open for S3: the build inputs of the three entries hold a null gnomAD frequency; the `rare_ppv` caveat is not attached while the gnomAD frequency is null, and S3 attaches it (decision 2); docs/report-content.md cites two lines of docs/panel-curation.md by number, and those numbers no longer match the current file.',
+    # pin move v0.7.0 S3: the S3 records of the first build follow the S2 run record
+    '- **S3 plan acceptance (v0.7.0, 2026-12-31).** The S3 plan sheet, revision 1, was reviewed (snp-v070-S3-R-SPEC-r462). The owner answered "yes to all": the plan is accepted; F01 is an accepted limit with no narration change (AL-098); NQ2 and F02: "A section citing an unheld-frequency detected carrier may carry rare_ppv only if that same section cites a detected rare or ultra_rare finding."; F03: the guaranteed caution covers the three approved identities only, used the same way at annotation, template preflight and validation, and other custom-panel carriers with no frequency are unchanged; F05: only the new closing clause is generated, and an unedited stored v0.6.0 report with the old clause is refused; NQ1: the caution words are kept and a limit is recorded (AL-099); NQ3: the table T1 sentence "the report attaches the `array_confirm` caveat to a detected copy, because no gnomAD frequency is held" is approved; NQ4: the RD-86 wording of that review is approved, recorded here and built in the second S3 build.',
+    '- **S3 decision D-F02 (v0.7.0, 2026-12-31).** "Where a carrier holds no frequency, a second caution wording, exactly: "Array calls can be inaccurate; this result should be confirmed by a clinical-grade test." The `rare_ppv` text stays unchanged on every known-rare path." This supersedes the part of the S2 run record that names `rare_ppv` for rs1801152, rs80338737 and rs62653012.',
+    '- **S3 decision D-F03 (v0.7.0, 2026-12-31).** "The closing clause is exactly "and other medicines linked to this gene". It supersedes "and other medicines" (AF-2). PGX-16 and RD-89 are amended to it." AF-2 is superseded by this decision.',
+    '- **S3 decision D-F06/Q8 (v0.7.0, 2026-12-31).** "RD-86 is amended: a release-format trait on a listed rsID with no matching approved record is refused at build, annotation and validation, cited or not. Records are held in code."',
+    '- **S3 decision D-texts (v0.7.0, 2026-12-31).** "Explanation texts T1, T2, T3 are approved as worded (sha256 unchanged). Only their source locators change (F08)."',
+    '- **S3 decision D-Q4 (v0.7.0, 2026-12-31).** "The caution is attached by rule and pinned to the three approved carriers."',
+    '- **S3 decision D-Q6,7,9-14 (v0.7.0, 2026-12-31).** "Accepted as recommended: omit the gnomAD link where a release finding holds no frequency; add the 2026-12-30 capture to the dbSNP label only; build RD-86; build no part of the excerpt route; amend the RD-97 check line; cite curation bullets by name; change only the counts in docs/owner-checkpoint.md; two BUILD tickets."',
+    '- **S3 RD-86 refusal wording (v0.7.0, NQ4).** "Refuse a listed release-format trait that has no approved record or differs in GRCh37 chromosome, position or forward effect allele. At annotation, the existing build check first refuses an unsupported panel build or a conflicting stated input build. At panel build, validation and Stage 3 preflight, refuse a listed trait when its panel or findings provenance is not explicitly GRCh37. A trait-record diagnostic names the finding and failed item without echoing its value. Legacy entries without result_type are unaffected. Check supported and unsupported build cases at each entry point, the matched trait, each individual record mismatch and missing record, cited and uncited at validation. The output directory remains unchanged on refusal."',
+    '- **S3 text approval T1 (v0.7.0).** phenylalanine-buildup; sha256 5d82d968876e63fad872e2ce566c16102dcf7b55af77343f46b5a95063c62149; rs1801152; "Phenylketonuria"; approve; 2026-12-31.',
+    '- **S3 text approval T2 (v0.7.0).** creatine-making; sha256 c062c5e1efa38d275a54fa7f0fb967f2dea94ba8172a74cc1346b573bc4b4317; rs80338737; "Arginine:glycine amidinotransferase deficiency"; approve; 2026-12-31.',
+    '- **S3 text approval T3 (v0.7.0).** retina-degeneration; sha256 b9d81e651be63c39513bb93d558173486b6c67246f4db9b4765bd3ea233438a7; rs62653012; "RPE65-related recessive retinopathy"; approve; 2026-12-31.',
+    # pin move v0.7.0 S3: the temp-size bound record follows the S3 text approvals
+    '- **S3 temp-size bound (v0.7.0, 2026-12-31).** The owner answered "yes": `PEAK_LIVE_BYTES` in tests/test_tmp_hygiene.py moves from 66,000,000 to 76,000,000 bytes. Measured live peak of the guard suite\'s temp parent: base 65,410,032; C2 tip 66,198,598; head of the first S3 build 66,205,517.',
+    # pin move v0.7.0 S3: the record of the merge follows the temp-size bound record
+    '- **S3 panel merge (v0.7.0, 2026-12-31).** rs1801152, rs80338737 and rs62653012 are merged into the three release data files with the approved texts T1 to T3; the panel holds 27 entries and `panel_version` stays 0.6.0. Before the merge the entries, evidence and built panel equalled those of the v0.6.0 tag. The passages of T1 to T3 were read a second time by snp-v070-S3-R-SPEC-r462, whose recomputed passage hashes table T10 of docs/panel-curation.md records; the earlier record of snp-v070-S3-R-SPEC-r459 stays as history. The three texts are unchanged. The successor frequency capture (manifest sha256 6f9bea7a8de509a2a447728a770e12131f2e2285d52dce812d8a19b324a5adc1) was checked file by file against its manifest, and its eight stored records equal both the earlier answers and the new ones.',
+    # pin move v0.7.0 S3: the AGENTS.md counts record follows the panel merge record
+    '- **S3 AGENTS.md counts (v0.7.0, 2026-12-31).** The owner answered "yes": AGENTS.md states the 27-entry counts, with the sentence "Three of the carrier entries were added for v0.7.0, which is not released." The two literals of tests/test_docs_release.py that hold the AGENTS.md text move with it.',
+    # pin move v0.7.0 S3: the record of the second build's test file follows the AGENTS.md counts record
+    "- **S3 second-build test file (v0.7.0, 2026-12-31).** tests/test_release_panel.py is near the guard's large-file limit, so the checks of the second S3 build are in a new file, tests/test_release_s3.py, which tests/test_pipeline.py runs and which runs alone. The guard limit does not change (owner decision).",
+    # pin move v0.7.0 S3: the record of the medicine index
+    '- **S3 medicine index (v0.7.0, 2026-12-31).** Code inserts the index of RD-87 directly after the gene section, and rule R13 judges it as a whole, with the main claim that each line rests on. RD-96 comparison 1: with the section removed, the layout fixture gives the structure, Markdown and HTML of before the insertion, and the older pinned comparisons remove it in the same way. No expected digest moved.',
+    # pin move v0.7.0 S3 fix round 1: the two owner decisions of the code review follow the medicine index record
+    '- **S3 decision on the rare caution (v0.7.0, 2027-01-01; review finding r466 F01).** "The "rare" caution (rare_ppv) is allowed only in a section that itself cites a detected rare or ultra_rare result under the existing rule, in EVERY section, not only sections that cite one of the three new carriers. Standalone validation refuses it elsewhere (stored reports included) and the full route removes it from a model\'s section. Sections where the rule requires it keep it. No finding\'s caveats and no template output that is correct today may change; if a pinned output would move, stop and report." This supersedes the narrower wording of NQ2 and F02 in the S3 plan acceptance.',
+    '- **S3 decision on the reader\'s guide (v0.7.0, 2027-01-01).** The owner approved that docs/getting-started.md, "Reading the report", names the gene section and the medicine index among the report\'s parts.',
+    # pin move v0.7.0 S4: the owner decisions and the release verification follow the reader's guide record
+    '- **S3 decision on the rare caution in legacy-format reports (v0.7.0, 2027-01-01).** The owner decided that the rule for the rare caution (rare_ppv) also applies to legacy-format reports: in a report of any document, a section holds it only if that section itself cites a detected rare or ultra_rare result. It is built.',
+    '- **Deferred items (v0.7.0, 2027-01-01).** The owner accepted two limits, AL-100 and AL-101. That scripts/loop_mutations.py copies too few documents is left as it is.',
+    '- **S4 owner decisions (v0.7.0, 2027-01-01).** Of the stamped data files only data/targets.release.json, data/targets.release-evidence.json and data/targets.release-panel.json take panel_version 0.7.0; data/panel.sample.json, data/targets.carrier.json, data/targets.sample.json and data/targets.traits.json stay at 0.1.0, and their bytes are pinned. The current documents call v0.7.0 a release candidate until the owner tags it. AL-101 names four counted caveat ids and covers only an otherwise-valid list. DESIGN.md gains decision D36 for the medicine index. A refused run leaving the empty output directory it created stays unchanged. Stage S4 is one build ticket. Two gate changes are owner-approved: `V030S3.release_wording` and `V030S3G.no_release_claim_in_release_docs` are kept and skip only the approved release-candidate spans, and the second pin of the report-content status paragraph, `V070S0.report_content_v070_section`, moves with that paragraph.',
+    "- **S4 release verification (v0.7.0).** The package version, `__version__`, `PIPELINE_VERSION` and the three release `panel_version` lines move to 0.7.0 together, in S4 and nowhere earlier; the two version strings of scripts/loop_mutations.py follow, and the tool is not run. The findings schema version does not change. The panel is the offline rebuild and differs from the panel of the merge in the `panel_version` line only. A content comparison puts the stamp 0.6.0 back and keeps its digest; each moved hash keeps a check against its old value; no pin of RD-85 is edited. The real `run` command is checked on invented raw files for the call states of the three carriers, both caution wordings, the trait refusal, the ancestry scope caveat and the medicine index. No gene table of the release panel gives a VKORC1 result, so the VKORC1 scope caveat is checked not by `run` but by `narrate` on synthetic findings, with the HTML rendered separately. No change to scripts/guard.py, hooks/, .github/, docs/security.md, a schema file or how a call is made. Push, pull request, merge, tag and publication are the owner's, after the private checkpoint.",
+    "- **S4 fix gate changes (v0.7.0, 2027-01-01).** The owner approved adding two gate changes to the S4 fix: `V070RV.stamps_are_the_only_difference` refuses a run whose files state the stamp 0.6.0, and `V070RV.guide_medicine_index_sentence` pins the sentence of docs/getting-started.md on the medicine index of an accepted full-mode report, and its place.",
+)
+
+
+def _v070s0_loop_spec_run_sheet_record():
+    """r420: the v0.7.0 S0 run sheet record is the last section of docs/loop-spec.md, word for word, after one blank
+    line: the scope, the stages and risk tiers, the definition of done, the exclusions, the owner decisions, the
+    planning answers, the failure priorities, the severity scale, the catch-up record for pull request 37, the pin
+    moves and the finding deferred to S3 planning; no model name, machine path, URL or amount."""
+    text = _read(LOOP_SPEC)
+    _require("one v0.7.0 S0 run sheet heading", text.count(LOOP_SPEC_V070S0_HEADING) == 1)
+    body = "\n".join(LOOP_SPEC_V070S0_LINES)
+    _require("the file ends with the v0.6.0 S5 record, one blank line, then this record and nothing else",
+             text.endswith("\n" + LOOP_SPEC_V060RV_LINES[-1] + "\n\n" + LOOP_SPEC_V070S0_HEADING + "\n\n" + body
+                           + "\n"))
+    for word in ("**Scope.**", "**Stages and risk tiers.**", "**Definition of done.**", "**Exclusions.**",
+                 "**Owner decisions (2026-12-29).**", "**Answers to the planning questions (2026-12-29).**",
+                 "**Failure priorities, in order.**", "**Severity.**", "**Catch-up record.**",
+                 "**Pin moves (S0 run record of v0.7.0).**", "Pull request 37", "**Deferred to S3 planning.**",
+                 "commit 8dd2e5baa3daacadaebeb4436dec426260991ae3",
+                 "`PLAN.roadmap_planned_sections_need_no_pin_move`",
+                 "`V070S0.pgx3_records_the_guideline_excerpt_route`", "`POST060.roadmap_shipped_section`"):
+        _require("the v0.7.0 S0 record lacks %r" % word, word in body)
+    names = ["".join(parts) for parts in (("Op", "us"), ("Son", "net"), ("Cla", "ude"), ("Lu", "na"), ("S", "ol"),
+                                           ("Fa", "ble"), ("Ha", "iku"), ("GP", "T-"), ("Co", "dex"))]
+    for banned in names + ["/Users/", "/private/", "/home/", "$", "EUR", "USD", "https://"]:
+        _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
+    problems = _generic_problems_in(body, "loop-spec record")
+    _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
+    _require("the record is the last section", [ln for _, ln in _headings(text)][-1] == LOOP_SPEC_V070S0_HEADING)
+    return True
+
+
 def _v060s0_loop_spec_section():
-    """r295: the v0.6.0 S0 run sheet record is the last section of docs/loop-spec.md: the scope, the stages and risk
+    """r295: the v0.6.0 S0 run sheet record of docs/loop-spec.md: the scope, the stages and risk
     tiers, the definition of done, the exclusions, the owner decisions, the planning answers, the failure priorities,
     the severity scale and the catch-up record for pull requests 32 and 33; no model name, machine path, URL or
     amount."""
@@ -6040,8 +6482,8 @@ def _v060s0_loop_spec_section():
         _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the second-to-last section (the release verification record follows it)",
-             [ln for _, ln in _headings(text)][-2] == LOOP_SPEC_V060S0_HEADING)  # pin move v0.6.0 S5 (G17)
+    _require("the record is the third-to-last section (the release verification and v0.7.0 records follow it)",
+             [ln for _, ln in _headings(text)][-3] == LOOP_SPEC_V060S0_HEADING)  # pin move v0.6.0 S5 (G17), v0.7.0 S0
     return True
 
 
@@ -6053,6 +6495,10 @@ V060S5_DESIGN_D34_D35 = (
 V060S5_DESIGN_LOG_ROWS = (
     '| D34 | Report content fields (direction, frequency, explanation), detected-first section, reference lists | User | 2026-12-22 |',
     '| D35 | Self-contained HTML report written by `run` | User | 2026-12-22 |')
+# pin move v0.7.0 S4: D36, the medicine index, follows D35
+V070RV_DESIGN_D36 = (
+    '### D36 \u2014 Medicine index\n**Decision (User, 2026-12-29).** For a release-format document, code adds the\nmedicine index after Pharmacogenomics on template and skeleton reports,\nincluding fallback reports, when a gene result names at least one medicine. The\nindex uses the names printed by the gene results and contains no dose, advice or\ngene\u2013medicine pair citation. Accepted full-mode reports and legacy reports have\nno index.')
+V070RV_DESIGN_LOG_ROW = '| D36 | Medicine index after the gene results | User | 2026-12-29 |'
 V060S5_CHECKPOINT_PARAGRAPH = (
     'A directory the run creates is mode `0700`, and a file the run creates is mode `0600`, so new output stays private to your user. Before writing, `run` checks for existing output and refuses it unless `--force` was given. For the checkpoint, choose a new private output directory and do not use `--force`. With `--force`, `run` replaces `report.html` at mode `0600`; existing `findings.json`, `report.md`, `report.ir.json` and `report.run.json` retain their permissions. All five files contain private health-relevant data.')
 V060S5_README_BULLET = (
@@ -6067,17 +6513,21 @@ def _v060s5_record_sentences():
     """S5b: DESIGN.md D32, D34, D35 and their log rows, the owner-checkpoint paragraph on modes and the three sentences
     on existing output (owner decision G5) read as approved, and no current text promises that run never overwrites."""
     design = _read(os.path.join(ROOT, "DESIGN.md"))
-    for head in ("### D32 ", "### D33 ", "### D34 ", "### D35 ", "## 4. "):
+    for head in ("### D32 ", "### D33 ", "### D34 ", "### D35 ", "### D36 ", "## 4. "):
         _require("DESIGN.md has one heading %r" % head, design.count("\n" + head) == 1)
     d32 = design[design.index("### D32 "):design.index("### D33 ")]
     _require("D32 reads as approved", _flat(V060S5_DESIGN_D32) in _flat(d32))
-    added = design[design.index("### D34 "):design.index("## 4. ")]
-    _require("D34 and D35 read as approved and end section 3", added == V060S5_DESIGN_D34_D35 + "\n\n---\n\n")
+    # pin move v0.7.0 S4: D36 follows D35 and ends section 3
+    added = design[design.index("### D34 "):design.index("### D36 ")]
+    _require("D34 and D35 read as approved", added == V060S5_DESIGN_D34_D35 + "\n\n")
+    _require("D36 reads as approved and ends section 3",
+             design[design.index("### D36 "):design.index("## 4. ")] == V070RV_DESIGN_D36 + "\n\n---\n\n")
     log = design.split("\n")
     at = [n for n, line in enumerate(log) if line.startswith("| D33 |")]
     _require("one D33 log row", len(at) == 1)
-    _require("the D34 and D35 log rows follow the D33 row and end the table",
-             tuple(log[at[0] + 1:at[0] + 3]) == V060S5_DESIGN_LOG_ROWS and not log[at[0] + 3].startswith("|"))
+    _require("the D34, D35 and D36 log rows follow the D33 row and end the table",
+             tuple(log[at[0] + 1:at[0] + 4]) == V060S5_DESIGN_LOG_ROWS + (V070RV_DESIGN_LOG_ROW,)
+             and not log[at[0] + 4].startswith("|"))
     checkpoint = [_flat(block) for block in _read(CHECKPOINT).split("\n\n")]
     _require("the checkpoint paragraph on modes reads as approved",
              checkpoint.count(_flat(V060S5_CHECKPOINT_PARAGRAPH)) == 1)
@@ -6100,15 +6550,16 @@ REPORT_CONTENT_DOC = os.path.join(DOCS, "report-content.md")
 
 
 def _v060s0_report_content_contract():
-    """r308: docs/report-content.md exists, defines clauses RD-1 to RD-85 once each with none missing, and its RD-82
+    """r308: docs/report-content.md exists, defines clauses RD-1 to RD-97 once each with none missing, and its RD-82
     names DP-23 and C-42."""
     _require("docs/report-content.md exists", os.path.isfile(REPORT_CONTENT_DOC))
     text = _read(REPORT_CONTENT_DOC)
     ids = sorted(int(n) for n in re.findall(r"^\*\*RD-([0-9]+) ", text, re.M))
-    missing = sorted(set(range(1, 86)) - set(ids))
+    # pin move v0.7.0 S0: section 12 adds RD-86 to RD-97
+    missing = sorted(set(range(1, 98)) - set(ids))
     repeated = sorted({n for n in ids if ids.count(n) > 1})
-    _require("clauses RD-1..RD-85 once each: missing %r, repeated %r, found %d" % (missing, repeated, len(ids)),
-             ids == list(range(1, 86)))
+    _require("clauses RD-1..RD-97 once each: missing %r, repeated %r, found %d" % (missing, repeated, len(ids)),
+             ids == list(range(1, 98)))
     rd82 = text[text.index("\n**RD-82 "):text.index("\n**RD-83 ")]
     for name in ("DP-23", "C-42"):
         _require("RD-82 names %s" % name, re.search(r"\b%s\b" % name, rd82) is not None)
@@ -6273,21 +6724,25 @@ def _v060s2_reference_data_release_rebuild():
 
 
 def _v060s2_report_content_moved_citation():
-    """E11, R346-2: the sentence on line numbers that opens section 1 of docs/report-content.md names the one citation
-    of its table that is not a line of that commit, and the cited lines of the current file hold what the row says. The
-    line numbers are read from the sentence, so a later move changes the page and not this gate."""
+    """E11, R346-2, pin move v0.7.0 S3: section 1 of docs/report-content.md cites the curation record by the name of its
+    section and of its two bullets, not by line number. Each bullet stands exactly once in that section of the current
+    file and holds what the row of the table says."""
     section = _section(_read(REPORT_CONTENT_DOC), "1. Current behavior")
-    found = re.match(r"Line numbers are those of commit `aa50d773b472d5180de381cd47e37d35474df153`, except "
-                     r"(docs/panel-curation\.md:([0-9]+)-([0-9]+)), which are those of the file after v0\.6\.0 "
-                     r"S2[a-z]?\.", _flat(section))
-    _require("section 1 does not open with the exception for the moved citation", found is not None)
-    moved, first, last = found.group(1), int(found.group(2)), int(found.group(3))
-    rows = [line for line in section.split("\n") if line.startswith("|") and moved in line]
-    _require("one row of the table cites %s" % moved, len(rows) == 1)
-    cited = _read(CURATION).split("\n")[first - 1:last]
-    _require("%s does not hold what its row says" % moved,
-             len(cited) == 2 and "rs180177314 has an exome frequency only" in cited[0]
-             and "this is the frequency of G" in cited[1])
+    _require("section 1 opens with the commit of its line numbers and no exception",
+             "Line numbers are those of commit `aa50d773b472d5180de381cd47e37d35474df153`. " in _flat(section) + " "
+             and "except docs/panel-curation.md" not in section)
+    _require("section 1 cites no line of the curation record for the two bullets",
+             re.search(r"docs/panel-curation\.md:14[5-9][0-9]", section) is None)
+    names = ("Sources for the five v0.2.0 entries", "Sources for rs10741657")
+    cited = 'docs/panel-curation.md, "Release panel build", the bullets "%s" and "%s"' % names
+    rows = [line for line in section.split("\n") if line.startswith("|") and cited in line]
+    _require("one row of the table cites the two bullets by name", len(rows) == 1)
+    build = _section(_read(CURATION), "Release panel build").split("\n")
+    for name, fact in zip(names, ("rs180177314 has an exome frequency only", "this is the frequency of G")):
+        found = [line for line in _read(CURATION).split("\n") if line.startswith("- %s" % name)]
+        _require("the bullet %r stands once, in its section" % name, len(found) == 1 and found[0] in build)
+        _require("the bullet %r holds what the row says" % name, fact in found[0] and fact in rows[0].replace(
+            "rs10741657 holds the frequency of G", "this is the frequency of G"))
     return True
 
 
@@ -6357,21 +6812,21 @@ def _r292_version_statements():
              _r292_stale_version_contexts("In v0.5.0 the report is written by fixed templates.")
              and _r292_stale_version_contexts("The version command prints `snp-insights 0.5.0`."))
     design = _flat(_read(os.path.join(ROOT, "DESIGN.md")))
-    _require("DESIGN.md states the version 0.6.0", "console script; version `0.6.0`." in design)
+    _require("DESIGN.md states the version 0.7.0", "console script; version `0.7.0`." in design)
     reference = _flat(_read(REFERENCE_DATA))
-    for phrase in ("If you only want to run v0.6.0 on a raw file", "| Run v0.6.0 on your own file |",
-                   "to rebuild the release panel to run v0.6.0:"):
+    for phrase in ("If you only want to run v0.7.0 on a raw file", "| Run v0.7.0 on your own file |",
+                   "to rebuild the release panel to run v0.7.0:"):
         _require("the reference-data guide lacks %r" % phrase, phrase in reference)
     checkpoint = _flat(_read(CHECKPOINT))
-    _require("the owner checkpoint names the v0.6.0 release in its first paragraph",
-             "private checkpoint of the v0.6.0 release" in checkpoint)
-    _require("the owner checkpoint states what v0.6.0 changes", V060RV_CHECKPOINT_CHANGES in checkpoint)
+    _require("the owner checkpoint names the v0.7.0 release candidate in its first paragraph",
+             "private checkpoint of the v0.7.0 release candidate" in checkpoint)
+    _require("the owner checkpoint states what v0.7.0 changes", V060RV_CHECKPOINT_CHANGES in checkpoint)
     _require("the owner checkpoint keeps the one-word report rule",
              "`ok`" in checkpoint and "`coverage-poor`" in checkpoint and "`defect-suspected`" in checkpoint
              and "report generated and inspected locally" in checkpoint)
     getting = _flat(_read(GETTING_STARTED))
-    _require("getting-started states the version command output", "The last command prints `snp-insights 0.6.0`." in getting)
-    _require("getting-started names the release set version", "The **release set** (panel version 0.6.0)" in getting)
+    _require("getting-started states the version command output", "The last command prints `snp-insights 0.7.0`." in getting)
+    _require("getting-started names the release set version", "The **release set** (panel version 0.7.0)" in getting)
     import importlib
     sys.path.insert(0, os.path.join(ROOT, "scripts"))
     mutations = importlib.import_module("loop_mutations").MUTATIONS
@@ -6515,7 +6970,7 @@ def _r277_loop_spec_d4_section():
     problems = _generic_problems_in(body, "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     _require("the section stays the second-to-last level-two section (the S3 release verification record follows it)",
-             [ln for _, ln in _headings(text)][-4] == LOOP_SPEC_R276_HEADING)  # pin move r292, r295
+             [ln for _, ln in _headings(text)][-5] == LOOP_SPEC_R276_HEADING)  # pin move r292, r295, v0.7.0 S0
     return True
 
 
@@ -6550,7 +7005,7 @@ def _r279_loop_spec_d6_section():
     problems = _generic_problems_in(body, "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     _require("the section stays the second-to-last level-two section (the S3 release verification record follows it)",
-             [ln for _, ln in _headings(text)][-4] == LOOP_SPEC_R276_HEADING)  # pin move r292, r295
+             [ln for _, ln in _headings(text)][-5] == LOOP_SPEC_R276_HEADING)  # pin move r292, r295, v0.7.0 S0
     return True
 
 
@@ -6582,7 +7037,7 @@ def _r278_loop_spec_d2_section():
     problems = _generic_problems_in(body, "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     _require("the section stays the second-to-last level-two section (the S3 release verification record follows it)",
-             [ln for _, ln in _headings(text)][-4] == LOOP_SPEC_R276_HEADING)  # pin move r292, r295
+             [ln for _, ln in _headings(text)][-5] == LOOP_SPEC_R276_HEADING)  # pin move r292, r295, v0.7.0 S0
     return True
 
 
@@ -6609,7 +7064,7 @@ def _r260_loop_spec_section():
         _require("no model name, machine path, URL or amount (%d characters)" % len(banned), banned not in body)
     problems = _generic_problems_in("\n".join(section), "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
-    _require("the record is the third-to-last section", [ln for _, ln in _headings(text)][-11] == LOOP_SPEC_R260_HEADING)  # pin move r262, r264, r276, r295
+    _require("the record is the third-to-last section", [ln for _, ln in _headings(text)][-12] == LOOP_SPEC_R260_HEADING)  # pin move r262, r264, r276, r295, v0.7.0 S0
     _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
@@ -6658,7 +7113,7 @@ def _r254_loop_spec_section():
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     # pin move r255: the S4 BUILD #14 record follows, so the r254 record is the second-to-last section
     # pin move r256: one place, because the S4 BUILD #15 record follows it
-    _require("the record is the seventh-to-last section", [ln for _, ln in _headings(text)][-15] == LOOP_SPEC_R254_HEADING)  # pin move r259, r260, r262, r264, r276, r295
+    _require("the record is the seventh-to-last section", [ln for _, ln in _headings(text)][-16] == LOOP_SPEC_R254_HEADING)  # pin move r259, r260, r262, r264, r276, r295, v0.7.0 S0
     _require("AL-069 is appended to the register by the release verification (pin move r266 item 6)", "| AL-069 |" in _read(LIMITS))
     return True
 
@@ -6996,7 +7451,7 @@ def _r281_loop_spec_d3_section():
     problems = _generic_problems_in(body, "loop-spec record")
     _require("the appended record is generic text and American English: %s" % "; ".join(problems), not problems)
     _require("the section stays the second-to-last level-two section (the S3 release verification record follows it)",
-             [ln for _, ln in _headings(text)][-4] == LOOP_SPEC_R276_HEADING)  # pin move r292, r295
+             [ln for _, ln in _headings(text)][-5] == LOOP_SPEC_R276_HEADING)  # pin move r292, r295, v0.7.0 S0
     return True
 
 
@@ -7144,11 +7599,16 @@ R239_GATES = [
     ("R281.loop_spec_d3_record", _r281_loop_spec_d3_section),
     ("R291.tmp11_peak_is_a_sampled_lower_bound", _r291_tmp11_peak_wording),
     ("R239.F8_al064_states_the_partner_comparison", _r239_f8_al064),
-    # pin move post-v0.6.0: replaces V060RV.current_status_is_a_release_candidate
-    ("POST060.current_status_is_shipped", _post060_current_status_wording),
+    # pin move v0.7.0 S4: replaces POST060.current_status_is_shipped
+    ("V070RV.current_status_is_a_release_candidate", _v070rv_current_status_wording),
+    ("V070RV.curation_release_record", _v070rv_curation_record),
+    ("V070RV.candidate_panel_is_not_called_shipped", _v070rv_candidate_panel_wording),
+    ("V030S3G.approved_spans_stay_in_their_document", _v030s3g_spans_stay_in_their_document),
+    ("V070RV.guide_medicine_index_sentence", _v070rv_guide_index_sentence),
     ("V060RV.release_sentences_read_as_approved", _v060rv_release_sentences),
     ("POST060.roadmap_shipped_section", _post060_roadmap_shipped_section),  # was V060RV.roadmap_release_candidate_section
     ("V060S0.loop_spec_run_sheet_record", _v060s0_loop_spec_section),
+    ("V070S0.loop_spec_run_sheet_record", _v070s0_loop_spec_run_sheet_record),
     ("V060S1.loop_spec_plan_decisions", _v060s1_loop_spec_plan_decisions),
     ("V060S5.record_sentences", _v060s5_record_sentences),
     ("V060RV.loop_spec_release_record", _v060rv_loop_spec_section),

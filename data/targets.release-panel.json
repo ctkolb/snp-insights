@@ -1,11 +1,11 @@
 {
-  "panel_version": "0.6.0",
+  "panel_version": "0.7.0",
   "genome_build": "GRCh37",
   "strand": "forward",
   "sources": [
     {
       "source": "dbSNP",
-      "release": "variation-api-2026-11-11 (3 entries), 2026-11-14 (5 entries), 2026-11-23 (1 entry) and 2026-12-07 (15 entries)",
+      "release": "variation-api-2026-11-11 (3 entries), 2026-11-14 (5 entries), 2026-11-23 (1 entry), 2026-12-07 (15 entries) and 2026-12-30 (3 entries)",
       "retrieved_at": "2026-11-23T19:22:03Z",
       "license": "public domain (NCBI)"
     },
@@ -991,6 +991,105 @@
         "groups_counted": 7,
         "low": "less than 0.1%",
         "high": "1.2%"
+      }
+    },
+    {
+      "rsid": "rs1801152",
+      "gene": "PAH",
+      "condition": "Phenylketonuria",
+      "category": "carrier",
+      "result_type": "carrier_status",
+      "effect_allele": "T",
+      "assayability": "snp",
+      "strand": "forward",
+      "chromosome": "12",
+      "position": 103234251,
+      "reference_allele": "G",
+      "alternate_alleles": [
+        "A",
+        "C",
+        "T"
+      ],
+      "alternate_allele": "T",
+      "gnomad_af": null,
+      "clinvar": {
+        "significance": "Pathogenic",
+        "review_stars": 3,
+        "review_status_text": "reviewed by expert panel",
+        "source_version": "curated clinvar:rcv:RCV002509877"
+      },
+      "snpedia": null,
+      "association": "established",
+      "explanation": {
+        "text_id": "phenylalanine-buildup",
+        "source_ids": [
+          "genereviews:NBK1504"
+        ]
+      }
+    },
+    {
+      "rsid": "rs80338737",
+      "gene": "GATM",
+      "condition": "Arginine:glycine amidinotransferase deficiency",
+      "category": "carrier",
+      "result_type": "carrier_status",
+      "effect_allele": "T",
+      "assayability": "snp",
+      "strand": "forward",
+      "chromosome": "15",
+      "position": 45661562,
+      "reference_allele": "C",
+      "alternate_alleles": [
+        "A",
+        "T"
+      ],
+      "alternate_allele": "T",
+      "gnomad_af": null,
+      "clinvar": {
+        "significance": "Pathogenic",
+        "review_stars": 3,
+        "review_status_text": "reviewed by expert panel",
+        "source_version": "curated clinvar:rcv:RCV000007725"
+      },
+      "snpedia": null,
+      "association": "established",
+      "explanation": {
+        "text_id": "creatine-making",
+        "source_ids": [
+          "genereviews:NBK3794"
+        ]
+      }
+    },
+    {
+      "rsid": "rs62653012",
+      "gene": "RPE65",
+      "condition": "RPE65-related recessive retinopathy",
+      "category": "carrier",
+      "result_type": "carrier_status",
+      "effect_allele": "C",
+      "assayability": "snp",
+      "strand": "forward",
+      "chromosome": "1",
+      "position": 68903895,
+      "reference_allele": "T",
+      "alternate_alleles": [
+        "C"
+      ],
+      "alternate_allele": "C",
+      "gnomad_af": null,
+      "clinvar": {
+        "significance": "Pathogenic",
+        "review_stars": 3,
+        "review_status_text": "reviewed by expert panel",
+        "source_version": "curated clinvar:rcv:RCV003764785"
+      },
+      "snpedia": null,
+      "association": "established",
+      "explanation": {
+        "text_id": "retina-degeneration",
+        "source_ids": [
+          "genereviews:NBK549574"
+        ]
       }
     }
   ],

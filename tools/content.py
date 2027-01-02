@@ -16,6 +16,9 @@ import re
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 
+from caveats import CAVEAT_REGISTRY
+from evidence import significance_group
+
 CONTENT_FIELDS = ("direction", "frequency", "explanation")
 # RD-23: the seven groups, in the order of the field; the genome dataset does not cover `sas` (RD-26 item 3).
 GROUPS = ("afr", "amr", "asj", "eas", "fin", "nfe", "sas")
@@ -112,6 +115,18 @@ TEXTS = {
         "text": "<label> is a condition that affects several organ systems, among them the airways, the pancreas, "
                 "the intestine and the sweat glands.",
         "applies_to": [{"rsid": "rs113993960", "label": "Cystic fibrosis"}]},
+    "phenylalanine-buildup": {
+        "kind": "condition",
+        "text": "<label> is an inherited condition in which the amino acid phenylalanine builds up in the blood.",
+        "applies_to": [{"rsid": "rs1801152", "label": "Phenylketonuria"}]},
+    "creatine-making": {
+        "kind": "condition",
+        "text": "<label> is an inherited condition that disturbs how the body makes creatine.",
+        "applies_to": [{"rsid": "rs80338737", "label": "Arginine:glycine amidinotransferase deficiency"}]},
+    "retina-degeneration": {
+        "kind": "condition",
+        "text": "<label> is an inherited condition in which the retina of the eye degenerates over time.",
+        "applies_to": [{"rsid": "rs62653012", "label": "RPE65-related recessive retinopathy"}]},
     "gene-enzyme-medicines": {
         "kind": "gene",
         "text": "<gene> is a gene for an enzyme that helps the body process some medicines.",
@@ -850,3 +865,140 @@ def document_problems(document):
     wrong = (document.get("schema_version") != SCHEMA_VERSION or not built) if holds \
         else document.get("schema_version") == SCHEMA_VERSION
     return [("schema_version", "version")] if wrong else []
+
+
+# --- D-F02, D-Q4 (v0.7.0 S3): the caution of a detected copy that holds no frequency ---------------------------------
+# The three approved carriers whose panel entries hold no gnomAD frequency. They are the boundary: annotation, the
+# template preflight and validation judge a finding by the one rule below, and a finding of any other entry is unchanged.
+UNHELD_FREQUENCY_CARRIERS = {
+    # rsID: (GRCh37 chromosome, position, forward effect allele)
+    "rs1801152": ("12", 103234251, "T"),
+    "rs80338737": ("15", 45661562, "T"),
+    "rs62653012": ("1", 68903895, "C"),
+}
+
+
+def _approved_carrier(finding):
+    """True when the finding is one of the three carriers by rsID, chromosome, position and effect allele."""
+    rsid = finding.get("rsid")
+    record = UNHELD_FREQUENCY_CARRIERS.get(rsid) if isinstance(rsid, str) else None
+    return record is not None and record == (finding.get("chromosome"), finding.get("position"),
+                                             finding.get("effect_allele"))
+
+
+def _reliability(finding):
+    return (finding.get("confidence") or {}).get("array_reliability") or {}
+
+
+def unheld_carrier(finding):
+    """True for a detected copy (het or hom_alt, ClinVar group P) of an approved carrier whose finding holds no frequency
+    (rarity "unknown"). It reads the finding's identity, call and rarity, never its warning."""
+    clinvar = (finding.get("evidence") or {}).get("clinvar") or {}
+    return (_approved_carrier(finding) and finding.get("result_type") == "carrier_status"
+            and finding.get("state") == "detected" and (finding.get("call") or {}).get("zygosity") in ("het", "hom_alt")
+            and _reliability(finding).get("rarity_class") == "unknown"
+            and significance_group(clinvar.get("significance")) == "P")
+
+
+def unheld_caution_problem(finding):
+    """The message for a finding of an approved carrier whose warning fields do not agree with the rule, or None. A
+    matching finding holds `array_confirm` in its caveats and its ppv_note and no rare caution; any other finding of the
+    three holds it in neither. The message names the finding and no value."""
+    if not _approved_carrier(finding):
+        return None
+    text = CAVEAT_REGISTRY["array_confirm"]
+    caveats = finding.get("caveats") or ()
+    held = (text in caveats, _reliability(finding).get("ppv_note") == text)
+    if unheld_carrier(finding):
+        if all(held) and CAVEAT_REGISTRY["rare_ppv"] not in caveats:
+            return None
+        return ("finding %s: a detected copy with no held frequency holds the array_confirm caution in its caveats and "
+                "its ppv_note, and no rare caution" % finding.get("finding_id"))
+    if any(held):
+        return ("finding %s: it holds the array_confirm caution, which its state and rarity do not call for"
+                % finding.get("finding_id"))
+    return None
+
+
+def section_findings(section, findings):
+    """The findings one report section cites, by the citations of its claims and by its contradiction ids. The section
+    can be a model's: a part of another shape cites nothing."""
+    listed = lambda value: value if isinstance(value, list) else []  # noqa: E731
+    by_id = {f["finding_id"]: f for f in findings["findings"]}
+    ids = [citation.get("finding_id") for claim in listed(section.get("claims")) if isinstance(claim, dict)
+           for citation in listed(claim.get("citations")) if isinstance(citation, dict)]
+    reported = [i for i in listed(section.get("contradiction_ids")) if isinstance(i, str)]
+    for contradiction in findings.get("contradictions", []):
+        if contradiction.get("contradiction_id") in reported:
+            ids += contradiction.get("finding_ids") or []
+    return [by_id[i] for i in ids if isinstance(i, str) and i in by_id]
+
+
+def needs_array_confirm(finding):
+    """True when a section that cites the finding carries the `array_confirm` caveat."""
+    return unheld_carrier(finding) or CAVEAT_REGISTRY["array_confirm"] in (finding.get("caveats") or ())
+
+
+def section_cautions(section, findings):
+    """(the section carries `array_confirm`, the section may not hold `rare_ppv`) from what it cites. Every section
+    holds the rare caution only when it cites a detected rare or ultra_rare result."""
+    cited = section_findings(section, findings)
+    rare = any(f.get("state") == "detected" and _reliability(f).get("rarity_class") in ("rare", "ultra_rare")
+               for f in cited)
+    return any(needs_array_confirm(f) for f in cited), not rare
+
+
+# --- RD-86 (v0.7.0 S3, D-F06, NQ4): the listed traits and the approved population-evidence records ---------------------
+# The closed list of RD-86 of docs/report-content.md.
+ANCESTRY_TRAIT_RSIDS = ("rs4988235", "rs671", "rs12913832", "rs1800407", "rs1805007", "rs1805008", "rs1426654",
+                        "rs16891982", "rs1042602", "rs1801133")
+# The owner-approved records; the figures of each stand in docs/loop-spec.md.
+POPULATION_RECORDS = {
+    # rsID: (GRCh37 chromosome, position, reference allele, forward effect allele)
+    "rs1801133": ("1", 11856378, "G", "A"),
+}
+
+
+def listed_trait(item):
+    """True for a release-format trait (a panel entry or a finding, in any state) whose rsID is in the closed list."""
+    return item.get("result_type") == "trait" and item.get("rsid") in ANCESTRY_TRAIT_RSIDS
+
+
+def population_record_problem(item, build):
+    """The failed item of a listed trait (`genome_build`, `record`, `chromosome`, `position` or `effect_allele`), or None.
+    `build` is the build the panel or the findings document states. Anything that is no listed trait has no problem."""
+    if not listed_trait(item):
+        return None
+    if build != "GRCh37":
+        return "genome_build"
+    record = POPULATION_RECORDS.get(item["rsid"])
+    if record is None:
+        return "record"
+    chromosome, position, _reference, effect = record
+    for name, approved in (("chromosome", chromosome), ("position", position), ("effect_allele", effect)):
+        if item.get(name) != approved:
+            return name
+    return None
+
+
+def population_record_message(name, problem):
+    """The diagnostic of a refusal: what is refused and the failed item, never a value."""
+    return "%s: no matching approved population-evidence record for this listed trait; failed item: %s" % (name, problem)
+
+
+# --- RD-86, RD-97: the two caveats that follow what a section cites ----------------------------------------------------
+SCOPE_CAVEAT_IDS = ("ancestry_frequency", "vkorc1_scope")
+
+
+def section_scope_caveats(section, findings, full):
+    """The ids of RD-86 and RD-97 that one report section carries, once each, by the citations of its claims. `full` is
+    true for a full-mode report, whose sections the model names: there every section but the Summary that cites a listed
+    trait carries the ancestry caveat, and in a code-owned report only `s_traits` does."""
+    cited = section_findings({"claims": section.get("claims")}, findings)
+    sid = section.get("section_id")
+    due = []
+    if (sid != "s_summary" if full else sid == "s_traits") and any(listed_trait(f) for f in cited):
+        due.append("ancestry_frequency")
+    if sid == "s_pgx" and any(f.get("result_type") == "pgx_gene" and f.get("gene") == "VKORC1" for f in cited):
+        due.append("vkorc1_scope")
+    return due

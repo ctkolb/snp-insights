@@ -412,7 +412,7 @@ the repository.
 **Decision (User, 2026-10-25).** `pyproject.toml` uses the setuptools backend with
 `packages = ["snp_insights"]`, no runtime dependencies, an optional
 `schema = ["jsonschema"]` extra, license `GPL-3.0-or-later`, and the
-`snp-insights = "snp_insights.cli:main"` console script; version `0.6.0`. In-repo
+`snp-insights = "snp_insights.cli:main"` console script; version `0.7.0`. In-repo
 use works via `python -m snp_insights`; a wheel installed outside the repository
 is **not supported**, because the sub-tools live outside the package. The guard
 allowlist was extended additively to permit `pyproject.toml` and `snp_insights/`.
@@ -445,6 +445,14 @@ against the Markdown report before any report file is written, and it is
 published first, as a file of mode 0600 that is created exclusively or, with
 `--force`, replaces the old one in one step. `narrate` alone writes no page.
 The contract is docs/report-content.md, RD-57 to RD-69.
+
+### D36 — Medicine index
+**Decision (User, 2026-12-29).** For a release-format document, code adds the
+medicine index after Pharmacogenomics on template and skeleton reports,
+including fallback reports, when a gene result names at least one medicine. The
+index uses the names printed by the gene results and contains no dose, advice or
+gene–medicine pair citation. Accepted full-mode reports and legacy reports have
+no index.
 
 ---
 
@@ -592,3 +600,4 @@ The contract is docs/report-content.md, RD-57 to RD-69.
 | D33 | Packaging: `pyproject.toml` (setuptools, no runtime deps); wheel outside the repo unsupported | Model / User | 2026-10-25 |
 | D34 | Report content fields (direction, frequency, explanation), detected-first section, reference lists | User | 2026-12-22 |
 | D35 | Self-contained HTML report written by `run` | User | 2026-12-22 |
+| D36 | Medicine index after the gene results | User | 2026-12-29 |

@@ -17,7 +17,7 @@ import sys
 
 from caveats import (CAVEAT_REGISTRY, NOTICE_RESULT_TYPES, STANDING_NOTICE, TEMPLATE_NOTICE, TIER_DEFINITIONS,
                      limitations_for)
-from prompts import DETECTED_SECTION_ID
+from prompts import DETECTED_SECTION_ID, INDEX_SECTION_ID
 import validate_report
 
 # The line endings of CommonMark, and the blank lines before and after a text.
@@ -106,8 +106,9 @@ def render(findings, report, layout=None):
             lines.append(f"- {CAVEAT_REGISTRY.get(cid, cid)}")
 
         cited = []
-        # RD-48: the list of detected results repeats no links; each result's own section has them.
-        for claim in (() if sec.get("section_id") == DETECTED_SECTION_ID else sec["claims"]):
+        # RD-48, RD-87: the list of detected results and the medicine index repeat no links; each result's own section
+        # has them.
+        for claim in (() if sec.get("section_id") in (DETECTED_SECTION_ID, INDEX_SECTION_ID) else sec["claims"]):
             for c in claim["citations"]:
                 fid = c["finding_id"]
                 if fid in findings_by_id and all(x["finding_id"] != fid for x in cited):

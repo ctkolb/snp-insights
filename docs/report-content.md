@@ -1,7 +1,8 @@
-# Report-content contract (clauses RD-1 to RD-85)
+# Report-content contract (clauses RD-1 to RD-97)
 
-Status: the owner approved this contract for v0.6.0 on 2026-12-22. Each clause binds the stage it names; it is not
-implemented yet.
+Status: the owner approved this contract for v0.6.0 on 2026-12-22; v0.6.0 shipped (tag v0.6.0) with clauses RD-1 to
+RD-85. Section 12 (RD-86 to RD-97) is the v0.7.0 amendment; its stages are stages of the v0.7.0 run. Each clause
+binds the stage it names.
 
 This contract covers the six items of the v0.6.0 section of docs/roadmap.md: the detected-first section, trait
 direction, frequency context, explanation texts, reference lists, and the HTML file. Its fixed inputs are the owner
@@ -27,8 +28,7 @@ Conventions:
 
 ## 1. Current behavior this contract starts from
 
-Line numbers are those of commit `aa50d773b472d5180de381cd47e37d35474df153`, except docs/panel-curation.md:1461-1462,
-which are those of the file after v0.6.0 S2b.
+Line numbers are those of commit `aa50d773b472d5180de381cd47e37d35474df153`.
 
 | behavior | evidence |
 |---|---|
@@ -36,7 +36,7 @@ which are those of the file after v0.6.0 S2b.
 | The rarity class of an entry whose effect allele is the reference allele uses one minus the alternate frequency | stage2/annotate.py:112-113 |
 | The build copies `gnomad_af` from the supplied record of the rsID and does not check which record it was | tools/build_panel.py:811 |
 | The fetch route for small variants asks for the genome frequency and takes the exome frequency only without it | tools/fetch_reference.py:396-405 |
-| The curation record names the source per entry: rs180177314 has an exome frequency only; rs10741657 holds the frequency of G, although the panel names C as its alternate | docs/panel-curation.md:1461-1462; stage2/annotate.py:117-122 |
+| The curation record names the source per entry: rs180177314 has an exome frequency only; rs10741657 holds the frequency of G, although the panel names C as its alternate | docs/panel-curation.md, "Release panel build", the bullets "Sources for the five v0.2.0 entries" and "Sources for rs10741657"; stage2/annotate.py:117-122 |
 | Trait direction is recorded only in the curation record: T1 (prose) and T4 (a `direction` cell per row) | docs/panel-curation.md:688, 693, 801-843 |
 | The Replication rule counts only rows with the entry's trait, effect allele, verified orientation and a direction, and refuses mixed directions | docs/panel-curation.md:394-439; tests/test_release_panel.py:1219-1286 |
 | Each finding of a result-type section gets exactly one claim | stage3/run.py:223-244, 367-393 |
@@ -872,3 +872,203 @@ forbidden word put in an existing claim, in a list line and in a `cx_` claim is 
 | 5: an unintended change to a shipped finding or sentence | RD-1, RD-28, RD-56, RD-73, RD-80, RD-81, RD-85 |
 | 6: raw-file text that reaches the page as markup | RD-59, RD-63, RD-66, RD-67 |
 | 7: a gate that cannot fail | RD-76, and the negative case named in each clause |
+
+## 12. v0.7.0: the ancestry sentence, the medicine index and the VKORC1 scope caveat
+
+These clauses add to the clauses above. Where one of them changes RD-6, RD-49, RD-75, RD-77, RD-79, RD-80, RD-81, RD-83
+or RD-85 it says so; every other clause stands as it is. They apply to release-format documents only.
+
+**RD-86 Ancestry sentence.** The caveat id `ancestry_frequency` has this fixed text:
+
+```text
+For at least one trait in this section, how common the effect allele is differs between populations. This report does not infer your ancestry.
+```
+
+A listed trait finding is a trait finding in any state whose rsID, GRCh37 placement and forward effect allele match an
+owner-approved population-evidence record for one of the following rsIDs. The closed list is: rs4988235, rs671,
+rs12913832, rs1800407, rs1805007, rs1805008, rs1426654, rs16891982, rs1042602, rs1801133.
+
+**Refusal (amended: v070-S3).** Refuse a listed release-format trait that has no approved record or differs in GRCh37
+chromosome, position or forward effect allele. At annotation, the existing build check first refuses an unsupported panel
+build or a conflicting stated input build. At panel build, validation and Stage 3 preflight, refuse a listed trait when
+its panel or findings provenance is not explicitly GRCh37. A trait-record diagnostic names the finding and failed item
+without echoing its value. Legacy entries without result_type are unaffected. The output directory remains unchanged on
+refusal. The approved records are held in code, and validation refuses under rule R13 whether or not a claim cites the
+trait.
+
+- In a code-owned report the section `s_traits` carries the caveat once exactly when one of its own claims cites a listed
+  trait finding. The Summary, `s_detected_first` and any other citation outside `s_traits` never call for it, and no other
+  section carries it.
+- In an accepted full-mode report the model names its own sections and claim ids. There every section except `s_summary`
+  that holds a claim citing a listed trait finding carries the caveat once, whatever its id, and no other section carries
+  it. A trait that no such section cites calls for none.
+
+Code places the caveat of this clause and that of RD-97 (`vkorc1_scope`), and no model does. No code-owned claim
+contains either caveat sentence. Code does not offer either id or insert either text into model instructions. The
+repair conversation echoes the model's reply verbatim, including any model-supplied occurrence of either id or text.
+Model-authored prose remains subject to existing wording checks. In the skeleton route a reply holds sentences only,
+and code builds the candidate with the caveat already placed. In the full route, for a reply that reads as a report,
+code removes both ids from every section the model wrote, puts back its own sections as today, places this caveat by
+the rule above, and only then validates, for every document, with or without a new-type finding; the report that
+passes, R6 included, is the one written. A reply that cannot be read so is refused as today. Attempts, the discard of
+RD-79 and the repair request do not change. The renderer and R6 read the same rule; R6 refuses a section that lacks
+the caveat, holds it twice or holds it against this rule, and either new caveat in a legacy document.
+
+In an accepted full-mode or skeleton report, model-written trait prose can imply ancestry. Code adds the caveat, and
+this run adds no semantic inference check; this is an accepted limit (owner decision D4 of 2026-12-29). Check: each
+listed rsID, supported and unsupported build cases at each entry point, the matched trait, each individual record
+mismatch and missing record, cited and uncited at validation, a state other than `detected`,
+a listed trait cited only outside `s_traits`, a wrong and a doubled placement; an accepted skeleton reply; an accepted
+full-mode reply with renamed and split sections and with an omitted trait; a full-mode reply for a document with no
+new-type finding; a full-mode reply that holds either id or either text together with an unrelated error, with the
+final R6 result and the exact first and repair requests; every route [v0.7.0 S3].
+
+**RD-87 Section.** A code-owned report of a document in which RD-89 lists at least one medicine has one section with id
+`s_medicine_index` and title "Medicines named by gene results", directly after `s_pgx`. A report in which no medicine is
+listed has no such section, and nothing is printed in its place. A legacy document never has it. An accepted full-mode
+report never has it, also where its gene section prints a medicine by name (owner decision E4 of 2026-12-29). The
+section holds the lines of RD-90 and then the scope claim, and nothing else: no "Read more" list and no contradiction.
+Its caveat list is exactly `array_limits` and each further id that R2 requires of a section for a finding a line cites
+(`rare_ppv`, `strand_ambiguous`). It does not hold `prompt_scope`, which stays in `s_pgx`: the scope claim RDM-03 states
+the scope of the index. In this it is an exception to the sentence of DP-22 of docs/discussion-prompts.md that a claim
+of a new type stands in a section with `prompt_scope` (owner decision E3 of 2026-12-29). It holds no caveat about one
+gene and none that explains the gene results: `pgx_limits`, `pgx_population`, `g6pd_scope`, `dpyd_coverage`,
+`tpmt_coverage` and `vkorc1_scope` stay in `s_pgx`. Check: presence, place and absence tests; an independently written
+expected caveat list for a document with a detected gene and a covered-reference gene with its own caveat; each excluded
+caveat, `prompt_scope` among them, inserted and refused; a document with gene results of which none names a medicine; an
+accepted full-mode report whose gene section names a medicine [v0.7.0 S3].
+
+**RD-88 Source.** Code builds the index from fields a findings document already holds (`state`, `result_type`, `gene`,
+`pgx`), from the medicine registry of DP-18 and the registries of PGX-3, by the code that gives the gene claim its
+medicine names. It reads no gene table. It adds no findings field and no schema version, and no model writes, reads or
+is sent any part of it. Check: the schema files do not change; captured requests are equal with and without the index
+[v0.7.0 S3].
+
+**RD-89 Which results list a medicine.** A gene result lists exactly the medicines that the sentence of its main claim
+prints by name, after the cap of PGX-16: at most four. The closing phrase "and other medicines linked to this gene"
+lists none. The index copies the names as the claim prints them; it checks them against no gene table and binds no table
+(owner decision E2 of 2026-12-29).
+
+| finding | listed medicines |
+|---|---|
+| `pgx_gene`, `detected`, with a confirmed allele (PGF-01, PGF-02) | the names the claim prints, from the medicines actionable for a confirmed allele (PGX-3) |
+| `pgx_gene`, `detected`, PGF-02u | the names the claim prints, from `pgx.ambiguous_drugs` |
+| `pgx_gene`, `detected`, any other (PGF-02m, or no actionable medicine) | none |
+| `pgx_gene` in any other state | none |
+| any other finding, a discussion prompt included | none |
+
+A findings file edited by hand can make a gene claim of PGF-02u print a medicine of another gene, and the index then
+prints it too; this is an accepted limit (severity HIGH, owner decision E2). Check: one case per row; a result with five
+or more medicines, whose fifth is not in the index; a PGF-02u result with no medicine common to all readings; a confirmed
+allele with no actionable medicine; a mutant at PGF-02m; the expected names written literally [v0.7.0 S3].
+
+**RD-90 Frames.** `<medicine>` is the display name of the drug registry. `<gene>` is the gene symbol. `<genes>` is the
+symbols joined by ", " with " and " before the last.
+
+| id | frame | when |
+|---|---|---|
+| RDM-01 | `<medicine>: named in the result for <gene>. Details: Pharmacogenomics.` | one gene |
+| RDM-02 | `<medicine>: named in the results for <genes>, which are read separately. Details: Pharmacogenomics.` | two or more genes |
+| RDM-03 | `This index only lists medicine names printed in the gene results under Pharmacogenomics. It says nothing about whether to use any medicine, and nothing about a medicine that is not listed here.` | last claim, always |
+
+There is no other wording. Check: literal expected strings in the tests, not produced by the frame code; the unchanged
+word scan of DP-21 and the validator's wording rules find nothing in any frame filled with any registered medicine
+[v0.7.0 S3].
+
+**RD-91 Order.** One line per listed medicine, ordered by display name and then medicine id, and inside a line the genes
+ordered by symbol. No order by CPIC level, evidence or importance, no grouping and no count. Check: order test and one
+mutant per order [v0.7.0 S3].
+
+**RD-92 Claim ids and citations.** A line has the id `mi_<drug id>`, the last claim `mi_scope`; no other claim id starts
+with `mi_`. A line cites, for each of its genes in order: `state`, `result_type`, `gene`, `pgx.class`, `pgx.phasing` and
+`pgx.alleles_detected`, and for PGF-02u also `pgx.ambiguous_drugs`. For a result with a confirmed allele the medicine is
+joined to those fields by the registries of PGX-3 (the allele's actionable medicines, the gene's own level A or B pair
+and, for a pair of the closed list, its route record); for PGF-02u it is a value of the cited `pgx.ambiguous_drugs`. No line cites
+`prompt.source_ids`: it is a capped list of gene-level pairs and no source for one medicine. A gene claim can name a
+medicine whose CPIC pair it does not cite; this is an accepted limit (owner decision D6 of 2026-12-29). `mi_scope` cites
+the `state` of every finding that a line cites, once each, in the order of first citation. Check: literal ordered citation
+lists; each citation removed, added and swapped [v0.7.0 S3].
+
+**RD-93 Rule R13 and the wording scan.** The section is accepted only as a whole: title, place, the exact claim list with
+its citations, and the exact caveat list. Apart from that, and whether R13 accepts the section or not, the wording scans
+of R12 for `pgx_gene` run on every claim and caveat of `s_medicine_index`, with the identifiers of the cited findings.
+An index claim has no exemption: no exact-text and no phenotype-sentence exemption applies to it, and none of a gene
+claim passes to it. A registered caveat of the section keeps the exact-text exemption that the pinned block
+`dp-exact-exempt` gives its id, as in `s_pgx`. No list and no exemption changes. The section is not added to the table of
+finding sections, whose closed frame is that of one finding. R2 and R12 apply to `s_pgx` as before. The claims are
+reserved claims in the sense of RD-6 and RD-49: they are never a finding's own section, and `mi_` and `s_medicine_index`
+are reserved content of RD-79, so a model reply that holds either is discarded whole. RD-4 does not apply to them: a line
+may cite several findings. Check: a valid index on a document with ordinary input passes R12 with `array_limits`; for
+each frame a missing, doubled, misplaced, changed and uncalled-for claim; a forbidden word in a line, refused by R12 and
+by R13, each asserted by its own code; the refusals of `s_pgx` still by their own codes; a changed word in the shared
+frame code killed by a literal expected sentence; a main claim removed while the index line stays; a reply with each
+reserved name [v0.7.0 S3].
+
+**RD-94 Amended rules and routes.** RD-77 gains one row: under R12, place, the claims of an accepted `s_medicine_index`
+may cite a new-type finding. Every other rule applies to them unchanged; a section that R13 does not accept gets no
+exemption. RD-75's inventory of reserved frames and its exception for an extra section also cover the medicine index
+section that is accepted as a whole under RD-87 and RD-90 to RD-94. Any other extra section that holds a claim, an
+incomplete index, and an index on an accepted full or legacy report are refused. The route table of RD-83 is extended
+for the index:
+
+| route | index, when RD-89 lists a medicine |
+|---|---|
+| template only; skeleton that fell back; full that fell back; nothing to narrate | required |
+| skeleton, accepted | required |
+| full, accepted | refused |
+| legacy document, every route | refused |
+| route not known, `generated_by` `template` or `model` | accepted when absent or exact |
+| route not known, `generated_by` absent | refused |
+
+When RD-89 lists no medicine the section is refused on every route. The rules of RD-83 for `s_detected_first`, `cx_` and
+`frequency_scope` are unchanged and independent, a part of that set included. A check that does not know the route cannot
+tell that an index was removed by hand from a stored report; this is an accepted limit (owner decision D5 of 2026-12-29).
+Check: each row with and without the section, and a stored v0.6.0 report with gene results, accepted unless it prints the
+earlier closing phrase of PGX-16. An unedited stored v0.6.0 report that prints "and other medicines in the same
+guideline" is refused; regenerate it from its original findings file with `narrate`, which needs no change to the
+findings (amended: v070-S3) [v0.7.0 S3].
+
+**RD-95 What the index never says.** No dose, no direction of a dose change or of an effect, no allele, no phenotype
+term, no CPIC level or tier, no instruction to start, stop, switch or avoid, no statement that a medicine is safe,
+unaffected or applies to the reader or that the reader takes or needs it, no statement about ancestry, no combined result
+of two genes, no count and no ranking, and no medicine that no gene result of this report prints by name. Check: as RD-90
+[v0.7.0 S3].
+
+**RD-96 What changes.** Added to RD-80: the section of RD-87 with its claims, caveat and reference lines, and the caveat
+lines of RD-86 and RD-97, in the report structure, the Markdown report and the HTML file. Added to RD-81: none of the
+three changes a findings byte of a shipped entry, an existing claim, an existing section or its order, an existing caveat
+text or a model request. Three comparisons show this, each by itself:
+
+1. *Layout.* The same findings, clock and approved content give a report of which the section of RD-87 and the two new
+   caveat ids are removed from the report structure before it is rendered. That structure, and the Markdown report and
+   HTML file rendered from it, equal the v0.6.0 ones. The page rendered without the removal is checked by itself: it
+   differs only by the index with its claim, caveat and reference rows, by the caveat lines, and by the reference ids and
+   links of every section after the index, whose section number is one higher; each claim link still leads to the row of
+   its own claim. The fixture has a cited section after the index (Traits), and a control with one altered link
+   destination is refused.
+2. *Panel.* On the expanded panel each shipped finding and each of its claims, taken by id, is equal to that of the
+   v0.6.0 panel. Every other difference (Summary counts, list lines, a new section, a caveat line, the findings hash) is
+   listed and traced to an approved new entry.
+3. *Version stamps* that the owner moves in v0.7.0 S4 are checked by putting the old stamp back.
+
+The pins of RD-85 stay unedited; new exact comparisons of v0.6.0 and v0.7.0 fixtures stand beside them. Check: these
+three comparisons [v0.7.0 S3, S4].
+
+**RD-97 VKORC1 scope caveat.** The caveat id `vkorc1_scope` has this fixed text:
+
+```text
+VKORC1 has one defining marker in this report. Other genes and other factors can also matter for the response to medicines, and this report does not combine them with the VKORC1 result.
+```
+
+It names no medicine and stays true in every state. A section `s_pgx` that cites a VKORC1 gene result carries it once, in
+every state of that result; no other section carries it, the index, the Summary and `s_detected_first` included. It is a
+caveat about one gene in the sense of PGX-21, offered to no model. It states no dose and combines no result. Check: each state; absence from the index and from a report with no VKORC1 result; absence from the
+Summary and from `s_detected_first` where those cite VKORC1, a caveat put there refused by R6; a missing and a
+doubled one in `s_pgx` refused by R6; the literal text [v0.7.0 S3].
+
+| priority of the v0.7.0 run sheet | clauses |
+|---|---|
+| 1: a result that is wrong for the reader, or a medicine named without its route | RD-89, RD-92 |
+| 2: wording that reads as advice or infers ancestry | RD-86, RD-90, RD-95, RD-97 |
+| 3: a number or claim with no cited field, or a weaker validator | RD-92 to RD-94 |
+| 5: an unintended change to a shipped finding or sentence | RD-96 |

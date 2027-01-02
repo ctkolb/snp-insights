@@ -1,0 +1,238 @@
+{
+  "schema_version": "1.4.0",
+  "provenance": {
+    "input_hash": "5d021e1ec49a958f463f5b988a6a1fad0664052c61f10d3cc481cfe10b04eafe",
+    "array_version": "TESTARRAY-1",
+    "converter_version": "TESTCONVERTER-1",
+    "genome_build": "GRCh37",
+    "input_build": "GRCh37",
+    "build_basis": "file_statement",
+    "strand": "forward",
+    "inferred_sex": "unknown",
+    "manifest_row_count": 23,
+    "generated_at": "2026-12-31T22:27:24Z",
+    "pipeline_version": "0.6.0",
+    "annotation_snapshots": [
+      {
+        "source": "dbSNP",
+        "release": "variation-api-2026-11-11 (3 entries), 2026-11-14 (5 entries), 2026-11-23 (1 entry) and 2026-12-07 (15 entries)",
+        "retrieved_at": "2026-11-23T19:22:03Z",
+        "license": "public domain (NCBI)"
+      },
+      {
+        "source": "ClinVar",
+        "release": "variant_summary-2026-11-14",
+        "retrieved_at": "2026-11-23T19:22:03Z",
+        "license": "public domain (NCBI)"
+      },
+      {
+        "source": "gnomAD",
+        "release": "graphql-2026-11-11 (3 entries), 2026-11-14 (5 entries), 2026-11-23 (1 entry) and 2026-12-07 (15 entries)",
+        "retrieved_at": "2026-11-23T19:22:03Z",
+        "license": "free (Broad)"
+      },
+      {
+        "source": "GWAS Catalog",
+        "release": "opentargets-2026-11-11 (3 entries); opentargets-2026-11-14 (4 carriers); gwas-catalog-rest-2026-11-14 (rs11591147); gwas-catalog-rest-2026-11-23 (rs10741657)",
+        "retrieved_at": "2026-11-23T19:22:03Z",
+        "license": "free (EMBL-EBI)"
+      },
+      {
+        "source": "CPIC",
+        "release": "cpic-api-2026-12-07 (capture pack v0.5.0; drug names and allele locations from supplement 2)",
+        "retrieved_at": "2026-11-23T19:22:03Z",
+        "license": "CC0 1.0 (CPIC curated content)"
+      },
+      {
+        "source": "gnomAD population groups",
+        "release": "gnomad_r2_1 graphql-2026-12-24 (8 variants)",
+        "retrieved_at": "2026-12-24T04:19:41Z",
+        "license": "free (Broad)"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "finding_id": "f_7b3ab91b401d",
+      "rsid": null,
+      "probe_id": null,
+      "chromosome": "10",
+      "position": 96521657,
+      "gene": "CYP2C19",
+      "condition": null,
+      "assayability": "snp",
+      "coverage": {
+        "state": "covered",
+        "source": "AncestryDNA TESTARRAY-1 file manifest"
+      },
+      "call": {
+        "state": "not_applicable"
+      },
+      "confidence": {
+        "annotation_mapping": {
+          "level": "high",
+          "basis": [
+            "rs4244285: rsID, chromosome and position agree with dbSNP snapshot",
+            "rs4244285: file build GRCh37 matches panel build GRCh37",
+            "rs4986893: rsID, chromosome and position agree with dbSNP snapshot",
+            "rs4986893: file build GRCh37 matches panel build GRCh37",
+            "rs12248560: rsID, chromosome and position agree with dbSNP snapshot",
+            "rs12248560: file build GRCh37 matches panel build GRCh37"
+          ]
+        },
+        "array_reliability": {
+          "rarity_class": "common",
+          "ppv_note": null
+        }
+      },
+      "evidence": {
+        "clinvar": null,
+        "snpedia": null,
+        "association": "none"
+      },
+      "state": "detected",
+      "caveats": [
+        "Array-based genotyping covers a small fraction of the genome (~0.02%), is chip-dependent, and is not diagnostic grade.",
+        "This is a question to bring to a doctor or pharmacist. It is not advice, a diagnosis or an instruction, and it does not say whether the test or medicine applies to you.",
+        "This result covers only the tested markers. It is not a clinical pharmacogenetic test, it cannot show which chromosome each marker is on, and gene copy-number changes are not assessed. A rare result should be confirmed by a clinical-grade test.",
+        "The tested alleles do not include every allele that matters in every population. A result showing none of the tested alleles does not describe alleles that are more common in other populations, and this report does not infer your ancestry."
+      ],
+      "references": [
+        {
+          "source": "dbSNP",
+          "url": "https://www.ncbi.nlm.nih.gov/snp/rs4244285"
+        },
+        {
+          "source": "ClinVar",
+          "url": "https://www.ncbi.nlm.nih.gov/clinvar/?term=rs4244285"
+        },
+        {
+          "source": "SNPedia",
+          "url": "https://www.snpedia.com/index.php/rs4244285"
+        },
+        {
+          "source": "gnomAD",
+          "url": "https://gnomad.broadinstitute.org/variant/10-96541616-G-A?dataset=gnomad_r2_1"
+        },
+        {
+          "source": "OMIM",
+          "url": "https://www.omim.org/search?search=rs4244285"
+        },
+        {
+          "source": "MedlinePlus Genetics",
+          "url": "https://medlineplus.gov/genetics/gene/cyp2c19/"
+        },
+        {
+          "source": "GeneReviews",
+          "url": "https://www.ncbi.nlm.nih.gov/books/?term=CYP2C19%20pharmacogenomics"
+        },
+        {
+          "source": "dbSNP",
+          "url": "https://www.ncbi.nlm.nih.gov/snp/rs4986893"
+        },
+        {
+          "source": "ClinVar",
+          "url": "https://www.ncbi.nlm.nih.gov/clinvar/?term=rs4986893"
+        },
+        {
+          "source": "SNPedia",
+          "url": "https://www.snpedia.com/index.php/rs4986893"
+        },
+        {
+          "source": "gnomAD",
+          "url": "https://gnomad.broadinstitute.org/variant/10-96540410-G-A?dataset=gnomad_r2_1"
+        },
+        {
+          "source": "OMIM",
+          "url": "https://www.omim.org/search?search=rs4986893"
+        },
+        {
+          "source": "dbSNP",
+          "url": "https://www.ncbi.nlm.nih.gov/snp/rs12248560"
+        },
+        {
+          "source": "ClinVar",
+          "url": "https://www.ncbi.nlm.nih.gov/clinvar/?term=rs12248560"
+        },
+        {
+          "source": "SNPedia",
+          "url": "https://www.snpedia.com/index.php/rs12248560"
+        },
+        {
+          "source": "gnomAD",
+          "url": "https://gnomad.broadinstitute.org/variant/10-96521657-C-T?dataset=gnomad_r2_1"
+        },
+        {
+          "source": "OMIM",
+          "url": "https://www.omim.org/search?search=rs12248560"
+        }
+      ],
+      "result_type": "pgx_gene",
+      "prompt": {
+        "kind": "drug",
+        "topic_id": "cpic-cyp2c19-medicines",
+        "basis": "cpic",
+        "source_ids": [
+          "cpic:cyp2c19-citalopram",
+          "cpic:cyp2c19-clopidogrel",
+          "cpic:cyp2c19-escitalopram",
+          "cpic:cyp2c19-lansoprazole"
+        ],
+        "cpic_level": "A",
+        "drugs": [
+          "citalopram",
+          "clopidogrel",
+          "escitalopram",
+          "lansoprazole"
+        ]
+      },
+      "pgx": {
+        "gene": "CYP2C19",
+        "class": "haplotype",
+        "defining_markers": [
+          {
+            "rsid": "rs4244285",
+            "effect_allele": "A",
+            "allele_name": "*2",
+            "state": "detected",
+            "zygosity": "het"
+          },
+          {
+            "rsid": "rs4986893",
+            "effect_allele": "A",
+            "allele_name": "*3",
+            "state": "covered_reference",
+            "zygosity": "hom_ref"
+          },
+          {
+            "rsid": "rs12248560",
+            "effect_allele": "T",
+            "allele_name": "*17",
+            "state": "covered_reference",
+            "zygosity": "hom_ref"
+          }
+        ],
+        "defining_total": 3,
+        "measured_count": 3,
+        "alleles_detected": [
+          "*2"
+        ],
+        "detected_markers": [
+          "rs4244285"
+        ],
+        "completeness": "complete",
+        "phasing": "not_needed",
+        "phenotype_term": "intermediate metabolizer",
+        "function_source_id": "guideline:cpic-cyp2c19-alleles"
+      },
+      "explanation": {
+        "text_id": "gene-enzyme-medicines",
+        "source_ids": [
+          "guideline:cpic-cyp2c19-alleles",
+          "cpic:cyp2c19-lansoprazole"
+        ]
+      }
+    }
+  ],
+  "contradictions": []
+}

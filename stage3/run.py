@@ -40,7 +40,7 @@ import render_html  # noqa: E402
 import prompt  # noqa: E402
 import validate_report  # noqa: E402
 import content  # noqa: E402
-from caveats import CAVEAT_REGISTRY  # noqa: E402
+from caveats import CAVEAT_REGISTRY, PLACED_CAVEAT_IDS  # noqa: E402
 from render_report import render  # noqa: E402
 from prompts import (GUIDELINE_TOPICS, GUIDELINES, PGX_DRUG_SENTENCE, PHENOTYPE_TERMS, PROMPT_KINDS, TOPICS,  # noqa: E402
                      confirmed_drugs, drugs_phrase, pgf_02u_text, words)
@@ -53,7 +53,7 @@ from prompts import (  # noqa: E402,F401
     discussion_prompt_claim, PGX_SCOPE, PGX_MARKER_ONLY, PGX_MARKER_ONLY_ONE, AS_HEMIZYGOUS, AS_UNCOUNTED,
     PGX_REASONS, PGX_FIELDS, _pgx_alleles, _pgx_term_printed, _pgx_allele_statement, _pgx_reason, pgx_gene_claim,
     pgx_missing_claim, new_type_claim, required_caveats, RESULT_TYPE_SECTIONS, STATE_ORDER, LEGACY_DETECTED_TITLE,
-    DETECTED_SECTION_ID, cx_claims, detected_first_section, resolved_list)
+    DETECTED_SECTION_ID, cx_claims, detected_first_section, resolved_list, INDEX_SECTION_ID, medicine_index_section)
 
 SECTION_ORDER = [
     ("detected", LEGACY_DETECTED_TITLE),
@@ -134,7 +134,7 @@ NOT_MEASURED_STATES = ("not_covered", "not_assayable")
 NOCALL_STATES = ("covered_nocall", "covered_uninterpretable")
 # Sections whose claims are never model-narrated (the skeleton keeps their text).
 # PGX-23, DP-25 (r217-F6): the two new-type sections are code-owned and never sent to a model.
-NON_STATE_SECTIONS = ("s_summary", "s_discussion_prompts", "s_pgx")
+NON_STATE_SECTIONS = ("s_summary", "s_discussion_prompts", "s_pgx", INDEX_SECTION_ID)  # RD-88: never sent
 
 
 def reference_claim_violations(findings, ir):
@@ -360,20 +360,29 @@ def _release_sections(findings, approved):
             # PGX-21, DP-22 (r217-F7): a new-type section carries every registered caveat its findings carry, and
             # always prompt_scope (r245 item 3).
             by_text = {text: key for key, text in CAVEAT_REGISTRY.items()}
+            # the rare caution comes from required_caveats alone: only a detected rare result calls for it
             caveat_ids = sorted(set(caveat_ids) | {"prompt_scope"} | {by_text[c] for f in group for c in f.get("caveats", ())
-                                                                    if c in by_text})
+                                                                    if c in by_text and by_text[c] != "rare_ppv"})
         claims = []
         for f in group:
             claims.append(readable_claim(f, (findings.get("provenance") or {}).get("inferred_sex")))
             claims += cx_claims(f, approved)
         if any(c["claim_id"].startswith("cx_frequency_") for c in claims):
             caveat_ids = sorted(set(caveat_ids) | {"frequency_scope"})  # RD-30
-        sections.append({
+        section = {
             "section_id": section_id,
             "title": title,
             "claims": claims,
             "caveat_ids": caveat_ids,
-        })
+        }
+        due = content.section_scope_caveats(section, findings, full=False)  # RD-86, RD-97
+        if due:
+            section["caveat_ids"] = sorted(set(caveat_ids) | set(due))
+        sections.append(section)
+        if result_type == "pgx_gene":
+            index = medicine_index_section(fs)  # RD-87: directly after s_pgx
+            if index:
+                sections.append(index)
     sections += _legacy_sections([f for f in fs if "result_type" not in f])
     sections += _contradiction_sections(findings)
     # RD-40: built last, so that a finding a frame refuses is refused with that frame's own message
@@ -399,6 +408,17 @@ def template_ir(findings, findings_hash, approved=None):
     byte-for-byte.
     """
     fs = findings["findings"]
+    provenance = findings.get("provenance")
+    build = provenance.get("genome_build") if isinstance(provenance, dict) else None
+    for f in fs:
+        # D-F02: a result with no held frequency and without its warning is refused, on every route, before any call
+        problem = content.unheld_caution_problem(f)
+        if problem:
+            raise ReportRefused(problem)
+        # RD-86: so is a listed trait without its approved population record
+        problem = content.population_record_problem(f, build)
+        if problem:
+            raise ReportRefused(content.population_record_message("finding %s" % f.get("finding_id"), problem))
     if any("result_type" in f for f in fs):
         sections = _release_sections(findings, approved)
     else:
@@ -485,7 +505,7 @@ def _unfenced(text):
 
 
 # RD-79: what only code writes. A model reply that holds any of it is discarded whole.
-RESERVED_WORD = re.compile(r"(?<![A-Za-z0-9_])(?:cx_|dl_)|s_detected_first|frequency_scope")
+RESERVED_WORD = re.compile(r"(?<![A-Za-z0-9_])(?:cx_|dl_|mi_)|s_detected_first|s_medicine_index|frequency_scope")
 # The first path component as validate_report.split_path reads it: the name, with or without indexes
 RESERVED_PATH = re.compile(r'"field_path"\s*:\s*"(?:direction|frequency|explanation)(?:\[\d+\])*(?=[".]|\Z)')
 UNICODE_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
@@ -580,8 +600,32 @@ def parse_and_check(text, findings_path, findings, restore=False, approved=None,
         report.pop("generated_by", None)  # only code labels a report as template-made
         if restore:
             restore_code_owned(report, findings, approved)
+            place_code_caveats(report, findings)
     errors, _ = check_report(findings_path, report, findings, approved, route)
     return report, errors
+
+
+def place_code_caveats(report, findings):
+    """D-F02, F02, F06, RD-86, RD-97 (v0.7.0 S3): on the full route code places these caveats, never the model. In every
+    document `rare_ppv` leaves a section that cites no detected rare or ultra_rare result. In every release document the
+    placed ids also leave every model section and are added to each section whose citations call for them. A section of
+    another shape is left for the validator to refuse."""
+    if not isinstance(report.get("sections"), list):
+        return
+    release = any("result_type" in f for f in findings["findings"])
+    for section in report["sections"]:
+        if not isinstance(section, dict) or not isinstance(section.get("caveat_ids"), list):
+            continue
+        needs_confirm, no_rare = content.section_cautions(section, findings)
+        if no_rare:
+            section["caveat_ids"] = [c for c in section["caveat_ids"] if c != "rare_ppv"]
+        if not release:
+            continue
+        dropped = ("array_confirm",) + content.SCOPE_CAVEAT_IDS
+        section["caveat_ids"] = [c for c in section["caveat_ids"] if c not in dropped]
+        if needs_confirm:
+            section["caveat_ids"].append("array_confirm")
+        section["caveat_ids"] += content.section_scope_caveats(section, findings, full=True)
 
 
 def restore_code_owned(report, findings, approved=None):
@@ -628,16 +672,23 @@ def restore_code_owned(report, findings, approved=None):
 
 def narratable_violations(findings, errors):
     """DP-25: a repair request goes back to the model, so a violation that names a new-type finding, its claim, its
-    gene or its section is reported without those names."""
+    gene or its section is reported without those names. D-F02, RD-86, RD-97: a violation that names a caveat code
+    places, or holds its text, is replaced by one that names neither."""
     names = set()
     for f in findings.get("findings", []):
         if f.get("finding_id") in prompt.new_type_ids(findings):
             names |= {f["finding_id"], f["finding_id"][2:]}
             names |= {v for v in (f.get("gene"), f.get("rsid")) if isinstance(v, str) and v}
     names |= set(validate_report.NEW_TYPE_SECTIONS.values()) | set(validate_report.NEW_TYPE_SECTIONS)
-    return [(code, msg) if not any(n in str(msg) for n in names)
-            else (code, "a code-owned section failed validation; do not write discussion-prompt or "
-                        "pharmacogenomic text") for code, msg in errors]
+    placed = PLACED_CAVEAT_IDS + tuple(CAVEAT_REGISTRY[key] for key in PLACED_CAVEAT_IDS)
+    shown = []
+    for code, msg in errors:
+        if any(n in str(msg) for n in names):
+            msg = "a code-owned section failed validation; do not write discussion-prompt or pharmacogenomic text"
+        elif any(part in str(msg) for part in placed):
+            msg = "a section failed validation on its caveat_ids; it must be a list of allowed caveat ids"
+        shown.append((code, msg))
+    return shown
 
 
 MAX_VIOLATIONS_SHOWN = 20

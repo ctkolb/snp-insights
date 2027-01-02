@@ -79,14 +79,15 @@ and stand behind generated code as if you wrote it.
   survivor.
 - `scripts/runtmp.py`, `scripts/tmp_audit.py`, `scripts/tmp_sweep.py` - owned run-root helper, read-only temp audit, and list-only stale sweep (see docs/test-temp-cleanup.md).
 
-## Current state (v0.6.0 shipped)
+## Current state (v0.6.0 shipped; v0.7.0 awaiting the owner's tag)
 
 v0.5.1 shipped (tagged v0.5.1). It is a patch release that changes only the
 sex-inference rule (issue 23) and small follow-ups, with no new result kind and no
 new panel entry. v0.5.0 shipped earlier (tagged v0.5.0). It added two
 discussion-prompt entries and twelve pharmacogenomics entries (seven genes) to the
-nine entries of v0.3.0 and v0.4.0, whose markers and calls are unchanged: the shipped
-panel is a curated twenty-four-entry panel (eight health entries, two trait entries).
+nine entries of v0.3.0 and v0.4.0, whose markers and calls are unchanged: the candidate
+panel is a curated twenty-seven-entry panel (eleven health entries, two trait entries).
+Three of the carrier entries were added in v0.7.0.
 v0.4.0 added the disease-association contract (docs/disease-associations.md) and its
 checkers; no disease association met the contract, and the reasons are recorded in
 docs/panel-curation.md. v0.6.0 shipped (tagged v0.6.0): for a
@@ -94,11 +95,13 @@ release-format document the template report gains a list of detected results as 
 first section and moves its citation tags to reference lists; where a finding has the
 approved field, it adds an explanation and, for a detected result only, a sentence on
 trait direction or frequency; `run` also writes an HTML copy of the report; there is
-no new panel entry and no new result kind. panel_version is 0.6.0, and for a
+no new panel entry and no new result kind. v0.7.0 is a release candidate until the
+owner tags it: it adds those three carrier entries and an index of the medicine names
+that gene results print, with no new result kind. panel_version is 0.7.0, and for a
 release-format document the template report keeps the titles, ids and order of the
 v0.5.1 sections, all after that new first section, the owner-checkpoint procedure
 (docs/owner-checkpoint.md) and the accepted-limits register
-(docs/accepted-limits.md) stand. The package version is 0.6.0. Each release's
+(docs/accepted-limits.md) stand. The package version is 0.7.0. Each release's
 real-file run is the owner's local checkpoint, and the merge, the tag and the
 publication of a release are the owner's: see docs/roadmap.md.
 
@@ -121,7 +124,7 @@ Priority order (rough):
 1. **Real-data validation** (after reviewed CI/local integration and release
    planning). The owner performs the private checkpoint described above; coding
    sessions validate parser and call-state behavior with synthetic fixtures.
-2. **Curate a usable panel — DONE for v0.3.0; merged panel in v0.5.0 (tagged v0.5.0), unchanged in v0.5.1 (tagged v0.5.1); v0.6.0 (tagged v0.6.0) keeps the same markers and call rules and adds content fields** (eight health entries, two trait entries; see docs/panel-curation.md).
+2. **Curate a usable panel — DONE for v0.3.0; merged panel in v0.5.0 (tagged v0.5.0), unchanged in v0.5.1 (tagged v0.5.1); v0.6.0 (tagged v0.6.0) keeps the same markers and call rules and adds content fields; v0.7.0 (a release candidate until the owner tags it) adds three carrier entries** (eleven health entries, two trait entries; see docs/panel-curation.md).
 3. **Single entrypoint CLI — DONE.** `python -m snp_insights` and a
    `snp-insights` console script wrap `fetch`, `build-panel`, `check-raw`,
    `annotate`, `narrate`, and `run` (annotate → narrate); `pyproject.toml` and

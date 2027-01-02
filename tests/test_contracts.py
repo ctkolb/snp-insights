@@ -2692,6 +2692,8 @@ def _replicate_all(trp, tables, aliases, pack, parser=None):
 @rc_gate("RC.rc4_five_row_changes_on_the_shipped_t4")
 def _rc_rc4_five_row_changes():
     trp, tables, aliases, pack = _t4_world()
+    # pin move v0.7.0 S2: the replication outcomes of the T4 rows of before the S2 curation
+    tables = dict(tables, T4=trp.v070s2_prior_tables(tables)["T4"])
     t4 = {r["row id"]: r for r in tables["T4"]}
     for rid, (rs, cell) in RC4_FIVE_ROWS.items():
         row = t4.get(rid)
@@ -2714,7 +2716,8 @@ def _rc_rc4_five_row_changes():
     # pin move r233 item 2: the two included discussion prompts are staged as well
     # pin move r255 item 4 (owner answer C1 was temporary): the exemption is retired with the merge, so CFTR counts: ten
     # health and trait entries are included in the shipped T1 (the nine curated entries and CFTR). Was: nine.
-    included = [r for r in trp.shipped_t1_rows(tables["T1"]) if r["decision"] == "included"]
+    # pin move v0.7.0 S3: the named drop of the three merged carriers
+    included = [r for r in trp.shipped_t1_rows(trp.v070s3_prior_rows(tables["T1"])) if r["decision"] == "included"]
     _require("ten entries are included in the shipped T1: %d" % len(included), len(included) == 10)
     # pin move (S2 BUILD #4): the base is the frozen float parser of v0.4.0; production is now the exact parser
     base = _replicate_all(trp, tables, aliases, pack, parser=legacy_parse_p)
@@ -3245,14 +3248,21 @@ def _rc_text_is_final_and_generic():
     # pin move r266 item 6 (owner answer "Approve all."): AL-069 to AL-071 (S4) follow AL-068, so every index from the end moves by three
     # pin move v0.6.0 S5b (owner decision G7): AL-072 to AL-088 follow AL-071, so every index from the end moves by 17
     # pin move v0.6.0 S5 (owner decisions G7 and G25): AL-089 follows AL-088, so every index from the end moves by one more
+    # pin move v0.7.0 S0: AL-090 to AL-093 follow AL-089, so every index from the end moves by four
+    # pin move v0.7.0 S1 (owner accepted S1-F02, 2026-12-31): AL-094 follows AL-093, so every index from the end moves by one
+    # pin move v0.7.0 S2: AL-095 to AL-097 follow AL-094, so every index from the end moves by three
     _require("the register ends at AL-056 (the only S1 row, owner-accepted S1-R194-N01), then AL-057 to AL-059 (S2), "
-             "then AL-060 to AL-068 (S3), then AL-069 to AL-071 (S4), then AL-072 to AL-089 (v0.6.0): %r" % rows[-35:],
-             [r[0] for r in rows[-35:]] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+             "then AL-060 to AL-068 (S3), then AL-069 to AL-071 (S4), then AL-072 to AL-089 (v0.6.0), then AL-090 to AL-101 (v0.7.0): %r" % rows[-47:],
+             [r[0] for r in rows[-47:]] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
                                            "AL-060", "AL-061", "AL-062", "AL-063", "AL-064",
                                            "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071",
-                                           "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088", "AL-089"]
-             and rows[-34][1] == "S1" and [r[1] for r in rows[-33:-30]] == ["S2", "S2", "S2"]
-             and [r[1] for r in rows[-30:-21]] == ["S3"] * 9 and [r[1] for r in rows[-21:-18]] == ["S4"] * 3)
+                                           "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088", "AL-089",
+                                                  "AL-090", "AL-091", "AL-092", "AL-093", "AL-094", "AL-095", "AL-096", "AL-097",
+                                                  "AL-098", "AL-099", "AL-100", "AL-101"]
+             # pin move v0.7.0 S3: AL-098 and AL-099 follow AL-097, so every index from the end moves by two
+             # pin move v0.7.0 S4: AL-100 and AL-101 follow AL-099, so every index from the end moves by two
+             and rows[-46][1] == "S1" and [r[1] for r in rows[-45:-42]] == ["S2", "S2", "S2"]
+             and [r[1] for r in rows[-42:-33]] == ["S3"] * 9 and [r[1] for r in rows[-33:-30]] == ["S4"] * 3)
     _require("Q-8 fallback sentence present", "no palindromic entry without a public data-side forward-strand statement" in _flat(text))
     return True
 
@@ -3299,6 +3309,7 @@ def _s2_table_pins_per_rule():
     """RC-0.2, RC-4.6: every T4 row other than the five keeps its drop code and its claim; every status other than
     the two of RC-4.3 is unchanged; the nine entries and the two T1 claims are unchanged. Passes on the base."""
     trp, tables, aliases, pack = _t4_world()
+    tables = dict(tables, T4=trp.v070s2_prior_tables(tables)["T4"])  # pin move v0.7.0 S2: the pre-S2 T4 rows
     five = set(RC4_FIVE_ROWS)
     res = _replicate_all(trp, tables, aliases, pack)
     other = {rid: code for rs, (_, drops) in res.items() for rid, code in drops.items() if rid not in five}
@@ -3314,7 +3325,9 @@ def _s2_table_pins_per_rule():
     # pin move r255 item 4: the ten included health and trait entries, CFTR now among them (was: the nine)
     _require("the ten included entries are the nine curated entries and CFTR",
              # the exemption of r241 item 1 (owner answer C1) is retired with the merge
-             tuple(sorted(r["rsID"] for r in trp.shipped_t1_rows(tables["T1"]) if r["decision"] == "included"))
+             # pin move v0.7.0 S3: the named drop of the three merged carriers
+             tuple(sorted(r["rsID"] for r in trp.shipped_t1_rows(trp.v070s3_prior_rows(tables["T1"]))
+                          if r["decision"] == "included"))
              == S2_T1_INCLUDED)
     # pin move r233 item 2: S3 decided the two Lp(a) rows (the LPA prompt route; rs3798220 single-study)
     _require("rs10455872 is the included LPA prompt row in T1 (S3 decided)", t1["rs10455872"]["decision"] == "included"
@@ -3330,11 +3343,13 @@ def _s2_t3_outcomes_pinned():
     """RC-3.6: the T3 outcomes of the seven shipped health rows and of the excluded inheritance-unresolved rows are
     unchanged. Passes on the base."""
     trp, tables, _, _ = _t4_world()
+    tables = dict(tables, T3=trp.v070s2_prior_tables(tables)["T3"])  # pin move v0.7.0 S2: the pre-S2 T3 rows
     t1, t3 = {r["rsID"]: r for r in tables["T1"]}, tables["T3"]
     rows = [[r["rsID"], r["model"], r["inheritance sources (typed ids)"], r["one-copy meaning"], r["two-copy meaning"]] for r in t3]
     _require("16 T3 rows, every cell as pinned", len(rows) == 16 and _s2_sha(rows) == S2_T3_ROWS_SHA256)
     # pin move r255 item 4: no row is exempt after the merge; the eight health rows (CFTR included) keep their model
-    shipped = {r["rsID"] for r in trp.shipped_t1_rows(tables["T1"])}
+    # pin move v0.7.0 S3: the named drop of the three merged carriers
+    shipped = {r["rsID"] for r in trp.shipped_t1_rows(trp.v070s3_prior_rows(tables["T1"]))}
     health = {r["rsID"]: r["model"] for r in t3 if t1[r["rsID"]]["decision"] == "included" and r["rsID"] in shipped}
     _require("the eight shipped health rows keep their model: %r" % health, health == S2_T3_HEALTH_ROWS)
     unresolved = tuple(r["rsID"] for r in t3 if r["model"] == "UNRESOLVED")
@@ -3722,13 +3737,19 @@ def _s2_last_row_pin_moves():
     # pin move r266 item 6: AL-069 to AL-071 (S4) follow AL-068, so the three S2 rows sit three places further from the end
     # pin move v0.6.0 S5b (owner decision G7): AL-072 to AL-088 follow AL-071
     # pin move v0.6.0 S5 (owner decisions G7 and G25): AL-089 follows AL-088
+    # pin move v0.7.0 S0: AL-090 to AL-093 follow AL-089, so every index from the end moves by four
+    # pin move v0.7.0 S1 (owner accepted S1-F02, 2026-12-31): AL-094 follows AL-093, so every index from the end moves by one
+    # pin move v0.7.0 S2 (F05): AL-095 to AL-097 follow AL-094, so every index from the end moves by three
     _require("the register is in order and ends AL-055 to AL-059, then AL-060 to AL-068, then AL-069 to AL-071, "
-             "then AL-072 to AL-089: %r" % ids[-35:],
-             ids == sorted(ids) and ids[-35:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
+             "then AL-072 to AL-089, then AL-090 to AL-101: %r" % ids[-47:],
+             ids == sorted(ids) and ids[-47:] == ["AL-055", "AL-056", "AL-057", "AL-058", "AL-059",
                                                   "AL-060", "AL-061", "AL-062", "AL-063", "AL-064",
                                                   "AL-065", "AL-066", "AL-067", "AL-068", "AL-069", "AL-070", "AL-071",
-                                                  "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088", "AL-089"])
-    for row, rule, old in ((rows[-33], "RC-4", "AL-021 and AL-048"), (rows[-32], "RC-1", "AL-014"), (rows[-31], "RC-2", "AUTO-1")):
+                                                  "AL-072", "AL-073", "AL-074", "AL-075", "AL-076", "AL-077", "AL-078", "AL-079", "AL-080", "AL-081", "AL-082", "AL-083", "AL-084", "AL-085", "AL-086", "AL-087", "AL-088", "AL-089",
+                                                  "AL-090", "AL-091", "AL-092", "AL-093", "AL-094", "AL-095", "AL-096", "AL-097",
+                                                  "AL-098", "AL-099", "AL-100", "AL-101"])
+    # pin move v0.7.0 S4: AL-100 and AL-101 follow AL-099, so every index from the end moves by two
+    for row, rule, old in ((rows[-45], "RC-4", "AL-021 and AL-048"), (rows[-44], "RC-1", "AL-014"), (rows[-43], "RC-2", "AUTO-1")):
         cells = [c.strip() for c in row.strip().strip("|").split("|")]
         _require("%s has the seven cells of the register: %d" % (cells[0], len(cells)), len(cells) == 7)
         _require("%s is the S2 row of %s, naming %s" % (cells[0], rule, old), cells[1] == "S2"
@@ -3835,6 +3856,12 @@ def _s2c5_sex_panel():
                                        v("rsMT1", "MT", 4000000, "C", "T")]}
 
 
+def _stamp_of_060(doc):
+    """v0.7.0 S4: the document states this release; the pin holds the stamp 0.6.0, put back before it is read."""
+    _require("the document states 0.7.0", doc["provenance"]["pipeline_version"] == "0.7.0")
+    return importlib.import_module("test_report_content").restore_stamp_060(doc)
+
+
 def s2c5_raw_sex_artifacts():
     annotate = importlib.import_module("annotate")
     stage3 = importlib.import_module("run")
@@ -3844,6 +3871,8 @@ def s2c5_raw_sex_artifacts():
     for name, panel in (("sex_panel", _s2c5_sex_panel()), ("release_panel", release)):
         doc = annotate.build_findings(os.path.join(ROOT, "fixtures", "raw.sex.txt"), panel, {})
         doc["provenance"]["generated_at"] = CHAR9_FIXED_AT
+        if name == "sex_panel":  # compared directly; the release panel goes through the projection below
+            doc = _stamp_of_060(doc)
         ir = stage3.template_ir(doc, "0" * 64)
         md = None
         if name == "release_panel":
@@ -6763,7 +6792,11 @@ def _s2r7f_b2_full_payload_of_existing_documents_as_at_base():
     caveats = importlib.import_module("caveats")
     # pin move v0.6.0 S3 (RD-30): the additions were exactly NEW_TYPE_CAVEAT_IDS; the content caveat joins them
     _require("the content caveat ids", caveats.CONTENT_CAVEAT_IDS == ("frequency_scope",))
-    added = set(caveats.NEW_TYPE_CAVEAT_IDS) | set(caveats.CONTENT_CAVEAT_IDS)
+    # pin move v0.7.0 S3 (D-F02): the caution that code places joins them; it is never offered to a model
+    # pin move v0.7.0 S3 (RD-86, RD-97): the two scope caveats join the ids that code places
+    _require("the code-placed caveat ids",
+             caveats.PLACED_CAVEAT_IDS == ("array_confirm", "ancestry_frequency", "vkorc1_scope"))
+    added = set(caveats.NEW_TYPE_CAVEAT_IDS) | set(caveats.CONTENT_CAVEAT_IDS) | set(caveats.PLACED_CAVEAT_IDS)
     _require("the new-type and content ids are exactly the registry's additions since base 5a50d12",
              set(caveats.CAVEAT_REGISTRY) - added == set(S2R7F_BASE_CAVEAT_IDS)
              and added <= set(caveats.CAVEAT_REGISTRY))
@@ -6774,7 +6807,7 @@ def _s2r7f_b2_full_payload_of_existing_documents_as_at_base():
         real = s2r7_annotator_doc("targets.release-panel.json", raw)
         _require("%s: the version as written %r" % (raw, real["schema_version"]),
                  real["schema_version"] == _s2_versions()[0])
-        doc = _s2r7f_at_base_places(real)
+        doc = _s2r7f_at_base_places(_stamp_of_060(real))
         # A last source row that differs in any one field must stay (R346-3).
         for field in trp.S2_ADDED_SOURCE_ROWS[-1]:
             other = json.loads(json.dumps(real))
@@ -6804,7 +6837,7 @@ def _s2r7f_b2_full_payload_of_existing_documents_as_at_base():
         _require("%s/%s: no new-type caveat id is offered" % (raw, mode),
                  not any(k in allowed for k in ("prompt_scope", "pgx_limits", "pgx_population", "g6pd_scope")))
         # the control without content: the panel without the additions gives the pinned payload with nothing set
-        plain = s2r7_annotator_doc("targets.release-panel.json", raw, panel=bare)
+        plain = _stamp_of_060(s2r7_annotator_doc("targets.release-panel.json", raw, panel=bare))
         _require("%s: the document without content is 1.2.0" % raw, plain["schema_version"] == "1.2.0")
         got = hashlib.sha256(json.dumps(prompt.build_messages(plain, "0" * 64, **kw), sort_keys=True).encode()).hexdigest()
         _require("%s/%s: without content the payload differs: %s" % (raw, mode, got), got == S2R7F_R259_PAYLOADS[(raw, mode)])
@@ -7343,7 +7376,7 @@ def _s3b8_02u_claim_checks(run_mod, prompt, doc, f):
         prompts_mod.DRUGS.clear()
         prompts_mod.DRUGS.update(saved)
     _require("more than four drugs: the cap and the registry clause: %r" % text5, "starting zeta medicine, other medicine, "
-             "third medicine, fourth medicine and other medicines in the same guideline." in text5 and "fifth" not in text5)
+             "third medicine, fourth medicine and other medicines linked to this gene." in text5 and "fifth" not in text5)
     # pin move r254 item 2 (DP-33, owner decision S4 D-3): the exclusion is now the filter, not a refusal: the full
     # payload carries neither the PGF-02u frame nor the gene result.
     sent = json.dumps(prompt.build_messages(doc, "0" * 64))
@@ -8415,7 +8448,9 @@ def _r245_label_equal_to_the_gene_is_not_repeated():
             twice = "%s (%s)" % (f["gene"], f["gene"])
             _require("%s repeated in %r" % (twice, [t for t in texts if twice in t]), not any(twice in t for t in texts))
     genes = {f["gene"]: f for f in doc["findings"] if f.get("result_type") == "pgx_gene"}
-    by_fid = {c["citations"][0]["finding_id"]: c["text"] for s in ir["sections"] for c in s["claims"]}
+    # RD-96 (v0.7.0 S3): the medicine index cites the gene results and is no claim of theirs
+    by_fid = {c["citations"][0]["finding_id"]: c["text"] for s in ir["sections"] if s["section_id"] != "s_medicine_index"
+              for c in s["claims"]}
     for gene in ("DPYD", "SLCO1B1", "NUDT15"):
         _require("%s claim opens with %r: %r" % (gene, gene + ":", by_fid[genes[gene]["finding_id"]]),
                  by_fid[genes[gene]["finding_id"]].startswith(gene + ": "))
@@ -8864,7 +8899,7 @@ def _r246_staged_detected():
                           drugs="capecitabine or fluorouracil"),
         "SLCO1B1": r246_text("PGF-02", "SLCO1B1", "one", "one", statement=r246_as1("one copy of the rs4149056 variant"),
                              reason=R246_REASON_SINGLE,
-                             drugs="atorvastatin, fluvastatin, lovastatin, pitavastatin and other medicines in the same guideline"),
+                             drugs="atorvastatin, fluvastatin, lovastatin, pitavastatin and other medicines linked to this gene"),
     }
     for gene, text in want.items():
         f = [x for x in doc["findings"] if x.get("gene") == gene][0]
@@ -9375,6 +9410,8 @@ def run(check):
     for name, fn in R264_GATES:
         attempt(name, fn)
     for name, fn in R276_GATES:
+        attempt(name, fn)
+    for name, fn in V070S0_GATES:
         attempt(name, fn)
 
 
@@ -10756,6 +10793,8 @@ def _r254_relabel(ir, label):
     out = json.loads(json.dumps(ir))
     if label is None:
         out.pop("generated_by", None)
+        # RD-94 (v0.7.0 S3): a report with no label is the shape of a full reply, which holds no medicine index
+        out["sections"] = [s for s in out["sections"] if s["section_id"] != "s_medicine_index"]
     else:
         out["generated_by"] = label
     return out
@@ -11783,12 +11822,12 @@ def r260_phrase_names(phrase, display):
 def _r260_f01_drugs_phrase():
     """DP-16, DP-17, PGX-16 (F-01): `drugs_phrase` joins up to four registry names by ", " with " or " before the last
     ("A or B", "A, B or C", "A, B, C or D"), and more than four give the first four, ", " and the fixed registry clause
-    ("A, B, C, D and other medicines in the same guideline": the clause is the registry phrase and keeps its "and").
+    ("A, B, C, D and other medicines linked to this gene": the clause is the registry phrase and keeps its "and").
     The oracle reads the join rule and the clause from the contract text."""
     prompts = importlib.import_module("prompts")
     sep, last, clause = r260_contract_join()
     _require("the contract rule is ', ' and ' or ', the clause the fixed phrase: %r" % ((sep, last, clause),),
-             (sep, last, clause) == (", ", " or ", "and other medicines in the same guideline"))
+             (sep, last, clause) == (", ", " or ", "and other medicines linked to this gene"))
     keys = sorted(prompts.DRUGS)[:7]
     for n in range(1, 8):
         want = r260_drugs_oracle([prompts.DRUGS[k]["display_name"] for k in keys[:n]])
@@ -11906,7 +11945,8 @@ def _r260_f10_readme_excerpt():
     trp = _trp()
     doc = trp._r256_release_cache()["raw.release.synthetic.txt"][0]
     line = r260_expected_summary(doc)["cl_summary_total"]
-    _require("the expected total line names the findings: %r" % line, line.startswith("nineteen findings were examined: "))
+    # pin move v0.7.0 S3: nineteen findings and the three merged carriers
+    _require("the expected total line names the findings: %r" % line, line.startswith("twenty-two findings were examined: "))
     readme = _read(os.path.join(ROOT, "README.md"))
     # pin move v0.6.0 S3b (RD-51): the excerpt ends with its marker; was `"- " + line + " [f_" in readme`
     _require("README.md quotes %r" % line, "- " + line + " [ref " in readme)
@@ -12895,6 +12935,582 @@ def _r276_superset_table_refusals():
                  str(exc) == "%s: a single-marker gene has no superset allele (PGX-13)" % gene)
     else:
         raise GateError("a single-marker gene accepted a superset allele")
+    return True
+
+
+# =============================================================================
+# v0.7.0 S0 BUILD r430: the approved texts of the S0 contract amendments (sheet r428 as corrected by review r429). Each
+# gate holds its text literally, so a change of meaning that keeps the keywords still fails. Section 12 of
+# docs/report-content.md is held with its Markdown whitespace (r431 F2); in the other texts line wraps are not content.
+# =============================================================================
+V070S0_GATES = []
+
+
+def v070s0_gate(name):
+    def register(fn):
+        V070S0_GATES.append((name, fn))
+        return fn
+    return register
+
+
+V070S0_RC_DOC = os.path.join(DOCS, "report-content.md")
+
+V070S0_TITLE = '# Report-content contract (clauses RD-1 to RD-97)'
+# the status paragraph as the v0.7.0 S0 stage wrote it
+V070S0_STATUS_AT_S0 = r"""Status: the owner approved this contract for v0.6.0 on 2026-12-22. Each clause binds the stage it names; it is not
+implemented yet. Section 12 (RD-86 to RD-97) is the v0.7.0 amendment; its stages are stages of the v0.7.0 run."""
+# pin move v0.7.0 S4: the status paragraph states that v0.6.0 shipped
+V070S0_STATUS = r"""Status: the owner approved this contract for v0.6.0 on 2026-12-22; v0.6.0 shipped (tag v0.6.0) with clauses RD-1 to
+RD-85. Section 12 (RD-86 to RD-97) is the v0.7.0 amendment; its stages are stages of the v0.7.0 run. Each clause
+binds the stage it names."""
+V070S0_SECTION_INTRO = r"""## 12. v0.7.0: the ancestry sentence, the medicine index and the VKORC1 scope caveat
+
+These clauses add to the clauses above. Where one of them changes RD-6, RD-49, RD-75, RD-77, RD-79, RD-80, RD-81, RD-83
+or RD-85 it says so; every other clause stands as it is. They apply to release-format documents only."""
+V070S0_CLAUSES = {
+    86: r"""**RD-86 Ancestry sentence.** The caveat id `ancestry_frequency` has this fixed text:
+
+```text
+For at least one trait in this section, how common the effect allele is differs between populations. This report does not infer your ancestry.
+```
+
+A listed trait finding is a trait finding in any state whose rsID, GRCh37 placement and forward effect allele match an
+owner-approved population-evidence record for one of the following rsIDs. The closed list is: rs4988235, rs671,
+rs12913832, rs1800407, rs1805007, rs1805008, rs1426654, rs16891982, rs1042602, rs1801133.
+
+**Refusal (amended: v070-S3).** Refuse a listed release-format trait that has no approved record or differs in GRCh37
+chromosome, position or forward effect allele. At annotation, the existing build check first refuses an unsupported panel
+build or a conflicting stated input build. At panel build, validation and Stage 3 preflight, refuse a listed trait when
+its panel or findings provenance is not explicitly GRCh37. A trait-record diagnostic names the finding and failed item
+without echoing its value. Legacy entries without result_type are unaffected. The output directory remains unchanged on
+refusal. The approved records are held in code, and validation refuses under rule R13 whether or not a claim cites the
+trait.
+
+- In a code-owned report the section `s_traits` carries the caveat once exactly when one of its own claims cites a listed
+  trait finding. The Summary, `s_detected_first` and any other citation outside `s_traits` never call for it, and no other
+  section carries it.
+- In an accepted full-mode report the model names its own sections and claim ids. There every section except `s_summary`
+  that holds a claim citing a listed trait finding carries the caveat once, whatever its id, and no other section carries
+  it. A trait that no such section cites calls for none.
+
+Code places the caveat of this clause and that of RD-97 (`vkorc1_scope`), and no model does. No code-owned claim
+contains either caveat sentence. Code does not offer either id or insert either text into model instructions. The
+repair conversation echoes the model's reply verbatim, including any model-supplied occurrence of either id or text.
+Model-authored prose remains subject to existing wording checks. In the skeleton route a reply holds sentences only,
+and code builds the candidate with the caveat already placed. In the full route, for a reply that reads as a report,
+code removes both ids from every section the model wrote, puts back its own sections as today, places this caveat by
+the rule above, and only then validates, for every document, with or without a new-type finding; the report that
+passes, R6 included, is the one written. A reply that cannot be read so is refused as today. Attempts, the discard of
+RD-79 and the repair request do not change. The renderer and R6 read the same rule; R6 refuses a section that lacks
+the caveat, holds it twice or holds it against this rule, and either new caveat in a legacy document.
+
+In an accepted full-mode or skeleton report, model-written trait prose can imply ancestry. Code adds the caveat, and
+this run adds no semantic inference check; this is an accepted limit (owner decision D4 of 2026-12-29). Check: each
+listed rsID, supported and unsupported build cases at each entry point, the matched trait, each individual record
+mismatch and missing record, cited and uncited at validation, a state other than `detected`,
+a listed trait cited only outside `s_traits`, a wrong and a doubled placement; an accepted skeleton reply; an accepted
+full-mode reply with renamed and split sections and with an omitted trait; a full-mode reply for a document with no
+new-type finding; a full-mode reply that holds either id or either text together with an unrelated error, with the
+final R6 result and the exact first and repair requests; every route [v0.7.0 S3].""",
+    87: r"""**RD-87 Section.** A code-owned report of a document in which RD-89 lists at least one medicine has one section with id
+`s_medicine_index` and title "Medicines named by gene results", directly after `s_pgx`. A report in which no medicine is
+listed has no such section, and nothing is printed in its place. A legacy document never has it. An accepted full-mode
+report never has it, also where its gene section prints a medicine by name (owner decision E4 of 2026-12-29). The
+section holds the lines of RD-90 and then the scope claim, and nothing else: no "Read more" list and no contradiction.
+Its caveat list is exactly `array_limits` and each further id that R2 requires of a section for a finding a line cites
+(`rare_ppv`, `strand_ambiguous`). It does not hold `prompt_scope`, which stays in `s_pgx`: the scope claim RDM-03 states
+the scope of the index. In this it is an exception to the sentence of DP-22 of docs/discussion-prompts.md that a claim
+of a new type stands in a section with `prompt_scope` (owner decision E3 of 2026-12-29). It holds no caveat about one
+gene and none that explains the gene results: `pgx_limits`, `pgx_population`, `g6pd_scope`, `dpyd_coverage`,
+`tpmt_coverage` and `vkorc1_scope` stay in `s_pgx`. Check: presence, place and absence tests; an independently written
+expected caveat list for a document with a detected gene and a covered-reference gene with its own caveat; each excluded
+caveat, `prompt_scope` among them, inserted and refused; a document with gene results of which none names a medicine; an
+accepted full-mode report whose gene section names a medicine [v0.7.0 S3].""",
+    88: r"""**RD-88 Source.** Code builds the index from fields a findings document already holds (`state`, `result_type`, `gene`,
+`pgx`), from the medicine registry of DP-18 and the registries of PGX-3, by the code that gives the gene claim its
+medicine names. It reads no gene table. It adds no findings field and no schema version, and no model writes, reads or
+is sent any part of it. Check: the schema files do not change; captured requests are equal with and without the index
+[v0.7.0 S3].""",
+    89: r"""**RD-89 Which results list a medicine.** A gene result lists exactly the medicines that the sentence of its main claim
+prints by name, after the cap of PGX-16: at most four. The closing phrase "and other medicines linked to this gene"
+lists none. The index copies the names as the claim prints them; it checks them against no gene table and binds no table
+(owner decision E2 of 2026-12-29).
+
+| finding | listed medicines |
+|---|---|
+| `pgx_gene`, `detected`, with a confirmed allele (PGF-01, PGF-02) | the names the claim prints, from the medicines actionable for a confirmed allele (PGX-3) |
+| `pgx_gene`, `detected`, PGF-02u | the names the claim prints, from `pgx.ambiguous_drugs` |
+| `pgx_gene`, `detected`, any other (PGF-02m, or no actionable medicine) | none |
+| `pgx_gene` in any other state | none |
+| any other finding, a discussion prompt included | none |
+
+A findings file edited by hand can make a gene claim of PGF-02u print a medicine of another gene, and the index then
+prints it too; this is an accepted limit (severity HIGH, owner decision E2). Check: one case per row; a result with five
+or more medicines, whose fifth is not in the index; a PGF-02u result with no medicine common to all readings; a confirmed
+allele with no actionable medicine; a mutant at PGF-02m; the expected names written literally [v0.7.0 S3].""",
+    90: r"""**RD-90 Frames.** `<medicine>` is the display name of the drug registry. `<gene>` is the gene symbol. `<genes>` is the
+symbols joined by ", " with " and " before the last.
+
+| id | frame | when |
+|---|---|---|
+| RDM-01 | `<medicine>: named in the result for <gene>. Details: Pharmacogenomics.` | one gene |
+| RDM-02 | `<medicine>: named in the results for <genes>, which are read separately. Details: Pharmacogenomics.` | two or more genes |
+| RDM-03 | `This index only lists medicine names printed in the gene results under Pharmacogenomics. It says nothing about whether to use any medicine, and nothing about a medicine that is not listed here.` | last claim, always |
+
+There is no other wording. Check: literal expected strings in the tests, not produced by the frame code; the unchanged
+word scan of DP-21 and the validator's wording rules find nothing in any frame filled with any registered medicine
+[v0.7.0 S3].""",
+    91: r"""**RD-91 Order.** One line per listed medicine, ordered by display name and then medicine id, and inside a line the genes
+ordered by symbol. No order by CPIC level, evidence or importance, no grouping and no count. Check: order test and one
+mutant per order [v0.7.0 S3].""",
+    92: r"""**RD-92 Claim ids and citations.** A line has the id `mi_<drug id>`, the last claim `mi_scope`; no other claim id starts
+with `mi_`. A line cites, for each of its genes in order: `state`, `result_type`, `gene`, `pgx.class`, `pgx.phasing` and
+`pgx.alleles_detected`, and for PGF-02u also `pgx.ambiguous_drugs`. For a result with a confirmed allele the medicine is
+joined to those fields by the registries of PGX-3 (the allele's actionable medicines, the gene's own level A or B pair
+and, for a pair of the closed list, its route record); for PGF-02u it is a value of the cited `pgx.ambiguous_drugs`. No line cites
+`prompt.source_ids`: it is a capped list of gene-level pairs and no source for one medicine. A gene claim can name a
+medicine whose CPIC pair it does not cite; this is an accepted limit (owner decision D6 of 2026-12-29). `mi_scope` cites
+the `state` of every finding that a line cites, once each, in the order of first citation. Check: literal ordered citation
+lists; each citation removed, added and swapped [v0.7.0 S3].""",
+    93: r"""**RD-93 Rule R13 and the wording scan.** The section is accepted only as a whole: title, place, the exact claim list with
+its citations, and the exact caveat list. Apart from that, and whether R13 accepts the section or not, the wording scans
+of R12 for `pgx_gene` run on every claim and caveat of `s_medicine_index`, with the identifiers of the cited findings.
+An index claim has no exemption: no exact-text and no phenotype-sentence exemption applies to it, and none of a gene
+claim passes to it. A registered caveat of the section keeps the exact-text exemption that the pinned block
+`dp-exact-exempt` gives its id, as in `s_pgx`. No list and no exemption changes. The section is not added to the table of
+finding sections, whose closed frame is that of one finding. R2 and R12 apply to `s_pgx` as before. The claims are
+reserved claims in the sense of RD-6 and RD-49: they are never a finding's own section, and `mi_` and `s_medicine_index`
+are reserved content of RD-79, so a model reply that holds either is discarded whole. RD-4 does not apply to them: a line
+may cite several findings. Check: a valid index on a document with ordinary input passes R12 with `array_limits`; for
+each frame a missing, doubled, misplaced, changed and uncalled-for claim; a forbidden word in a line, refused by R12 and
+by R13, each asserted by its own code; the refusals of `s_pgx` still by their own codes; a changed word in the shared
+frame code killed by a literal expected sentence; a main claim removed while the index line stays; a reply with each
+reserved name [v0.7.0 S3].""",
+    94: r"""**RD-94 Amended rules and routes.** RD-77 gains one row: under R12, place, the claims of an accepted `s_medicine_index`
+may cite a new-type finding. Every other rule applies to them unchanged; a section that R13 does not accept gets no
+exemption. RD-75's inventory of reserved frames and its exception for an extra section also cover the medicine index
+section that is accepted as a whole under RD-87 and RD-90 to RD-94. Any other extra section that holds a claim, an
+incomplete index, and an index on an accepted full or legacy report are refused. The route table of RD-83 is extended
+for the index:
+
+| route | index, when RD-89 lists a medicine |
+|---|---|
+| template only; skeleton that fell back; full that fell back; nothing to narrate | required |
+| skeleton, accepted | required |
+| full, accepted | refused |
+| legacy document, every route | refused |
+| route not known, `generated_by` `template` or `model` | accepted when absent or exact |
+| route not known, `generated_by` absent | refused |
+
+When RD-89 lists no medicine the section is refused on every route. The rules of RD-83 for `s_detected_first`, `cx_` and
+`frequency_scope` are unchanged and independent, a part of that set included. A check that does not know the route cannot
+tell that an index was removed by hand from a stored report; this is an accepted limit (owner decision D5 of 2026-12-29).
+Check: each row with and without the section, and a stored v0.6.0 report with gene results, accepted unless it prints the
+earlier closing phrase of PGX-16. An unedited stored v0.6.0 report that prints "and other medicines in the same
+guideline" is refused; regenerate it from its original findings file with `narrate`, which needs no change to the
+findings (amended: v070-S3) [v0.7.0 S3].""",
+    95: r"""**RD-95 What the index never says.** No dose, no direction of a dose change or of an effect, no allele, no phenotype
+term, no CPIC level or tier, no instruction to start, stop, switch or avoid, no statement that a medicine is safe,
+unaffected or applies to the reader or that the reader takes or needs it, no statement about ancestry, no combined result
+of two genes, no count and no ranking, and no medicine that no gene result of this report prints by name. Check: as RD-90
+[v0.7.0 S3].""",
+    96: r"""**RD-96 What changes.** Added to RD-80: the section of RD-87 with its claims, caveat and reference lines, and the caveat
+lines of RD-86 and RD-97, in the report structure, the Markdown report and the HTML file. Added to RD-81: none of the
+three changes a findings byte of a shipped entry, an existing claim, an existing section or its order, an existing caveat
+text or a model request. Three comparisons show this, each by itself:
+
+1. *Layout.* The same findings, clock and approved content give a report of which the section of RD-87 and the two new
+   caveat ids are removed from the report structure before it is rendered. That structure, and the Markdown report and
+   HTML file rendered from it, equal the v0.6.0 ones. The page rendered without the removal is checked by itself: it
+   differs only by the index with its claim, caveat and reference rows, by the caveat lines, and by the reference ids and
+   links of every section after the index, whose section number is one higher; each claim link still leads to the row of
+   its own claim. The fixture has a cited section after the index (Traits), and a control with one altered link
+   destination is refused.
+2. *Panel.* On the expanded panel each shipped finding and each of its claims, taken by id, is equal to that of the
+   v0.6.0 panel. Every other difference (Summary counts, list lines, a new section, a caveat line, the findings hash) is
+   listed and traced to an approved new entry.
+3. *Version stamps* that the owner moves in v0.7.0 S4 are checked by putting the old stamp back.
+
+The pins of RD-85 stay unedited; new exact comparisons of v0.6.0 and v0.7.0 fixtures stand beside them. Check: these
+three comparisons [v0.7.0 S3, S4].""",
+    97: r"""**RD-97 VKORC1 scope caveat.** The caveat id `vkorc1_scope` has this fixed text:
+
+```text
+VKORC1 has one defining marker in this report. Other genes and other factors can also matter for the response to medicines, and this report does not combine them with the VKORC1 result.
+```
+
+It names no medicine and stays true in every state. A section `s_pgx` that cites a VKORC1 gene result carries it once, in
+every state of that result; no other section carries it, the index, the Summary and `s_detected_first` included. It is a
+caveat about one gene in the sense of PGX-21, offered to no model. It states no dose and combines no result. Check: each state; absence from the index and from a report with no VKORC1 result; absence from the
+Summary and from `s_detected_first` where those cite VKORC1, a caveat put there refused by R6; a missing and a
+doubled one in `s_pgx` refused by R6; the literal text [v0.7.0 S3].
+
+| priority of the v0.7.0 run sheet | clauses |
+|---|---|
+| 1: a result that is wrong for the reader, or a medicine named without its route | RD-89, RD-92 |
+| 2: wording that reads as advice or infers ancestry | RD-86, RD-90, RD-95, RD-97 |
+| 3: a number or claim with no cited field, or a weaker validator | RD-92 to RD-94 |
+| 5: an unintended change to a shipped finding or sentence | RD-96 |""",
+}
+V070S0_STATE_ROWS = (
+    '| finding | listed medicines |',
+    '|---|---|',
+    '| `pgx_gene`, `detected`, with a confirmed allele (PGF-01, PGF-02) | the names the claim prints, from the medicines actionable for a confirmed allele (PGX-3) |',
+    '| `pgx_gene`, `detected`, PGF-02u | the names the claim prints, from `pgx.ambiguous_drugs` |',
+    '| `pgx_gene`, `detected`, any other (PGF-02m, or no actionable medicine) | none |',
+    '| `pgx_gene` in any other state | none |',
+    '| any other finding, a discussion prompt included | none |',
+)
+V070S0_ROUTE_ROWS = (
+    '| route | index, when RD-89 lists a medicine |',
+    '|---|---|',
+    '| template only; skeleton that fell back; full that fell back; nothing to narrate | required |',
+    '| skeleton, accepted | required |',
+    '| full, accepted | refused |',
+    '| legacy document, every route | refused |',
+    '| route not known, `generated_by` `template` or `model` | accepted when absent or exact |',
+    '| route not known, `generated_by` absent | refused |',
+)
+V070S0_RSIDS = ("rs4988235", "rs671", "rs12913832", "rs1800407", "rs1805007",
+                "rs1805008", "rs1426654", "rs16891982", "rs1042602", "rs1801133")
+V070S0_FIXED_TEXTS = (
+    'For at least one trait in this section, how common the effect allele is differs between populations. This report does not infer your ancestry.',
+    'VKORC1 has one defining marker in this report. Other genes and other factors can also matter for the response to medicines, and this report does not combine them with the VKORC1 result.',
+)
+
+
+def _v070s0_section_12():
+    text = _doc_text(V070S0_RC_DOC)
+    _require("one section 12", text.count("\n## 12. ") == 1)
+    return text, text[text.index("\n## 12. ") + 1:]
+
+
+def _v070s0_clause(n):
+    _text, sec = _v070s0_section_12()
+    _require("RD-%d is defined once" % n, sec.count("\n**RD-%d " % n) == 1)
+    start = sec.index("\n**RD-%d " % n) + 1
+    end = sec.find("\n**RD-%d " % (n + 1), start)
+    return sec[start:] if n == 97 else sec[start:end]
+
+
+@v070s0_gate("V070S0.report_content_v070_section")
+def _v070s0_report_content_section():
+    """G3: title, status and section 12; the opening of section 12 and each of RD-86 to RD-97 equal their approved texts
+    with their Markdown whitespace, and the state table, the route table, the ten rsIDs and the two fixed texts stand as
+    literal values."""
+    text, sec = _v070s0_section_12()
+    _require("the title names RD-1 to RD-97", text.split("\n")[0] == V070S0_TITLE)
+    _require("the status paragraph is the approved one", _flat(V070S0_STATUS) in [_flat(p) for p in text.split("\n\n")])
+    _require("the heading and opening of section 12",
+             sec[:sec.index("\n**RD-86 ")] == V070S0_SECTION_INTRO + "\n")
+    _require("the clauses of section 12 are RD-86 to RD-97, each once and in order",
+             re.findall(r"^\*\*RD-([0-9]+) ", sec, re.M) == [str(n) for n in range(86, 98)])
+    for n, approved in V070S0_CLAUSES.items():
+        _require("RD-%d equals its approved text" % n, _v070s0_clause(n) == approved + "\n")
+    for n, rows in ((89, V070S0_STATE_ROWS), (94, V070S0_ROUTE_ROWS)):
+        got = tuple(l for l in _v070s0_clause(n).split("\n") if l.startswith("|"))
+        _require("the table of RD-%d: %r" % (n, got), got == rows)
+    listed = _v070s0_clause(86).split("The closed list is:")[1].split("\n\n")[0]
+    _require("the ten rsIDs of RD-86", tuple(re.findall(r"rs[0-9]+", listed)) == V070S0_RSIDS)
+    _require("the two fixed texts", tuple(re.findall(r"^```text\n(.*?)\n```", sec, re.M | re.S)) == V070S0_FIXED_TEXTS)
+    return True
+
+
+@v070s0_gate("V070S0.index_sentences_pass_the_wording_rules")
+def _v070s0_index_sentences():
+    """G4: every frame filled with every registered medicine, and both fixed texts, pass R12 as a gene section's text."""
+    prompts, validator = _prompts(), importlib.import_module("validate_report")
+    _text, sec = _v070s0_section_12()
+    frames = dict(re.findall(r"^\| (RDM-[0-9]+) \| `(.*?)` \|", sec, re.M))
+    _require("the frame labels are exactly RDM-01 to RDM-03: %r" % sorted(frames),
+             sorted(frames) == ["RDM-01", "RDM-02", "RDM-03"])
+    fixed = re.findall(r"^```text\n(.*?)\n```", sec, re.M | re.S)
+    _require("there are exactly two fixed texts", len(fixed) == 2)
+    ancestry, vkorc1 = fixed
+
+    def cited(*genes):
+        return validator.r12_cited_identifiers([{"gene": g} for g in genes])
+
+    names = [prompts.DRUGS[d]["display_name"] for d in sorted(prompts.DRUGS)]
+    _require("the registry holds at least today's 28 medicines: %d" % len(names), len(names) >= 28)
+    rows = [(frames["RDM-01"].replace("<medicine>", n).replace("<gene>", "CYP2C19"), "claim", cited("CYP2C19"))
+            for n in names]
+    rows += [(frames["RDM-02"].replace("<medicine>", n).replace("<genes>", "NUDT15 and TPMT"), "claim",
+              cited("NUDT15", "TPMT")) for n in names]
+    rows += [(frames["RDM-03"], "claim", ()), (ancestry, "caveat", ()), (vkorc1, "caveat", cited("VKORC1"))]
+    _require("twice the registry size plus three sentences", len(rows) == 2 * len(names) + 3)
+    bad = [(t, validator.r12_hits(t, "pgx_gene", kind, c)) for t, kind, c in rows
+           if validator.r12_hits(t, "pgx_gene", kind, c)]
+    _require("R12 finds nothing: %r" % bad[:3], not bad)
+    _require("the VKORC1 caveat with nothing cited hits exactly DPF-N-18",
+             validator.r12_hits(vkorc1, "pgx_gene", "caveat", ()) == ["DPF-N-18"])
+    _require("a planted safety sentence hits DPF-N-13",
+             "DPF-N-13" in validator.r12_hits(frames["RDM-03"] + " It is safe.", "pgx_gene", "claim", ()))
+    return True
+
+
+@v070s0_gate("V070S0.listed_trait_binds_rsid_placement_and_effect_allele")
+def _v070s0_listed_trait_definition():
+    """r429 F02: a listed rsID alone does not call for the ancestry sentence; the clause names both cases S3 must test."""
+    clause = _flat(_v070s0_clause(86))
+    for phrase in ("A listed trait finding is a trait finding in any state whose rsID, GRCh37 placement and forward "
+                   "effect allele match an owner-approved population-evidence record for one of the following rsIDs.",
+                   # pin move v0.7.0 S3 (NQ4): the check list states the refusal cases, and the refusal is a paragraph
+                   "each individual record mismatch and missing record, cited and uncited at validation,",
+                   "**Refusal (amended: v070-S3).** Refuse a listed release-format trait that has no approved record or "
+                   "differs in GRCh37 chromosome, position or forward effect allele."):
+        _require("RD-86 holds %r" % phrase, phrase in clause)
+    _require("the rsID-only definition is gone", "whose rsID is in this closed list" not in clause)
+    return True
+
+
+@v070s0_gate("V070S0.model_echo_is_not_a_code_request")
+def _v070s0_model_echo():
+    """r429 F04: the ban covers what code writes; the repair conversation echoes the model's reply."""
+    clause = _flat(_v070s0_clause(86))
+    for phrase in ("No code-owned claim contains either caveat sentence.",
+                   "Code does not offer either id or insert either text into model instructions.",
+                   "The repair conversation echoes the model's reply verbatim, including any model-supplied occurrence "
+                   "of either id or text.",
+                   "Model-authored prose remains subject to existing wording checks."):
+        _require("RD-86 holds %r" % phrase, phrase in clause)
+    _require("the absolute ban on request text is gone", "no request that code writes holds either text" not in clause)
+    return True
+
+V070S0_CRITERION_8 = r"""8. Not ancestry inference: no text that code writes infers or states the
+   reader's ancestry; for a sentence that a model writes, see the accepted limit
+   of RD-86 of docs/report-content.md. A trait is not excluded for being
+   ancestry-informative alone (owner decision O1 of the v0.7.0 run, 2026-12-29);
+   it still passes every other criterion. An included entry whose rsID is in the list of RD-86 of
+   docs/report-content.md cites `v070-O1` in its `limitations` cell, its
+   population difference is verified from approved population evidence before
+   inclusion, and its section carries the ancestry sentence of RD-86. Another
+   scoped entry that turns out to be ancestry-informative during curation has
+   that evidence recorded, and the owner decides its disposition and any change
+   to the list of RD-86. A row excluded as `ancestry-informative` keeps that
+   record until it is curated again."""
+V070S0_SECTIONS_1_TO_11_SHA256 = "faa6e9831f5074297442c874989255a199f9ba53aaeab417a993e08f5da6eb26"  # the same byte slice at b669a07
+
+
+@v070s0_gate("V070S0.criterion8_lifts_the_ancestry_exclusion")
+def _v070s0_criterion8():
+    """G1 (owner decision O1): criterion 8 equals the approved block, line for line, and the old sentence is gone."""
+    text = _doc_text(os.path.join(DOCS, "panel-curation.md"))
+    start = text.index("\n8. Not ancestry inference:") + 1
+    _require("criterion 8 equals the approved block",
+             text[start:text.index("\n9. ", start)].rstrip("\n") == V070S0_CRITERION_8)
+    _require("the exclusion of ancestry-informative traits is gone",
+             "ancestry-informative traits are excluded unless the owner decides otherwise" not in _flat(text))
+    return True
+
+
+def _v070s0_sections_1_to_11_problems(data):
+    """r429 F05, on the bytes of docs/report-content.md, with no normalization: sections 1 to 11 run from the LF before
+    `## 1. ` through the last LF of section 11's table; one blank line (one LF) separates section 12, which is last."""
+    start, at = data.index(b"\n## 1. "), data.index(b"\n## 12. ")
+    kept = data[start:at]  # the separator LF and section 12 are what is removed, and nothing else
+    problems = []
+    if not kept.endswith(b"|\n") or b"\n## " in data[at + 1:]:
+        problems.append("separator or last section")
+    # pin move v0.7.0 S3: the curation bullets are cited by name, so the exception for moved line numbers is gone
+    for new, old, count in (
+            (b'''docs/panel-curation.md, "Release panel build", the bullets "Sources for the five v0.2.0 entries" '''
+             b'''and "Sources for rs10741657"''', b"docs/panel-curation.md:1461-1462", 1),
+            (b"`aa50d773b472d5180de381cd47e37d35474df153`.",
+             b"`aa50d773b472d5180de381cd47e37d35474df153`, except docs/panel-curation.md:1461-1462,\n"
+             b"which are those of the file after v0.6.0 S2b.", 1)):
+        if kept.count(new) != count:
+            problems.append("%r occurs %d times" % (new, kept.count(new)))
+        kept = kept.replace(new, old)
+    if hashlib.sha256(kept).hexdigest() != V070S0_SECTIONS_1_TO_11_SHA256:
+        problems.append("the bytes differ from the base")
+    return problems
+
+
+@v070s0_gate("V070S0.report_content_sections_1_to_11_unchanged")
+def _v070s0_sections_1_to_11():
+    """G5: apart from the two citation edits, sections 1 to 11 are the base bytes; an extra-LF control fails."""
+    with open(V070S0_RC_DOC, "rb") as fh:
+        data = fh.read()
+    _require("sections 1 to 11: %r" % _v070s0_sections_1_to_11_problems(data),
+             _v070s0_sections_1_to_11_problems(data) == [])
+    at = data.index(b"\n## 12. ")
+    control = data[:at] + b"\n" + data[at:]
+    _require("an extra LF before section 12 is refused",
+             "separator or last section" in _v070s0_sections_1_to_11_problems(control)
+             and "the bytes differ from the base" in _v070s0_sections_1_to_11_problems(control))
+    return True
+
+V070S0_PREAMBLE_SHA256 = "615da061439b1d68b9cac91f6d20cb2ee5e8db12f20551ce3a9934bb1e7ac5f7"  # the bytes before "## 1. " at 8dd2e5b
+
+
+@v070s0_gate("V070S0.report_content_preamble_unchanged")
+def _v070s0_preamble():
+    """Apart from the approved title and status edits, the text before section 1 is the base text, byte for byte."""
+    with open(V070S0_RC_DOC, "rb") as fh:
+        data = fh.read()
+    kept = data[:data.index(b"\n## 1. ")]
+    # pin move v0.7.0 S4: the status paragraph is first put back to the one of S0
+    for new, old in ((b"(clauses RD-1 to RD-97)", b"(clauses RD-1 to RD-85)"),
+                     (V070S0_STATUS.encode(), V070S0_STATUS_AT_S0.encode()),
+                     (b"implemented yet. Section 12 (RD-86 to RD-97) is the v0.7.0 amendment; its stages are stages of "
+                      b"the v0.7.0 run.", b"implemented yet.")):
+        _require("%r stands once before section 1" % new, kept.count(new) == 1)
+        kept = kept.replace(new, old)
+    _require("the text before section 1 is the base text", hashlib.sha256(kept).hexdigest() == V070S0_PREAMBLE_SHA256)
+    return True
+
+V070S0_PGX_CYP2C9_ROW = '| CYP2C9 | haplotype | rs1799853, rs1057910 (more at capture) | NSAIDs, phenytoin | no dose; no combination with VKORC1 (PGX-13); warfarin is never named under CYP2C9 (amended: v070-S0) |'
+V070S0_PGX_PARAGRAPHS = (
+    ('PGX-1', '**PGX-1 ',
+     r"""**PGX-1 Definition.** A *pharmacogenomic gene result* reports which tested alleles of
+one named gene were detected in the genotype, from a fixed set of defining markers
+(each a public GRCh37 variant), and, for the three haplotype genes (CYP2C19, CYP2C9, TPMT) (amended: r224-D-D1), the source's
+phenotype term when the result is complete and unambiguous (PGX-10). It names the
+medicines for which a CPIC level A or B guideline for that gene exists, only inside the
+fixed sentence of DP-17 and in the medicine index of docs/report-content.md (RD-87), which
+repeats in closed frames the names that sentence prints; an accepted full-mode report has no index (amended: v070-S0). It is not a clinical
+pharmacogenetic test and not a dosing tool. Enforcement: CURATOR + REVIEW; wording by PGX-20."""),
+    ('PGX-3 main paragraph', '**PGX-3 Evidence bar.**',
+     r"""**PGX-3 Evidence bar.** A gene is in scope only through a CPIC gene-drug pair at level
+`A` or `B` (exact strings, at the capture date, owner decision Q-9) for each named drug
+(DP-9). The allele definition and the allele function come from the CPIC allele
+definition and functionality tables of the same gene (PGX-17). A drug is named in the
+claim only if its pair meets the bar *and* CPIC lists a non-default recommendation for
+at least one confirmed allele (PGX-8; the curated `actionable` flag per allele and drug,
+table T7) (amended: r190-F01), or the allele and the drug are actionable by the route of the
+paragraph "Guideline without recommendation rows" below (amended: v070-S0). For PGF-02u, PGX-20 applies the same CPIC bar and requires an actionable allele in each
+consistent diplotype, not a confirmed allele (amended: r228-G). GWAS, ClinVar and PharmGKB level alone never suffice.
+Enforcement: NEW-CHECK (S1: bar on invented rows), CURATOR + REVIEW."""),
+    ('PGX-3 route paragraph', '**Guideline without recommendation rows',
+     r"""**Guideline without recommendation rows (amended: v070-R6).** Owner ruling of 2026-12-29, for v0.7.0; reviewed in
+v0.7.0 S0 (amended: v070-S0). CPIC publishes the warfarin guideline as a dosing algorithm: the pair
+of VKORC1 and warfarin is at level A and CPIC uses it for a recommendation, and the CPIC recommendation table holds no
+row for warfarin (all of this read from the public CPIC API on 2026-12-29 and unverified until the capture). The derivation above
+therefore derives nothing, and the VKORC1 row of T1 was excluded `drug-not-named`. For a pair of the closed list
+below, a medicine is actionable for an allele by a second route, `guideline-excerpt`, when all of these hold: (a) the
+CPIC pair of the gene and the medicine is at level `A` or `B` at the capture date, and the capture records that CPIC
+uses it for a recommendation; (b) the capture records that the CPIC recommendation table holds no row for the medicine
+(a table with a row for the medicine keeps the derivation above, and this route derives nothing; for a pair of the closed
+list neither route then derives the medicine, and the gene stays excluded until the owner approves the ordinary
+derivation for it by an amendment). The absence in (b) is established for the exact medicine only: the medicine key is
+resolved from the captured CPIC pair and verified in the drug table of the same release, the complete recommendation
+result for that key is read, every page, with no filter on population or any other field, and the capture records the
+release, the exact request, the resolved key, the status, the schema and completeness checks and the total row count. An
+unknown key, an added filter, a missing page, records of different releases, an error or an ambiguous answer derives
+nothing. A separate positive control shows that the same request form returns rows for a medicine that has them. (c) The
+guideline record that CPIC cites for this pair (a `guideline:` source, DP-9) carries an excerpt with a hash, and
+the capture records beside it an excerpt assertion, reviewed against the publication: the publication
+id, the excerpt hash, the medicine, the marker, the reference sequence and position that the source uses, and the allele
+as the source writes it, or an alias that names that allele without ambiguity, with the record that cites the alias. The
+excerpt names the medicine and that allele or alias, and states that this allele changes the response to the medicine or
+the dose it needs; an excerpt that names only the other allele, or only the locus, derives nothing. The assertion, the
+hash and the record metadata may be tracked; the excerpt and other publication text never are (PGX-17). The assertion
+and the CPIC allele definition are reconciled independently of each other to the same dbSNP GRCh37 placement and forward
+letter (PGX-7), at curation and again by the merge; a missing or unequal binding derives nothing. The route needs the
+CPIC allele definition and allele function records as every pair does, and derives nothing when either is missing or
+unverified; a `function term` or `phenotype contribution` cell reads `-` only when the function record was captured and
+gives no value for that cell. (d) The T7 row lists the medicine in its `actionable drugs` cell, `PGX_ACTIONABLE` holds
+the same medicine for the same key, and a code registry beside it, `PGX_ROUTE`, records for that key and medicine the
+route, the guideline record id, the publication id, the excerpt hash, the asserted reference sequence accession,
+position and allele, the orientation, and the forward GRCh37 effect letter. That letter equals the one derived from the
+assertion, the one derived from the captured allele definition and dbSNP records, the T7 effect allele cell and the
+effect allele of the staged marker. The derivation builds these records from the frozen capture; the merge requires
+equality in both directions between them, T7, `PGX_ACTIONABLE` and `PGX_ROUTE`, and refuses a wrong or missing
+assertion, allele, orientation, guideline, hash, route or record, also where the medicine lists agree. A claim, a
+caveat or an index line names a medicine of the closed list only with a matching route record; a findings file edited by
+hand is outside this rule (accepted limit, RD-89 of docs/report-content.md). The T7 columns do not change. The v0.7.0 S1 capture takes, under
+its own ticket, the dated CPIC pair, the complete recommendation result, the allele definition, placement and function
+records, and the guideline record metadata with the reviewed excerpt assertion and its hash; no later stage fetches evidence, and a
+failed or inconclusive capture is recorded as an exclusion with its reason. The S3 gate of the route holds, on invented
+rows and each refused: an empty successful answer for a wrong medicine key while the right key has rows; a marker on the
+reverse strand that is not palindromic, with the wrong forward letter; an excerpt that names only the other allele or only
+the locus; an excerpt assertion that does not match, beside an unchanged T7 row and registry entry; a missing, wrong or
+swapped route record; recommendation rows for the medicine; and a T7 cell and a registry entry edited together. The
+closed list is one pair:
+VKORC1 (rs9923231) with warfarin. Adding a pair needs a contract amendment. The claim is a frame of PGX-20 with the
+sentence of DP-17 unchanged: it names the medicine and states no dose, no direction of a dose change, no algorithm and
+no combination with CYP2C9 (PGX-13); the excerpt is never copied into a claim. The route applies to VKORC1 only:
+warfarin is not named under CYP2C9 by this amendment. Warfarin is never named under CYP2C9, by either route, also if a
+later capture holds recommendation rows for it (owner ruling of 2026-12-29) (amended: v070-S0). Until the v0.7.0 build that adds the route, the derivation is
+unchanged and the VKORC1 row stays excluded `drug-not-named`. Enforcement: NEW-CHECK (v0.7.0 S0: this paragraph;
+v0.7.0 S3: the route in the derivation and its gate, on invented rows first), CURATOR + REVIEW."""),
+    ('PGX-5', 'the rs9923231',
+     r"""For a `single` gene whose defining marker is carried by more than one source allele, `allele_name` is the marker
+label `the <rsid> variant`, a closed registry entry of tools/prompts.py (`MARKER_LABELS`); the rsID is a cited
+field and the label holds no digit other than the cited rsID. The T7 row lists the source alleles that carry the
+marker in `source_alleles` (star names joined by `;` in star order, or `-` when the source names are not star
+names, and then `source_allele_name` holds the source name). No claim prints a star name for such a marker. The
+star-allele grammar and the DP-21 scan stay unchanged, because the label is a registry entry and not an allele
+name. The T7 `function term` of such a marker may not assert "No function" unless every allele that carries the
+marker has no function (amended: r224-D-D2). A marker for which the source gives no star-allele name takes the same
+closed marker label, with `-` in `source_alleles` and the source's description in `source_allele_name`; `the rs9923231
+variant` of VKORC1 is registered so (amended: v070-S0). (amended: r228-C) A registered shared marker accepts only its registered
+label; a star-named row for it is an error; a `-` in `source_alleles` needs a `source_allele_name` that is not a star
+name; and a "No function" term needs the verified function of every carrier, because a missing carrier list cannot support
+it (the row is refused). (amended: r239-4) The gene table's verified carrier functions are the full carrier set of the
+labelled marker: a "No function" row whose carrier list omits one of them is refused, whatever the omitted allele's
+function. Enforcement: CODE
+(schema, stage2/annotate.py, the haplotype caller), NEW-CHECK (S2)."""),
+    ('PGX-13', 'actionable by the second route',
+     r"""**PGX-13 Single-marker genes (SLCO1B1, ABCG2, VKORC1, NUDT15, CYP3A5, DPYD).** Reported
+marker by marker: the allele name, the copy count (one, two, or the hemizygous or
+unknown-copy allele statement of PGX-20, (amended: r190-F03)) and the drug sentence of DP-17 when the detected allele has a CPIC non-default
+recommendation, or is actionable by the second route of PGX-3 (T7 `actionable`) (amended: v070-S0). No phenotype term. Genes that CPIC combines in one
+guideline (CYP2C9 with VKORC1 for warfarin; TPMT with NUDT15 for thiopurines) are
+separate findings and are never combined into a dose, a score or one claim; the report
+may name the same medicine under two genes. DPYD joins this class (amended: r224-D-D1): each of its markers is
+reported as its own named allele, and no phenotype term is ever printed for it. Enforcement: NEW-CHECK (S1: frames; S4)."""),
+    ('PGX-21', '**PGX-21 Caveats of a gene result.**',
+     r"""**PGX-21 Caveats of a gene result.** Registry ids (fixed text): `array_limits`
+(existing), `prompt_scope` (DP-22), `pgx_limits`, `pgx_population` (PGX-19),
+`g6pd_scope` (G6PD only, PGX-14), `dpyd_coverage` (DPYD only, amended: r224-D-D1), `tpmt_coverage` (TPMT only, amended: r246-D4), `rare_ppv` (existing, for a detected rare allele),
+and the state caveats; `strand_resolved` (RC-1) when a marker was resolved by RC-1.
+Every section `s_pgx` carries `array_limits`, `prompt_scope`, `pgx_limits` and
+`pgx_population`; a G6PD gene result also carries `g6pd_scope`; a DPYD gene result also carries `dpyd_coverage`
+(amended: r224-D-D1); a TPMT gene result also carries `tpmt_coverage` in every state (amended: r246-D4). Each of these fixed
+texts is registered for `pgx_gene` in the R12 exact-equality registry (DP-21) and is
+exempt only by exact equality of its whole text; a text that differs in any character,
+or a sentence of one glued into a claim, is scanned (amended: r185-S2). In v0.7.0, s_pgx carries vkorc1_scope
+exactly as specified by RD-97. The existing fixed texts retain their exact-text exemptions. R12 scans vkorc1_scope
+as an ordinary caveat with cited identifiers. R6 refuses it in the Summary or the detected-first section even when
+that section cites VKORC1, and refuses a missing or doubled one in s_pgx (amended: v070-S0)."""),
+)
+V070S0_VKORC1_SENTENCES = (
+    'In v0.7.0, s_pgx carries vkorc1_scope exactly as specified by RD-97.',
+    'The existing fixed texts retain their exact-text exemptions.',
+    'R12 scans vkorc1_scope as an ordinary caveat with cited identifiers.',
+    'R6 refuses it in the Summary or the detected-first section even when that section cites VKORC1, and refuses a missing or doubled one in s_pgx (amended: v070-S0).',
+)
+
+
+@v070s0_gate("V070S0.pgx_amendment_text")
+def _v070s0_pgx_amendment_text():
+    """G2: each changed paragraph or row of PGX-1, -2, -3 (both), -5, -13 and -21 equals its approved text."""
+    text = _doc_text(PGX_DOC)
+    paragraphs = text.split("\n\n")
+    for name, needle, approved in V070S0_PGX_PARAGRAPHS:
+        found = [p for p in paragraphs if needle in _flat(p)]
+        _require("%s: one paragraph holds %r: %d" % (name, needle, len(found)), len(found) == 1)
+        _require("%s equals its approved text" % name, _flat(found[0]) == _flat(approved))
+    rows = [l for l in text.split("\n") if l.startswith("| CYP2C9 | haplotype |")]
+    _require("the CYP2C9 row of PGX-2 equals its approved text: %r" % rows, rows == [V070S0_PGX_CYP2C9_ROW])
+    return True
+
+
+@v070s0_gate("V070S0.vkorc1_caveat_carried_by_s_pgx_only")
+def _v070s0_vkorc1_placement():
+    """r429 F03: PGX-21 puts the VKORC1 caveat in s_pgx only, outside the sentence that makes the fixed texts exempt."""
+    text = _doc_text(PGX_DOC)
+    start = text.index("**PGX-21 Caveats of a gene result.**")
+    clause = _flat(text[start:text.index("**PGX-22 ", start)])
+    exempt = "is scanned (amended: r185-S2)."
+    _require("PGX-21 keeps its exemption sentence", exempt in clause)
+    after = clause[clause.index(exempt):]
+    for sentence in V070S0_VKORC1_SENTENCES:
+        _require("PGX-21 holds after its exemption sentence: %r" % sentence, sentence in after)
+    _require("no rule gives the caveat to every section that cites VKORC1",
+             "a section that cites a VKORC1 gene result also carries" not in clause)
     return True
 
 
