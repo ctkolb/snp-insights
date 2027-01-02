@@ -5793,7 +5793,39 @@ POST070_DENIALS = (
     "The release of v0.7.0 is not complete.",
     "The publication of v0.6.0 has not yet been completed.",
 )
+# claims that tagging or publishing is still to be done (code review r483 F01), for both versions
+POST070_OPEN_STEPS = (
+    "The owner still needs to tag v0.7.0.",
+    "The owner still needs to publish v0.7.0.",
+    "The owner still needs to publish v0.6.0.",
+    "The owner has to tag version 0.7.0.",
+    "We have yet to publish v0.6.0.",
+    "The owner is going to ship v0.7.0.",
+    "The owner plans to publish this release.",
+    "The owner must still publish the v0.6.0 release.",
+    "The owner will tag v0.7.0 after the checkpoint.",
+    "The owner still needs to tag and publish v0.7.0.",
+    "We still need to push the v0.7.0 tag.",
+    "The owner still needs to create the tag for v0.6.0.",
+    "v0.7.0 still needs to be tagged.",
+    "v0.6.0 has to be published.",
+    "The v0.7.0 tag still needs to be pushed.",
+    "v0.7.0 still needs tagging.",
+    "v0.6.0 requires a tag.",
+    "Tagging v0.7.0 is still pending.",
+    "The publishing of v0.6.0 remains outstanding.",
+    "Tagging and publishing v0.7.0 are still open.",
+    "The v0.6.0 publication is still pending.",
+)
 POST070_ACCEPTED_SENTENCES = POST060_ACCEPTED_SENTENCES + (
+    "The owner ran the checkpoint before tagging v0.7.0.",
+    "The owner tagged and published v0.7.0.",
+    "The steps used to publish v0.6.0 are recorded.",
+    "The owner no longer needs to tag v0.7.0.",
+    "The owner does not need to publish v0.6.0 again.",
+    "There is no need to tag v0.7.0 again.",
+    "Readers need v0.7.0 to see the medicine index.",
+    "v0.7.0 needs no new panel file.",
     "v0.7.0 is released.",
     "v0.7.0 has been tagged.",
     "v0.7.0 shipped (tag v0.7.0).",
@@ -5864,7 +5896,7 @@ def _post070_current_status_wording():
         for label, changed in controls.items():
             _require("%s control: %s changes nothing" % (name, label), changed != text)
             _require("%s control: %s is not refused" % (name, label), _post070_status_problems(name, changed))
-        missed = [claim for claim in POST060_PENDING_CLAIMS + POST070_PENDING_CLAIMS + POST070_DENIALS
+        missed = [claim for claim in POST060_PENDING_CLAIMS + POST070_PENDING_CLAIMS + POST070_DENIALS + POST070_OPEN_STEPS
                   if not _post070_status_problems(name, text + "\n\n" + claim + "\n")]
         _require("%s control: a pending claim is not refused: %r" % (name, missed), not missed)
         wrong = [sentence for sentence in POST070_ACCEPTED_SENTENCES
