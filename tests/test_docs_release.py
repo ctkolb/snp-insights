@@ -5658,7 +5658,7 @@ def _pending_patterns(version):
     head = POST070_NOT_NEGATED + r"\b(?:" + POST070_OWED + "|" + POST070_AHEAD + ")" + POST060_ADVERBS
     # the object of a step still to be done: the version itself, or its tag or release
     step = (r" (?:(?:" + POST070_STEP + r" and )?" + POST070_STEP + r" (?:the )?" + subject
-            + r"|(?:push|create|cut) (?:the )?(?:(?:tag|release) (?:of|for) )?" + subject + ")")
+            + r"|(?:push|create|cut|make) (?:the )?(?:(?:tag|release) (?:of|for) )?" + subject + ")")
     return (
         subject + r" (?:(?:is|was|has|had)" + POST060_ADVERBS + r"(?: not|n't)|not)" + POST060_ADVERBS + r"(?: been)?"
         + POST060_ADVERBS + " " + POST060_DONE,
@@ -5681,6 +5681,8 @@ def _pending_patterns(version):
         + r" (?:tagging|publishing|releasing|publication|(?:a |its )?tag)\b",
         r"\b(?:tagging|publishing|releasing|shipping) (?:of )?(?:the )?" + subject
         + r" (?:is|are|remains?) (?:still )?(?:pending|outstanding|open)\b",
+        r"\b(?:tagging|publishing|releasing|shipping|publication|tag|release) (?:is|remains) (?:still )?"
+        r"(?:pending|outstanding|open) for (?:the )?" + subject,
     )
 
 
