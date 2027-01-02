@@ -5879,6 +5879,13 @@ POST070_ACCEPTED_SENTENCES = POST060_ACCEPTED_SENTENCES + (
     "The owner does not need to publish v0.6.0 again.",
     "The owner doesn't need to publish v0.7.0 again.",
     "A reader never needs to tag v0.7.0.",
+    # post-v0.7.0 (confirm-fix review r485 S5-F01): a negation with a short word before the lead-in
+    "Readers do not even need to tag v0.7.0.",
+    "Readers don't even need to publish v0.6.0.",
+    "The owner does not yet need to publish v0.7.0.",
+    "The owner doesn't yet have to tag v0.6.0.",
+    "A reader never even needs to tag v0.7.0.",
+    "The owner no longer even needs to publish v0.6.0.",
     "There is no need to tag v0.7.0 again.",
     "Readers need v0.7.0 to see the medicine index.",
     "v0.7.0 needs no new panel file.",
