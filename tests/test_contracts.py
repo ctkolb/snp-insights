@@ -12960,9 +12960,10 @@ V070S0_TITLE = '# Report-content contract (clauses RD-1 to RD-97)'
 V070S0_STATUS_AT_S0 = r"""Status: the owner approved this contract for v0.6.0 on 2026-12-22. Each clause binds the stage it names; it is not
 implemented yet. Section 12 (RD-86 to RD-97) is the v0.7.0 amendment; its stages are stages of the v0.7.0 run."""
 # pin move v0.7.0 S4: the status paragraph states that v0.6.0 shipped
+# pin move post-v0.7.0 (2027-01-01): it also states that v0.7.0 shipped
 V070S0_STATUS = r"""Status: the owner approved this contract for v0.6.0 on 2026-12-22; v0.6.0 shipped (tag v0.6.0) with clauses RD-1 to
-RD-85. Section 12 (RD-86 to RD-97) is the v0.7.0 amendment; its stages are stages of the v0.7.0 run. Each clause
-binds the stage it names."""
+RD-85. Section 12 (RD-86 to RD-97) is the v0.7.0 amendment; v0.7.0 shipped (tag v0.7.0). Its stages are stages of the
+v0.7.0 run. Each clause binds the stage it names."""
 V070S0_SECTION_INTRO = r"""## 12. v0.7.0: the ancestry sentence, the medicine index and the VKORC1 scope caveat
 
 These clauses add to the clauses above. Where one of them changes RD-6, RD-49, RD-75, RD-77, RD-79, RD-80, RD-81, RD-83
